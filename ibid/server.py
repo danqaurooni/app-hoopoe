@@ -567,6 +567,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 wait = int(e.headers.get("retry-after") or 600)
                 usage_cache["until"] = time.time() + max(wait, 300)
                 return {"error": "Anthropic asked Ibid. to check less often; it will try again in a few minutes."}
+            if e.code == 401:
+                # Claude Code's sign-in token has expired; Claude Code renews it the next time it runs (an answer here does).
+                return {"error": "Claude Code's sign-in has expired. It renews with your next question (or run claude once in Terminal)."}
             return {"error": f"Couldn't read your plan's usage (HTTP {e.code})."}
         except Exception as e:
             return {"error": f"Couldn't read your plan's usage ({e})."}
@@ -661,6 +664,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                          controls["scope"], controls["length"], mem_brief, voice,
                                          controls.get("notes", False), notes_only):
                     if ev["type"] == "done":
+                        usage_cache["t"] = 0   # the answer may have renewed the sign-in: read usage afresh
                         log("ask.done", f"Answered in {round(time.time() - t0)} s ({ev['run'].get('searches', 0)} searches, "
                             f"{len(ev['run'].get('sources', []))} sources)" + ("" if ev["answer"] else " — no answer"),
                             "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1), chars=len(ev["answer"] or ""),
@@ -898,6 +902,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                          bc["scope"], controls["length"], bc["brief"], voice, bc["notes"], bc["notes_only"],
                                          bc["extra"], bc["readers"], bc["no_library"]):
                     if ev["type"] == "done":
+                        usage_cache["t"] = 0   # the answer may have renewed the sign-in: read usage afresh
                         log("ask.done", f"Answered in {round(time.time() - t0)} s ({ev['run'].get('searches', 0)} searches, "
                             f"{len(ev['run'].get('sources', []))} sources)" + ("" if ev["answer"] else " — no answer"),
                             "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1))
