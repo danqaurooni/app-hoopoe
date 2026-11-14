@@ -35,8 +35,6 @@ struct ChatView: View {
                 .frame(maxWidth: 860)
                 .frame(maxWidth: .infinity)
         }
-        .navigationTitle(model.current?.title ?? "New conversation")
-
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
@@ -50,20 +48,12 @@ struct ChatView: View {
 
 struct EmptyChat: View {
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "bubble.left").font(.largeTitle).foregroundStyle(.tertiary)
-            Text("New conversation").font(.title3).foregroundStyle(.secondary)
-            VStack(spacing: 3) {
-                Text("⌘E  add to the environment")
-                Text("⌘R  sources")
-                Text("⌘O  conversations")
-                Text("⌘P  commands")
-            }
-            .font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 120)
+        Image(systemName: "bubble.left.and.bubble.right")
+            .font(.system(size: 34))
+            .foregroundStyle(.tertiary)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 140)
+            .accessibilityLabel("New conversation")
     }
 }
 
@@ -166,6 +156,7 @@ struct Composer: View {
     var body: some View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 6) {
+            AttachedChips()
             TextField("Ask about your sources", text: $model.draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.body)
@@ -176,15 +167,16 @@ struct Composer: View {
             HStack(spacing: 2) {
                 Menu {
                     Button("Attach a File…") { model.attachFiles() }
-                    Button("Add to the Environment…") { model.palette = .environment(nil) }
-                    Button("Collections…") { model.palette = .collections }
-                    Button("Sources…") { model.palette = .sources(nil) }
+                    Button("Add Sources…") { model.palette = .sources(nil) }
+                    Button("Add a Collection…") { model.palette = .collections }
+                    Button("Reference a Conversation…") { model.palette = .environment("others") }
+                    Button("Add an Instruction…") { model.palette = .environment("instructions") }
                     Divider()
                     Button("New Persistent Instruction…") { model.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate) }
                     Button("Import Skill…") { model.importSkills() }
                 } label: { Image(systemName: "plus") }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("Attach, add to the environment, import a skill")
+                    .help("Attach a file, add sources, reference a conversation")
                 Button { model.dictate() } label: { Image(systemName: "mic") }
                     .buttonStyle(.borderless).help("Dictate (macOS Dictation)")
                 Menu {
@@ -217,6 +209,47 @@ struct Composer: View {
     }
 
     private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// What this conversation carries besides its scope: instructions, files, notes, other conversations. × removes one.
+struct AttachedChips: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let items = model.env.filter { ["prompt", "file", "note", "conversation"].contains($0.type) }
+        if !items.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(items, id: \.key) { a in
+                        let l = model.label(a)
+                        HStack(spacing: 5) {
+                            Image(systemName: l.symbol).foregroundStyle(.secondary)
+                            Text(l.title).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
+                            Button { model.remove(a) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
+                                .buttonStyle(.borderless).help("Remove from this conversation")
+                        }
+                        .font(.caption)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .contentShape(Capsule())
+                        .onTapGesture(count: 2) { openChip(a) }
+                        .contextMenu { AttachmentActions(a: a) }
+                        .help(l.sub.isEmpty ? l.title : l.sub)
+                    }
+                }
+            }
+        }
+    }
+
+    private func openChip(_ a: Attachment) {
+        switch a.type {
+        case "prompt":
+            if let p = model.prompts.first(where: { $0.id == a.id }) { model.instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body) }
+        case "conversation": if let id = a.id { model.open(id) }
+        case "note": model.openNotePath(a.path ?? "", title: a.title ?? "")
+        default: break
+        }
+    }
 }
 
 /// Depth · Length · Language · Voice, as choices.

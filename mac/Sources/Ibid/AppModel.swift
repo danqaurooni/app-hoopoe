@@ -63,6 +63,8 @@ final class AppModel {
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
     var fontSize: CGFloat = 13
+    var headerHeight: CGFloat = 28   // the title-bar band the traffic lights sit in
+    var trafficRight: CGFloat = 76   // where the traffic lights end
 
     init() {
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
@@ -179,7 +181,7 @@ final class AppModel {
     func groupName(_ c: Conversation) -> String {
         if view.group == "voice" { return c.controls?.voice.isEmpty == false ? voiceName(c.controls!.voice) : "Neutral" }
         let a = c.context.first { $0.type == "context" } ?? c.context.first { $0.type == "collection" } ?? c.context.first
-        return a.map { label($0).title } ?? "No environment"
+        return a.map { label($0).title } ?? "No collection"
     }
     func grouped(_ list: [Conversation]) -> [ConvGroup] {
         var order: [String] = [], groups: [String: [Conversation]] = [:]
@@ -392,7 +394,7 @@ final class AppModel {
         default: return (a.type, "", "square.stack.3d.up")
         }
     }
-    var envSummary: String { env.isEmpty ? "Nothing in the environment" : env.map { label($0).title }.joined(separator: " · ") }
+    var envSummary: String { env.isEmpty ? "Nothing attached" : env.map { label($0).title }.joined(separator: " · ") }
 
     // MARK: - files, instructions, skills
 
@@ -589,6 +591,8 @@ final class AppModel {
     // MARK: - left pane and embedded pages
 
     func selectLeft(_ t: LeftTab) {
+        // A new tab starts with nothing chosen, so the first click on any row opens it.
+        if t != leftTab, t == .voices || t == .contexts { webSelection = nil }
         leftTab = t; trashMode = false
         switch t {
         case .settings: showWeb("settings&tab=appearance", selection: "appearance")
@@ -632,6 +636,17 @@ final class AppModel {
     }
 
     func toggleSidebar() { columns = columns == .detailOnly ? .all : .detailOnly }
+
+    /// Where the traffic lights are: the pane headers are as tall as their band, and the left toggle sits just past them.
+    func measureTitleBar(_ w: NSWindow) {
+        guard let close = w.standardWindowButton(.closeButton), let zoom = w.standardWindowButton(.zoomButton) else { return }
+        let full = w.styleMask.contains(.fullScreen)
+        let c = close.convert(close.bounds, to: nil), z = zoom.convert(zoom.bounds, to: nil)   // window coordinates, origin bottom-left
+        let h = full ? 32 : max(24, ((w.frame.height - c.midY) * 2).rounded())
+        let r = full ? 4 : z.maxX.rounded()
+        if abs(h - headerHeight) > 0.5 { headerHeight = h }
+        if abs(r - trafficRight) > 0.5 { trafficRight = r }
+    }
 
     /// The conversations in the order the list shows them.
     var listedConversations: [String] {

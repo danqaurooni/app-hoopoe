@@ -22,3 +22,48 @@ extension Color {
         self.init(.sRGB, red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
     }
 }
+
+/// Reports the window, so the pane headers can sit level with the traffic lights.
+struct WindowReader: NSViewRepresentable {
+    let onChange: (NSWindow) -> Void
+    func makeNSView(context: Context) -> Probe { let p = Probe(); p.onChange = onChange; return p }
+    func updateNSView(_ v: Probe, context: Context) { v.onChange = onChange }
+    final class Probe: NSView {
+        var onChange: ((NSWindow) -> Void)?
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); report() }
+        override func layout() { super.layout(); report() }
+        private func report() {
+            guard let w = window else { return }
+            DispatchQueue.main.async { [weak self] in self?.onChange?(w) }
+        }
+    }
+}
+
+/// A switch whose on and off states can't be mistaken: the accent colour when on, grey when off.
+struct ScopeSwitch: ToggleStyle {
+    let tint: Color
+    func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+            Spacer(minLength: 8)
+            Capsule()
+                .fill(configuration.isOn ? tint : Color.secondary.opacity(0.3))
+                .frame(width: 28, height: 16)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5)
+                }
+                .animation(.snappy(duration: 0.15), value: configuration.isOn)
+                .contentShape(Rectangle())
+                .onTapGesture { configuration.isOn.toggle() }
+                .accessibilityAddTraits(.isToggle)
+                .accessibilityValue(configuration.isOn ? "On" : "Off")
+        }
+    }
+}
+
+/// A header row: its empty space drags the window, like a title bar.
+extension View {
+    func dragsWindow() -> some View {
+        background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
+    }
+}

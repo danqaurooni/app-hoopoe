@@ -36,13 +36,17 @@ struct IbidCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
-        // The standard Mac commands: Settings ⌘,  New ⌘N  Find ⌘F  Back ⌘[  Toggle Sidebar ⌃⌘S  Toggle Inspector ⌃⌘I
-        // (Edit's ⌘Z ⌘X ⌘C ⌘V ⌘A, Window's ⌘M ⌘W, and ⌘H ⌘Q come with every SwiftUI app).
+        // Mac-standard: Settings ⌘,  New ⌘N  Open ⌘O  Find ⌘F  Back ⌘[  Toggle Sidebar ⌃⌘S  Toggle Inspector ⌃⌘I.
+        // ⌘1–⌘9 open the conversations the list numbers while ⌘ is held (handled in RootView, not as menu items).
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { model.selectLeft(.settings) }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
             Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
+            Button("New Voice…") { model.selectLeft(.voices); model.newInLeftTab() }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Context…") { model.selectLeft(.contexts); model.newInLeftTab() }.keyboardShortcut("n", modifiers: [.command, .option])
+            Divider()
+            Button("Open Conversation…") { model.palette = .conversations }.keyboardShortcut("o")
         }
         CommandGroup(after: .textEditing) {
             Button("Find in Conversations…") { model.palette = .conversations }.keyboardShortcut("f")
@@ -50,31 +54,22 @@ struct IbidCommands: Commands {
         SidebarCommands()
         InspectorCommands()
         CommandMenu("Go") {
-            Button("Search Conversations…") { model.palette = .conversations }.keyboardShortcut("o")
             Button("Command Palette…") { model.palette = .commands }.keyboardShortcut("p")
-            Button("Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
-            Button("Add to the Environment…") { model.palette = .environment(nil) }.keyboardShortcut("e")
-            Button("Collections…") { model.palette = .collections }
-            Divider()
-            Button("Citations…") { model.palette = .sources(nil) }
-                .keyboardShortcut("c", modifiers: [.command, .option])
-            Divider()
-            ForEach(1..<10, id: \.self) { n in
-                Button("Conversation \(n)") { model.openNumbered(n) }
-                    .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: .command)
-            }
-            Button("Back to the Previous Conversation") { model.cycleRecent() }.keyboardShortcut("[")
-            Button("Previous Conversation") { model.cycleRecent() }.keyboardShortcut(.tab, modifiers: .control)
+            Button("Back") { model.cycleRecent() }.keyboardShortcut("[")
             Divider()
             Button("Conversations") { model.selectLeft(.conversations); model.focusSidebar += 1 }.keyboardShortcut("1", modifiers: .control)
             Button("Voices") { model.selectLeft(.voices); model.focusSidebar += 1 }.keyboardShortcut("2", modifiers: .control)
             Button("Contexts") { model.selectLeft(.contexts); model.focusSidebar += 1 }.keyboardShortcut("3", modifiers: .control)
-            Button("Go to the List") { model.focusSidebar += 1 }.keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-            Button("Go to the Question Box") { model.focusAsk += 1 }.keyboardShortcut("l")
+            Button("Archived Conversations") { model.selectLeft(.conversations); model.archiveMode = true }
             Button("Trash") { model.selectLeft(.conversations); model.trashMode = true }
         }
         CommandMenu("Conversation") {
+            Button("Add Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
+            Button("Add a Collection…") { model.palette = .collections }
+            Button("Reference a Conversation…") { model.palette = .environment("others") }
+            Button("Add an Instruction…") { model.palette = .environment("instructions") }
             Button("Attach a File…") { model.attachFiles() }.keyboardShortcut("a", modifiers: [.command, .shift])
+            Divider()
             Button("New Persistent Instruction…") { model.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate) }
             Button("Import Skill…") { model.importSkills() }
             Button("Dictate") { model.dictate() }.keyboardShortcut("d", modifiers: [.command, .option])
@@ -84,6 +79,10 @@ struct IbidCommands: Commands {
             Button("Archive or Unarchive") { if let id = model.currentID { model.toggleArchive(id) } }.disabled(model.currentID == nil)
             Button("Move to Trash") { if let id = model.currentID { model.trash(id) } }
                 .keyboardShortcut(.delete, modifiers: .command).disabled(model.currentID == nil)
+        }
+        CommandGroup(replacing: .help) {
+            Button("Send Feedback…") { model.selectLeft(.feedback); model.newInLeftTab() }
+            Button("Your Feedback Reports") { model.selectLeft(.feedback) }
         }
     }
 }
@@ -118,6 +117,7 @@ struct RootView: View {
         .tint(model.accent)
         .fontDesign(model.fontDesign)
         .font(.system(size: model.fontSize))
+        .background(WindowReader { model.measureTitleBar($0) })
         .onAppear {
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
@@ -125,6 +125,11 @@ struct RootView: View {
             }
             // ↑↓ anywhere that isn't a text field or a list: move through the left pane's list.
             _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+                // ⌘1–⌘9: the conversations numbered in the list.
+                if e.modifierFlags.intersection([.command, .option, .control, .shift]) == .command, model.palette == nil,
+                   let ch = e.charactersIgnoringModifiers, let n = Int(ch), (1...9).contains(n) {
+                    model.openNumbered(n); return nil
+                }
                 guard e.keyCode == 125 || e.keyCode == 126,
                       e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
                       model.palette == nil, model.instructionDraft == nil, model.citePreview == nil else { return e }
@@ -145,9 +150,10 @@ struct MainView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(title: model.screen == .chat ? (model.current?.title ?? "New conversation") : model.leftTab.title)
+            PaneHeader(title: model.screen == .chat ? (model.current?.title ?? "") : model.leftTab.title)
             content
         }
+        .ignoresSafeArea(.container, edges: .top)
         .background(Surface.middle.ignoresSafeArea())
     }
 
@@ -159,36 +165,47 @@ struct MainView: View {
             if let url = model.webURL(embed) {
                 WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.selectLeft(.conversations) },
                         onTyping: { model.webTyping = $0 })
-                    .navigationTitle(model.leftTab.title)
             } else {
-                ProgressView()
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
 }
 
-/// The top of the middle pane: the title, and the buttons that open the panes and search.
+/// The left-pane toggle, always just past the traffic lights (in the left pane, or here when it is hidden).
+struct SidebarToggle: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
+            .buttonStyle(.borderless)
+            .help(model.columns == .detailOnly ? "Show the left pane (⌃⌘S)" : "Hide the left pane (⌃⌘S)")
+    }
+}
+
+/// The top of the middle pane, level with the traffic lights: the title, search, and the globe that brings back Scope.
 struct PaneHeader: View {
     @Environment(AppModel.self) private var model
     let title: String
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             if model.columns == .detailOnly {
-                Color.clear.frame(width: 64)   // room for the window's traffic lights
-                Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
-                    .buttonStyle(.borderless).help("Show the left pane (⌃⌘S)")
+                Color.clear.frame(width: max(0, model.trafficRight - 4))
+                SidebarToggle()
             }
-            Text(title).font(.headline).lineLimit(1).truncationMode(.tail)
+            Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
             Button { model.palette = .conversations } label: { Image(systemName: "magnifyingglass") }
-                .buttonStyle(.borderless).help("Search conversations (⌘O)")
-            Button { model.showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
-                .buttonStyle(.borderless).help(model.showInspector ? "Hide the right pane (⌃⌘I)" : "Show the right pane (⌃⌘I)")
+                .buttonStyle(.borderless).help("Find in conversations (⌘F)")
+            if !model.showInspector {
+                Button { model.showInspector = true } label: { Image(systemName: "globe") }
+                    .buttonStyle(.borderless).help("Show Scope (⌃⌘I)")
+            }
         }
         .font(.system(size: 13))
-        .padding(.horizontal, 16)
-        .frame(height: 38)
+        .padding(.horizontal, 14)
+        .frame(height: model.headerHeight)
+        .dragsWindow()
     }
 }
 

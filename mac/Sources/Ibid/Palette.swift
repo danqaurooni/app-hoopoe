@@ -268,16 +268,16 @@ extension AppModel {
     func commandsSpec() -> PalSpec {
         let cmds: [(String, String, () -> PalResult)] = [
             ("New conversation", "plus", { self.newConversation(); return .close }),
-            ("Search conversations", "magnifyingglass", { self.switchPalette(.conversations) }),
+            ("Find in conversations", "magnifyingglass", { self.switchPalette(.conversations) }),
             ("Sources: search, add, remove, open", "books.vertical", { self.switchPalette(.sources(nil)) }),
-            ("Add to the environment…", "square.stack.3d.up", { self.switchPalette(.environment(nil)) }),
             ("Collections: add or remove", "tag", { self.switchPalette(.collections) }),
+            ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.environment("others")) }),
+            ("Add an instruction…", "sparkles", { self.switchPalette(.environment("instructions")) }),
             ("Attach a file…", "doc", { self.attachFiles(); return .close }),
             ("New persistent instruction…", "sparkles", { self.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Dictate", "mic", { self.dictate(); return .close }),
-            ("Show the environment", "square.stack.3d.up", { self.showInspector = true; return .close }),
-            ("Show citations", "quote.opening", { self.switchPalette(.sources(nil)) }),
+            ("Show Scope", "globe", { self.showInspector = true; return .close }),
             ("Show voices", "person.wave.2", { self.selectLeft(.voices); return .close }),
             ("Show contexts", "folder", { self.selectLeft(.contexts); return .close }),
             ("New voice", "person.wave.2", { self.selectLeft(.voices); self.newInLeftTab(); return .close }),
@@ -289,7 +289,7 @@ extension AppModel {
             ("Hotkeys (web app)", "keyboard", { self.selectLeft(.settings); self.showWeb("settings&tab=hotkeys", selection: "hotkeys"); return .close }),
             ("Activity log", "waveform.path.ecg", { self.selectLeft(.settings); self.showWeb("settings&tab=activity", selection: "activity"); return .close }),
             ("Snapshot", "externaldrive", { self.selectLeft(.settings); self.showWeb("settings&tab=snapshot", selection: "snapshot"); return .close }),
-            ("Report a problem", "flag", { self.selectLeft(.feedback); self.newInLeftTab(); return .close }),
+            ("Send feedback", "flag", { self.selectLeft(.feedback); self.newInLeftTab(); return .close }),
             ("Refresh Claude usage", "gauge.with.dots.needle.33percent", { Task { await self.loadUsage(force: true) }; return .close }),
         ]
         return PalSpec(placeholder: "Run a command", search: { q in
@@ -309,7 +309,7 @@ extension AppModel {
 
     func environmentSpec(_ only: String?) -> PalSpec {
         let titles = ["scope": "Scope", "contexts": "Other contexts", "instructions": "Persistent instructions", "attachments": "Attachments", "others": "Other conversations"]
-        return PalSpec(placeholder: only.map { "Add \(titles[$0]?.lowercased() ?? $0)" } ?? "Add to the environment: scope, collections, contexts, instructions, attachments, conversations",
+        return PalSpec(placeholder: only.map { "Add \(titles[$0]?.lowercased() ?? $0)" } ?? "Add to this conversation: scope, collections, contexts, instructions, attachments, conversations",
                        scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
             var out: [PalItem] = []
             func want(_ s: String) -> Bool { only == nil || only == s }
@@ -420,14 +420,24 @@ extension AppModel {
         let title = target.flatMap { t in contexts.first { $0.id == t }?.title }
         let where_ = title.map { "“\($0)”" } ?? "this conversation"
         func members() -> Set<String> { Set(target.flatMap { ctxItems[$0]?.items.map(\.key) } ?? []) }
+        // Everything this conversation already draws on: its contexts' sources and its collections' items.
+        let attachedContexts = env.filter { $0.type == "context" }.compactMap(\.id)
+        let attachedTags = env.filter { $0.type == "collection" }.compactMap(\.id)
+        func inConversation() -> Set<String> {
+            var keys = Set<String>()
+            for c in attachedContexts { keys.formUnion(ctxItems[c]?.items.map(\.key) ?? []) }
+            for t in attachedTags { keys.formUnion(colItems[t]?.map(\.key) ?? []) }
+            return keys
+        }
         func item(_ s: Source, _ section: String) -> PalItem {
             let inside = members().contains(s.key)
+            let attached = inside || inConversation().contains(s.key)
             var acts: [PalAction] = []
             if let t = target {
                 acts.append(PalAction(label: inside ? "Remove from \(where_)" : "Add to \(where_)", symbol: inside ? "minus" : "plus") {
                     await self.changeSources(t, inside ? ["remove": [s.key]] : ["add": [s.key]]); return .keep
                 })
-            } else if !inside {
+            } else if !attached {
                 acts.append(PalAction(label: "Add to this conversation", symbol: "plus") { await self.addSources([s.key]); return .keep })
             }
             acts += [PalAction(label: "Open the PDF", symbol: "doc.richtext") { self.openPDF(s.key); return .handled },
@@ -438,10 +448,12 @@ extension AppModel {
             let pages = s.pages.isEmpty ? "" : "p. " + s.pages.joined(separator: ", ")
             return PalItem(id: section + "|" + s.key, section: section, symbol: "book.closed", title: s.line,
                            sub: [s.via == "tag" ? "via collection" : "", pages].filter { !$0.isEmpty }.joined(separator: " · "),
-                           checked: inside, selKey: s.key, actions: acts)
+                           checked: attached, selKey: s.key, actions: acts)
         }
         return PalSpec(placeholder: "Search your library · /author: /year: /title: /collection: /type:", scope: "→ \(where_)", search: { q in
             if let t = target { await self.loadContextItems(t) }
+            for c in attachedContexts { await self.loadContextItems(c) }
+            for t in attachedTags { await self.loadCollectionItems(t) }
             let q = q.trimmingCharacters(in: .whitespaces)
             if q.isEmpty {
                 var out = self.citations.map { item($0, "Citations") }

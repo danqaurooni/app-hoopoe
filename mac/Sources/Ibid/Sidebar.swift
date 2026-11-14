@@ -1,56 +1,34 @@
 import AppKit
 import SwiftUI
 
-struct Wordmark: View {
-    private static let font: Font = {
-        for name in ["EB Garamond", "EBGaramond-Regular", "Hoefler Text", "Iowan Old Style"] where NSFont(name: name, size: 22) != nil {
-            return .custom(name, size: 22)
-        }
-        return .system(size: 22, design: .serif)
-    }()
-    var body: some View {
-        VStack(spacing: 4) {
-            Rectangle().frame(width: 64, height: 1)
-            (Text("Ibid") + Text(".").foregroundStyle(Color(red: 0.478, green: 0.165, blue: 0.141))).font(Self.font)
-            Rectangle().frame(width: 64, height: 1)
-        }
-        .foregroundStyle(.primary)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Ibid.")
-    }
-}
-
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @FocusState private var listFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            // The top row sits beside the window's traffic lights; its button hides this pane.
-            HStack {
-                Spacer()
-                Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
-                    .buttonStyle(.borderless).help("Hide the left pane (⌃⌘S)")
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 38)
-            if let label = model.leftTab.newLabel {
-                HStack {
+            // Level with the traffic lights: the pane toggle just past them; new (with its shortcut) on the right.
+            HStack(spacing: 8) {
+                Color.clear.frame(width: max(0, model.trafficRight - 4))
+                SidebarToggle()
+                Spacer(minLength: 4)
+                if let label = model.leftTab.newLabel {
                     Button { model.newInLeftTab() } label: {
                         HStack(spacing: 6) {
+                            if let k = newShortcut { Text(k).font(.caption).foregroundStyle(.secondary) }
                             Image(systemName: "plus")
-                            if model.leftTab == .conversations { Text("⌘N").font(.caption).foregroundStyle(.secondary) }
                         }
-                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .padding(.horizontal, 4).padding(.vertical, 2)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help(label)
-                    Spacer()
                 }
-                .padding(.horizontal, 10)
-                .padding(.bottom, 2)
             }
+            .font(.system(size: 13))
+            .padding(.trailing, 12)
+            .frame(height: model.headerHeight)
+            .dragsWindow()
             Group {
                 switch model.leftTab {
                 case .conversations: ConversationList()
@@ -82,8 +60,18 @@ struct Sidebar: View {
             .frame(maxWidth: .infinity)   // centred under the list
             .padding(.vertical, 6)
         }
+        .ignoresSafeArea(.container, edges: .top)
         .scrollContentBackground(.hidden)
         .background(Surface.pane.ignoresSafeArea())
+    }
+
+    private var newShortcut: String? {
+        switch model.leftTab {
+        case .conversations: "⌘N"
+        case .voices: "⇧⌘N"
+        case .contexts: "⌥⌘N"
+        default: nil
+        }
     }
 }
 
@@ -96,7 +84,8 @@ struct ConversationList: View {
 
     var body: some View {
         @Bindable var model = model
-        let selection = Binding<String?>(get: { model.currentID }, set: { if let id = $0, id != model.currentID { model.open(id) } })
+        let selection = Binding<String?>(get: { model.currentID ?? (model.screen == .chat ? newRowID : nil) },
+                                         set: { if let id = $0, id != newRowID, id != model.currentID { model.open(id) } })
         let numbered = model.numbered
         List(selection: selection) {
             if model.trashMode {
@@ -135,6 +124,9 @@ struct ConversationList: View {
                 }
                 Section(isExpanded: $recentsOpen) {
                     let rest = model.visible(false)
+                    if model.currentID == nil && model.screen == .chat {
+                        Text("New conversation").foregroundStyle(.secondary).tag(newRowID)
+                    }
                     if model.view.group.isEmpty {
                         ForEach(rest) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                     } else {
@@ -143,7 +135,7 @@ struct ConversationList: View {
                             ForEach(g.items) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                         }
                     }
-                    if rest.isEmpty && pinned.isEmpty { Text(model.view.voice == "*" ? "No conversations yet." : "No conversations in this voice.").foregroundStyle(.secondary) }
+                    if rest.isEmpty && pinned.isEmpty && model.currentID != nil { Text(model.view.voice == "*" ? "No conversations yet." : "No conversations in this voice.").foregroundStyle(.secondary) }
                 } header: {
                     HStack {
                         Text("Recents")
@@ -161,6 +153,8 @@ struct ConversationList: View {
         }
     }
 }
+
+private let newRowID = "__new"
 
 struct ViewMenu: View {
     @Environment(AppModel.self) private var model
@@ -273,6 +267,8 @@ struct VoiceList: View {
         List(selection: Binding<String?>(get: { model.webSelection }, set: { if let id = $0 { model.showWeb("voice&id=\(id)", selection: id) } })) {
             ForEach(model.voices) { v in
                 HStack { Text(v.name); Spacer(); Text("\(v.nWorks)").foregroundStyle(.secondary).font(.caption) }
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { model.showWeb("voice&id=\(v.id)", selection: v.id) })
                     .tag(v.id)
                     .contextMenu {
                         Button("Use in This Conversation") { model.setControl("voice", v.id) }
@@ -292,6 +288,8 @@ struct ContextList: View {
         List(selection: Binding<String?>(get: { model.webSelection }, set: { if let id = $0 { model.showWeb("context&id=\(id)", selection: id) } })) {
             ForEach(model.contexts) { w in
                 HStack { Text(w.title); Spacer(); Text("\(w.nItems)").foregroundStyle(.secondary).font(.caption) }
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded { model.showWeb("context&id=\(w.id)", selection: w.id) })
                     .tag(w.id)
                     .contextMenu {
                         let on = model.env.contains { $0.type == "context" && $0.id == w.id }

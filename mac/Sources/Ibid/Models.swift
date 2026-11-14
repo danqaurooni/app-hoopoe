@@ -324,8 +324,6 @@ enum LeftTab: String, CaseIterable, Identifiable {
     }
 }
 
-enum InspectorTab: String { case environment, sources }
-
 enum Screen: Equatable {
     case chat
     case web(String)  // an embedded page of the web app: "settings&tab=hotkeys", "voice&id=…"
