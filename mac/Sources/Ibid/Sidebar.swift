@@ -1,77 +1,74 @@
 import AppKit
 import SwiftUI
 
+/// Claude-style: the window controls; New, Search, Voices, Contexts; pinned and recent conversations; Trash at the bottom.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @FocusState private var listFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Level with the traffic lights: the pane toggle just past them; new (with its shortcut) on the right.
-            HStack(spacing: 8) {
-                Color.clear.frame(width: max(0, model.trafficRight - 4))
-                SidebarToggle()
-                Spacer(minLength: 4)
-                if let label = model.leftTab.newLabel {
-                    Button { model.newInLeftTab() } label: {
-                        HStack(spacing: 6) {
-                            if let k = newShortcut { Text(k).font(.caption).foregroundStyle(.secondary) }
-                            Image(systemName: "plus")
-                        }
-                        .padding(.horizontal, 4).padding(.vertical, 2)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(label)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Color.clear.frame(width: max(0, model.trafficRight - 2))
+                WindowControls()
+                Spacer(minLength: 0)
             }
-            .font(.system(size: 13))
-            .padding(.trailing, 12)
             .frame(height: model.headerHeight)
             .dragsWindow()
-            Group {
-                switch model.leftTab {
-                case .conversations: ConversationList()
-                case .voices: VoiceList()
-                case .contexts: ContextList()
-                case .settings: SettingsNav()
-                case .feedback: FeedbackNav()
-                }
+            VStack(spacing: 1) {
+                NavRow(symbol: "plus", title: "New conversation", shortcut: "⌘N",
+                       active: model.screen == .chat && model.currentID == nil && !model.trashMode) { model.newConversation() }
+                NavRow(symbol: "magnifyingglass", title: "Search", shortcut: "⌘F", active: false) { model.palette = .conversations }
+                NavRow(symbol: "person.wave.2", title: "Voices", shortcut: "⌃2", active: model.screen == .voices || model.isVoicePage) { model.showVoices() }
+                NavRow(symbol: "folder", title: "Contexts", shortcut: "⌃3", active: model.screen == .contexts || model.isContextPage) { model.showContexts() }
             }
-            // The list takes the keyboard whenever its tab is chosen: ↑↓ move through it at once; Esc goes to the question box.
-            .focused($listFocused)
-            .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
-            .onChange(of: model.leftTab) { listFocused = true }
-            .onChange(of: model.focusSidebar) { listFocused = true }
-            // Conversations, voices, contexts. Settings and feedback are in the status bar.
-            HStack(spacing: 2) {
-                ForEach([LeftTab.conversations, .voices, .contexts]) { t in
-                    Button { model.selectLeft(t) } label: {
-                        Image(systemName: t.symbol)
-                            .frame(width: 30, height: 24)
-                            .background(model.leftTab == t ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(t.title)
-                    .accessibilityLabel(t.title)
-                }
+            .padding(.horizontal, 10)
+            .padding(.top, 6)
+            .padding(.bottom, 4)
+            ConversationList()
+                // ↑↓ move through it whenever it has the keyboard; Esc goes to the question box.
+                .focused($listFocused)
+                .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
+                .onChange(of: model.focusSidebar) { listFocused = true }
+            NavRow(symbol: "trash", title: "Trash", shortcut: model.trashed.isEmpty ? nil : "\(model.trashed.count)", active: model.trashMode) {
+                model.archiveMode = false
+                model.trashMode.toggle()
             }
-            .frame(maxWidth: .infinity)   // centred under the list
+            .help("Deleted conversations, kept for 30 days")
+            .padding(.horizontal, 10)
             .padding(.vertical, 6)
         }
         .ignoresSafeArea(.container, edges: .top)
         .scrollContentBackground(.hidden)
         .background(Surface.pane.ignoresSafeArea())
     }
+}
 
-    private var newShortcut: String? {
-        switch model.leftTab {
-        case .conversations: "⌘N"
-        case .voices: "⇧⌘N"
-        case .contexts: "⌥⌘N"
-        default: nil
+/// A row at the top or bottom of the sidebar: an icon, a name, and its shortcut (or a count) on the right.
+struct NavRow: View {
+    let symbol: String
+    let title: String
+    let shortcut: String?
+    let active: Bool
+    let action: () -> Void
+    @Local private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).frame(width: 18)
+                Text(title)
+                Spacer(minLength: 4)
+                if let shortcut { Text(shortcut).font(.caption).foregroundStyle(.tertiary) }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(active ? Color.primary.opacity(0.1) : hover ? Color.primary.opacity(0.05) : .clear,
+                        in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
     }
 }
 
@@ -84,8 +81,9 @@ struct ConversationList: View {
 
     var body: some View {
         @Bindable var model = model
-        let selection = Binding<String?>(get: { model.currentID ?? (model.screen == .chat ? newRowID : nil) },
-                                         set: { if let id = $0, id != newRowID, id != model.currentID { model.open(id) } })
+        // Only a conversation on screen is chosen; on the Voices or Contexts page a click on any conversation opens it.
+        let selection = Binding<String?>(get: { model.screen == .chat ? (model.currentID ?? newRowID) : nil },
+                                         set: { if let id = $0, id != newRowID, id != model.currentID || model.screen != .chat { model.open(id) } })
         let numbered = model.numbered
         List(selection: selection) {
             if model.trashMode {
@@ -255,88 +253,5 @@ struct TrashRow: View {
                 if model.confirm("Delete “\(c.title)” for good?", "This can't be undone.") { model.purge(c.id) }
             }
         }
-    }
-}
-
-// MARK: - voices, contexts, settings, feedback
-
-struct VoiceList: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        List(selection: Binding<String?>(get: { model.webSelection }, set: { if let id = $0 { model.showWeb("voice&id=\(id)", selection: id) } })) {
-            ForEach(model.voices) { v in
-                HStack { Text(v.name); Spacer(); Text("\(v.nWorks)").foregroundStyle(.secondary).font(.caption) }
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded { model.showWeb("voice&id=\(v.id)", selection: v.id) })
-                    .tag(v.id)
-                    .contextMenu {
-                        Button("Use in This Conversation") { model.setControl("voice", v.id) }
-                        Button("Edit") { model.showWeb("voice&id=\(v.id)", selection: v.id) }
-                    }
-            }
-            if model.voices.isEmpty { Text("No voices yet. A voice answers in an author's manner, from their works.").foregroundStyle(.secondary) }
-        }
-        .listStyle(.sidebar)
-    }
-}
-
-struct ContextList: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        List(selection: Binding<String?>(get: { model.webSelection }, set: { if let id = $0 { model.showWeb("context&id=\(id)", selection: id) } })) {
-            ForEach(model.contexts) { w in
-                HStack { Text(w.title); Spacer(); Text("\(w.nItems)").foregroundStyle(.secondary).font(.caption) }
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded { model.showWeb("context&id=\(w.id)", selection: w.id) })
-                    .tag(w.id)
-                    .contextMenu {
-                        let on = model.env.contains { $0.type == "context" && $0.id == w.id }
-                        Button(on ? "Remove from This Conversation" : "Add to This Conversation") { model.toggle(Attachment(type: "context", id: w.id)) }
-                        Button("Edit Sources…") { model.palette = .sources(w.id) }
-                        Button("Rename…") { model.renameContext(w.id) }
-                        Divider()
-                        Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
-                    }
-            }
-            if model.contexts.isEmpty { Text("No contexts yet. A context is a named set of sources with its own memory.").foregroundStyle(.secondary) }
-        }
-        .listStyle(.sidebar)
-    }
-}
-
-struct SettingsNav: View {
-    @Environment(AppModel.self) private var model
-    private struct Pane: Identifiable { let id: String; let title: String; let symbol: String }
-    private let sections = [Pane(id: "appearance", title: "Appearance", symbol: "paintpalette"), Pane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
-                            Pane(id: "snapshot", title: "Snapshot", symbol: "externaldrive"), Pane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
-                            Pane(id: "activity", title: "Activity", symbol: "waveform.path.ecg")]
-
-    var body: some View {
-        List(selection: Binding<String?>(get: { model.webSelection }, set: { if let k = $0 { model.showWeb("settings&tab=\(k)", selection: k) } })) {
-            ForEach(sections) { s in Label(s.title, systemImage: s.symbol).tag(s.id) }
-        }
-        .listStyle(.sidebar)
-    }
-}
-
-struct FeedbackNav: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        List {
-            ForEach(model.reports) { r in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(r.text.split(separator: "\n").first.map(String.init) ?? "Report").lineLimit(2)
-                    Text(r.heading).font(.caption).foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
-                .onTapGesture { model.showWeb("feedback") }
-            }
-            if model.reports.isEmpty { Text("No reports yet.").foregroundStyle(.secondary) }
-        }
-        .listStyle(.sidebar)
-        .task { await model.loadReports() }
     }
 }

@@ -278,18 +278,18 @@ extension AppModel {
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Dictate", "mic", { self.dictate(); return .close }),
             ("Show Scope", "globe", { self.showInspector = true; return .close }),
-            ("Show voices", "person.wave.2", { self.selectLeft(.voices); return .close }),
-            ("Show contexts", "folder", { self.selectLeft(.contexts); return .close }),
-            ("New voice", "person.wave.2", { self.selectLeft(.voices); self.newInLeftTab(); return .close }),
-            ("New context…", "folder.badge.plus", { self.selectLeft(.contexts); self.newInLeftTab(); return .close }),
-            ("Show archived conversations", "archivebox", { self.selectLeft(.conversations); self.archiveMode = true; return .close }),
-            ("Show the trash", "trash", { self.selectLeft(.conversations); self.trashMode = true; return .close }),
+            ("Show voices", "person.wave.2", { self.showVoices(); return .close }),
+            ("Show contexts", "folder", { self.showContexts(); return .close }),
+            ("New voice", "person.wave.2", { self.newVoice(); return .close }),
+            ("New context…", "folder.badge.plus", { self.newContext(); return .close }),
+            ("Show archived conversations", "archivebox", { self.screen = .chat; self.trashMode = false; self.archiveMode = true; return .close }),
+            ("Show the trash", "trash", { self.archiveMode = false; self.trashMode = true; return .close }),
             ("Empty the trash", "trash", { if self.confirm("Empty the trash?", "This can't be undone.") { self.emptyTrash() }; return .close }),
-            ("Settings", "gearshape", { self.selectLeft(.settings); return .close }),
-            ("Hotkeys (web app)", "keyboard", { self.selectLeft(.settings); self.showWeb("settings&tab=hotkeys", selection: "hotkeys"); return .close }),
-            ("Activity log", "waveform.path.ecg", { self.selectLeft(.settings); self.showWeb("settings&tab=activity", selection: "activity"); return .close }),
-            ("Snapshot", "externaldrive", { self.selectLeft(.settings); self.showWeb("settings&tab=snapshot", selection: "snapshot"); return .close }),
-            ("Send feedback", "flag", { self.selectLeft(.feedback); self.newInLeftTab(); return .close }),
+            ("Settings", "gearshape", { self.showSettings(); return .close }),
+            ("Hotkeys (web app)", "keyboard", { self.showSettings("hotkeys"); return .close }),
+            ("Activity log", "waveform.path.ecg", { self.showSettings("activity"); return .close }),
+            ("Snapshot", "externaldrive", { self.showSettings("snapshot"); return .close }),
+            ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
             ("Refresh Claude usage", "gauge.with.dots.needle.33percent", { Task { await self.loadUsage(force: true) }; return .close }),
         ]
         return PalSpec(placeholder: "Run a command", search: { q in
@@ -334,7 +334,7 @@ extension AppModel {
                 }
                 if q.isEmpty || self.matches(q, "new context") {
                     out.append(PalItem(id: "ctx:new", section: "Other contexts", symbol: "plus", title: "New context…", sub: "A named set of sources, with its own memory",
-                                       actions: [PalAction(label: "Create", symbol: "plus") { self.selectLeft(.contexts); self.newInLeftTab(); return .close }]))
+                                       actions: [PalAction(label: "Create", symbol: "plus") { self.newContext(); return .close }]))
                 }
             }
             if want("instructions") {

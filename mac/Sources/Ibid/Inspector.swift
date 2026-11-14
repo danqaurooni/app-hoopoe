@@ -10,7 +10,7 @@ struct Inspector: View {
     var body: some View {
         let collections = model.env.filter { a in a.type == "collection" || (a.type == "context" && model.contexts.contains { $0.id == a.id }) }
         VStack(spacing: 0) {
-            // Level with the traffic lights; × closes the pane, the globe in the middle pane brings it back.
+            // × closes the pane; the globe in the header brings it back.
             HStack {
                 Text("Scope").font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -19,8 +19,7 @@ struct Inspector: View {
             }
             .font(.system(size: 13))
             .padding(.horizontal, 14)
-            .frame(height: model.headerHeight)
-            .dragsWindow()
+            .frame(height: 36)
             List(selection: $selection) {
                 Section {
                     ForEach([Attachment.library, .web, .vault], id: \.key) { a in
@@ -53,8 +52,7 @@ struct Inspector: View {
                 if let s = selection, let a = model.env.first(where: { $0.key == s }) { model.remove(a); selection = nil }
             }
         }
-        .ignoresSafeArea(.container, edges: .top)
-        .background(Surface.pane.ignoresSafeArea())
+        .background(Surface.pane)
     }
 
     private func act() -> KeyPress.Result {

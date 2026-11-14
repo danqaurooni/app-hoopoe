@@ -292,41 +292,26 @@ struct VaultNote: Decodable, Hashable {
     var why: String?
 }
 
-struct FeedbackReport: Decodable, Identifiable, Hashable {
-    let id: String
-    var heading: String
-    var text: String
-}
-
 // MARK: - UI state
 
-enum LeftTab: String, CaseIterable, Identifiable {
-    case conversations, voices, contexts, settings, feedback
-    var id: String { rawValue }
-    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-    var symbol: String {
-        switch self {
-        case .conversations: return "bubble.left"
-        case .voices: return "person.wave.2"
-        case .contexts: return "folder"
-        case .settings: return "gearshape"
-        case .feedback: return "flag"
-        }
-    }
-    var newLabel: String? {
-        switch self {
-        case .conversations: return "New conversation"
-        case .voices: return "New voice"
-        case .contexts: return "New context"
-        case .feedback: return "New report"
-        case .settings: return nil
-        }
-    }
+/// A page of Settings, shown in the Settings window.
+struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
+let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
+                     SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
+                     SettingsPane(id: "snapshot", title: "Snapshot", symbol: "externaldrive"),
+                     SettingsPane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
+                     SettingsPane(id: "activity", title: "Activity", symbol: "waveform.path.ecg")]
+
+/// One stop in the back/forward history: a conversation (nil = the new one) or a page.
+enum Nav: Equatable {
+    case conversation(String?)
+    case page(Screen)
 }
 
 enum Screen: Equatable {
     case chat
-    case web(String)  // an embedded page of the web app: "settings&tab=hotkeys", "voice&id=…"
+    case voices, contexts  // the lists of voices and of contexts
+    case web(String)       // an embedded page of the web app: "voice&id=…", "context&id=…", "newvoice", "newcontext"
 }
 
 enum PaletteKind: Identifiable, Hashable {

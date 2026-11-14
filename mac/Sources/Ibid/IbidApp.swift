@@ -36,15 +36,15 @@ struct IbidCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
-        // Mac-standard: Settings ⌘,  New ⌘N  Open ⌘O  Find ⌘F  Back ⌘[  Toggle Sidebar ⌃⌘S  Toggle Inspector ⌃⌘I.
+        // Mac-standard: Settings ⌘,  New ⌘N  Open ⌘O  Find ⌘F  Back ⌘[  Forward ⌘]  Toggle Sidebar ⌃⌘S.
         // ⌘1–⌘9 open the conversations the list numbers while ⌘ is held (handled in RootView, not as menu items).
         CommandGroup(replacing: .appSettings) {
-            Button("Settings…") { model.selectLeft(.settings) }.keyboardShortcut(",")
+            Button("Settings…") { model.showSettings() }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
             Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
-            Button("New Voice…") { model.selectLeft(.voices); model.newInLeftTab() }.keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("New Context…") { model.selectLeft(.contexts); model.newInLeftTab() }.keyboardShortcut("n", modifiers: [.command, .option])
+            Button("New Voice…") { model.newVoice() }.keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("New Context…") { model.newContext() }.keyboardShortcut("n", modifiers: [.command, .option])
             Divider()
             Button("Open Conversation…") { model.palette = .conversations }.keyboardShortcut("o")
         }
@@ -52,16 +52,21 @@ struct IbidCommands: Commands {
             Button("Find in Conversations…") { model.palette = .conversations }.keyboardShortcut("f")
         }
         SidebarCommands()
-        InspectorCommands()
+        CommandGroup(after: .sidebar) {
+            Button(model.showInspector ? "Hide Scope" : "Show Scope") { model.showInspector.toggle() }
+                .keyboardShortcut("i", modifiers: [.command, .control])
+        }
         CommandMenu("Go") {
-            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut("p")
-            Button("Back") { model.cycleRecent() }.keyboardShortcut("[")
+            Button("Back") { model.goBack() }.keyboardShortcut("[").disabled(!model.canGoBack)
+            Button("Forward") { model.goForward() }.keyboardShortcut("]").disabled(!model.canGoForward)
             Divider()
-            Button("Conversations") { model.selectLeft(.conversations); model.focusSidebar += 1 }.keyboardShortcut("1", modifiers: .control)
-            Button("Voices") { model.selectLeft(.voices); model.focusSidebar += 1 }.keyboardShortcut("2", modifiers: .control)
-            Button("Contexts") { model.selectLeft(.contexts); model.focusSidebar += 1 }.keyboardShortcut("3", modifiers: .control)
-            Button("Archived Conversations") { model.selectLeft(.conversations); model.archiveMode = true }
-            Button("Trash") { model.selectLeft(.conversations); model.trashMode = true }
+            Button("Conversations") { model.screen = .chat; model.focusSidebar += 1 }.keyboardShortcut("1", modifiers: .control)
+            Button("Voices") { model.showVoices() }.keyboardShortcut("2", modifiers: .control)
+            Button("Contexts") { model.showContexts() }.keyboardShortcut("3", modifiers: .control)
+            Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }
+            Button("Trash") { model.archiveMode = false; model.trashMode = true }
+            Divider()
+            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut("p")
         }
         CommandMenu("Conversation") {
             Button("Add Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
@@ -81,8 +86,8 @@ struct IbidCommands: Commands {
                 .keyboardShortcut(.delete, modifiers: .command).disabled(model.currentID == nil)
         }
         CommandGroup(replacing: .help) {
-            Button("Send Feedback…") { model.selectLeft(.feedback); model.newInLeftTab() }
-            Button("Your Feedback Reports") { model.selectLeft(.feedback) }
+            Button("Send Feedback…") { model.showFeedback(new: true) }
+            Button("Your Feedback Reports") { model.showFeedback(new: false) }
         }
     }
 }
@@ -94,7 +99,8 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
-        // The status bar sits under all three columns, across the window's full width; the columns end above it.
+        // Left: the sidebar, full height. Right of it: one header across the middle and Scope, then the two side by side.
+        // The status bar runs under everything, the window's full width.
         VStack(spacing: 0) {
             NavigationSplitView(columnVisibility: $model.columns) {
                 Sidebar()
@@ -102,18 +108,20 @@ struct RootView: View {
                     .toolbar(removing: .sidebarToggle)
             } detail: {
                 MainView()
-                    .inspector(isPresented: $model.showInspector) {
-                        Inspector()
-                            .inspectorColumnWidth(min: 260, ideal: 320, max: 480)
-                    }
             }
             Divider()
             StatusBar()
         }
-        .overlay(alignment: .topTrailing) { NoticesView().padding(12) }
+        .overlay(alignment: .topTrailing) { NoticesView().padding(.top, model.headerHeight + 8).padding(.trailing, 12) }
         .sheet(item: $model.palette) { kind in PaletteView(kind: kind).environment(model) }
         .sheet(item: $model.instructionDraft) { d in InstructionEditor(draft: d).environment(model) }
         .sheet(item: $model.citePreview) { c in CitePreviewView(cite: c).environment(model) }
+        .sheet(isPresented: Binding(get: { model.settingsTab != nil }, set: { if !$0 { model.settingsTab = nil } })) {
+            SettingsWindow().environment(model)
+        }
+        .sheet(isPresented: Binding(get: { model.feedbackPage != nil }, set: { if !$0 { model.feedbackPage = nil } })) {
+            FeedbackWindow().environment(model)
+        }
         .tint(model.accent)
         .fontDesign(model.fontDesign)
         .font(.system(size: model.fontSize))
@@ -123,20 +131,20 @@ struct RootView: View {
                 model.cmdChanged(e.modifierFlags.contains(.command))
                 return e
             }
-            // ↑↓ anywhere that isn't a text field or a list: move through the left pane's list.
             _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+                let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
+                let sheetOpen = model.palette != nil || model.instructionDraft != nil || model.citePreview != nil || model.feedbackPage != nil
                 // ⌘1–⌘9: the conversations numbered in the list.
-                if e.modifierFlags.intersection([.command, .option, .control, .shift]) == .command, model.palette == nil,
+                if mods == .command, !sheetOpen, model.settingsTab == nil,
                    let ch = e.charactersIgnoringModifiers, let n = Int(ch), (1...9).contains(n) {
                     model.openNumbered(n); return nil
                 }
-                guard e.keyCode == 125 || e.keyCode == 126,
-                      e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-                      model.palette == nil, model.instructionDraft == nil, model.citePreview == nil else { return e }
+                // ↑↓ anywhere that isn't a text field or a list: move through what the window shows.
+                guard e.keyCode == 125 || e.keyCode == 126, mods.isEmpty, !sheetOpen else { return e }
                 let fr = NSApp.keyWindow?.firstResponder
                 if fr is NSTextView || fr is NSTableView || fr is NSOutlineView { return e }   // typing, or a list that moves itself
                 if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK"), model.webTyping { return e }
-                model.moveInLeftList(e.keyCode == 125 ? 1 : -1)
+                model.moveWithArrows(e.keyCode == 125 ? 1 : -1)
                 return nil
             }
         }
@@ -145,66 +153,101 @@ struct RootView: View {
     }
 }
 
+/// The middle and Scope under one opaque header.
 struct MainView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage("scopeWidth") private var scopeWidth = 300.0
+    @Local private var dragStart: Double? = nil
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(title: model.screen == .chat ? (model.current?.title ?? "") : model.leftTab.title)
-            content
+            PaneHeader()
+            Divider()
+            HStack(spacing: 0) {
+                content
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Surface.middle)
+                if model.showInspector {
+                    Divider()
+                        .overlay {
+                            // Drag the divider to resize Scope.
+                            Color.clear.frame(width: 8).contentShape(Rectangle())
+                                .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+                                .gesture(DragGesture()
+                                    .onChanged { g in
+                                        let start = dragStart ?? scopeWidth
+                                        dragStart = start
+                                        scopeWidth = min(480, max(240, start - g.translation.width))
+                                    }
+                                    .onEnded { _ in dragStart = nil })
+                        }
+                    Inspector()
+                        .frame(width: scopeWidth)
+                        .transition(.move(edge: .trailing))
+                }
+            }
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(Surface.middle.ignoresSafeArea())
+        .animation(.snappy(duration: 0.2), value: model.showInspector)
     }
 
     @ViewBuilder private var content: some View {
         switch model.screen {
         case .chat:
             ChatView()
+        case .voices:
+            VoicesPage()
+        case .contexts:
+            ContextsPage()
         case .web(let embed):
             if let url = model.webURL(embed) {
-                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.selectLeft(.conversations) },
-                        onTyping: { model.webTyping = $0 })
+                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.closePage() }, onTyping: { model.webTyping = $0 })
             } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView()
             }
         }
     }
 }
 
-/// The left-pane toggle, always just past the traffic lights (in the left pane, or here when it is hidden).
-struct SidebarToggle: View {
+/// The pane toggle and back/forward, just past the traffic lights: in the sidebar, or in the header when the sidebar is hidden.
+struct WindowControls: View {
     @Environment(AppModel.self) private var model
     var body: some View {
-        Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
-            .buttonStyle(.borderless)
-            .help(model.columns == .detailOnly ? "Show the left pane (⌃⌘S)" : "Hide the left pane (⌃⌘S)")
+        HStack(spacing: 10) {
+            Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
+                .help(model.columns == .detailOnly ? "Show the sidebar (⌃⌘S)" : "Hide the sidebar (⌃⌘S)")
+            Button { model.goBack() } label: { Image(systemName: "chevron.left") }
+                .disabled(!model.canGoBack).help("Back (⌘[)")
+            Button { model.goForward() } label: { Image(systemName: "chevron.right") }
+                .disabled(!model.canGoForward).help("Forward (⌘])")
+        }
+        .buttonStyle(.borderless)
+        .font(.system(size: 13))
     }
 }
 
-/// The top of the middle pane, level with the traffic lights: the title, search, and the globe that brings back Scope.
+/// One opaque header across the middle and Scope, level with the traffic lights: the title, and the globe for Scope.
 struct PaneHeader: View {
     @Environment(AppModel.self) private var model
-    let title: String
 
     var body: some View {
         HStack(spacing: 12) {
             if model.columns == .detailOnly {
-                Color.clear.frame(width: max(0, model.trafficRight - 4))
-                SidebarToggle()
+                Color.clear.frame(width: max(0, model.trafficRight - 2))
+                WindowControls()
             }
-            Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+            Text(model.screenTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
-            Button { model.palette = .conversations } label: { Image(systemName: "magnifyingglass") }
-                .buttonStyle(.borderless).help("Find in conversations (⌘F)")
-            if !model.showInspector {
-                Button { model.showInspector = true } label: { Image(systemName: "globe") }
-                    .buttonStyle(.borderless).help("Show Scope (⌃⌘I)")
+            Button { model.showInspector.toggle() } label: {
+                Image(systemName: "globe").foregroundStyle(model.showInspector ? model.accent : .secondary)
             }
+            .buttonStyle(.borderless)
+            .help(model.showInspector ? "Hide Scope (⌃⌘I)" : "Show Scope (⌃⌘I)")
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)
         .frame(height: model.headerHeight)
+        .background(Surface.middle)
         .dragsWindow()
     }
 }

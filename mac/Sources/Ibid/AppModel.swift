@@ -25,7 +25,6 @@ final class AppModel {
     var voices: [Voice] = []
     var prompts: [Prompt] = []
     var tags: [TagInfo]?
-    var reports: [FeedbackReport] = []
     var colItems: [String: [Source]] = [:]
     var ctxItems: [String: ContextItems] = [:]
 
@@ -42,20 +41,21 @@ final class AppModel {
     var draft = ""
 
     // interface
-    var leftTab: LeftTab = .conversations
     var trashMode = false
     var archiveMode = false
     var archiveRowShown = false
     var view = ViewOptions()
     var screen: Screen = .chat
-    var webSelection: String?
+    var settingsTab: String?          // the Settings window is open on this pane
+    var feedbackPage: String?         // the Feedback window is open on this page
+    var history: [Nav] = [.conversation(nil)]
+    var historyIndex = 0
     var showInspector = true
     var pendingQuery = ""   // what the next palette opens with
     var palette: PaletteKind?
     var instructionDraft: InstructionDraft?
     var citePreview: CitePreview?
     var cmdHeld = false
-    var mru: [String] = []
     var focusAsk = 0
     var focusSidebar = 0
     var columns: NavigationSplitViewVisibility = .all
@@ -118,10 +118,6 @@ final class AppModel {
     func loadPrompts() async {
         guard let api else { return }
         if let list = try? await api.get("/api/prompts", as: [Prompt].self) { prompts = list }
-    }
-    func loadReports() async {
-        guard let api else { return }
-        if let list = try? await api.get("/api/feedback", as: [FeedbackReport].self) { reports = list }
     }
     func loadTags() async -> [TagInfo] {
         if let tags { return tags }
@@ -194,7 +190,7 @@ final class AppModel {
     }
     /// The first nine conversations as the list shows them: ⌘1–⌘9.
     var numbered: [String] {
-        if leftTab != .conversations || trashMode { return [] }
+        if trashMode { return [] }
         // Folded sections hide their conversations, so they get no numbers.
         let d = UserDefaults.standard
         let pinnedOpen = d.object(forKey: "pinnedOpen") as? Bool ?? true, recentsOpen = d.object(forKey: "recentsOpen") as? Bool ?? true
@@ -209,15 +205,15 @@ final class AppModel {
 
     // MARK: - opening and making conversations
 
-    func open(_ id: String) {
+    func open(_ id: String, record: Bool = true) {
         guard let c = conversations.first(where: { $0.id == id }) else { return }
+        if record { remember(.conversation(id)) }
         currentID = id
         env = c.context
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
         screen = .chat
-        mru.removeAll { $0 == id }; mru.insert(id, at: 0)
         Task {
             guard let api else { return }
             do {
@@ -228,15 +224,69 @@ final class AppModel {
         }
     }
 
-    func newConversation() {
+    func newConversation(record: Bool = true) {
+        if record { remember(.conversation(nil)) }
         currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []
-        screen = .chat; leftTab = .conversations; trashMode = false
+        screen = .chat; trashMode = false
         focusAsk += 1
     }
 
-    func cycleRecent() {
-        guard mru.count > 1 else { notify("No other conversation opened yet."); return }
-        open(mru[1])
+    // MARK: - back and forward
+
+    /// Where you are now goes into the history; anything ahead of it is dropped, as in a browser.
+    private func remember(_ n: Nav) {
+        if history.indices.contains(historyIndex), history[historyIndex] == n { return }
+        history = Array(history.prefix(historyIndex + 1)) + [n]
+        if history.count > 200 { history.removeFirst(history.count - 200) }
+        historyIndex = history.count - 1
+    }
+    var canGoBack: Bool { historyIndex > 0 }
+    var canGoForward: Bool { historyIndex < history.count - 1 }
+    func goBack() { if canGoBack { historyIndex -= 1; visit(history[historyIndex]) } }
+    func goForward() { if canGoForward { historyIndex += 1; visit(history[historyIndex]) } }
+    private func visit(_ n: Nav) {
+        switch n {
+        case .conversation(let id):
+            if let id, conversations.contains(where: { $0.id == id && !$0.isDeleted }) { open(id, record: false) }
+            else if id == nil { newConversation(record: false) }
+            else { history.remove(at: historyIndex); historyIndex = max(0, historyIndex - 1); notify("That conversation is gone.") }
+        case .page(let s):
+            screen = s
+        }
+    }
+
+    // MARK: - pages and windows
+
+    /// Voices, Contexts, a voice, a context: in the middle pane.
+    func go(_ s: Screen) { remember(.page(s)); screen = s }
+    func showVoices() { go(.voices) }
+    func showContexts() { go(.contexts) }
+    func openVoice(_ id: String) { go(.web("voice&id=\(id)")) }
+    func openContext(_ id: String) { go(.web("context&id=\(id)")) }
+    func newVoice() { go(.web("newvoice")) }
+    func newContext() { go(.web("newcontext")) }
+    /// Esc on an embedded page: back to the list it came from.
+    func closePage() {
+        guard case .web(let e) = screen else { return }
+        go(e.contains("voice") ? .voices : .contexts)
+    }
+    func showSettings(_ tab: String = "appearance") { settingsTab = tab }
+    func showFeedback(new: Bool) {
+        feedbackPage = new ? "feedback&new=\(UUID().uuidString.prefix(6))" : "feedback"
+    }
+    var isVoicePage: Bool { if case .web(let e) = screen { return e.hasPrefix("voice&id=") || e == "newvoice" }; return false }
+    var isContextPage: Bool { if case .web(let e) = screen { return e.hasPrefix("context&id=") || e == "newcontext" }; return false }
+    /// The middle pane's title.
+    var screenTitle: String {
+        switch screen {
+        case .chat: return current?.title ?? ""
+        case .voices: return "Voices"
+        case .contexts: return "Contexts"
+        case .web(let e):
+            if e.hasPrefix("voice&id=") { return voiceName(String(e.dropFirst(9))) }
+            if e.hasPrefix("context&id=") { let id = String(e.dropFirst(11)); return contexts.first { $0.id == id }?.title ?? "Context" }
+            return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
+        }
     }
 
     func patch(_ id: String, _ fields: [String: Any]) async {
@@ -302,9 +352,12 @@ final class AppModel {
                     switch ev["type"] as? String ?? "" {
                     case "conversation":
                         if let id = ev["id"] as? String {
-                            if currentID == sentFrom { currentID = id }
+                            if currentID == sentFrom {
+                                currentID = id
+                                // The new conversation's place in the history now has its id.
+                                if history.indices.contains(historyIndex), history[historyIndex] == .conversation(nil) { history[historyIndex] = .conversation(id) }
+                            }
                             convID = id; busyIn = id
-                            mru.removeAll { $0 == id }; mru.insert(id, at: 0)
                             await loadConversations()
                         }
                     case "controls":
@@ -588,36 +641,15 @@ final class AppModel {
         }
     }
 
-    // MARK: - left pane and embedded pages
+    // MARK: - embedded pages
 
-    func selectLeft(_ t: LeftTab) {
-        // A new tab starts with nothing chosen, so the first click on any row opens it.
-        if t != leftTab, t == .voices || t == .contexts { webSelection = nil }
-        leftTab = t; trashMode = false
-        switch t {
-        case .settings: showWeb("settings&tab=appearance", selection: "appearance")
-        case .feedback: showWeb("feedback", selection: "feedback"); Task { await loadReports() }
-        case .conversations: screen = .chat
-        default: break
-        }
-    }
-    func showWeb(_ embed: String, selection: String? = nil) { screen = .web(embed); webSelection = selection }
-    func newInLeftTab() {
-        switch leftTab {
-        case .conversations: newConversation()
-        case .voices: showWeb("newvoice")
-        case .contexts: showWeb("newcontext")
-        case .feedback: showWeb("feedback&new=\(UUID().uuidString.prefix(6))")
-        case .settings: break
-        }
-    }
     func webURL(_ embed: String) -> URL? {
         guard let api else { return nil }
         return URL(string: "/?t=\(api.token.urlQuery)&embed=\(embed)", relativeTo: api.base)?.absoluteURL
     }
     /// The embedded web page changed something: refresh what the native views show.
     func webChanged() {
-        Task { await reloadAll(); await loadReports(); await loadAppearance(); ctxItems = [:]; colItems = [:] }
+        Task { await reloadAll(); await loadAppearance(); ctxItems = [:]; colItems = [:] }
     }
 
     /// Accent colour, colour mode and interface font, as chosen in Settings → Appearance.
@@ -656,19 +688,20 @@ final class AppModel {
         return (pinned + (view.group.isEmpty ? rest : grouped(rest).flatMap(\.items))).map(\.id)
     }
 
-    /// ↑↓ when no list or text field has the keyboard: move through the left pane's list.
-    func moveInLeftList(_ d: Int) {
+    /// ↑↓ when no list or text field has the keyboard: move through what the window shows —
+    /// the Settings panes, the voices or contexts beside the one open, or the conversations.
+    func moveWithArrows(_ d: Int) {
         func step(_ ids: [String], _ current: String?, _ go: (String) -> Void) {
             guard !ids.isEmpty else { return }
             let i = current.flatMap { ids.firstIndex(of: $0) } ?? (d > 0 ? -1 : ids.count)
             go(ids[max(0, min(ids.count - 1, i + d))])
         }
-        switch leftTab {
-        case .conversations: step(listedConversations, currentID) { open($0) }
-        case .settings: step(["appearance", "hotkeys", "snapshot", "index", "activity"], webSelection) { showWeb("settings&tab=\($0)", selection: $0) }
-        case .voices: step(voices.map(\.id), webSelection) { showWeb("voice&id=\($0)", selection: $0) }
-        case .contexts: step(contexts.map(\.id), webSelection) { showWeb("context&id=\($0)", selection: $0) }
-        case .feedback: break
+        if let t = settingsTab { step(settingsPanes.map(\.id), t) { settingsTab = $0 }; return }
+        switch screen {
+        case .chat: step(listedConversations, currentID) { open($0) }
+        case .web(let e) where e.hasPrefix("voice&id="): step(voices.map(\.id), String(e.dropFirst(9))) { openVoice($0) }
+        case .web(let e) where e.hasPrefix("context&id="): step(contexts.map(\.id), String(e.dropFirst(11))) { openContext($0) }
+        default: break
         }
     }
 

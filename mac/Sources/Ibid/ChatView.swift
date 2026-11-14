@@ -270,7 +270,7 @@ struct SettingsMenu: View {
                 ForEach(model.voices) { v in Text(v.name).tag(v.id) }
             }
             .pickerStyle(.inline)
-            Button("New Voice…") { model.selectLeft(.voices); model.newInLeftTab() }
+            Button("New Voice…") { model.newVoice() }
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
