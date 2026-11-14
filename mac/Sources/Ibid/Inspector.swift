@@ -22,7 +22,7 @@ struct Inspector: View {
                 ForEach([Attachment.library, .web, .vault], id: \.key) { a in
                     let l = model.label(a)
                     Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
-                        Label { VStack(alignment: .leading, spacing: 1) { Text(l.title); Text(l.sub).font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: l.symbol) }
+                        Label(l.title, systemImage: l.symbol)
                     }
                     .toggleStyle(.switch)
                     .controlSize(.small)
@@ -44,12 +44,13 @@ struct Inspector: View {
             if !memory.isEmpty {
                 Section(isExpanded: $memoryOpen) {
                     ForEach(memory) { m in MemoryRow(m: m).tag("mem:" + m.id) }
-                } header: { Text("Memory \(memory.count)") }
+                } header: { Text("Memory") }
             }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(Surface.pane.ignoresSafeArea())
+        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 38) }   // level with the middle pane's title
         // Keyboard: ↑↓ move, Space or ↵ switches a scope or opens an item, ⌫ removes it from this conversation.
         .onKeyPress(.space) { act() }
         .onKeyPress(.return) { act() }
@@ -82,7 +83,7 @@ struct Inspector: View {
 
     private func header(_ title: String, _ n: Int, add: @escaping () -> Void) -> some View {
         HStack {
-            Text(n > 0 ? "\(title) \(n)" : title)
+            Text(title)
             Spacer()
             Button(action: add) { Image(systemName: "plus") }
                 .buttonStyle(.borderless)

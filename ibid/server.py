@@ -128,6 +128,9 @@ class Controls(BaseModel):
 
 class Appearance(BaseModel):
     accent: str | None = None
+    font: str | None = None
+    theme: str | None = None
+    font_size: str | None = None
     notices: str | None = None
 
 
@@ -1142,7 +1145,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "notices": {"right": "top-right", "left": "top-left"}.get(settings.get("notices"), settings.get("notices")) or "top-right", "library_defaults": settings.get("library_defaults") or {},
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "notices": {"right": "top-right", "left": "top-left"}.get(settings.get("notices"), settings.get("notices")) or "top-right", "library_defaults": settings.get("library_defaults") or {},
                 "web_defaults": settings.get("web_defaults") or {}}
 
     @app.post("/api/appearance")
@@ -1151,6 +1154,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", body.accent):
                 raise HTTPException(400, "Use a colour like #2f6fed.")
             settings.save(accent=body.accent.lower())
+        if body.theme is not None:
+            if body.theme not in ("light", "dark", "system"):
+                raise HTTPException(400, "The colour mode is light, dark or system.")
+            settings.save(theme=body.theme)
+        if body.font is not None:
+            if body.font not in ("system", "serif", "rounded", "mono"):
+                raise HTTPException(400, "The interface font is system, serif, rounded or mono.")
+            settings.save(font=body.font)
+        if body.font_size is not None:
+            if body.font_size not in ("small", "medium", "large"):
+                raise HTTPException(400, "The text size is small, medium or large.")
+            settings.save(font_size=body.font_size)
         if body.notices is not None:
             if body.notices not in ("top-left", "top-center", "top-right", "middle-center"):
                 raise HTTPException(400, "Notices go top-left, top-center, top-right or middle-center.")
@@ -1186,8 +1201,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/pick")
     async def pick_path(body: PickIn):
-        if body.kind not in ("folder", "file"):
-            raise HTTPException(400, "kind is folder or file")
+        if body.kind not in ("folder", "file", "vault"):
+            raise HTTPException(400, "kind is folder, file or vault")
         if platform.system() != "Darwin":
             raise HTTPException(501, "The Finder chooser works on macOS only; type the path instead.")
         try:

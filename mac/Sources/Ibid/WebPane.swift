@@ -7,8 +7,9 @@ struct WebPane: NSViewRepresentable {
     let url: URL
     let onChange: () -> Void
     var onClose: () -> Void = {}
+    var onTyping: (Bool) -> Void = { _ in }
 
-    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange, onClose: onClose) }
+    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange, onClose: onClose, onTyping: onTyping) }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -35,11 +36,19 @@ struct WebPane: NSViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let onChange: () -> Void
         let onClose: () -> Void
+        let onTyping: (Bool) -> Void
         var loaded: URL?
-        init(onChange: @escaping () -> Void, onClose: @escaping () -> Void) { self.onChange = onChange; self.onClose = onClose }
+        init(onChange: @escaping () -> Void, onClose: @escaping () -> Void, onTyping: @escaping (Bool) -> Void) {
+            self.onChange = onChange; self.onClose = onClose; self.onTyping = onTyping
+        }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            if (message.body as? String) == "close" { onClose() } else { onChange() }
+            switch message.body as? String {
+            case "close": onClose()
+            case "typing": onTyping(true)
+            case "idle": onTyping(false)
+            default: onChange()
+            }
         }
 
         // zotero://, obsidian:// and web links open in their own apps.

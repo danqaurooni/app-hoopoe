@@ -55,7 +55,22 @@
       <button class="tab" data-pane="feedback"><i data-i="flag"></i>Feedback</button>
     </div>
     <div class="pane on" id="pane-appearance">
+      <h2>Colour mode</h2>
+      <div style="display:flex;gap:16px;flex-wrap:wrap" id="themeBox">
+        <label class="chk"><input type="radio" name="itheme" value="light"> Light</label>
+        <label class="chk"><input type="radio" name="itheme" value="dark"> Dark</label>
+        <label class="chk"><input type="radio" name="itheme" value="system"> Match the system</label></div>
       <h2>Accent colour</h2><div class="swatches" id="swatches"></div>
+      <h2>Interface font</h2>
+      <div style="display:flex;gap:16px;flex-wrap:wrap" id="fontBox">
+        <label class="chk"><input type="radio" name="ifont" value="system"> System</label>
+        <label class="chk"><input type="radio" name="ifont" value="serif"> Serif</label>
+        <label class="chk"><input type="radio" name="ifont" value="rounded"> Rounded</label>
+        <label class="chk"><input type="radio" name="ifont" value="mono"> Monospaced</label></div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:8px" id="sizeBox">
+        <label class="chk"><input type="radio" name="isize" value="small"> Small</label>
+        <label class="chk"><input type="radio" name="isize" value="medium"> Medium</label>
+        <label class="chk"><input type="radio" name="isize" value="large"> Large</label></div>
       <h2>Notices</h2>
       <div style="display:flex;gap:16px;flex-wrap:wrap" id="nposBox"></div>
       <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px">

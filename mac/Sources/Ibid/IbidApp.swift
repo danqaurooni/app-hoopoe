@@ -13,6 +13,8 @@ struct IbidApp: App {
                 .frame(minWidth: 920, minHeight: 560)
                 .task { await model.start() }
         }
+        .windowStyle(.hiddenTitleBar)
+        .windowBackgroundDragBehavior(.enabled)   // drag the window by any empty background
         .commands { IbidCommands(model: model) }
     }
 }
@@ -95,9 +97,10 @@ struct RootView: View {
         @Bindable var model = model
         // The status bar sits under all three columns, across the window's full width; the columns end above it.
         VStack(spacing: 0) {
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: $model.columns) {
                 Sidebar()
                     .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 400)
+                    .toolbar(removing: .sidebarToggle)
             } detail: {
                 MainView()
                     .inspector(isPresented: $model.showInspector) {
@@ -112,10 +115,24 @@ struct RootView: View {
         .sheet(item: $model.palette) { kind in PaletteView(kind: kind).environment(model) }
         .sheet(item: $model.instructionDraft) { d in InstructionEditor(draft: d).environment(model) }
         .sheet(item: $model.citePreview) { c in CitePreviewView(cite: c).environment(model) }
+        .tint(model.accent)
+        .fontDesign(model.fontDesign)
+        .font(.system(size: model.fontSize))
         .onAppear {
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
                 return e
+            }
+            // ↑↓ anywhere that isn't a text field or a list: move through the left pane's list.
+            _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+                guard e.keyCode == 125 || e.keyCode == 126,
+                      e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+                      model.palette == nil, model.instructionDraft == nil, model.citePreview == nil else { return e }
+                let fr = NSApp.keyWindow?.firstResponder
+                if fr is NSTextView || fr is NSTableView || fr is NSOutlineView { return e }   // typing, or a list that moves itself
+                if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK"), model.webTyping { return e }
+                model.moveInLeftList(e.keyCode == 125 ? 1 : -1)
+                return nil
             }
         }
         .onChange(of: model.showInspector) { _, v in UserDefaults.standard.set(v, forKey: "showInspector") }
@@ -127,11 +144,11 @@ struct MainView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        content
-            // One white surface from the title bar down, like Finder's file area: no grey band or step under the title.
-            .toolbarBackground(Color(nsColor: .textBackgroundColor), for: .windowToolbar)
-            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-            .background(Color(nsColor: .textBackgroundColor))
+        VStack(spacing: 0) {
+            PaneHeader(title: model.screen == .chat ? (model.current?.title ?? "New conversation") : model.leftTab.title)
+            content
+        }
+        .background(Surface.middle.ignoresSafeArea())
     }
 
     @ViewBuilder private var content: some View {
@@ -140,12 +157,38 @@ struct MainView: View {
             ChatView()
         case .web(let embed):
             if let url = model.webURL(embed) {
-                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.selectLeft(.conversations) })
+                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.selectLeft(.conversations) },
+                        onTyping: { model.webTyping = $0 })
                     .navigationTitle(model.leftTab.title)
             } else {
                 ProgressView()
             }
         }
+    }
+}
+
+/// The top of the middle pane: the title, and the buttons that open the panes and search.
+struct PaneHeader: View {
+    @Environment(AppModel.self) private var model
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 10) {
+            if model.columns == .detailOnly {
+                Color.clear.frame(width: 64)   // room for the window's traffic lights
+                Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
+                    .buttonStyle(.borderless).help("Show the left pane (⌃⌘S)")
+            }
+            Text(title).font(.headline).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 8)
+            Button { model.palette = .conversations } label: { Image(systemName: "magnifyingglass") }
+                .buttonStyle(.borderless).help("Search conversations (⌘O)")
+            Button { model.showInspector.toggle() } label: { Image(systemName: "sidebar.right") }
+                .buttonStyle(.borderless).help(model.showInspector ? "Hide the right pane (⌃⌘I)" : "Show the right pane (⌃⌘I)")
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 16)
+        .frame(height: 38)
     }
 }
 

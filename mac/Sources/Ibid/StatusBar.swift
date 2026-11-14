@@ -36,7 +36,7 @@ struct StatusBar: View {
         .font(.caption)
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(.bar)
+        .background(Surface.pane)
     }
 
     private func barButton(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {

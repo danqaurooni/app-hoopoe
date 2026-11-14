@@ -366,10 +366,15 @@ class Maintenance:
                                                           ("publish", "Refresh the read copy")], run)
 
 
+OBSIDIAN_ICLOUD = Path.home() / "Library" / "Mobile Documents" / "iCloud~md~obsidian" / "Documents"
+
+
 def pick(kind: str) -> str | None:
     """Native macOS chooser via AppleScript. Returns a POSIX path, or None if cancelled."""
+    start = f' default location (POSIX file "{OBSIDIAN_ICLOUD}")' if OBSIDIAN_ICLOUD.is_dir() else ""
     prompt = {"folder": 'choose folder with prompt "Export the index snapshot to:"',
-              "file": 'choose file with prompt "Choose an index snapshot (.cqsnap):"'}[kind]
+              "file": 'choose file with prompt "Choose an index snapshot (.cqsnap):"',
+              "vault": f'choose folder with prompt "Choose your Obsidian vault (the folder that holds .obsidian):"{start}'}[kind]
     script = f'tell application (path to frontmost application as text) to POSIX path of ({prompt})'
     p = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
     if p.returncode != 0:

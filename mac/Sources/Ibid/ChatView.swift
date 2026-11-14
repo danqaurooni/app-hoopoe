@@ -36,12 +36,7 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity)
         }
         .navigationTitle(model.current?.title ?? "New conversation")
-        .background(Color(nsColor: .textBackgroundColor))   // Finder-white, not the window's grey
-        .toolbar {
-            ToolbarItem {
-                Button { model.palette = .conversations } label: { Image(systemName: "magnifyingglass") }.help("Search conversations (⌘O)")
-            }
-        }
+
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
@@ -83,7 +78,7 @@ struct MessageRow: View {
                 Text(message.content)
                     .textSelection(.enabled)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 18))
+                    .background(model.accent, in: RoundedRectangle(cornerRadius: 18))
                     .foregroundStyle(.white)
             }
         } else {
@@ -207,7 +202,7 @@ struct Composer: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 26, height: 26)
-                        .background(Circle().fill(canSend ? Color.accentColor : Color.secondary.opacity(0.4)))
+                        .background(Circle().fill(canSend ? model.accent : Color.secondary.opacity(0.4)))
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
@@ -215,7 +210,7 @@ struct Composer: View {
             }
         }
         .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 8)
-        .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 16))
+        .background(Surface.field, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.12)))
         .onChange(of: model.focusAsk) { focused = true }
         .onAppear { focused = true }

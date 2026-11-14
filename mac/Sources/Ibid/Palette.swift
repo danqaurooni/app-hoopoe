@@ -168,6 +168,7 @@ struct PaletteView: View {
 }
 
 struct PalRow: View {
+    @Environment(AppModel.self) private var model
     let item: PalItem
     let on: Bool
     let picked: Bool
@@ -177,7 +178,7 @@ struct PalRow: View {
         HStack(spacing: 10) {
             if selectable {
                 Image(systemName: picked ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(picked ? Color.accentColor : .secondary)
+                    .foregroundStyle(picked ? model.accent : .secondary)
             }
             Image(systemName: item.symbol).frame(width: 20).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
@@ -186,10 +187,10 @@ struct PalRow: View {
             }
             Spacer(minLength: 8)
             if !item.accessory.isEmpty { Text(item.accessory).font(.caption).foregroundStyle(.secondary) }
-            if item.checked { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+            if item.checked { Image(systemName: "checkmark").foregroundStyle(model.accent) }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(on ? Color.primary.opacity(0.08) : picked ? Color.accentColor.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .background(on ? Color.primary.opacity(0.08) : picked ? model.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7))
     }
 }
 

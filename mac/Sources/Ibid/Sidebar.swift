@@ -26,6 +26,14 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // The top row sits beside the window's traffic lights; its button hides this pane.
+            HStack {
+                Spacer()
+                Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
+                    .buttonStyle(.borderless).help("Hide the left pane (⌃⌘S)")
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 38)
             if let label = model.leftTab.newLabel {
                 HStack {
                     Button { model.newInLeftTab() } label: {
@@ -74,6 +82,8 @@ struct Sidebar: View {
             .frame(maxWidth: .infinity)   // centred under the list
             .padding(.vertical, 6)
         }
+        .scrollContentBackground(.hidden)
+        .background(Surface.pane.ignoresSafeArea())
     }
 }
 
@@ -181,7 +191,7 @@ struct ViewMenu: View {
             Button("Trash") { model.trashMode = true }
         } label: {
             Image(systemName: "line.3.horizontal.decrease")
-                .foregroundStyle(filtered ? Color.accentColor : .secondary)
+                .foregroundStyle(filtered ? model.accent : .secondary)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)

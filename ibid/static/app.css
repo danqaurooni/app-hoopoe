@@ -5,9 +5,12 @@
   --shadow:0 18px 50px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.08);--radius:10px;
   --leftw:270px;--rightw:330px;
 }
-@media (prefers-color-scheme:dark){:root{
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#1c1c1e;--side:#232325;--text:#f2f2f7;--muted:#98989d;--line:#38383a;--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.1);
-  --them:#3a3a3c;--them-text:#f2f2f7;--field:#2c2c2e;--warn:#ff9f0a;--err:#ff6961;--ok:#30d158;--shadow:0 18px 50px rgba(0,0,0,.55)}}
+  --them:#3a3a3c;--them-text:#f2f2f7;--field:#2c2c2e;--warn:#ff9f0a;--err:#ff6961;--ok:#30d158;--shadow:0 18px 50px rgba(0,0,0,.55);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#1c1c1e;--side:#232325;--text:#f2f2f7;--muted:#98989d;--line:#38383a;--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.1);
+  --them:#3a3a3c;--them-text:#f2f2f7;--field:#2c2c2e;--warn:#ff9f0a;--err:#ff6961;--ok:#30d158;--shadow:0 18px 50px rgba(0,0,0,.55);color-scheme:dark}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Vazirmatn",sans-serif;
@@ -422,3 +425,7 @@ input.sw:checked::after{left:14px}
 /* embedded in the native app: the main area only */
 body.embed{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
 body.embed #left,body.embed #right,body.embed .rz,body.embed #foot,body.embed .topbar{display:none}
+/* inside the Mac app: the off-white of its middle pane */
+body.embed{--bg:#fbfbf9;background:var(--bg)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body.embed{--bg:#1c1c1e}}
+:root[data-theme="dark"] body.embed{--bg:#1c1c1e}

@@ -740,6 +740,28 @@ function renderSwatches() {
   $("swatches").innerHTML = ACCENTS.map(([n, h]) => `<button class="sw ${h === S.accent ? "on" : ""}" data-tip="${n}" aria-label="${n}" style="background:${h}" onclick="setAccent('${h}')"></button>`).join("") +
     `<label class="chk" style="margin-left:6px">Custom <input type="color" value="${S.accent}" onchange="setAccent(this.value)" style="width:28px;height:24px;border:0;background:none;padding:0"></label>`;
 }
+const FONTS = {system: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif', serif: '"New York", "Iowan Old Style", Georgia, serif',
+  rounded: 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif', mono: 'ui-monospace, "SF Mono", Menlo, monospace'};
+const SIZES = {small: "13px", medium: "14px", large: "16px"};
+function applyTheme(t) {
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  document.querySelectorAll('#themeBox input').forEach(i => i.checked = i.value === (t || "system"));
+  S.theme = t || "system";
+}
+$("themeBox").addEventListener("change", async e => { applyTheme(e.target.value); try { await api("/api/appearance", {method: "POST", body: JSON.stringify({theme: e.target.value}), quiet: true}); } catch (x) { errN(x.message); } });
+function applyFont(f, size) {
+  document.body.style.fontFamily = FONTS[f] || FONTS.system;
+  document.body.style.fontSize = SIZES[size] || SIZES.medium;
+  document.querySelectorAll('#fontBox input').forEach(i => i.checked = i.value === (f || "system"));
+  document.querySelectorAll('#sizeBox input').forEach(i => i.checked = i.value === (size || "medium"));
+  S.font = f || "system"; S.fontSize = size || "medium";
+}
+async function setFont(change) {
+  applyFont(change.font ?? S.font, change.font_size ?? S.fontSize);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); } catch (e) { errN(e.message); }
+}
+$("fontBox").addEventListener("change", e => setFont({font: e.target.value}));
+$("sizeBox").addEventListener("change", e => setFont({font_size: e.target.value}));
 async function setAccent(h) { applyAccent(h); try { await api("/api/appearance", {method: "POST", body: JSON.stringify({accent: h}), quiet: true}); } catch (e) { errN(e.message); } }
 const NPOS = [["top-left", "Top left"], ["top-center", "Top center"], ["top-right", "Top right"], ["middle-center", "Middle center"]];
 function applyNotices(pos) {
@@ -1745,7 +1767,8 @@ async function loadIndexSettings() {
       const input = s.options && s.kind === "choice"
         ? `<select class="f" id="set-${s.key}">${s.options.map(o => `<option ${o === s.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
         : `<input class="f" id="set-${s.key}" value="${esc(s.value)}" ${s.options ? `list="opts-${s.key}"` : ""}>${s.options ? `<datalist id="opts-${s.key}">${s.options.map(o => `<option>${o}</option>`).join("")}</datalist>` : ""}`;
-      return `<div class="setting"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${input}</div>`;
+      const pick = s.kind === "path" ? `<button class="btn" type="button" onclick="pickInto('set-${s.key}', '${s.key === "VAULT_DIR" ? "vault" : "folder"}')">${icon("folder", 14)}Choose…</button>` : "";
+      return `<div class="setting"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${s.kind === "path" ? `<div style="display:flex;gap:6px;min-width:0">${input.replace('<input class="f"', '<input class="f" readonly')}${pick}</div>` : input}</div>`;
     }).join("") + `<div style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
     S.idxOrig = Object.fromEntries((d.settings || []).map(s => [s.key, s.value ?? ""])); S.idxRb = Object.fromEntries((d.settings || []).map(s => [s.key, s.needs_rebuild]));
     $("slist").oninput = $("slist").onchange = idxDirty;
@@ -1754,6 +1777,12 @@ async function loadIndexSettings() {
 async function loadIndexStatus() {
   const pre = $("istatus"); pre.style.display = ""; pre.textContent = "Reading the whole index… (the rest of the app keeps working)";
   try { pre.textContent = (await api("/api/index/status", {quiet: true})).text; } catch (e) { pre.textContent = e.message; }
+}
+async function pickInto(id, kind) {
+  try {
+    const r = await api("/api/pick", {method: "POST", body: JSON.stringify({kind})});
+    if (r.path) { $(id).value = r.path.replace(/\/$/, ""); idxDirty(); }
+  } catch (e) { errN(e.message); }
 }
 const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && $("set-" + k).value !== S.idxOrig[k]);
 function idxDirty() { const n = idxChanged().length; $("idxSave").disabled = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
@@ -2019,7 +2048,7 @@ function showPeek(a) {
   S.prefs.notices_mode = S.prefs.notices_mode || "minimal";
   applyLayout();
   setupResizers(); paintKeys();
-  try { const a = await api("/api/appearance", {quiet: true}); applyAccent(a.accent); applyNotices(a.notices); } catch (e) { applyAccent(S.accent); applyNotices("top-right"); }
+  try { const a = await api("/api/appearance", {quiet: true}); applyAccent(a.accent); applyNotices(a.notices); applyFont(a.font, a.font_size); applyTheme(a.theme); } catch (e) { applyAccent(S.accent); applyNotices("top-right"); }
   await status(); await Promise.all([loadVoices(), loadContexts(), loadPrompts()]); await loadConvs();
   newConv(); inspTab("env"); renderLeft(); loadUsage(); setInterval(() => loadUsage(), 300000);
   // The native Mac app shows Settings and Feedback from here: ?embed=settings[&tab=hotkeys] or ?embed=feedback
@@ -2027,6 +2056,9 @@ function showPeek(a) {
   if (embed) {
     const P = new URLSearchParams(location.search), id = P.get("id");
     document.body.classList.add("embed");
+    const typing = () => { const a = document.activeElement; return !!a && (a.matches("input:not([type=radio]):not([type=checkbox]), textarea, select, [contenteditable=true]")); };
+    addEventListener("focusin", () => { try { window.webkit.messageHandlers.ibid.postMessage(typing() ? "typing" : "idle"); } catch (x) {} });
+    addEventListener("focusout", () => setTimeout(() => { try { window.webkit.messageHandlers.ibid.postMessage(typing() ? "typing" : "idle"); } catch (x) {} }, 0));
     // Esc, with nothing open on the page, takes the Mac app back to your conversations.
     addEventListener("keydown", e => { if (e.key === "Escape" && !S.modals.length && !e.defaultPrevented) { try { window.webkit.messageHandlers.ibid.postMessage("close"); } catch (x) {} } });
     if (embed === "settings") { leftTab("settings"); if (P.get("tab")) showSettings(P.get("tab")); }

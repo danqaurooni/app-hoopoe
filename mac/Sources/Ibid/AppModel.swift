@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// Everything the window shows, and every action, in one place. All of it runs on the main thread;
@@ -57,6 +58,11 @@ final class AppModel {
     var mru: [String] = []
     var focusAsk = 0
     var focusSidebar = 0
+    var columns: NavigationSplitViewVisibility = .all
+    var webTyping = false            // a text field in an embedded page has the keyboard
+    var accent: Color = .accentColor // from Settings → Appearance
+    var fontDesign: Font.Design = .default
+    var fontSize: CGFloat = 13
 
     init() {
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
@@ -78,6 +84,7 @@ final class AppModel {
             return
         }
         await reloadAll()
+        await loadAppearance()
         await refreshStatus()
         await loadUsage()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await refreshStatus() } }
@@ -606,7 +613,48 @@ final class AppModel {
     }
     /// The embedded web page changed something: refresh what the native views show.
     func webChanged() {
-        Task { await reloadAll(); await loadReports(); ctxItems = [:]; colItems = [:] }
+        Task { await reloadAll(); await loadReports(); await loadAppearance(); ctxItems = [:]; colItems = [:] }
+    }
+
+    /// Accent colour, colour mode and interface font, as chosen in Settings → Appearance.
+    func loadAppearance() async {
+        guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
+        if let hex = a["accent"] as? String, let c = Color(hex: hex) { accent = c }
+        switch a["theme"] as? String {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
+        let designs: [String: Font.Design] = ["serif": .serif, "rounded": .rounded, "mono": .monospaced]
+        let sizes: [String: CGFloat] = ["small": 12, "large": 15]
+        fontDesign = designs[a["font"] as? String ?? ""] ?? .default
+        fontSize = sizes[a["font_size"] as? String ?? ""] ?? 13
+    }
+
+    func toggleSidebar() { columns = columns == .detailOnly ? .all : .detailOnly }
+
+    /// The conversations in the order the list shows them.
+    var listedConversations: [String] {
+        if trashMode { return trashed.map(\.id) }
+        let pinned = archiveMode ? [] : visible(true)
+        let rest = archiveMode ? visible(nil) : visible(false)
+        return (pinned + (view.group.isEmpty ? rest : grouped(rest).flatMap(\.items))).map(\.id)
+    }
+
+    /// ↑↓ when no list or text field has the keyboard: move through the left pane's list.
+    func moveInLeftList(_ d: Int) {
+        func step(_ ids: [String], _ current: String?, _ go: (String) -> Void) {
+            guard !ids.isEmpty else { return }
+            let i = current.flatMap { ids.firstIndex(of: $0) } ?? (d > 0 ? -1 : ids.count)
+            go(ids[max(0, min(ids.count - 1, i + d))])
+        }
+        switch leftTab {
+        case .conversations: step(listedConversations, currentID) { open($0) }
+        case .settings: step(["appearance", "hotkeys", "snapshot", "index", "activity"], webSelection) { showWeb("settings&tab=\($0)", selection: $0) }
+        case .voices: step(voices.map(\.id), webSelection) { showWeb("voice&id=\($0)", selection: $0) }
+        case .contexts: step(contexts.map(\.id), webSelection) { showWeb("context&id=\($0)", selection: $0) }
+        case .feedback: break
+        }
     }
 
     func cmdChanged(_ down: Bool) {
