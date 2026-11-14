@@ -241,7 +241,15 @@ def update(app: bool = True, server: bool = True) -> int:
             finally:
                 subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"])
             print(f"Mac app: {dmg.stem.replace('Ibid-', '')} installed in /Applications.")
-            subprocess.run(["open", "/Applications/Ibid.app"])
+            # Register the fresh copy with Launch Services first: opening it at once can fail with error -609.
+            subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                            "-f", "/Applications/Ibid.app"], capture_output=True)
+            for attempt in range(3):
+                time.sleep(1 + attempt)
+                if subprocess.run(["open", "/Applications/Ibid.app"], capture_output=True).returncode == 0:
+                    break
+            else:
+                print("Open Ibid. from /Applications (macOS didn't let it start straight after the install).")
     return 0
 
 
