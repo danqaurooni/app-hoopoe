@@ -61,6 +61,7 @@ struct Inspector: View {
                 .buttonStyle(.borderless)
                 .help("Add")
         }
+        .padding(.trailing, 8)   // keeps + clear of the pane's edge and scroller
     }
 }
 

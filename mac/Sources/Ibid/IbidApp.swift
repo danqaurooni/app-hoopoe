@@ -23,7 +23,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // Like other Mac apps: closing the window (⌘W) keeps Ibid. running; the Dock icon brings it back; ⌘Q quits.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { ServerManager.shared.stopIfOurs() }
     }
@@ -33,9 +34,19 @@ struct IbidCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        // The standard Mac commands: Settings ⌘,  New ⌘N  Find ⌘F  Back ⌘[  Toggle Sidebar ⌃⌘S  Toggle Inspector ⌃⌘I
+        // (Edit's ⌘Z ⌘X ⌘C ⌘V ⌘A, Window's ⌘M ⌘W, and ⌘H ⌘Q come with every SwiftUI app).
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { model.selectLeft(.settings) }.keyboardShortcut(",")
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
         }
+        CommandGroup(after: .textEditing) {
+            Button("Find in Conversations…") { model.palette = .conversations }.keyboardShortcut("f")
+        }
+        SidebarCommands()
+        InspectorCommands()
         CommandMenu("Go") {
             Button("Search Conversations…") { model.palette = .conversations }.keyboardShortcut("o")
             Button("Command Palette…") { model.palette = .commands }.keyboardShortcut("p")
@@ -45,13 +56,12 @@ struct IbidCommands: Commands {
             Divider()
             Button("Citations…") { model.palette = .sources(nil) }
                 .keyboardShortcut("c", modifiers: [.command, .option])
-            Button(model.showInspector ? "Hide the Right Pane" : "Show the Right Pane") { model.showInspector.toggle() }
-                .keyboardShortcut("r", modifiers: [.command, .control])
             Divider()
             ForEach(1..<10, id: \.self) { n in
                 Button("Conversation \(n)") { model.openNumbered(n) }
                     .keyboardShortcut(KeyEquivalent(Character(String(n))), modifiers: .command)
             }
+            Button("Back to the Previous Conversation") { model.cycleRecent() }.keyboardShortcut("[")
             Button("Previous Conversation") { model.cycleRecent() }.keyboardShortcut(.tab, modifiers: .control)
             Divider()
             Button("Conversations") { model.selectLeft(.conversations) }
@@ -81,19 +91,20 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView {
-            Sidebar()
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 400)
-        } detail: {
-            MainView()
-                .inspector(isPresented: $model.showInspector) {
-                    Inspector()
-                        .inspectorColumnWidth(min: 260, ideal: 320, max: 480)
-                }
-        }
-        // The status bar spans the window's full width, under all three columns.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) { Divider(); StatusBar() }
+        // The status bar sits under all three columns, across the window's full width; the columns end above it.
+        VStack(spacing: 0) {
+            NavigationSplitView {
+                Sidebar()
+                    .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 400)
+            } detail: {
+                MainView()
+                    .inspector(isPresented: $model.showInspector) {
+                        Inspector()
+                            .inspectorColumnWidth(min: 260, ideal: 320, max: 480)
+                    }
+            }
+            Divider()
+            StatusBar()
         }
         .overlay(alignment: .topTrailing) { NoticesView().padding(12) }
         .sheet(item: $model.palette) { kind in PaletteView(kind: kind).environment(model) }

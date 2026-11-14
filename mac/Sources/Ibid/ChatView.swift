@@ -36,7 +36,6 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity)
         }
         .navigationTitle(model.current?.title ?? "New conversation")
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .toolbar {
             ToolbarItem {
                 Button { model.palette = .conversations } label: { Image(systemName: "magnifyingglass") }.help("Search conversations (⌘O)")
@@ -241,15 +240,10 @@ struct SettingsMenu: View {
             .pickerStyle(.inline)
             Button("New Voice…") { model.selectLeft(.voices); model.newInLeftTab() }
         } label: {
-            HStack(spacing: 4) {
-                if !c.voice.isEmpty { Image(systemName: "person.wave.2"); Text(model.voiceName(c.voice)); Text("·").foregroundStyle(.secondary) }
-                Text(Controls.label("depth", c.depth))
-                Text("·").foregroundStyle(.secondary)
-                Text(Controls.label("length", c.length))
-                Text("·").foregroundStyle(.secondary)
-                Text(Controls.label("language", c.language))
-            }
-            .font(.callout)
+            // A Mac menu shows only one text in its label, so the settings go in one string.
+            Text(([c.voice.isEmpty ? nil : model.voiceName(c.voice)] + [Controls.label("depth", c.depth), Controls.label("length", c.length),
+                   Controls.label("language", c.language)]).compactMap { $0 }.joined(separator: " · "))
+                .font(.callout)
         }
         .menuStyle(.borderlessButton)
         .fixedSize()

@@ -521,8 +521,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     def claude_token() -> str:
         try:
+            # The first time, macOS asks whether to allow this; give the person time to click "Always Allow".
             p = subprocess.run(["security", "find-generic-password", "-s", "Claude Code-credentials", "-w"],
-                               capture_output=True, text=True, timeout=10)
+                               capture_output=True, text=True, timeout=90)
             if p.returncode == 0 and p.stdout.strip():
                 return json.loads(p.stdout)["claudeAiOauth"]["accessToken"]
         except (FileNotFoundError, subprocess.TimeoutExpired, ValueError, KeyError):
