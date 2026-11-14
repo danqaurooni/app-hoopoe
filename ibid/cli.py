@@ -6,6 +6,7 @@ import asyncio
 import importlib.metadata as md
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -14,6 +15,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from . import __version__
 from .config import SETTINGS_PATH, Settings
 
 
@@ -167,6 +169,69 @@ async def ask(settings: Settings, workspace: str, question: str, depth: str, lan
     return 0
 
 
+REPO = "danqaurooni/ibid"
+SRC = Path.home() / ".local" / "share" / "ibid" / "src"
+
+
+def update(app: bool = True) -> int:
+    """Brings Ibid. up to date from GitHub: the server (this command and its code) and the Mac app."""
+    import signal
+    import tempfile
+    gh = shutil.which("gh") or next((p for p in ("/opt/homebrew/bin/gh", "/usr/local/bin/gh") if os.path.exists(p)), None)
+    if not gh:
+        print("Ibid. updates from its private GitHub repository through GitHub's gh tool. Install it and sign in once:\n"
+              "  brew install gh && gh auth login\nthen run  ibid update  again.")
+        return 1
+    if subprocess.run([gh, "auth", "status"], capture_output=True).returncode != 0:
+        print("gh isn't signed in to GitHub. Run  gh auth login  once, then  ibid update  again.")
+        return 1
+    subprocess.run([gh, "auth", "setup-git"], capture_output=True)  # lets git use gh's sign-in
+    before = __version__
+    # 1. The server: a clone of the repository, refreshed, then installed as usual.
+    if (SRC / ".git").exists():
+        r = subprocess.run(["git", "-C", str(SRC), "pull", "--ff-only", "-q"])
+    else:
+        SRC.parent.mkdir(parents=True, exist_ok=True)
+        r = subprocess.run([gh, "repo", "clone", REPO, str(SRC), "--", "-q"])
+    if r.returncode != 0:
+        print(f"Couldn't fetch {REPO} from GitHub (see above).")
+        return 1
+    # A running server keeps the old code; stop it (the Mac app starts the new one when it opens).
+    info = Path.home() / ".config" / "ibid" / "server.json"
+    try:
+        os.kill(json.loads(info.read_text())["pid"], signal.SIGTERM)
+        print("Stopped the running server.")
+    except (OSError, ValueError, KeyError):
+        pass
+    if subprocess.run(["bash", str(SRC / "install.sh")], cwd=SRC).returncode != 0:
+        print("The server's install failed (see above).")
+        return 1
+    new = re.search(r'version = "([^"]+)"', (SRC / "pyproject.toml").read_text())
+    print(f"Server: {before} → {new.group(1) if new else '?'}")
+    # 2. The Mac app: the newest disk image from the repository's releases, copied into /Applications.
+    if app and sys.platform == "darwin":
+        with tempfile.TemporaryDirectory() as tmp:
+            if subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Ibid-*.dmg", "--dir", tmp, "--clobber"]).returncode != 0:
+                print("Couldn't download the Mac app (see above). The server is updated.")
+                return 1
+            dmg = next(Path(tmp).glob("Ibid-*.dmg"))
+            mnt = Path(tmp) / "mnt"
+            subprocess.run(["hdiutil", "attach", str(dmg), "-nobrowse", "-quiet", "-mountpoint", str(mnt)], check=True)
+            try:
+                running = subprocess.run(["pgrep", "-x", "Ibid"], capture_output=True).returncode == 0
+                if running:
+                    subprocess.run(["osascript", "-e", 'tell application id "local.ibid.app" to quit'], capture_output=True)
+                shutil.rmtree("/Applications/Ibid.app", ignore_errors=True)
+                subprocess.run(["cp", "-R", str(mnt / "Ibid.app"), "/Applications/"], check=True)
+                # Downloaded by gh rather than a browser, it carries no quarantine mark; clear one just in case.
+                subprocess.run(["xattr", "-dr", "com.apple.quarantine", "/Applications/Ibid.app"], capture_output=True)
+            finally:
+                subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"])
+            print(f"Mac app: {dmg.stem.replace('Ibid-', '')} installed in /Applications.")
+            subprocess.run(["open", "/Applications/Ibid.app"])
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="ibid")
     sub = ap.add_subparsers(dest="cmd")
@@ -183,6 +248,8 @@ def main(argv=None) -> int:
     a.add_argument("--scope", default="workspace", choices=["workspace", "library", "web"])
     a.add_argument("--length", default="paragraph", choices=["sentence", "paragraph", "multi"])
     sub.add_parser("rebuild-cache", help="rebuild the local database from the synced records")
+    u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
+    u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
     args = ap.parse_args(argv)
     settings = Settings()
     if args.cmd == "serve":
@@ -192,6 +259,8 @@ def main(argv=None) -> int:
     elif args.cmd == "ask":
         return asyncio.run(ask(settings, args.workspace, args.question, args.depth, args.language, args.scope,
                                  args.length))
+    elif args.cmd == "update":
+        return update(app=not args.server_only)
     elif args.cmd == "rebuild-cache":
         from .records import Store
         n = Store(settings["data_dir"], settings["sync_dir"]).rebuild()

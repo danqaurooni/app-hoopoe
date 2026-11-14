@@ -119,3 +119,11 @@ Conversations, workspaces and memory are small files in the synced folder's `rec
 ## The Mac app
 
 A native SwiftUI version lives in `mac/`. Build and install it with `bash mac/build-app.sh --install` (macOS 15+, Xcode or the Command Line Tools). It uses the same local server as the web app, so everything is shared. See `mac/README.md`.
+
+## Updating
+
+```
+ibid update
+```
+
+Fetches the newest Ibid. from GitHub (`danqaurooni/ibid`), reinstalls the server, and replaces the Mac app in /Applications with the newest release. `--server-only` leaves the app alone. It needs GitHub's `gh` tool, signed in once: `brew install gh && gh auth login`.
