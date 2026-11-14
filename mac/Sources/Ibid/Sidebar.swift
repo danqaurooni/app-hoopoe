@@ -22,6 +22,7 @@ struct Wordmark: View {
 
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
+    @FocusState private var listFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -42,13 +43,20 @@ struct Sidebar: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 2)
             }
-            switch model.leftTab {
-            case .conversations: ConversationList()
-            case .voices: VoiceList()
-            case .contexts: ContextList()
-            case .settings: SettingsNav()
-            case .feedback: FeedbackNav()
+            Group {
+                switch model.leftTab {
+                case .conversations: ConversationList()
+                case .voices: VoiceList()
+                case .contexts: ContextList()
+                case .settings: SettingsNav()
+                case .feedback: FeedbackNav()
+                }
             }
+            // The list takes the keyboard whenever its tab is chosen: ↑↓ move through it at once; Esc goes to the question box.
+            .focused($listFocused)
+            .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
+            .onChange(of: model.leftTab) { listFocused = true }
+            .onChange(of: model.focusSidebar) { listFocused = true }
             // Conversations, voices, contexts. Settings and feedback are in the status bar.
             HStack(spacing: 2) {
                 ForEach([LeftTab.conversations, .voices, .contexts]) { t in
@@ -62,9 +70,8 @@ struct Sidebar: View {
                     .help(t.title)
                     .accessibilityLabel(t.title)
                 }
-                Spacer()
             }
-            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity)   // centred under the list
             .padding(.vertical, 6)
         }
     }

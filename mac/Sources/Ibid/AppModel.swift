@@ -56,6 +56,7 @@ final class AppModel {
     var cmdHeld = false
     var mru: [String] = []
     var focusAsk = 0
+    var focusSidebar = 0
 
     init() {
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }

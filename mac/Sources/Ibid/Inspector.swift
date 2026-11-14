@@ -9,6 +9,7 @@ struct Inspector: View {
     @AppStorage("env.attachments") private var attachmentsOpen = true
     @AppStorage("env.others") private var othersOpen = true
     @AppStorage("env.memory") private var memoryOpen = true
+    @Local private var selection: String? = nil
 
     var body: some View {
         let instructions = model.env.filter { $0.type == "prompt" }
@@ -16,7 +17,7 @@ struct Inspector: View {
         let others = model.env.filter { $0.type == "conversation" }
         let collections = model.env.filter { a in a.type == "collection" || (a.type == "context" && model.contexts.contains { $0.id == a.id }) }
         let memory = model.memory.filter { $0.state != "archived" }
-        List {
+        List(selection: $selection) {
             Section("Scope") {
                 ForEach([Attachment.library, .web, .vault], id: \.key) { a in
                     let l = model.label(a)
@@ -25,27 +26,53 @@ struct Inspector: View {
                     }
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                    .tag("scope:" + a.type)
                 }
             }
             Section {
-                ForEach(collections, id: \.key) { a in AttachmentRow(a: a) }
+                ForEach(collections, id: \.key) { a in AttachmentRow(a: a).tag(a.key) }
             } header: { header("Collections", collections.count) { model.palette = .collections } }
             Section(isExpanded: open($instructionsOpen, instructions)) {
-                ForEach(instructions, id: \.key) { a in AttachmentRow(a: a) }
+                ForEach(instructions, id: \.key) { a in AttachmentRow(a: a).tag(a.key) }
             } header: { header("Persistent instructions", instructions.count) { model.palette = .environment("instructions") } }
             Section(isExpanded: open($attachmentsOpen, attachments)) {
-                ForEach(attachments, id: \.key) { a in AttachmentRow(a: a) }
+                ForEach(attachments, id: \.key) { a in AttachmentRow(a: a).tag(a.key) }
             } header: { header("Attachments", attachments.count) { model.palette = .environment("attachments") } }
             Section(isExpanded: open($othersOpen, others)) {
-                ForEach(others, id: \.key) { a in AttachmentRow(a: a) }
+                ForEach(others, id: \.key) { a in AttachmentRow(a: a).tag(a.key) }
             } header: { header("Other conversations", others.count) { model.palette = .environment("others") } }
             if !memory.isEmpty {
                 Section(isExpanded: $memoryOpen) {
-                    ForEach(memory) { m in MemoryRow(m: m) }
+                    ForEach(memory) { m in MemoryRow(m: m).tag("mem:" + m.id) }
                 } header: { Text("Memory \(memory.count)") }
             }
         }
         .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
+        .background(Color(nsColor: .textBackgroundColor))
+        // Keyboard: ↑↓ move, Space or ↵ switches a scope or opens an item, ⌫ removes it from this conversation.
+        .onKeyPress(.space) { act() }
+        .onKeyPress(.return) { act() }
+        .onDeleteCommand {
+            if let s = selection, let a = model.env.first(where: { $0.key == s }) { model.remove(a); selection = nil }
+        }
+    }
+
+    private func act() -> KeyPress.Result {
+        guard let s = selection else { return .ignored }
+        if s.hasPrefix("scope:") { model.toggle(Attachment(type: String(s.dropFirst(6)))); return .handled }
+        if s.hasPrefix("mem:") { return .ignored }
+        guard let a = model.env.first(where: { $0.key == s }) else { return .ignored }
+        switch a.type {
+        case "context": if let id = a.id { model.palette = .sources(id) }
+        case "collection": model.pendingQuery = "/collection: \(a.id ?? "")"; model.palette = .sources(nil)
+        case "prompt":
+            if let p = model.prompts.first(where: { $0.id == a.id }) { model.instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body) }
+        case "conversation": if let id = a.id { model.open(id) }
+        case "note": model.openNotePath(a.path ?? "", title: a.title ?? "")
+        default: return .ignored
+        }
+        return .handled
     }
 
     /// An empty section stays closed; one with items opens and closes as the reader left it.

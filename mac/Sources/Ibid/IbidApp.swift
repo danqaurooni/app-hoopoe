@@ -64,9 +64,11 @@ struct IbidCommands: Commands {
             Button("Back to the Previous Conversation") { model.cycleRecent() }.keyboardShortcut("[")
             Button("Previous Conversation") { model.cycleRecent() }.keyboardShortcut(.tab, modifiers: .control)
             Divider()
-            Button("Conversations") { model.selectLeft(.conversations) }
-            Button("Voices") { model.selectLeft(.voices) }
-            Button("Contexts") { model.selectLeft(.contexts) }
+            Button("Conversations") { model.selectLeft(.conversations); model.focusSidebar += 1 }.keyboardShortcut("1", modifiers: .control)
+            Button("Voices") { model.selectLeft(.voices); model.focusSidebar += 1 }.keyboardShortcut("2", modifiers: .control)
+            Button("Contexts") { model.selectLeft(.contexts); model.focusSidebar += 1 }.keyboardShortcut("3", modifiers: .control)
+            Button("Go to the List") { model.focusSidebar += 1 }.keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+            Button("Go to the Question Box") { model.focusAsk += 1 }.keyboardShortcut("l")
             Button("Trash") { model.selectLeft(.conversations); model.trashMode = true }
         }
         CommandMenu("Conversation") {
@@ -125,6 +127,14 @@ struct MainView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        content
+            // One white surface from the title bar down, like Finder's file area: no grey band or step under the title.
+            .toolbarBackground(Color(nsColor: .textBackgroundColor), for: .windowToolbar)
+            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+            .background(Color(nsColor: .textBackgroundColor))
+    }
+
+    @ViewBuilder private var content: some View {
         switch model.screen {
         case .chat:
             ChatView()

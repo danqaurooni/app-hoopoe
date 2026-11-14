@@ -36,6 +36,7 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity)
         }
         .navigationTitle(model.current?.title ?? "New conversation")
+        .background(Color(nsColor: .textBackgroundColor))   // Finder-white, not the window's grey
         .toolbar {
             ToolbarItem {
                 Button { model.palette = .conversations } label: { Image(systemName: "magnifyingglass") }.help("Search conversations (⌘O)")
@@ -57,8 +58,14 @@ struct EmptyChat: View {
         VStack(spacing: 8) {
             Image(systemName: "bubble.left").font(.largeTitle).foregroundStyle(.tertiary)
             Text("New conversation").font(.title3).foregroundStyle(.secondary)
-            Text("⌘E add to the environment · ⌘R sources · ⌘O conversations · ⌘P commands")
-                .font(.caption).foregroundStyle(.tertiary)
+            VStack(spacing: 3) {
+                Text("⌘E  add to the environment")
+                Text("⌘R  sources")
+                Text("⌘O  conversations")
+                Text("⌘P  commands")
+            }
+            .font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 120)
@@ -194,9 +201,6 @@ struct Composer: View {
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help("Dictation options")
                 Spacer(minLength: 8)
-                Text("Ibid. is AI and can make mistakes. Check the citations.")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 8)
                 SettingsMenu()
                 Button { model.send() } label: {
                     Image(systemName: "arrow.up")
@@ -240,14 +244,12 @@ struct SettingsMenu: View {
             .pickerStyle(.inline)
             Button("New Voice…") { model.selectLeft(.voices); model.newInLeftTab() }
         } label: {
-            // A Mac menu shows only one text in its label, so the settings go in one string.
-            Text(([c.voice.isEmpty ? nil : model.voiceName(c.voice)] + [Controls.label("depth", c.depth), Controls.label("length", c.length),
-                   Controls.label("language", c.language)]).compactMap { $0 }.joined(separator: " · "))
-                .font(.callout)
+            Image(systemName: "slider.horizontal.3")
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Conversation settings: depth, length, language, voice")
+        .help("Conversation settings: " + ([c.voice.isEmpty ? nil : model.voiceName(c.voice)] + [Controls.label("depth", c.depth),
+              Controls.label("length", c.length), Controls.label("language", c.language)]).compactMap { $0 }.joined(separator: " · "))
     }
 }
 
