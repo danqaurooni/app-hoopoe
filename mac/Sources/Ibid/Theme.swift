@@ -16,9 +16,9 @@ enum Surface {
 
 /// The icons of the kinds of things in the sidebar (and in Recents and Pinned).
 enum KindIcon {
-    static let conversation = "bubble.left"
+    static let conversation = "bubble.left.and.bubble.right"
     static let voice = "person.wave.2"
-    static let context = "folder"
+    static let context = "books.vertical"
     static let skill = "sparkles"
 }
 

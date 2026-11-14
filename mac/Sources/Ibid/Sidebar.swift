@@ -114,7 +114,7 @@ struct SidebarList: View {
                         if all.isEmpty { Text(model.view.voice == "*" ? "No conversations yet." : "No conversations in this voice.").foregroundStyle(.secondary) }
                     }
                 } header: {
-                    SectionHeading(title: "Conversations", open: $model.convOpen, shortcut: "1", newHelp: "New conversation (⌘N)", new: { model.newConversation() }) { ViewMenu() }
+                    SectionHeading(icon: KindIcon.conversation, title: "Conversations", open: $model.convOpen, shortcut: "1", newHelp: "New conversation (⌘N)", new: { model.newConversation() }) { ViewMenu() }
                 }.collapsible(false)
                 Section {
                     if model.voicesOpen {
@@ -122,7 +122,7 @@ struct SidebarList: View {
                         if model.voices.isEmpty { Text("No voices yet.").foregroundStyle(.secondary) }
                     }
                 } header: {
-                    SectionHeading(title: "Voices", open: $model.voicesOpen, shortcut: "2", newHelp: "New voice (⇧⌘N)", new: { model.newVoice() }) { EmptyView() }
+                    SectionHeading(icon: KindIcon.voice, title: "Voices", open: $model.voicesOpen, shortcut: "2", newHelp: "New voice (⇧⌘N)", new: { model.newVoice() }) { EmptyView() }
                 }.collapsible(false)
                 Section {
                     if model.contextsOpen {
@@ -130,7 +130,7 @@ struct SidebarList: View {
                         if model.contexts.isEmpty { Text("No contexts yet.").foregroundStyle(.secondary) }
                     }
                 } header: {
-                    SectionHeading(title: "Contexts", open: $model.contextsOpen, shortcut: "3", newHelp: "New context (⌥⌘N)", new: { model.newContext() }) { EmptyView() }
+                    SectionHeading(icon: KindIcon.context, title: "Contexts", open: $model.contextsOpen, shortcut: "3", newHelp: "New context (⌥⌘N)", new: { model.newContext() }) { EmptyView() }
                 }.collapsible(false)
                 Section {
                     if model.skillsOpen {
@@ -138,7 +138,7 @@ struct SidebarList: View {
                         if model.prompts.isEmpty { Text("No skills yet.").foregroundStyle(.secondary) }
                     }
                 } header: {
-                    SectionHeading(title: "Skills", open: $model.skillsOpen, shortcut: "4", newHelp: "New or imported skill",
+                    SectionHeading(icon: KindIcon.skill, title: "Skills", open: $model.skillsOpen, shortcut: "4", newHelp: "New or imported skill",
                                    new: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }
                 }.collapsible(false)
                 let pinned = model.pinnedItems
@@ -174,6 +174,7 @@ struct SidebarList: View {
 /// (only while ⌃ is held), anything extra (the sort and filter menu), and + for a new one.
 struct SectionHeading<Extra: View>: View {
     @Environment(AppModel.self) private var model
+    var icon: String? = nil
     let title: String
     @Binding var open: Bool
     let shortcut: String?
@@ -183,7 +184,7 @@ struct SectionHeading<Extra: View>: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            FoldTitle(title: title, open: $open)
+            FoldTitle(icon: icon, title: title, open: $open)
             Spacer()
             // While ⌃ is held, the heading's number takes the place of its buttons, at the right.
             if model.ctrlHeld, let shortcut {
@@ -215,11 +216,13 @@ struct ShortcutBadge: View {
 
 /// A heading's name followed by its fold arrow; clicking either folds or opens the section.
 struct FoldTitle: View {
+    var icon: String? = nil
     let title: String
     @Binding var open: Bool
     var body: some View {
         Button { withAnimation(.snappy(duration: 0.18)) { open.toggle() } } label: {
             HStack(spacing: 5) {
+                if let icon { Image(systemName: icon).font(.system(size: 12)).frame(width: 18) }
                 Text(title).font(.system(size: 13, weight: .semibold))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .bold))

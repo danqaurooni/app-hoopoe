@@ -298,12 +298,12 @@ extension AppModel {
         PalSpec(placeholder: "Search conversations, voices and contexts", search: { q in
             let live = self.conversations.filter { !$0.isDeleted }
             let voices = self.voices.filter { !q.isEmpty && self.matches(q, $0.name) }.map { v in
-                PalItem(id: "voice:" + v.id, section: "Voices", symbol: "person.wave.2", title: v.name, sub: v.nWorks == 1 ? "1 work" : "\(v.nWorks) works",
+                PalItem(id: "voice:" + v.id, section: "Voices", symbol: KindIcon.voice, title: v.name, sub: v.nWorks == 1 ? "1 work" : "\(v.nWorks) works",
                         actions: [PalAction(label: "Open", symbol: "person.wave.2") { self.openVoice(v.id); return .close }])
             }
             let contexts = self.contexts.filter { !q.isEmpty && self.matches(q, $0.title) }.map { w in
-                PalItem(id: "context:" + w.id, section: "Contexts", symbol: "folder", title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources",
-                        actions: [PalAction(label: "Open", symbol: "folder") { self.openContext(w.id); return .close }])
+                PalItem(id: "context:" + w.id, section: "Contexts", symbol: KindIcon.context, title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources",
+                        actions: [PalAction(label: "Open", symbol: KindIcon.context) { self.openContext(w.id); return .close }])
             }
             if q.trimmingCharacters(in: .whitespaces).isEmpty {
                 let pinned = live.filter { $0.pinned && !$0.archived }.map { self.convItem($0, section: "Pinned") }
@@ -360,7 +360,7 @@ extension AppModel {
             if !q.isEmpty {
                 let voices = [("", "Neutral")] + self.voices.map { ($0.id, $0.name) }
                 out += voices.filter { self.matches(q, "voice", $0.1) }.map { v in
-                    PalItem(id: "voice:" + v.0, section: "Voices", symbol: "person.wave.2", title: "Voice: \(v.1)", checked: self.controls.voice == v.0,
+                    PalItem(id: "voice:" + v.0, section: "Voices", symbol: KindIcon.voice, title: "Voice: \(v.1)", checked: self.controls.voice == v.0,
                             actions: [PalAction(label: "Use in this conversation", symbol: "person.wave.2") { self.setControl("voice", v.0); return .close }])
                 }
             }
