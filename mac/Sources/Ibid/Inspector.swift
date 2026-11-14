@@ -14,7 +14,7 @@ struct Inspector: View {
         let instructions = model.env.filter { $0.type == "prompt" }
         let attachments = model.env.filter { $0.type == "file" || $0.type == "note" }
         let others = model.env.filter { $0.type == "conversation" }
-        let collections = model.env.filter { $0.type == "collection" || ($0.type == "context" && model.contexts.contains { c in c.id == $0.id }) }
+        let collections = model.env.filter { a in a.type == "collection" || (a.type == "context" && model.contexts.contains { $0.id == a.id }) }
         let memory = model.memory.filter { $0.state != "archived" }
         List {
             Section("Scope") {
