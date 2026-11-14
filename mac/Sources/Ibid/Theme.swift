@@ -14,6 +14,13 @@ enum Surface {
     static let field = adaptive(light: (1, 1, 1), dark: (0.173, 0.173, 0.180))               // #FFFFFF / #2C2C2E
 }
 
+/// Other apps' icons, read from the apps themselves.
+enum AppIcons {
+    /// Obsidian's own icon, for the Vault; nil when Obsidian isn't installed.
+    @MainActor static let obsidian: NSImage? = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "md.obsidian")
+        .map { NSWorkspace.shared.icon(forFile: $0.path) }
+}
+
 extension Color {
     /// "#2f6fed" → a colour; nil when the string isn't a 6-digit hex colour.
     init?(hex: String) {

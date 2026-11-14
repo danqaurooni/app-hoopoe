@@ -184,18 +184,9 @@ struct Composer: View {
 
             // Under the box: add, dictate; on the right, the voice and the answer settings.
             HStack(spacing: 6) {
-                Menu {
-                    Button("Attach a File…") { model.attachFiles() }
-                    Button("Add Sources…") { model.palette = .sources(nil) }
-                    Button("Add a Collection…") { model.palette = .collections }
-                    Button("Reference a Conversation…") { model.palette = .environment("others") }
-                    Button("Add an Instruction…") { model.palette = .environment("instructions") }
-                    Divider()
-                    Button("New Persistent Instruction…") { model.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate) }
-                    Button("Import Skill…") { model.importSkills() }
-                } label: { Image(systemName: "plus") }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("Attach a file, add sources, reference a conversation")
+                Button { model.attachFiles() } label: { Image(systemName: "plus") }
+                    .buttonStyle(.borderless)
+                    .help("Attach a file… (⇧⌘A)")
                 Button { model.dictate() } label: { Image(systemName: "mic") }
                     .buttonStyle(.borderless).help("Dictate (⌥⌘D)")
                 Menu {
@@ -420,7 +411,7 @@ struct InstructionEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(draft.existingID == nil ? "New persistent instruction" : "Edit persistent instruction").font(.headline)
+            Text(draft.existingID == nil ? "New skill" : "Edit skill").font(.headline)
             TextField("Name, e.g. Close reading", text: $draft.name)
             TextEditor(text: $draft.body)
                 .font(.system(.body, design: .monospaced))

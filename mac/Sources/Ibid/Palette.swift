@@ -331,11 +331,11 @@ extension AppModel {
             ("New conversation", "plus", { self.newConversation(); return .close }),
             ("Find in conversations", "magnifyingglass", { self.switchPalette(.conversations) }),
             ("Sources: search, add, remove, open", "books.vertical", { self.switchPalette(.sources(nil)) }),
-            ("Collections: add or remove", "tag", { self.switchPalette(.collections) }),
+            ("Context: add or remove", "tag", { self.switchPalette(.collections) }),
             ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.environment("others")) }),
-            ("Add an instruction…", "sparkles", { self.switchPalette(.environment("instructions")) }),
+            ("Add a skill…", "sparkles", { self.switchPalette(.environment("instructions")) }),
             ("Attach a file…", "doc", { self.attachFiles(); return .close }),
-            ("New persistent instruction…", "sparkles", { self.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate); return .close }),
+            ("New skill…", "sparkles", { self.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Dictate", "mic", { self.dictate(); return .close }),
             ("Show Scope", "sidebar.right", { self.showInspector = true; return .close }),
@@ -369,8 +369,8 @@ extension AppModel {
     }
 
     func environmentSpec(_ only: String?) -> PalSpec {
-        let titles = ["scope": "Scope", "contexts": "Other contexts", "instructions": "Persistent instructions", "attachments": "Attachments", "others": "Other conversations"]
-        return PalSpec(placeholder: only.map { "Add \(titles[$0]?.lowercased() ?? $0)" } ?? "Add to this conversation: scope, collections, contexts, instructions, attachments, conversations",
+        let titles = ["scope": "Scope", "contexts": "Other contexts", "instructions": "Skills", "attachments": "Attachments", "others": "Other conversations"]
+        return PalSpec(placeholder: only.map { "Add \(titles[$0]?.lowercased() ?? $0)" } ?? "Add to this conversation: scope, context, skills, attachments, conversations",
                        scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
             var out: [PalItem] = []
             func want(_ s: String) -> Bool { only == nil || only == s }
@@ -383,8 +383,8 @@ extension AppModel {
                 out += [Attachment.library, .web, .vault].filter { q.isEmpty || self.matches(q, self.label($0).title) }.map { toggleItem($0, section: "Scope") }
                 if q.isEmpty || self.matches(q, "collections tags") {
                     let n = self.env.filter { $0.type == "collection" }.count
-                    out.append(PalItem(id: "scope:collections", section: "Scope", symbol: "tag", title: "Collections…", sub: "Zotero tags: pick one or several",
-                                       accessory: n > 0 ? "\(n) added" : "", actions: [PalAction(label: "Choose collections", symbol: "tag") { self.switchPalette(.collections) }]))
+                    out.append(PalItem(id: "scope:collections", section: "Scope", symbol: "tag", title: "Context…", sub: "Zotero tags and saved contexts: pick one or several",
+                                       accessory: n > 0 ? "\(n) added" : "", actions: [PalAction(label: "Choose context", symbol: "tag") { self.switchPalette(.collections) }]))
                 }
             }
             if want("contexts") {
@@ -400,15 +400,15 @@ extension AppModel {
             }
             if want("instructions") {
                 out += self.prompts.filter { q.isEmpty || self.matches(q, $0.name, $0.body) }.map { p in
-                    toggleItem(Attachment(type: "prompt", id: p.id), section: "Persistent instructions",
+                    toggleItem(Attachment(type: "prompt", id: p.id), section: "Skills",
                                extra: [PalAction(label: "Edit…", symbol: "pencil") { self.instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body); return .close }])
                 }
                 if q.isEmpty || self.matches(q, "new persistent instruction") {
-                    out.append(PalItem(id: "pr:new", section: "Persistent instructions", symbol: "plus", title: "New persistent instruction…", sub: "Written like a skill.md",
+                    out.append(PalItem(id: "pr:new", section: "Skills", symbol: "plus", title: "New skill…", sub: "Written like a SKILL.md",
                                        actions: [PalAction(label: "Write", symbol: "pencil") { self.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate); return .close }]))
                 }
                 if q.isEmpty || self.matches(q, "import skill") {
-                    out.append(PalItem(id: "pr:import", section: "Persistent instructions", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a Claude skill's SKILL.md",
+                    out.append(PalItem(id: "pr:import", section: "Skills", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a Claude skill's SKILL.md",
                                        actions: [PalAction(label: "Choose a file", symbol: "square.and.arrow.down") { self.importSkills(); return .close }]))
                 }
             }
@@ -438,14 +438,14 @@ extension AppModel {
 
     /// Collections: Zotero tags and contexts, checked on and off in batches.
     func collectionsSpec() -> PalSpec {
-        PalSpec(placeholder: "Collections: your Zotero tags and contexts", scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
+        PalSpec(placeholder: "Context: your Zotero tags and saved contexts", scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
             let tags = await self.loadTags()
             let q = q.lowercased()
             @MainActor func tagItem(_ t: TagInfo, _ section: String) -> PalItem {
                 let a = Attachment(type: "collection", id: t.tag), on = self.has(a)
                 return PalItem(id: section + "|tag:" + t.tag, section: section, symbol: "tag", title: t.tag, accessory: t.count, checked: on, selKey: "tag:" + t.tag,
                                actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
-                                         PalAction(label: "Show its items", symbol: "books.vertical") { self.pendingQuery = "/collection: \(t.tag)"; return self.switchPalette(.sources(nil)) }])
+                                         PalAction(label: "Show its items", symbol: "books.vertical") { self.pendingQuery = "/context: \(t.tag)"; return self.switchPalette(.sources(nil)) }])
             }
             @MainActor func ctxItem(_ w: ContextSet, _ section: String) -> PalItem {
                 let a = Attachment(type: "context", id: w.id), on = self.has(a)
@@ -465,16 +465,16 @@ extension AppModel {
                 a.selKey.hasPrefix("ctx:") ? Attachment(type: "context", id: String(a.selKey.dropFirst(4))) : Attachment(type: "collection", id: String(a.selKey.dropFirst(4)))
             }
             let add = picked.filter { !self.has($0) }, rem = picked.filter { self.has($0) }
-            func n(_ x: [Attachment]) -> String { "\(x.count) collection\(x.count == 1 ? "" : "s")" }
+            func n(_ x: [Attachment]) -> String { "\(x.count) item\(x.count == 1 ? "" : "s") of context" }
             var acts: [PalAction] = []
             if !add.isEmpty { acts.append(PalAction(label: "Add \(n(add))", symbol: "plus") { self.setEnv(self.env + add); return .keep }) }
             if !rem.isEmpty { acts.append(PalAction(label: "Remove \(n(rem))", symbol: "minus") { self.setEnv(self.env.filter { e in !rem.contains { $0.same(e) } }); return .keep }) }
             if rem.count > add.count { acts.reverse() }
             return acts
-        }, empty: { q in "No collection matches “\(q)”." })
+        }, empty: { q in "Nothing in your context matches “\(q)”." })
     }
 
-    /// Sources: Zotero search with /author: /year: /title: /collection: /type:. In a context, its own items come
+    /// Sources: Zotero search with /author: /year: /title: /context: /type:. In a context, its own items come
     /// first (searched with the same filters), then the rest of the library; add or remove one or many.
     func sourcesSpec(_ wid: String?) -> PalSpec {
         let target = wid ?? env.first { a in a.type == "context" && contexts.contains { $0.id == a.id } }?.id
@@ -505,10 +505,10 @@ extension AppModel {
             }
             let pages = s.pages.isEmpty ? "" : "p. " + s.pages.joined(separator: ", ")
             return PalItem(id: section + "|" + s.key, section: section, symbol: "book.closed", title: s.line,
-                           sub: [s.via == "tag" ? "via collection" : "", pages].filter { !$0.isEmpty }.joined(separator: " · "),
+                           sub: [s.via == "tag" ? "via a Zotero tag" : "", pages].filter { !$0.isEmpty }.joined(separator: " · "),
                            checked: attached, selKey: s.key, actions: acts)
         }
-        return PalSpec(placeholder: "Search your library · /author: /year: /title: /collection: /type:", scope: "→ \(where_)", search: { q in
+        return PalSpec(placeholder: "Search your library · /author: /year: /title: /context: /type:", scope: "→ \(where_)", search: { q in
             if let t = target { await self.loadContextItems(t) }
             for c in attachedContexts { await self.loadContextItems(c) }
             for t in attachedTags { await self.loadCollectionItems(t) }
@@ -558,9 +558,9 @@ extension AppModel {
             } else if on {
                 await self.addSources(keys)
             } else {
-                self.notify("These come from a collection in Scope. Remove the collection there, or edit it.", .warn)
+                self.notify("These come from a Zotero tag in Scope's Context. Remove the tag there, or edit it.", .warn)
             }
-        }, empty: { q in q.isEmpty ? "Type to search your library. Narrow it with /author: /year: /title: /collection: /type:, e.g. “/author: guattari /year: 1980”." : "No items match “\(q)”." })
+        }, empty: { q in q.isEmpty ? "Type to search your library. Narrow it with /author: /year: /title: /context: /type:, e.g. “/author: guattari /year: 1980”." : "No items match “\(q)”." })
     }
 }
 

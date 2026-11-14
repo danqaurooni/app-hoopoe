@@ -19,7 +19,11 @@ struct Inspector: View {
                     ForEach([Attachment.library, .web, .vault], id: \.key) { a in
                         let l = model.label(a)
                         Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
-                            Label(l.title, systemImage: l.symbol)
+                            if a.type == "vault", let icon = AppIcons.obsidian {
+                                Label { Text(l.title) } icon: { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
+                            } else {
+                                Label(l.title, systemImage: l.symbol)
+                            }
                         }
                         .toggleStyle(.checkbox)
                         .tag("scope:" + a.type)
@@ -33,10 +37,10 @@ struct Inspector: View {
                 }
             } header: {
                 HStack {
-                    FoldTitle(title: "Curated Collections", open: $collectionsOpen)
+                    FoldTitle(title: "Context", open: $collectionsOpen)
                     Spacer()
                     Button { model.palette = .collections } label: { Image(systemName: "plus") }
-                        .buttonStyle(.borderless).help("Add a collection")
+                        .buttonStyle(.borderless).help("Add context")
                 }
                 .padding(.trailing, 8)   // keeps + clear of the pane's edge and scroller
             }
@@ -59,7 +63,7 @@ struct Inspector: View {
 
     private func edit(_ a: Attachment) {
         if a.type == "context", let id = a.id { model.palette = .sources(id) }
-        else { model.pendingQuery = "/collection: \(a.id ?? "")"; model.palette = .sources(nil) }
+        else { model.pendingQuery = "/context: \(a.id ?? "")"; model.palette = .sources(nil) }
     }
 
     private func act() -> KeyPress.Result {
@@ -122,7 +126,7 @@ struct AttachmentActions: View {
                 Button("Rename…") { model.renameContext(id) }
             }
         case "collection":
-            Button("Show Its Items…") { model.palette = .sources(nil); model.pendingQuery = "/collection: \(a.id ?? "")" }
+            Button("Show Its Items…") { model.palette = .sources(nil); model.pendingQuery = "/context: \(a.id ?? "")" }
         case "prompt":
             if let id = a.id, let p = model.prompts.first(where: { $0.id == id }) {
                 Button("Edit…") { model.instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body) }

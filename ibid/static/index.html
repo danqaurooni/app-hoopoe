@@ -164,7 +164,7 @@
 <aside id="right">
   <div class="rtabs" role="tablist">
     <button class="ib on" id="tab-env" data-cmd="tab.environment" data-tip="Environment"><i data-i="layers"></i></button>
-    <button class="ib" id="tab-sources" data-cmd="tab.sources" data-tip="Sources: citations and collections"><i data-i="books"></i></button>
+    <button class="ib" id="tab-sources" data-cmd="tab.sources" data-tip="Sources: citations and context"><i data-i="books"></i></button>
     <button class="ib rclose" data-cmd="pane.right" data-tip="Hide this pane"><i data-i="x"></i></button>
   </div>
   <div class="rbody" id="renv"><div id="renvBody"></div></div>
@@ -191,10 +191,10 @@
 <div class="overlay" id="wsSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="wsH">
   <h3 id="wsH"><i data-i="folder"></i>New context</h3>
   <input class="f" id="wtitle" placeholder="Name, e.g. Interaction order" autofocus>
-  <div class="muted" style="font-size:12px;margin-top:-4px">The name is yours. Collections (Zotero tags) and items decide which sources it holds.</div>
+  <div class="muted" style="font-size:12px;margin-top:-4px">The name is yours. Zotero tags and items decide which sources it holds.</div>
   <div class="ac" id="wsTagsAC"></div>
   <div style="display:flex;align-items:center;gap:8px"><button class="btn" id="wsPick" onclick="pickForSheet()"><i data-i="books"></i>Pick items one by one…</button><kbd data-key="sources.open"></kbd><span class="muted" style="font-size:12px" id="pickedN"></span></div>
-  <div id="wprev" class="muted" style="font-size:12px;max-height:180px;overflow:auto">Add collections or items to see what the context holds.</div>
+  <div id="wprev" class="muted" style="font-size:12px;max-height:180px;overflow:auto">Add Zotero tags or items to see what the context holds.</div>
   <div class="foot"><span class="hint">↵ create · Esc cancel</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="wsCreate" onclick="createWs()" disabled>Create</button></div>
 </div></div>
 

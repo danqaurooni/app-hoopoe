@@ -131,7 +131,7 @@ class Library:
         except Exception as e:
             raise LibraryError(f"Zotero's local API didn't answer ({e}). Is Zotero open?")
 
-    FILTERS = ("author", "title", "year", "collection", "type")
+    FILTERS = ("author", "title", "year", "collection", "context", "type")
 
     @classmethod
     def parse_query(cls, q: str) -> tuple[str, dict]:
@@ -142,6 +142,8 @@ class Library:
         free, f = parts[0].strip(), {}
         for i in range(1, len(parts) - 1, 2):
             f[parts[i].lower()] = parts[i + 1].strip()
+        if "context" in f:  # /context: is the name shown in the app; /collection: is the older one
+            f["collection"] = f.pop("context")
         return free, f
 
     def search_items(self, q: str, limit: int = 25, filters: dict | None = None) -> list[dict]:

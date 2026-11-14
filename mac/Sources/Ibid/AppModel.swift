@@ -53,6 +53,7 @@ final class AppModel {
     var convOpen = UserDefaults.standard.object(forKey: "side.conv") as? Bool ?? false { didSet { UserDefaults.standard.set(convOpen, forKey: "side.conv") } }
     var voicesOpen = UserDefaults.standard.object(forKey: "side.voices") as? Bool ?? false { didSet { UserDefaults.standard.set(voicesOpen, forKey: "side.voices") } }
     var contextsOpen = UserDefaults.standard.object(forKey: "side.contexts") as? Bool ?? false { didSet { UserDefaults.standard.set(contextsOpen, forKey: "side.contexts") } }
+    var skillsOpen = UserDefaults.standard.object(forKey: "side.skills") as? Bool ?? false { didSet { UserDefaults.standard.set(skillsOpen, forKey: "side.skills") } }
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
     var recentsOpen = UserDefaults.standard.object(forKey: "side.recents") as? Bool ?? true { didSet { UserDefaults.standard.set(recentsOpen, forKey: "side.recents") } }
     var history: [Nav] = [.conversation(nil)]
@@ -191,7 +192,7 @@ final class AppModel {
     func groupName(_ c: Conversation) -> String {
         if view.group == "voice" { return c.controls?.voice.isEmpty == false ? voiceName(c.controls!.voice) : "Neutral" }
         let a = c.context.first { $0.type == "context" } ?? c.context.first { $0.type == "collection" } ?? c.context.first
-        return a.map { label($0).title } ?? "No collection"
+        return a.map { label($0).title } ?? "No context"
     }
     func grouped(_ list: [Conversation]) -> [ConvGroup] {
         var order: [String] = [], groups: [String: [Conversation]] = [:]
@@ -318,7 +319,16 @@ final class AppModel {
     func openFromSidebar(_ s: String) {
         if s.hasPrefix("voice:") { openVoice(String(s.dropFirst(6))) }
         else if s.hasPrefix("context:") { openContext(String(s.dropFirst(8))) }
+        else if s.hasPrefix("skill:") { editSkill(String(s.dropFirst(6))) }
         else { open(s) }
+    }
+    func editSkill(_ id: String) {
+        if let p = prompts.first(where: { $0.id == id }) { instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body) }
+    }
+    func newSkill() { instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate) }
+    func deleteSkill(_ id: String) {
+        guard let p = prompts.first(where: { $0.id == id }), confirm("Delete the skill “\(p.name)”?", "Conversations that use it stop using it.") else { return }
+        deleteInstruction(id)
     }
 
     /// ⌃1 ⌃2 ⌃3: open that section of the sidebar and give the list the keyboard.
@@ -327,6 +337,7 @@ final class AppModel {
         switch which {
         case "voices": voicesOpen = true
         case "contexts": contextsOpen = true
+        case "skills": skillsOpen = true
         default: convOpen = true
         }
         focusSidebar += 1
@@ -513,7 +524,7 @@ final class AppModel {
             return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Other conversation", "bubble.left.and.bubble.right")
         case "prompt":
             let p = prompts.first { $0.id == a.id }
-            return (p?.name ?? "A deleted instruction", p?.summary ?? "", "sparkles")
+            return (p?.name ?? "A deleted skill", p?.summary ?? "", "sparkles")
         case "note": return (a.title ?? a.path ?? "Note", "Obsidian note · \(a.path ?? "")", "note.text")
         case "file": return (a.name ?? "Attachment", "Attachment · read with each question", "doc")
         default: return (a.type, "", "square.stack.3d.up")
@@ -553,7 +564,7 @@ final class AppModel {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
-        panel.message = "Import skills (.md files, e.g. a Claude skill's SKILL.md) as persistent instructions"
+        panel.message = "Import skills (.md files, e.g. a Claude skill's SKILL.md)"
         guard panel.runModal() == .OK else { return }
         Task {
             for url in panel.urls {
@@ -583,7 +594,7 @@ final class AppModel {
                 let r = try await api.call("/api/prompts", body: body)
                 await loadPrompts()
                 if let id = r["id"] as? String { add(Attachment(type: "prompt", id: id)) }
-                notify("Persistent instruction “\(d.name)” added to this conversation.", .ok)
+                notify("Skill “\(d.name)” added to this conversation.", .ok)
             }
             await loadPrompts()
         } catch { fail(error) }

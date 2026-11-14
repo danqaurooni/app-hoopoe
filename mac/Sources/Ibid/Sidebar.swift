@@ -132,6 +132,21 @@ struct SidebarList: View {
                 } header: {
                     SectionHeading(title: "Contexts", open: $model.contextsOpen, shortcut: "⌃3", newHelp: "New context (⌥⌘N)", new: { model.newContext() }) { EmptyView() }
                 }
+                Section {
+                    if model.skillsOpen {
+                        ForEach(model.prompts) { p in SkillRow(p: p).tag("skill:" + p.id) }
+                        if model.prompts.isEmpty { Text("No skills yet.").foregroundStyle(.secondary) }
+                    }
+                } header: {
+                    SectionHeading(title: "Skills", open: $model.skillsOpen, shortcut: "⌃4", newHelp: nil, new: nil) {
+                        Menu {
+                            Button("New Skill…") { model.newSkill() }
+                            Button("Import Skill…") { model.importSkills() }
+                        } label: { Image(systemName: "plus") }
+                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            .help("New or imported skill")
+                    }
+                }
                 let pinned = model.pinnedItems
                 if !pinned.isEmpty {
                     Section {
@@ -222,6 +237,24 @@ struct SubHeading: View {
             .foregroundStyle(.secondary)
             .padding(.top, 6)
             .selectionDisabled()
+    }
+}
+
+/// A skill: click to open it; right-click to add it to this conversation or delete it.
+struct SkillRow: View {
+    @Environment(AppModel.self) private var model
+    let p: Prompt
+    var body: some View {
+        let on = model.env.contains { $0.type == "prompt" && $0.id == p.id }
+        Label(p.name, systemImage: "sparkles")
+            .lineLimit(1)
+            .help(p.summary)
+            .contextMenu {
+                Button("Edit…") { model.editSkill(p.id) }
+                Button(on ? "Remove from This Conversation" : "Use in This Conversation") { model.toggle(Attachment(type: "prompt", id: p.id)) }
+                Divider()
+                Button("Delete…", role: .destructive) { model.deleteSkill(p.id) }
+            }
     }
 }
 

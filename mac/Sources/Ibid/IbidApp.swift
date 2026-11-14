@@ -68,6 +68,7 @@ struct IbidCommands: Commands {
             Button("Conversations") { model.focusSection("conversations") }.keyboardShortcut("1", modifiers: .control)
             Button("Voices") { model.focusSection("voices") }.keyboardShortcut("2", modifiers: .control)
             Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut("3", modifiers: .control)
+            Button("Skills") { model.focusSection("skills") }.keyboardShortcut("4", modifiers: .control)
             Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }
             Button("Trash") { model.archiveMode = false; model.trashMode = true }
             Divider()
@@ -75,12 +76,12 @@ struct IbidCommands: Commands {
         }
         CommandMenu("Conversation") {
             Button("Add Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
-            Button("Add a Collection…") { model.palette = .collections }
+            Button("Add Context…") { model.palette = .collections }
             Button("Reference a Conversation…") { model.palette = .environment("others") }
-            Button("Add an Instruction…") { model.palette = .environment("instructions") }
+            Button("Add a Skill…") { model.palette = .environment("instructions") }
             Button("Attach a File…") { model.attachFiles() }.keyboardShortcut("a", modifiers: [.command, .shift])
             Divider()
-            Button("New Persistent Instruction…") { model.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate) }
+            Button("New Skill…") { model.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate) }
             Button("Import Skill…") { model.importSkills() }
             Button("Dictate") { model.dictate() }.keyboardShortcut("d", modifiers: [.command, .option])
             Divider()

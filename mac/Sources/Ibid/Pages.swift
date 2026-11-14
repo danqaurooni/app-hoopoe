@@ -23,7 +23,9 @@ struct SettingsWindow: View {
             .background(Surface.pane)
             Divider()
             Group {
-                if let url = model.webURL("settings&tab=\(tab)") {
+                if tab == "skills" {
+                    SkillsSettings()
+                } else if let url = model.webURL("settings&tab=\(tab)") {
                     WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.settingsTab = nil }, onTyping: { model.webTyping = $0 })
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -35,6 +37,46 @@ struct SettingsWindow: View {
         .overlay(alignment: .topTrailing) { CloseButton { model.settingsTab = nil }.padding(12) }
         .onAppear { listFocused = true }
         .onExitCommand { model.settingsTab = nil }
+    }
+}
+
+/// Settings → Skills: every installed skill; new, import, edit, delete.
+struct SkillsSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Skills").font(.title3.weight(.semibold))
+                Spacer()
+                Button("Import…") { model.importSkills() }
+                Button("New…") { model.newSkill() }
+            }
+            Text("Instructions written like a SKILL.md. Use one in a conversation from the sidebar's Skills or the Conversation menu.")
+                .foregroundStyle(.secondary)
+            List {
+                ForEach(model.prompts) { p in
+                    HStack(spacing: 10) {
+                        Image(systemName: "sparkles").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(p.name)
+                            if !p.summary.isEmpty { Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                        }
+                        Spacer()
+                        Button { model.editSkill(p.id) } label: { Image(systemName: "pencil") }.buttonStyle(.borderless).help("Edit")
+                        Button { model.deleteSkill(p.id) } label: { Image(systemName: "trash") }.buttonStyle(.borderless).help("Delete")
+                    }
+                    .padding(.vertical, 3)
+                }
+                if model.prompts.isEmpty { Text("No skills installed yet.").foregroundStyle(.secondary) }
+            }
+            .listStyle(.inset)
+            .scrollContentBackground(.hidden)
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 48)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
