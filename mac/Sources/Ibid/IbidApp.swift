@@ -130,7 +130,7 @@ struct MainView: View {
             ChatView()
         case .web(let embed):
             if let url = model.webURL(embed) {
-                WebPane(url: url) { model.webChanged() }
+                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.selectLeft(.conversations) })
                     .navigationTitle(model.leftTab.title)
             } else {
                 ProgressView()

@@ -2027,6 +2027,8 @@ function showPeek(a) {
   if (embed) {
     const P = new URLSearchParams(location.search), id = P.get("id");
     document.body.classList.add("embed");
+    // Esc, with nothing open on the page, takes the Mac app back to your conversations.
+    addEventListener("keydown", e => { if (e.key === "Escape" && !S.modals.length && !e.defaultPrevented) { try { window.webkit.messageHandlers.ibid.postMessage("close"); } catch (x) {} } });
     if (embed === "settings") { leftTab("settings"); if (P.get("tab")) showSettings(P.get("tab")); }
     else if (embed === "feedback") { leftTab("feedback"); if (P.get("new")) openFeedback(); }
     else if (embed === "voice" && id) openVoice(id);

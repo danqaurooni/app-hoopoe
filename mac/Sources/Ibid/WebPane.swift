@@ -6,8 +6,9 @@ import WebKit
 struct WebPane: NSViewRepresentable {
     let url: URL
     let onChange: () -> Void
+    var onClose: () -> Void = {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange) }
+    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange, onClose: onClose) }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -33,11 +34,12 @@ struct WebPane: NSViewRepresentable {
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         let onChange: () -> Void
+        let onClose: () -> Void
         var loaded: URL?
-        init(onChange: @escaping () -> Void) { self.onChange = onChange }
+        init(onChange: @escaping () -> Void, onClose: @escaping () -> Void) { self.onChange = onChange; self.onClose = onClose }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            onChange()
+            if (message.body as? String) == "close" { onClose() } else { onChange() }
         }
 
         // zotero://, obsidian:// and web links open in their own apps.
