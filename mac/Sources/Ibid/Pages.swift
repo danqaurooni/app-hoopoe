@@ -11,9 +11,9 @@ struct SettingsWindow: View {
         let tab = model.settingsTab ?? "appearance"
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Settings").font(.headline).padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 8)
+                Text("Settings").font(.headline).padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 8)
                 List(selection: Binding<String?>(get: { model.settingsTab }, set: { if let t = $0 { model.settingsTab = t } })) {
-                    ForEach(settingsPanes) { p in Label(p.title, systemImage: p.symbol).tag(p.id) }
+                    ForEach(settingsPanes) { p in Label(p.title, systemImage: p.symbol).chosen(model.settingsTab == p.id, model.accent).tag(p.id) }
                 }
                 .listStyle(.sidebar)
                 .scrollContentBackground(.hidden)
@@ -34,7 +34,7 @@ struct SettingsWindow: View {
             .background(Surface.middle)
         }
         .frame(width: 900, height: 620)
-        .overlay(alignment: .topTrailing) { CloseButton { model.settingsTab = nil }.padding(12) }
+        .background(EscCloses { model.settingsTab = nil })
         .onAppear { listFocused = true }
         .onExitCommand { model.settingsTab = nil }
     }
@@ -87,23 +87,22 @@ struct FeedbackWindow: View {
         Group {
             if let page = model.feedbackPage, let url = model.webURL(page) {
                 WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.feedbackPage = nil }, onTyping: { model.webTyping = $0 })
+                    .padding(.top, 28)   // clear of the traffic lights
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Surface.middle)
         .frame(width: 760, height: 580)
-        .overlay(alignment: .topTrailing) { CloseButton { model.feedbackPage = nil }.padding(12) }
+        .background(EscCloses { model.feedbackPage = nil })
         .onExitCommand { model.feedbackPage = nil }
     }
 }
 
-private struct CloseButton: View {
+/// Esc closes the window it is in (an invisible button holding the Cancel shortcut).
+private struct EscCloses: View {
     let action: () -> Void
     var body: some View {
-        Button(action: action) { Image(systemName: "xmark").font(.system(size: 12, weight: .semibold)).frame(width: 22, height: 22) }
-            .buttonStyle(.borderless)
-            .keyboardShortcut(.cancelAction)
-            .help("Close (Esc)")
+        Button("", action: action).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 }

@@ -314,6 +314,7 @@ enum Nav: Equatable {
 
 enum Screen: Equatable {
     case chat
+    case skill(String?)    // a skill, edited in the middle pane (nil: a new one)
     case web(String)       // an embedded page of the web app: "voice&id=…", "context&id=…", "newvoice", "newcontext"
 }
 

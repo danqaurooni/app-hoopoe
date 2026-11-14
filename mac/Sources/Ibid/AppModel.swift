@@ -61,7 +61,6 @@ final class AppModel {
     var showInspector = true
     var pendingQuery = ""   // what the next palette opens with
     var palette: PaletteKind?
-    var instructionDraft: InstructionDraft?
     var citePreview: CitePreview?
     var cmdHeld = false
     var ctrlHeld = false        // shows the ⌃1–⌃3 hints on the sidebar's headings
@@ -83,6 +82,8 @@ final class AppModel {
     init() {
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
         showInspector = UserDefaults.standard.object(forKey: "showInspector") as? Bool ?? true
+        // The last appearance seen, applied before the first frame: no blue flash while the server answers.
+        if let a = UserDefaults.standard.dictionary(forKey: "appearance") { applyAppearance(a) }
     }
     func saveView() { if let d = try? JSONEncoder().encode(view) { UserDefaults.standard.set(d, forKey: "convview") } }
 
@@ -211,8 +212,29 @@ final class AppModel {
     }
 
     /// The most recent conversations that aren't pinned or archived.
-    var recents: [Conversation] {
-        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }.sorted { $0.time > $1.time }.prefix(15).map { $0 }
+    /// What was opened last, of every kind ("voice:<id>", "context:<id>", "skill:<id>", or a conversation's id), newest first.
+    var recentItems: [String] = UserDefaults.standard.stringArray(forKey: "recentItems") ?? [] {
+        didSet { UserDefaults.standard.set(recentItems, forKey: "recentItems") }
+    }
+    func noteRecent(_ item: String) {
+        var r = recentItems.filter { $0 != item }
+        r.insert(item, at: 0)
+        recentItems = Array(r.prefix(40))
+    }
+    func exists(_ item: String) -> Bool {
+        if item.hasPrefix("voice:") { return voices.contains { "voice:" + $0.id == item } }
+        if item.hasPrefix("context:") { return contexts.contains { "context:" + $0.id == item } }
+        if item.hasPrefix("skill:") { return prompts.contains { "skill:" + $0.id == item } }
+        return conversations.contains { $0.id == item && !$0.isDeleted && !$0.archived }
+    }
+    /// Recents: the last 15 things opened, of any kind, leaving out what is pinned; topped up with the newest conversations.
+    var recents: [String] {
+        let pinned = Set(pinnedItems)
+        var out = recentItems.filter { !pinned.contains($0) && exists($0) }
+        for c in conversations.filter({ !$0.isDeleted && !$0.archived && !$0.pinned }).sorted(by: { $0.time > $1.time }) where out.count < 15 {
+            if !out.contains(c.id) { out.append(c.id) }
+        }
+        return Array(out.prefix(15))
     }
     /// Everything pinned: conversations, then voices and contexts in the order they were pinned.
     var pinnedItems: [String] {
@@ -227,7 +249,7 @@ final class AppModel {
         if voicesOpen { out += voices.map { "voice:" + $0.id } }
         if contextsOpen { out += contexts.map { "context:" + $0.id } }
         if pinnedOpen { out += pinnedItems }
-        if recentsOpen { out += recents.map(\.id) }
+        if recentsOpen { out += recents.filter { !$0.hasPrefix("skill:") } }
         var seen = Set<String>()
         return out.filter { seen.insert($0).inserted }
     }
@@ -256,6 +278,7 @@ final class AppModel {
     func open(_ id: String, record: Bool = true) {
         guard let c = conversations.first(where: { $0.id == id }) else { return }
         if record { remember(.conversation(id)) }
+        noteRecent(id)
         currentID = id
         env = c.context
         controls = c.controls ?? Controls()
@@ -313,6 +336,7 @@ final class AppModel {
         case .chat: return currentID
         case .web(let e) where e.hasPrefix("voice&id="): return "voice:" + e.dropFirst(9)
         case .web(let e) where e.hasPrefix("context&id="): return "context:" + e.dropFirst(11)
+        case .skill(let id?): return "skill:" + id
         default: return nil
         }
     }
@@ -323,9 +347,11 @@ final class AppModel {
         else { open(s) }
     }
     func editSkill(_ id: String) {
-        if let p = prompts.first(where: { $0.id == id }) { instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body) }
+        guard prompts.contains(where: { $0.id == id }) else { return }
+        noteRecent("skill:" + id)
+        go(.skill(id))
     }
-    func newSkill() { instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate) }
+    func newSkill() { go(.skill(nil)) }
     func deleteSkill(_ id: String) {
         guard let p = prompts.first(where: { $0.id == id }), confirm("Delete the skill “\(p.name)”?", "Conversations that use it stop using it.") else { return }
         deleteInstruction(id)
@@ -342,8 +368,8 @@ final class AppModel {
         }
         focusSidebar += 1
     }
-    func openVoice(_ id: String) { go(.web("voice&id=\(id)")) }
-    func openContext(_ id: String) { go(.web("context&id=\(id)")) }
+    func openVoice(_ id: String) { noteRecent("voice:" + id); go(.web("voice&id=\(id)")) }
+    func openContext(_ id: String) { noteRecent("context:" + id); go(.web("context&id=\(id)")) }
     func newVoice() { go(.web("newvoice")) }
     func newContext() { go(.web("newcontext")) }
     /// Esc on an embedded page: back to the list it came from.
@@ -365,6 +391,8 @@ final class AppModel {
             if e.hasPrefix("voice&id=") { return voiceName(String(e.dropFirst(9))) }
             if e.hasPrefix("context&id=") { let id = String(e.dropFirst(11)); return contexts.first { $0.id == id }?.title ?? "Context" }
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
+        case .skill(let id):
+            return id.flatMap { i in prompts.first { $0.id == i }?.name } ?? "New skill"
         }
     }
 
@@ -435,6 +463,7 @@ final class AppModel {
                                 currentID = id
                                 // The new conversation's place in the history now has its id.
                                 if history.indices.contains(historyIndex), history[historyIndex] == .conversation(nil) { history[historyIndex] = .conversation(id) }
+                                noteRecent(id)
                             }
                             convID = id; busyIn = id
                             await loadConversations()
@@ -745,6 +774,12 @@ final class AppModel {
     /// Accent colour, colour mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "icon_color", "icon_font"].contains($0.key) }
+        UserDefaults.standard.set(keep, forKey: "appearance")
+        applyAppearance(a)
+    }
+
+    private func applyAppearance(_ a: [String: Any]) {
         if let hex = a["accent"] as? String, let c = Color(hex: hex) { accent = c }
         switch a["theme"] as? String {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)

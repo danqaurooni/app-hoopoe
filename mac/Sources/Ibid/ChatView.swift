@@ -271,7 +271,7 @@ struct AttachedChips: View {
     private func openChip(_ a: Attachment) {
         switch a.type {
         case "prompt":
-            if let p = model.prompts.first(where: { $0.id == a.id }) { model.instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body) }
+            if let id = a.id { model.editSkill(id) }
         case "conversation": if let id = a.id { model.open(id) }
         case "note": model.openNotePath(a.path ?? "", title: a.title ?? "")
         default: break
@@ -332,7 +332,7 @@ struct AnswerChip: View {
 }
 
 /// The pictures on the chips. Depth: one layer, two, three. Length: a line and a half, a paragraph, two paragraphs.
-/// Language: "ab", "Ab", and the ideogram 術 (art, technique) for technical.
+/// Language: "ab" and "Ab" in a plain face, and a very serif "Ab" for technical.
 struct AnswerGlyph: View {
     let key: String
     let value: String
@@ -364,9 +364,12 @@ struct AnswerGlyph: View {
             }
             .frame(width: 16, height: 16)
         default:
-            Text(value == "simple" ? "ab" : value == "standard" ? "Ab" : "術")
-                .font(.system(size: value == "technical" ? 13 : 12, weight: .medium, design: value == "technical" ? .default : .serif))
-                .frame(width: 18, height: 16)
+            // Simple and Standard in a plain sans; Technical in a high-contrast Didone, for detail.
+            Text(value == "simple" ? "ab" : "Ab")
+                .font(value == "technical"
+                      ? (NSFont(name: "Bodoni 72", size: 14) != nil ? .custom("Bodoni 72", size: 14).weight(.bold) : .system(size: 14, weight: .bold, design: .serif))
+                      : .system(size: 12, weight: .medium))
+                .frame(width: 20, height: 16)
         }
     }
 }
@@ -405,36 +408,55 @@ struct CitePreviewView: View {
 
 // MARK: - persistent instructions
 
-struct InstructionEditor: View {
+/// A skill, in the middle pane: its name and its SKILL.md text. ⌘S saves.
+struct SkillPage: View {
     @Environment(AppModel.self) private var model
-    @Local var draft: InstructionDraft
+    let id: String?
+    @Local private var name = ""
+    @Local private var text = ""
+    @Local private var loadedFor: String? = "\u{0}"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(draft.existingID == nil ? "New skill" : "Edit skill").font(.headline)
-            TextField("Name, e.g. Close reading", text: $draft.name)
-            TextEditor(text: $draft.body)
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Name, e.g. Close reading", text: $name)
+                .textFieldStyle(.plain)
+                .font(.title2.weight(.semibold))
+            TextEditor(text: $text)
                 .font(.system(.body, design: .monospaced))
-                .frame(minHeight: 280)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12)))
-            Text("Written like a skill.md: Ibid. follows it in every answer of the conversations it's added to.")
-                .font(.caption).foregroundStyle(.secondary)
+                .scrollContentBackground(.hidden)
+                .padding(10)
+                .background(Surface.field, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
             HStack {
-                if let id = draft.existingID {
-                    Button("Delete", role: .destructive) { model.deleteInstruction(id); model.instructionDraft = nil }
-                }
+                Text("Written like a SKILL.md: Ibid. follows it in every answer of the conversations it's used in.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("Cancel") { model.instructionDraft = nil }.keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    let d = draft
-                    Task { await model.saveInstruction(d) }
-                    model.instructionDraft = nil
-                }
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
+                if let id { Button("Delete…", role: .destructive) { model.deleteSkill(id) } }
+                Button("Save") { save() }
+                    .keyboardShortcut("s")
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(18)
-        .frame(width: 640)
+        .padding(24)
+        .frame(maxWidth: 900, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+        .onAppear { load() }
+        .onChange(of: id) { load() }
+    }
+
+    private func load() {
+        guard loadedFor != id else { return }
+        loadedFor = id
+        if let id, let p = model.prompts.first(where: { $0.id == id }) { name = p.name; text = p.body }
+        else { name = ""; text = newInstructionTemplate }
+    }
+
+    private func save() {
+        let d = InstructionDraft(existingID: id, name: name, body: text)
+        Task {
+            await model.saveInstruction(d)
+            // A new skill: show it under its own id, so saving again updates it.
+            if id == nil, let p = model.prompts.last(where: { $0.name == d.name }) { model.editSkill(p.id) }
+        }
     }
 }

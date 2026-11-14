@@ -14,11 +14,70 @@ enum Surface {
     static let field = adaptive(light: (1, 1, 1), dark: (0.173, 0.173, 0.180))               // #FFFFFF / #2C2C2E
 }
 
-/// Other apps' icons, read from the apps themselves.
-enum AppIcons {
-    /// Obsidian's own icon, for the Vault; nil when Obsidian isn't installed.
-    @MainActor static let obsidian: NSImage? = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "md.obsidian")
-        .map { NSWorkspace.shared.icon(forFile: $0.path) }
+/// The icons of the kinds of things in the sidebar (and in Recents and Pinned).
+enum KindIcon {
+    static let conversation = "bubble.left"
+    static let voice = "person.wave.2"
+    static let context = "folder"
+    static let skill = "sparkles"
+}
+
+/// The Vault: Obsidian's faceted stone, drawn as a line icon to sit with the other symbols.
+struct VaultGlyph: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let s = min(size.width, size.height) / 16
+            func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+            var outline = Path()
+            outline.addLines([pt(6.2, 1), pt(11.6, 4.2), pt(12.8, 10.4), pt(9, 15), pt(4, 12.8), pt(3.2, 7)])
+            outline.closeSubpath()
+            var facets = Path()
+            facets.addLines([pt(6.2, 1), pt(7.6, 8.2), pt(9, 15)])
+            facets.move(to: pt(3.2, 7)); facets.addLine(to: pt(7.6, 8.2)); facets.addLine(to: pt(12.8, 10.4))
+            let style = StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)
+            ctx.stroke(outline, with: .foreground, style: style)
+            ctx.stroke(facets, with: .foreground, style: StrokeStyle(lineWidth: 0.9, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 16, height: 16)
+    }
+}
+
+/// macOS draws a list's chosen row in the system accent (blue); that is switched off for every list in a window,
+/// and rows draw their own, in the app's accent colour (see `chosen`).
+@MainActor enum ListHighlight {
+    static func off(in view: NSView?) {
+        guard let view else { return }
+        if let t = view as? NSTableView, t.selectionHighlightStyle != .none { t.selectionHighlightStyle = .none }
+        for v in view.subviews { off(in: v) }
+    }
+}
+extension View {
+    /// The chosen row of a list, in the accent colour.
+    func chosen(_ on: Bool, _ accent: Color) -> some View {
+        listRowBackground(RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(on ? accent.opacity(0.3) : Color.clear)
+            .padding(.horizontal, 8))
+    }
+}
+
+/// A small menu at the pointer, for a + that offers more than one thing.
+@MainActor enum PointerMenu {
+    private final class Target: NSObject {
+        let actions: [() -> Void]
+        init(_ a: [() -> Void]) { actions = a }
+        @objc func run(_ sender: NSMenuItem) { actions[sender.tag]() }
+    }
+    static func show(_ items: [(String, () -> Void)]) {
+        let target = Target(items.map(\.1))
+        let menu = NSMenu()
+        for (i, it) in items.enumerated() {
+            let m = NSMenuItem(title: it.0, action: #selector(Target.run(_:)), keyEquivalent: "")
+            m.target = target; m.tag = i
+            menu.addItem(m)
+        }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        withExtendedLifetime(target) {}
+    }
 }
 
 extension Color {
@@ -103,38 +162,48 @@ struct AppIconView: View {
         override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { false }
     }
-    private struct Open { let panel: NSPanel; let onClose: () -> Void; let observer: NSObjectProtocol }
+    private struct Open { let panel: NSPanel; let onClose: () -> Void; let observer: NSObjectProtocol; let closing: NSObjectProtocol }
     private var open: [String: Open] = [:]
 
-    func show<V: View>(_ id: String, model: AppModel, onClose: @escaping () -> Void, @ViewBuilder content: () -> V) {
+    func show<V: View>(_ id: String, model: AppModel, windowButtons: Bool = false, onClose: @escaping () -> Void, @ViewBuilder content: () -> V) {
         close(id, notify: false)
         guard let parent = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible && $0.contentView != nil && $0.canBecomeMain }) else { return }
         let host = NSHostingController(rootView: content()
             .environment(model).tint(model.accent).fontDesign(model.fontDesign).font(.system(size: model.fontSize)))
         host.sizingOptions = [.preferredContentSize]
         let panel = KeyPanel(contentViewController: host)
-        panel.styleMask = [.titled, .closable, .fullSizeContentView]
+        panel.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden
-        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { panel.standardWindowButton(b)?.isHidden = true }
+        // Settings and Feedback have the traffic lights (only the red one acts); the quick pickers have none.
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { panel.standardWindowButton(b)?.isHidden = !windowButtons }
+        panel.standardWindowButton(.miniaturizeButton)?.isEnabled = false
+        panel.standardWindowButton(.zoomButton)?.isEnabled = false
         panel.isMovableByWindowBackground = true
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.layoutIfNeeded()
+        // Opens in the middle of the main window; from there it can be dragged anywhere.
         let pf = parent.frame, size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: pf.midX - size.width / 2, y: min(pf.maxY - size.height - 40, pf.midY - size.height / 2 + pf.height * 0.08)))
+        panel.setFrameOrigin(NSPoint(x: (pf.midX - size.width / 2).rounded(), y: (pf.midY - size.height / 2).rounded()))
         parent.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.async { ListHighlight.off(in: panel.contentView) }
         // A click on the main window makes it key again: that closes this one.
         let obs = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: parent, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.close(id, notify: true) }
         }
-        open[id] = Open(panel: panel, onClose: onClose, observer: obs)
+        // The red traffic light closes it too.
+        let closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close(id, notify: true) }
+        }
+        open[id] = Open(panel: panel, onClose: onClose, observer: obs, closing: closing)
     }
 
     func close(_ id: String, notify: Bool = false) {
         guard let o = open.removeValue(forKey: id) else { return }
         NotificationCenter.default.removeObserver(o.observer)
+        NotificationCenter.default.removeObserver(o.closing)
         o.panel.parent?.removeChildWindow(o.panel)
         o.panel.orderOut(nil)
         if notify { o.onClose() }

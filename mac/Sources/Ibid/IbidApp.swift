@@ -81,7 +81,7 @@ struct IbidCommands: Commands {
             Button("Add a Skill…") { model.palette = .environment("instructions") }
             Button("Attach a File…") { model.attachFiles() }.keyboardShortcut("a", modifiers: [.command, .shift])
             Divider()
-            Button("New Skill…") { model.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate) }
+            Button("New Skill…") { model.newSkill() }
             Button("Import Skill…") { model.importSkills() }
             Button("Dictate") { model.dictate() }.keyboardShortcut("d", modifiers: [.command, .option])
             Divider()
@@ -124,26 +124,22 @@ struct RootView: View {
             if let k { Panels.shared.show("palette", model: model, onClose: { model.palette = nil }) { PaletteView(kind: k) } }
             else { Panels.shared.close("palette") }
         }
-        .onChange(of: model.instructionDraft?.id) { _, _ in
-            if let d = model.instructionDraft { Panels.shared.show("instruction", model: model, onClose: { model.instructionDraft = nil }) { InstructionEditor(draft: d) } }
-            else { Panels.shared.close("instruction") }
-        }
         .onChange(of: model.citePreview?.id) { _, _ in
             if let c = model.citePreview { Panels.shared.show("cite", model: model, onClose: { model.citePreview = nil }) { CitePreviewView(cite: c) } }
             else { Panels.shared.close("cite") }
         }
         .onChange(of: model.settingsTab != nil) { _, open in
-            if open { Panels.shared.show("settings", model: model, onClose: { model.settingsTab = nil }) { SettingsWindow() } }
+            if open { Panels.shared.show("settings", model: model, windowButtons: true, onClose: { model.settingsTab = nil }) { SettingsWindow() } }
             else { Panels.shared.close("settings") }
         }
         .onChange(of: model.feedbackPage) { _, page in
-            if page != nil { Panels.shared.show("feedback", model: model, onClose: { model.feedbackPage = nil }) { FeedbackWindow() } }
+            if page != nil { Panels.shared.show("feedback", model: model, windowButtons: true, onClose: { model.feedbackPage = nil }) { FeedbackWindow() } }
             else { Panels.shared.close("feedback") }
         }
         .tint(model.accent)
         .fontDesign(model.fontDesign)
         .font(.system(size: model.fontSize))
-        .background(WindowReader { model.measureTitleBar($0) })
+        .background(WindowReader { model.measureTitleBar($0); ListHighlight.off(in: $0.contentView) })
         .onAppear {
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
@@ -154,7 +150,7 @@ struct RootView: View {
             _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
                 model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
-                let sheetOpen = model.palette != nil || model.instructionDraft != nil || model.citePreview != nil || model.feedbackPage != nil
+                let sheetOpen = model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
                 // ⌃Tab, ⌃⇧Tab: the next or previous row of the sidebar.
                 if e.keyCode == 48, mods == .control || mods == [.control, .shift], !sheetOpen, model.settingsTab == nil {
                     model.cycleSidebar(mods.contains(.shift) ? -1 : 1); return nil
@@ -222,6 +218,8 @@ struct MainView: View {
         switch model.screen {
         case .chat:
             ChatView()
+        case .skill(let id):
+            SkillPage(id: id)
         case .web(let embed):
             if let url = model.webURL(embed) {
                 WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.closePage() }, onTyping: { model.webTyping = $0 })

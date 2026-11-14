@@ -85,14 +85,14 @@ struct SidebarList: View {
                     }
                 } footer: {
                     Text("Deleted for good after 30 days.").font(.caption).foregroundStyle(.secondary)
-                }
+                }.collapsible(false)
             } else if model.archiveMode {
                 Section {
                     ForEach(model.visible(nil)) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                     if model.visible(nil).isEmpty { Text("Nothing archived.").foregroundStyle(.secondary) }
                 } header: {
                     Button { model.archiveMode = false } label: { Label("Archived conversations", systemImage: "chevron.left") }.buttonStyle(.plain)
-                }
+                }.collapsible(false)
             } else {
                 Section {
                     if model.convOpen {
@@ -114,61 +114,51 @@ struct SidebarList: View {
                         if all.isEmpty { Text(model.view.voice == "*" ? "No conversations yet." : "No conversations in this voice.").foregroundStyle(.secondary) }
                     }
                 } header: {
-                    SectionHeading(title: "Conversations", open: $model.convOpen, shortcut: "⌃1", newHelp: "New conversation (⌘N)", new: { model.newConversation() }) { ViewMenu() }
-                }
+                    SectionHeading(title: "Conversations", open: $model.convOpen, shortcut: "1", newHelp: "New conversation (⌘N)", new: { model.newConversation() }) { ViewMenu() }
+                }.collapsible(false)
                 Section {
                     if model.voicesOpen {
                         ForEach(model.voices) { v in VoiceRow(v: v).tag("voice:" + v.id) }
                         if model.voices.isEmpty { Text("No voices yet.").foregroundStyle(.secondary) }
                     }
                 } header: {
-                    SectionHeading(title: "Voices", open: $model.voicesOpen, shortcut: "⌃2", newHelp: "New voice (⇧⌘N)", new: { model.newVoice() }) { EmptyView() }
-                }
+                    SectionHeading(title: "Voices", open: $model.voicesOpen, shortcut: "2", newHelp: "New voice (⇧⌘N)", new: { model.newVoice() }) { EmptyView() }
+                }.collapsible(false)
                 Section {
                     if model.contextsOpen {
                         ForEach(model.contexts) { w in ContextRow(w: w).tag("context:" + w.id) }
                         if model.contexts.isEmpty { Text("No contexts yet.").foregroundStyle(.secondary) }
                     }
                 } header: {
-                    SectionHeading(title: "Contexts", open: $model.contextsOpen, shortcut: "⌃3", newHelp: "New context (⌥⌘N)", new: { model.newContext() }) { EmptyView() }
-                }
+                    SectionHeading(title: "Contexts", open: $model.contextsOpen, shortcut: "3", newHelp: "New context (⌥⌘N)", new: { model.newContext() }) { EmptyView() }
+                }.collapsible(false)
                 Section {
                     if model.skillsOpen {
                         ForEach(model.prompts) { p in SkillRow(p: p).tag("skill:" + p.id) }
                         if model.prompts.isEmpty { Text("No skills yet.").foregroundStyle(.secondary) }
                     }
                 } header: {
-                    SectionHeading(title: "Skills", open: $model.skillsOpen, shortcut: "⌃4", newHelp: nil, new: nil) {
-                        Menu {
-                            Button("New Skill…") { model.newSkill() }
-                            Button("Import Skill…") { model.importSkills() }
-                        } label: { Image(systemName: "plus") }
-                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                            .help("New or imported skill")
-                    }
-                }
+                    SectionHeading(title: "Skills", open: $model.skillsOpen, shortcut: "4", newHelp: "New or imported skill",
+                                   new: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }
+                }.collapsible(false)
                 let pinned = model.pinnedItems
                 if !pinned.isEmpty {
                     Section {
                         if model.pinnedOpen {
-                            ForEach(pinned, id: \.self) { item in
-                                if item.hasPrefix("voice:"), let v = model.voices.first(where: { "voice:" + $0.id == item }) { VoiceRow(v: v).tag(item) }
-                                else if item.hasPrefix("context:"), let w = model.contexts.first(where: { "context:" + $0.id == item }) { ContextRow(w: w).tag(item) }
-                                else if let c = model.conversations.first(where: { $0.id == item }) { ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(item) }
-                            }
+                            ForEach(pinned, id: \.self) { item in ItemRow(item: item, numbered: numbered).tag(item) }
                         }
                     } header: {
                         SectionHeading(title: "Pinned", open: $model.pinnedOpen, shortcut: nil, newHelp: nil, new: nil) { EmptyView() }
-                    }
+                    }.collapsible(false)
                 }
                 Section {
                     if model.recentsOpen {
-                        ForEach(model.recents) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
-                        if model.recents.isEmpty { Text("No conversations yet.").foregroundStyle(.secondary) }
+                        ForEach(model.recents, id: \.self) { item in ItemRow(item: item, numbered: numbered).tag(item) }
+                        if model.recents.isEmpty { Text("Nothing opened yet.").foregroundStyle(.secondary) }
                     }
                 } header: {
                     SectionHeading(title: "Recents", open: $model.recentsOpen, shortcut: nil, newHelp: nil, new: nil) { EmptyView() }
-                }
+                }.collapsible(false)
             }
         }
         .listStyle(.sidebar)
@@ -192,18 +182,34 @@ struct SectionHeading<Extra: View>: View {
     @ViewBuilder let extra: () -> Extra
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             FoldTitle(title: title, open: $open)
             Spacer()
-            if model.ctrlHeld, let shortcut { Text(shortcut).font(.caption2).foregroundStyle(.tertiary) }
-            extra()
-            if let new {
-                Button(action: new) { Image(systemName: "plus") }
-                    .buttonStyle(.borderless)
-                    .help(newHelp ?? "New")
+            // While ⌃ is held, the heading's number takes the place of its buttons, at the right.
+            if model.ctrlHeld, let shortcut {
+                ShortcutBadge(text: shortcut)
+            } else {
+                extra()
+                if let new {
+                    Button(action: new) { Image(systemName: "plus").frame(width: 18, height: 18).contentShape(Rectangle()) }
+                        .buttonStyle(.borderless)
+                        .help(newHelp ?? "New")
+                }
             }
         }
-        .padding(.trailing, 4)
+        .padding(.trailing, 2)
+    }
+}
+
+/// The number shown at the right of a row or heading while ⌘ (or ⌃) is held.
+struct ShortcutBadge: View {
+    let text: String
+    var body: some View {
+        Text(text)
+            .font(.caption.monospacedDigit().weight(.medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 18, height: 18)
+            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
     }
 }
 
@@ -246,9 +252,10 @@ struct SkillRow: View {
     let p: Prompt
     var body: some View {
         let on = model.env.contains { $0.type == "prompt" && $0.id == p.id }
-        Label(p.name, systemImage: "sparkles")
+        Label(p.name, systemImage: KindIcon.skill)
             .lineLimit(1)
             .help(p.summary)
+            .chosen(model.screen == .skill(p.id), model.accent)
             .contextMenu {
                 Button("Edit…") { model.editSkill(p.id) }
                 Button(on ? "Remove from This Conversation" : "Use in This Conversation") { model.toggle(Attachment(type: "prompt", id: p.id)) }
@@ -263,8 +270,9 @@ struct VoiceRow: View {
     @Environment(AppModel.self) private var model
     let v: Voice
     var body: some View {
-        Label(v.name, systemImage: "person.wave.2")
+        Label(v.name, systemImage: KindIcon.voice)
             .lineLimit(1)
+            .chosen(model.sidebarSelection == "voice:" + v.id, model.accent)
             .contextMenu {
                 Button("Use in This Conversation") { model.setControl("voice", v.id) }
                 Button(model.isPinned("voice:" + v.id) ? "Unpin" : "Pin") { model.togglePinItem("voice:" + v.id) }
@@ -279,11 +287,11 @@ struct ContextRow: View {
     @Local private var hover = false
 
     var body: some View {
-        let chosen = model.sidebarSelection == "context:" + w.id
+        let isChosen = model.sidebarSelection == "context:" + w.id
         HStack(spacing: 6) {
-            Label(w.title, systemImage: "folder").lineLimit(1)
+            Label(w.title, systemImage: KindIcon.context).lineLimit(1)
             Spacer(minLength: 4)
-            if hover || chosen {
+            if hover || isChosen {
                 Button { model.palette = .sources(w.id) } label: { Image(systemName: "pencil") }.help("Edit its sources")
                 Button { model.renameContext(w.id) } label: { Image(systemName: "character.cursor.ibeam") }.help("Rename")
                 Button { model.deleteContext(w.id) } label: { Image(systemName: "trash") }.help("Delete")
@@ -291,6 +299,7 @@ struct ContextRow: View {
         }
         .buttonStyle(.borderless)
         .onHover { hover = $0 }
+        .chosen(isChosen, model.accent)
         .contextMenu {
             Button("Edit Sources…") { model.palette = .sources(w.id) }
             Button("Rename…") { model.renameContext(w.id) }
@@ -331,10 +340,11 @@ struct ViewMenu: View {
         } label: {
             Image(systemName: "line.3.horizontal.decrease")
                 .foregroundStyle(filtered ? model.accent : .secondary)
+                .frame(width: 18, height: 18)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .fixedSize()
+        .frame(width: 18, height: 18)
         .help("Sort, group and filter")
     }
 }
@@ -343,27 +353,46 @@ struct ConvRow: View {
     @Environment(AppModel.self) private var model
     let c: Conversation
     let number: Int?
+    var showIcon = false
     @Local private var hover = false
 
     var body: some View {
         HStack(spacing: 6) {
-            if model.cmdHeld, let n = number {
-                Text("⌘\(n)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                    .padding(.horizontal, 4).background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-            }
-            if let v = c.controls?.voice, !v.isEmpty { Image(systemName: "person.wave.2").foregroundStyle(.secondary).font(.caption) }
+            if showIcon { Image(systemName: KindIcon.conversation).foregroundStyle(.secondary).frame(width: 18) }
             Text(c.title).lineLimit(1)
+            if let v = c.controls?.voice, !v.isEmpty { Image(systemName: KindIcon.voice).foregroundStyle(.secondary).font(.caption) }
             Spacer(minLength: 0)
-            Menu { ConvActions(c: c) } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .opacity(hover ? 1 : 0)
-                .help("More")
+            // Right: its ⌘ number while ⌘ is held, otherwise ⋯ on hover.
+            if model.cmdHeld, let n = number {
+                ShortcutBadge(text: "\(n)")
+            } else {
+                Menu { ConvActions(c: c) } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18) }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .frame(width: 18, height: 18)
+                    .opacity(hover ? 1 : 0)
+                    .help("More")
+            }
         }
-        .tag(c.id)
         .onHover { hover = $0 }
         .contextMenu { ConvActions(c: c) }
+        .chosen(model.screen == .chat && model.currentID == c.id, model.accent)
+    }
+}
+
+/// A row of Pinned or Recents: a conversation, voice, context or skill, each with its kind's icon.
+struct ItemRow: View {
+    @Environment(AppModel.self) private var model
+    let item: String
+    let numbered: [String]
+
+    var body: some View {
+        if item.hasPrefix("voice:"), let v = model.voices.first(where: { "voice:" + $0.id == item }) { VoiceRow(v: v) }
+        else if item.hasPrefix("context:"), let w = model.contexts.first(where: { "context:" + $0.id == item }) { ContextRow(w: w) }
+        else if item.hasPrefix("skill:"), let p = model.prompts.first(where: { "skill:" + $0.id == item }) { SkillRow(p: p) }
+        else if let c = model.conversations.first(where: { $0.id == item }) {
+            ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }, showIcon: true)
+        }
     }
 }
 

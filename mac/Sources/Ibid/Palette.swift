@@ -335,7 +335,7 @@ extension AppModel {
             ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.environment("others")) }),
             ("Add a skill…", "sparkles", { self.switchPalette(.environment("instructions")) }),
             ("Attach a file…", "doc", { self.attachFiles(); return .close }),
-            ("New skill…", "sparkles", { self.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate); return .close }),
+            ("New skill…", "sparkles", { self.newSkill(); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Dictate", "mic", { self.dictate(); return .close }),
             ("Show Scope", "sidebar.right", { self.showInspector = true; return .close }),
@@ -401,11 +401,11 @@ extension AppModel {
             if want("instructions") {
                 out += self.prompts.filter { q.isEmpty || self.matches(q, $0.name, $0.body) }.map { p in
                     toggleItem(Attachment(type: "prompt", id: p.id), section: "Skills",
-                               extra: [PalAction(label: "Edit…", symbol: "pencil") { self.instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body); return .close }])
+                               extra: [PalAction(label: "Edit…", symbol: "pencil") { self.editSkill(p.id); return .close }])
                 }
                 if q.isEmpty || self.matches(q, "new persistent instruction") {
                     out.append(PalItem(id: "pr:new", section: "Skills", symbol: "plus", title: "New skill…", sub: "Written like a SKILL.md",
-                                       actions: [PalAction(label: "Write", symbol: "pencil") { self.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate); return .close }]))
+                                       actions: [PalAction(label: "Write", symbol: "pencil") { self.newSkill(); return .close }]))
                 }
                 if q.isEmpty || self.matches(q, "import skill") {
                     out.append(PalItem(id: "pr:import", section: "Skills", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a Claude skill's SKILL.md",

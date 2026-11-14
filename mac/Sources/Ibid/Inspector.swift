@@ -19,35 +19,36 @@ struct Inspector: View {
                     ForEach([Attachment.library, .web, .vault], id: \.key) { a in
                         let l = model.label(a)
                         Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
-                            if a.type == "vault", let icon = AppIcons.obsidian {
-                                Label { Text(l.title) } icon: { Image(nsImage: icon).resizable().frame(width: 16, height: 16) }
+                            if a.type == "vault" {
+                                Label { Text(l.title) } icon: { VaultGlyph() }
                             } else {
                                 Label(l.title, systemImage: l.symbol)
                             }
                         }
                         .toggleStyle(.checkbox)
+                        .chosen(selection == "scope:" + a.type, model.accent)
                         .tag("scope:" + a.type)
                     }
                 }
-            } header: { FoldTitle(title: "General Sources", open: $generalOpen) }
+            } header: { FoldTitle(title: "General Sources", open: $generalOpen) }.collapsible(false)
             Section {
                 if collectionsOpen {
-                    ForEach(collections, id: \.key) { a in ScopeRow(a: a, edit: { edit(a) }).tag(a.key) }
+                    ForEach(collections, id: \.key) { a in ScopeRow(a: a, edit: { edit(a) }).chosen(selection == a.key, model.accent).tag(a.key) }
                     if collections.isEmpty { Text("None").foregroundStyle(.tertiary) }
                 }
             } header: {
                 HStack {
                     FoldTitle(title: "Context", open: $collectionsOpen)
                     Spacer()
-                    Button { model.palette = .collections } label: { Image(systemName: "plus") }
+                    Button { model.palette = .collections } label: { Image(systemName: "plus").frame(width: 18, height: 18).contentShape(Rectangle()) }
                         .buttonStyle(.borderless).help("Add context")
                 }
                 .padding(.trailing, 8)   // keeps + clear of the pane's edge and scroller
-            }
+            }.collapsible(false)
             if !files.isEmpty {
                 Section {
-                    if filesOpen { ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil).tag(a.key) } }
-                } header: { FoldTitle(title: "File Attachments", open: $filesOpen) }
+                    if filesOpen { ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil).chosen(selection == a.key, model.accent).tag(a.key) } }
+                } header: { FoldTitle(title: "File Attachments", open: $filesOpen) }.collapsible(false)
             }
         }
         .listStyle(.sidebar)
@@ -129,7 +130,7 @@ struct AttachmentActions: View {
             Button("Show Its Items…") { model.palette = .sources(nil); model.pendingQuery = "/context: \(a.id ?? "")" }
         case "prompt":
             if let id = a.id, let p = model.prompts.first(where: { $0.id == id }) {
-                Button("Edit…") { model.instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body) }
+                Button("Edit…") { model.editSkill(p.id) }
             }
         case "conversation":
             if let id = a.id { Button("Open It") { model.open(id) } }
