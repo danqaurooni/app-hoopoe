@@ -422,4 +422,3 @@ input.sw:checked::after{left:14px}
 /* embedded in the native app: the main area only */
 body.embed{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
 body.embed #left,body.embed #right,body.embed .rz,body.embed #foot,body.embed .topbar{display:none}
-body.embed #settings .stabs{display:flex}

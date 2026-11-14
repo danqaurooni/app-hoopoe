@@ -25,7 +25,6 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Wordmark().padding(.top, 6).padding(.bottom, 8)
             if let label = model.leftTab.newLabel {
                 HStack {
                     Button { model.newInLeftTab() } label: {
