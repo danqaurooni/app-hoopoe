@@ -50,6 +50,7 @@
       <button class="tab on" data-pane="appearance"><i data-i="palette"></i>Appearance</button>
       <button class="tab" data-pane="hotkeys"><i data-i="keyboard"></i>Hotkeys</button>
       <button class="tab" data-pane="snapshot"><i data-i="database"></i>Snapshot</button>
+      <button class="tab" data-pane="voices"><i data-i="user"></i>Voices</button>
       <button class="tab" data-pane="index"><i data-i="sliders"></i>Index</button>
       <button class="tab" data-pane="activity"><i data-i="pulse"></i>Activity</button>
       <button class="tab" data-pane="feedback"><i data-i="flag"></i>Feedback</button>
@@ -71,6 +72,10 @@
         <label class="chk"><input type="radio" name="isize" value="small"> Small</label>
         <label class="chk"><input type="radio" name="isize" value="medium"> Medium</label>
         <label class="chk"><input type="radio" name="isize" value="large"> Large</label></div>
+      <h2>App icon</h2>
+      <div class="note" style="margin-top:0">The Mac app's icon in the Dock. Pick a colour and a font.</div>
+      <div class="icons" id="iconColors"></div>
+      <div class="icons" id="iconFonts"></div>
       <h2>Notices</h2>
       <div style="display:flex;gap:16px;flex-wrap:wrap" id="nposBox"></div>
       <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px">
@@ -95,6 +100,12 @@
       </div>
       <div id="job"></div>
       <h2>History</h2><div id="hist" class="muted">…</div>
+    </div>
+    <div class="pane" id="pane-voices">
+      <h2>Drafting a voice profile</h2>
+      <div class="setting"><label for="voiceSearches">Library searches per round</label>
+        <input class="f" id="voiceSearches" type="number" min="5" max="500" step="5" style="max-width:110px"></div>
+      <div class="note">Each search reads passages from the voice's works. When a round's searches run out before every work has been read, Ibid. asks whether to go on with another round.</div>
     </div>
     <div class="pane" id="pane-index">
       <p class="muted" style="margin:14px 0 8px">How your library and notes are indexed. Settings marked “rebuild” only affect existing passages after a full rebuild.</p>

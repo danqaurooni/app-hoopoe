@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 import SwiftUI
 
 @main
@@ -24,6 +25,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Run from `swift run` or a bare binary, the app still gets a Dock icon and a menu bar.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        // EB Garamond, bundled for the app icon's serif wordmark.
+        if let url = Bundle.main.url(forResource: "EBGaramond_500Medium", withExtension: "ttf") {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
     }
     // Like other Mac apps: closing the window (⌘W) keeps Ibid. running; the Dock icon brings it back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

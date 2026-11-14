@@ -81,3 +81,31 @@ extension View {
         background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
     }
 }
+
+/// The app icon, drawn like the bundled one (a rounded tile, two rules, "Ibid."), in any colour and interface font.
+struct AppIconView: View {
+    let color: Color
+    let font: String
+
+    var body: some View {
+        let wordmark: Font = switch font {
+        case "system": .system(size: 168, weight: .medium)
+        case "rounded": .system(size: 168, weight: .medium, design: .rounded)
+        case "mono": .system(size: 140, weight: .medium, design: .monospaced)
+        default: NSFont(name: "EBGaramond-Medium", size: 180) != nil ? .custom("EBGaramond-Medium", size: 180) : .system(size: 176, weight: .medium, design: .serif)
+        }
+        let cream = Color(red: 0.965, green: 0.953, blue: 0.925)
+        ZStack {
+            RoundedRectangle(cornerRadius: 186, style: .continuous)
+                .fill(color)
+                .frame(width: 824, height: 824)
+                .shadow(color: .black.opacity(0.28), radius: 12, y: 10)
+            VStack(spacing: 46) {
+                Rectangle().fill(cream).frame(width: 346, height: 7)
+                Text("Ibid.").font(wordmark).tracking(font == "mono" ? 10 : 21).foregroundStyle(cream).padding(.leading, 21).offset(y: -4)
+                Rectangle().fill(cream).frame(width: 346, height: 7)
+            }
+        }
+        .frame(width: 1024, height: 1024)
+    }
+}

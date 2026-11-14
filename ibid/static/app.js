@@ -760,6 +760,25 @@ async function setFont(change) {
 }
 $("fontBox").addEventListener("change", e => setFont({font: e.target.value}));
 $("sizeBox").addEventListener("change", e => setFont({font_size: e.target.value}));
+/* the app icon: a colour and a font (the Mac app redraws its Dock icon from these) */
+const ICON_COLORS = [["Oxblood", "#7a2a24"], ["Ink", "#1f2a44"], ["Forest", "#2f4a3a"], ["Graphite", "#2b2b2e"], ["Ochre", "#9a6a1f"], ["Plum", "#4a2a4a"], ["Accent", "accent"]];
+const ICON_FONTS = {system: ["System", FONTS.system], serif: ["Serif", '"EB Garamond Ibid", "EB Garamond", "Iowan Old Style", serif'], rounded: ["Rounded", FONTS.rounded], mono: ["Monospaced", FONTS.mono]};
+const iconTile = (color, font) => `<span class="appicon" style="background:${color === "accent" ? "var(--accent)" : color};font-family:${ICON_FONTS[font][1].replace(/"/g, "'")}"><i></i><b>Ibid.</b><i></i></span>`;
+function renderIconChoices() {
+  const c = S.iconColor || "#7a2a24", f = S.iconFont || "serif";
+  $("iconColors").innerHTML = ICON_COLORS.map(([n, h]) => `<button class="${h === c ? "on" : ""}" aria-label="${n}" aria-pressed="${h === c}" onclick="setIcon({icon_color:'${h}'})">${iconTile(h, f)}${n}</button>`).join("");
+  $("iconFonts").innerHTML = Object.entries(ICON_FONTS).map(([k, [n]]) => `<button class="${k === f ? "on" : ""}" aria-label="${n}" aria-pressed="${k === f}" onclick="setIcon({icon_font:'${k}'})">${iconTile(c, k)}${n}</button>`).join("");
+}
+async function setIcon(change) {
+  if (change.icon_color) S.iconColor = change.icon_color;
+  if (change.icon_font) S.iconFont = change.icon_font;
+  renderIconChoices();
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); } catch (e) { errN(e.message); }
+}
+$("voiceSearches").addEventListener("change", async e => {
+  const n = parseInt(e.target.value, 10);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({voice_searches: n})}); ok(`Voice profiles: ${n} searches per round.`); } catch (x) { errN(x.message); }
+});
 async function setAccent(h) { applyAccent(h); try { await api("/api/appearance", {method: "POST", body: JSON.stringify({accent: h}), quiet: true}); } catch (e) { errN(e.message); } }
 const NPOS = [["top-left", "Top left"], ["top-center", "Top center"], ["top-right", "Top right"], ["middle-center", "Middle center"]];
 function applyNotices(pos) {
@@ -1686,7 +1705,16 @@ async function saveVoice() { if (await patchVoice({name: $("vName").value, slug:
 async function draftVoice() {
   if ($("vProfile").value.trim() && !confirm("Replace the current profile with a new draft from the texts? (Copy it first if you want to keep it.)")) return;
   const b = $("vDraft"); b.disabled = true;
-  try { const r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST"}); $("vProfile").value = r.profile; await patchVoice({profile: r.profile}); ok("Profile drafted and saved. Edit it as you like.", true); }
+  try {
+    // A round stops when its searches (Settings → Voices) run out; then ask whether to go on from the draft so far.
+    let r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({})});
+    $("vProfile").value = r.profile; await patchVoice({profile: r.profile});
+    while (r.exhausted && confirm(`The ${r.searches} library searches for this round ran out before every work was read. The draft so far is saved.\n\nGo on with another round?`)) {
+      r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({previous: r.profile})});
+      $("vProfile").value = r.profile; await patchVoice({profile: r.profile});
+    }
+    ok(r.exhausted ? "Draft saved, with some works not yet read." : "Profile drafted and saved. Edit it as you like.", true);
+  }
   catch (e) { errN(e.message); }
   b.disabled = false;
 }
@@ -2049,7 +2077,8 @@ function showPeek(a) {
   S.prefs.notices_mode = S.prefs.notices_mode || "minimal";
   applyLayout();
   setupResizers(); paintKeys();
-  try { const a = await api("/api/appearance", {quiet: true}); applyAccent(a.accent); applyNotices(a.notices); applyFont(a.font, a.font_size); applyTheme(a.theme); } catch (e) { applyAccent(S.accent); applyNotices("top-right"); }
+  try { const a = await api("/api/appearance", {quiet: true}); applyAccent(a.accent); applyNotices(a.notices); applyFont(a.font, a.font_size); applyTheme(a.theme);
+    S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices(); $("voiceSearches").value = a.voice_searches || 40; } catch (e) { applyAccent(S.accent); applyNotices("top-right"); }
   await status(); await Promise.all([loadVoices(), loadContexts(), loadPrompts()]); await loadConvs();
   newConv(); inspTab("env"); renderLeft(); loadUsage(); setInterval(() => loadUsage(), 300000);
   // The native Mac app shows Settings and Feedback from here: ?embed=settings[&tab=hotkeys] or ?embed=feedback

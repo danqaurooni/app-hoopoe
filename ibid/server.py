@@ -133,6 +133,13 @@ class Appearance(BaseModel):
     theme: str | None = None
     font_size: str | None = None
     notices: str | None = None
+    icon_color: str | None = None
+    icon_font: str | None = None
+    voice_searches: int | None = None
+
+
+class DraftRequest(BaseModel):
+    previous: str = ""   # a draft that stopped when its searches ran out: go on from it
 
 
 class IndexSetting(BaseModel):
@@ -1134,24 +1141,24 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return {"ok": True}
 
     @app.post("/api/voices/{vid}/draft")
-    async def voice_draft(vid: str):
+    async def voice_draft(vid: str, body: DraftRequest | None = None):
         v = store.voice(vid) or _404()
         if not v.get("manifest"):
             raise HTTPException(400, "This voice has no works yet.")
         log("voice.draft", f"Drafting the profile of {v['name']} from {len(v['manifest'])} works", voice=v["id"], works=len(v["manifest"]))
         try:
-            text = await draft_profile(settings, library, v)
+            text, exhausted, used = await draft_profile(settings, library, v, previous=(body.previous if body else ""))
         except Exception as e:
             raise HTTPException(500, f"Drafting failed: {type(e).__name__}: {e}")
         if not text:
             raise HTTPException(500, "The engine returned no profile.")
-        return {"profile": text}
+        return {"profile": text, "exhausted": exhausted, "searches": used}
 
     # ---------- appearance ----------
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "notices": {"right": "top-right", "left": "top-left"}.get(settings.get("notices"), settings.get("notices")) or "top-right", "library_defaults": settings.get("library_defaults") or {},
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "notices": {"right": "top-right", "left": "top-left"}.get(settings.get("notices"), settings.get("notices")) or "top-right", "library_defaults": settings.get("library_defaults") or {},
                 "web_defaults": settings.get("web_defaults") or {}}
 
     @app.post("/api/appearance")
@@ -1172,6 +1179,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.font_size not in ("small", "medium", "large"):
                 raise HTTPException(400, "The text size is small, medium or large.")
             settings.save(font_size=body.font_size)
+        if body.icon_color is not None:
+            if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):
+                raise HTTPException(400, "Use a colour like #7a2a24, or accent.")
+            settings.save(icon_color=body.icon_color.lower())
+        if body.icon_font is not None:
+            if body.icon_font not in ("system", "serif", "rounded", "mono"):
+                raise HTTPException(400, "The icon font is system, serif, rounded or mono.")
+            settings.save(icon_font=body.icon_font)
+        if body.voice_searches is not None:
+            if not 5 <= body.voice_searches <= 500:
+                raise HTTPException(400, "Library searches per round: between 5 and 500.")
+            settings.save(voice_searches=body.voice_searches)
         if body.notices is not None:
             if body.notices not in ("top-left", "top-center", "top-right", "middle-center"):
                 raise HTTPException(400, "Notices go top-left, top-center, top-right or middle-center.")

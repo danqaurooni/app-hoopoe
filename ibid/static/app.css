@@ -430,3 +430,12 @@ body.embed{--bg:#fbfbf9;background:var(--bg)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body.embed{--bg:#1c1c1e}}
 :root[data-theme="dark"] body.embed{--bg:#1c1c1e}
 input,textarea,select,[contenteditable]{caret-color:var(--accent)}
+
+/* the app icon chooser */
+@font-face{font-family:"EB Garamond Ibid";font-weight:500;src:url("/static/fonts/EBGaramond_500Medium.ttf") format("truetype")}
+.icons{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
+.icons button{background:none;border:2px solid transparent;border-radius:16px;padding:3px;cursor:pointer;display:grid;justify-items:center;gap:4px;color:var(--muted);font-size:11px}
+.icons button.on{border-color:var(--accent);color:var(--text)}
+.appicon{width:60px;height:60px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#f6f3ec;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.appicon i{display:block;width:25px;height:1px;background:#f6f3ec}
+.appicon b{font-weight:500;font-size:13px;letter-spacing:.12em;padding-left:.12em;line-height:1}

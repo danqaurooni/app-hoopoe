@@ -17,6 +17,8 @@ cp Info.plist "$APP/Contents/Info.plist"
 
 # The icon (made from the logo, set in EB Garamond).
 cp Resources/Ibid.icns "$APP/Contents/Resources/Ibid.icns"
+# EB Garamond, for the app icon's serif wordmark (registered for the app alone at launch).
+cp Resources/EBGaramond_500Medium.ttf "$APP/Contents/Resources/"
 
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 echo "Built $APP"

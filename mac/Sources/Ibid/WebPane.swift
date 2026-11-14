@@ -16,6 +16,7 @@ struct WebPane: NSViewRepresentable {
         config.userContentController.add(context.coordinator, name: "ibid")
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
+        view.uiDelegate = context.coordinator   // the page's alert(), confirm() and prompt() as Mac dialogs
         view.setValue(false, forKey: "drawsBackground")
         view.load(URLRequest(url: url))
         context.coordinator.loaded = url
@@ -33,7 +34,7 @@ struct WebPane: NSViewRepresentable {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "ibid")
     }
 
-    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         let onChange: () -> Void
         let onClose: () -> Void
         let onTyping: (Bool) -> Void
@@ -49,6 +50,31 @@ struct WebPane: NSViewRepresentable {
             case "idle": onTyping(false)
             default: onChange()
             }
+        }
+
+        // Without these, a page's confirm() quietly answers no and prompt() nothing (so "Rename" or "Replace?" did nothing).
+        func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping () -> Void) {
+            let a = NSAlert(); a.messageText = message; a.addButton(withTitle: "OK"); a.runModal()
+            completionHandler()
+        }
+        func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (Bool) -> Void) {
+            let parts = message.components(separatedBy: "\n\n")
+            let a = NSAlert()
+            a.messageText = parts[0]
+            a.informativeText = parts.dropFirst().joined(separator: "\n\n")
+            a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+            completionHandler(a.runModal() == .alertFirstButtonReturn)
+        }
+        func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+                     completionHandler: @escaping (String?) -> Void) {
+            let a = NSAlert(); a.messageText = prompt
+            let field = NSTextField(string: defaultText ?? ""); field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
+            a.accessoryView = field
+            a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+            a.window.initialFirstResponder = field
+            completionHandler(a.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
         }
 
         // zotero://, obsidian:// and web links open in their own apps.

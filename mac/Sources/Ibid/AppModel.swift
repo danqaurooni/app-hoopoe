@@ -67,6 +67,8 @@ final class AppModel {
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
     var fontSize: CGFloat = 13
+    var iconColor = "#7a2a24"   // "accent" follows the accent colour
+    var iconFont = "serif"
     var headerHeight: CGFloat = 28   // the title-bar band the traffic lights sit in (measured)
     /// The conversation header: the traffic-light band plus half again below it, for breathing room.
     var mainHeaderHeight: CGFloat { (headerHeight * 1.5).rounded() }
@@ -701,6 +703,9 @@ final class AppModel {
         let designs: [String: Font.Design] = ["serif": .serif, "rounded": .rounded, "mono": .monospaced]
         let sizes: [String: CGFloat] = ["small": 12, "large": 15]
         fontDesign = designs[a["font"] as? String ?? ""] ?? .default
+        iconColor = a["icon_color"] as? String ?? "#7a2a24"
+        iconFont = a["icon_font"] as? String ?? "serif"
+        applyAppIcon()
         fontSize = sizes[a["font_size"] as? String ?? ""] ?? 13
     }
 
@@ -715,6 +720,14 @@ final class AppModel {
         let r = full ? 4 : z.maxX.rounded()
         if abs(h - headerHeight) > 0.5 { headerHeight = h }
         if abs(r - trafficRight) > 0.5 { trafficRight = r }
+    }
+
+    /// The Dock icon, redrawn in the colour and font chosen in Settings → Appearance.
+    func applyAppIcon() {
+        let color = iconColor == "accent" ? accent : (Color(hex: iconColor) ?? Color(red: 0.478, green: 0.165, blue: 0.141))
+        let r = ImageRenderer(content: AppIconView(color: color, font: iconFont))
+        r.scale = 1
+        if let img = r.nsImage { NSApp.applicationIconImage = img }
     }
 
     /// The text cursor in the accent colour.

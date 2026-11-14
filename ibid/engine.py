@@ -527,15 +527,15 @@ async def make_title(settings, messages: list[dict]) -> str:
     return _clean_title(result.result if result is not None and not result.is_error else "")
 
 
-async def draft_profile(settings, library: Library, voice: dict) -> str:
-    """A first profile of a voice, written from its own works (the researcher then edits it)."""
+async def draft_profile(settings, library: Library, voice: dict, previous: str = "") -> tuple[str, bool, int]:
+    """A profile of a voice, written from its own works (the researcher then edits it).
+    Returns (text, whether the searches ran out, searches used). With `previous`, it goes on from that draft."""
     name, items = voice["name"], voice.get("manifest", {})
     if os.environ.get("RC_FAKE_ENGINE") == "1":
         return (f"# {name}\n\n(Test engine: a template, not drawn from the texts.)\n\n## Concepts\n- …\n\n"
-                "## Style\n- …\n\n## Moves\n- …\n\n## Periods\n- …\n\n## Speaking rules\n- …\n")
+                "## Style\n- …\n\n## Moves\n- …\n\n## Periods\n- …\n\n## Speaking rules\n- …\n"), not previous, 3
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
-    # Enough searches to visit every work (two each, plus room to compare); a profile is drafted once, so it can take the time.
-    searches = min(90, max(24, 2 * len(items) + 8))
+    searches = max(5, int(settings.get("voice_searches") or 40))   # per round, set in Settings
     run = ResearchRun(library, list(items), items, {"searches": searches, "max_turns": searches * 2 + 20})
     titles = "\n".join(f"- [{k}] {v.get('authors')} ({v.get('year')}). {v.get('title')}" for k, v in list(items.items())[:80])
     system = f"""You prepare a working profile of {name} for a research tool that will later answer "in {name}'s voice". Read a spread of passages from the works below (different periods and genres) with the library tools, then write the profile in Markdown with these sections:
@@ -546,7 +546,7 @@ One line: who, which works this profile rests on (originals or translations, wit
 ## Moves — characteristic ways of arguing (e.g. reversals, distinctions, lists of cases), with locators.
 ## Periods — how the work changes over time, if it does.
 ## Speaking rules — practical guidance for writing in this manner without caricature (e.g. when to say "we").
-Read at least one passage from every work listed before writing; you have {searches} searches, enough for that.
+Read at least one passage from every work listed before writing; you have {searches} library searches this round.
 Rules: paraphrase; quotations at most eight words and only for coined terms, always with a locator; never copy passages. Output only the Markdown.
 
 Works:
@@ -556,10 +556,15 @@ Works:
                                  model=settings["model"] or None, cli_path=settings.claude_cli,
                                  cwd=str(Path(settings["data_dir"]) / "engine"))
     result, last = None, ""
-    async for m in query(prompt=f"Write the profile of {name}.", options=options):
+    prompt = f"Write the profile of {name}."
+    if previous.strip():
+        prompt = (f"Here is the profile of {name} as far as it got before the searches ran out. Read the works it lists as not "
+                  f"covered (and any it covers thinly), then return the complete, revised profile.\n\n{previous.strip()}")
+    async for m in query(prompt=prompt, options=options):
         if isinstance(m, ResultMessage):
             result = m
-    return (result.result if result is not None and result.result else last).strip()
+    text = (result.result if result is not None and result.result else last).strip()
+    return text, run.searches >= run.search_budget, run.searches
 
 
 async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
