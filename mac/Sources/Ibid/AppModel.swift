@@ -63,7 +63,9 @@ final class AppModel {
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
     var fontSize: CGFloat = 13
-    let headerHeight: CGFloat = 42   // 1.5× the standard title bar; the traffic lights are moved to its middle
+    var headerHeight: CGFloat = 28   // the title-bar band the traffic lights sit in (measured)
+    /// The conversation header: the traffic-light band plus half again below it, for breathing room.
+    var mainHeaderHeight: CGFloat { (headerHeight * 1.5).rounded() }
     var trafficRight: CGFloat = 76   // where the traffic lights end
 
     init() {
@@ -361,9 +363,13 @@ final class AppModel {
                             await loadConversations()
                         }
                     case "controls":
+                        // The saved settings change only for an explicit /voice:; "elaborate" and the like change this answer only.
                         if let c: Controls = decodeJSON(ev["controls"]), currentID == convID { controls = c }
-                        if let changed = ev["changed"] as? [String] {
-                            notify(changed.map { $0 == "voice" ? "Voice → \(voiceName(controls.voice))" : "\($0.capitalized) → \(Controls.label($0, controls[$0]))" }.joined(separator: ", ") + " for this conversation")
+                        if let changed = ev["changed"] as? [String], changed.contains("voice") {
+                            notify("Voice → \(voiceName(controls.voice)) for this conversation")
+                        }
+                        if let once = ev["once"] as? [String], !once.isEmpty, let answer = ev["answer"] as? [String: Any] {
+                            notify("This answer: " + once.map { "\($0.capitalized) → \(Controls.label($0, answer[$0] as? String ?? ""))" }.joined(separator: ", "))
                         }
                     case "tool": step = stepText(ev)
                     case "status": if let t = ev["text"] as? String { step = t }
@@ -671,24 +677,12 @@ final class AppModel {
 
     /// Where the traffic lights are: the pane headers are as tall as their band, and the left toggle sits just past them.
     func measureTitleBar(_ w: NSWindow) {
-        guard let close = w.standardWindowButton(.closeButton), let mini = w.standardWindowButton(.miniaturizeButton),
-              let zoom = w.standardWindowButton(.zoomButton) else { return }
+        guard let close = w.standardWindowButton(.closeButton), let zoom = w.standardWindowButton(.zoomButton) else { return }
         let full = w.styleMask.contains(.fullScreen)
-        // Make the title-bar band as tall as the headers and centre the traffic lights in it, as Claude does.
-        // AppKit puts them back on some resizes, so this runs again on every layout.
-        if !full, let bar = close.superview, let container = bar.superview {
-            let H = headerHeight
-            if abs(container.frame.height - H) > 0.5 || abs(container.frame.minY - (w.frame.height - H)) > 0.5 {
-                container.frame = NSRect(x: container.frame.minX, y: w.frame.height - H, width: container.frame.width, height: H)
-            }
-            if bar.frame != container.bounds { bar.frame = container.bounds }
-            let gap = mini.frame.minX - close.frame.minX
-            for (i, b) in [close, mini, zoom].enumerated() {
-                let origin = NSPoint(x: 16 + CGFloat(i) * gap, y: ((H - b.frame.height) / 2).rounded())
-                if b.frame.origin != origin { b.setFrameOrigin(origin) }
-            }
-        }
-        let r = full ? 4 : zoom.convert(zoom.bounds, to: nil).maxX.rounded()
+        let c = close.convert(close.bounds, to: nil), z = zoom.convert(zoom.bounds, to: nil)   // window coordinates, origin bottom-left
+        let h = full ? 32 : max(24, ((w.frame.height - c.midY) * 2).rounded())
+        let r = full ? 4 : z.maxX.rounded()
+        if abs(h - headerHeight) > 0.5 { headerHeight = h }
         if abs(r - trafficRight) > 0.5 { trafficRight = r }
     }
 

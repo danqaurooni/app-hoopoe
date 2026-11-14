@@ -861,13 +861,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not q:
                 raise HTTPException(400, "Add a question after the voice.")
         voice = store.voice(controls["voice"]) if controls.get("voice") else None
-        controls, changed, _ = infer_controls(q, controls)
-        changed = [c for c in changed if c != "scope"] + (["voice"] if changed_voice else [])
+        # The conversation's settings are defaults: "elaborate", "briefly" and the like change this answer only.
+        saved_controls = dict(controls)
+        controls, once, _ = infer_controls(q, controls)
+        once = [c for c in once if c != "scope"]
+        changed = ["voice"] if changed_voice else []
         if not cid:
             cid = store.create_conversation("", fallback_title(q))["id"]
             store.update_conversation(cid, context=clean_context(body.context) or [{"type": "library"}])
         ctx = clean_context(store.conversation(cid)["context"])
-        store.update_conversation(cid, controls=clean_controls({k: v for k, v in controls.items() if k != "scope"}))
+        store.update_conversation(cid, controls=clean_controls({k: v for k, v in saved_controls.items() if k != "scope"}))
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
         history = store.messages(cid)
         store.add_message(cid, "user", q, {**controls, "context": ctx})
@@ -877,8 +880,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         async def stream():
             t0 = time.time()
             yield _sse({"type": "conversation", "id": cid})
-            if changed:
-                yield _sse({"type": "controls", "controls": controls, "changed": changed, "default": False})
+            if changed or once:
+                # controls: the conversation's (saved) settings; answer: this answer's, with the one-off changes in "once".
+                yield _sse({"type": "controls", "controls": saved_controls, "changed": changed, "once": once, "answer": controls, "default": False})
             saved = False
             try:
                 async for ev in run_turn(settings, library, bc["ws"], history, q, controls["depth"], controls["language"],

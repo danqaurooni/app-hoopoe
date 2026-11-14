@@ -208,7 +208,9 @@ struct Composer: View {
                     .help("Dictation options")
                 Spacer(minLength: 8)
                 VoiceMenu()
-                SettingsMenu()
+                AnswerChip(key: "depth")
+                AnswerChip(key: "length")
+                AnswerChip(key: "language")
             }
             .padding(.horizontal, 8)
             .foregroundStyle(.secondary)
@@ -237,7 +239,7 @@ struct VoiceMenu: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "person.wave.2")
-                if !v.isEmpty { Text(model.voiceName(v)).lineLimit(1) }
+                Text(model.voiceName(v)).lineLimit(1)
             }
         }
         .menuStyle(.borderlessButton)
@@ -288,25 +290,93 @@ struct AttachedChips: View {
     }
 }
 
-/// Depth · Length · Language, as choices. (Being redesigned.)
-struct SettingsMenu: View {
+/// Depth, Length or Language as a wordless chip showing the conversation's default. Hover (or focus it) and the other
+/// choices slide out beside it; click one. ←→ change it from the keyboard. Asking for more or less in a question
+/// ("elaborate", "briefly") changes that one answer and leaves this default alone.
+struct AnswerChip: View {
     @Environment(AppModel.self) private var model
+    let key: String
+    @Local private var hover = false
+    @FocusState private var focused: Bool
 
     var body: some View {
-        let c = model.controls
-        Menu {
-            ForEach(Controls.choices) { ch in
-                Picker(ch.title, selection: Binding(get: { model.controls[ch.id] }, set: { model.setControl(ch.id, $0) })) {
-                    ForEach(ch.options) { o in Text(o.label).tag(o.id) }
+        let choice = Controls.choices.first { $0.id == key }!
+        let current = model.controls[key]
+        let open = hover || focused
+        HStack(spacing: 2) {
+            ForEach(choice.options) { o in
+                if open || o.id == current {
+                    Button { model.setControl(key, o.id) } label: {
+                        AnswerGlyph(key: key, value: o.id)
+                            .frame(width: 26, height: 22)
+                            .foregroundStyle(o.id == current ? Color.primary : Color.secondary)
+                            .background(o.id == current && open ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(choice.title): \(o.label)")
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
                 }
-                .pickerStyle(.inline)
             }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("Answer: " + [Controls.label("depth", c.depth), Controls.label("length", c.length), Controls.label("language", c.language)].joined(separator: " · "))
+        .padding(2)
+        .background(open ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .animation(.snappy(duration: 0.18), value: open)
+        .onHover { hover = $0 }
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onKeyPress(.leftArrow) { step(-1, choice) }
+        .onKeyPress(.rightArrow) { step(1, choice) }
+        .help("\(choice.title): \(Controls.label(key, current)), this conversation's default. Ask for more or less in a question to change one answer.")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(choice.title): \(Controls.label(key, current))")
+    }
+
+    private func step(_ d: Int, _ choice: Controls.Choice) -> KeyPress.Result {
+        let ids = choice.options.map(\.id)
+        guard let i = ids.firstIndex(of: model.controls[key]) else { return .ignored }
+        let j = max(0, min(ids.count - 1, i + d))
+        if j != i { model.setControl(key, ids[j]) }
+        return .handled
+    }
+}
+
+/// The pictures on the chips. Depth: one square, two, a stack. Length: a line and a half, a paragraph, two paragraphs.
+/// Language: "ab", "Ab", and the ideogram 術 (art, technique) for technical.
+struct AnswerGlyph: View {
+    let key: String
+    let value: String
+
+    var body: some View {
+        switch key {
+        case "depth":
+            let n = value == "fast" ? 1 : value == "standard" ? 2 : 3
+            ZStack {
+                ForEach(0..<n, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .strokeBorder(lineWidth: 1.3)
+                        .background(RoundedRectangle(cornerRadius: 1.5).fill(Surface.middle))
+                        .frame(width: 8, height: 8)
+                        .offset(x: CGFloat(i) * 3 - CGFloat(n - 1) * 1.5, y: CGFloat(n - 1 - i) * 3 - CGFloat(n - 1) * 1.5)
+                }
+            }
+            .frame(width: 16, height: 16)
+        case "length":
+            let blocks: [[CGFloat]] = value == "sentence" ? [[14, 7]] : value == "paragraph" ? [[14, 14, 14, 8]] : [[14, 14, 8], [14, 14, 6]]
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(blocks.indices, id: \.self) { b in
+                    VStack(alignment: .leading, spacing: 1.6) {
+                        ForEach(blocks[b].indices, id: \.self) { l in Capsule().frame(width: blocks[b][l], height: 1.6) }
+                    }
+                }
+            }
+            .frame(width: 16, height: 16)
+        default:
+            Text(value == "simple" ? "ab" : value == "standard" ? "Ab" : "術")
+                .font(.system(size: value == "technical" ? 13 : 12, weight: .medium, design: value == "technical" ? .default : .serif))
+                .frame(width: 18, height: 16)
+        }
     }
 }
 

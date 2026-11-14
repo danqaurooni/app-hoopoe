@@ -1323,8 +1323,9 @@ async function send() {
         clog("sse", {type: ev.type, at: Math.round(performance.now() - t0), visible: row.isConnected});
         if (ev.type === "conversation") { if (S.conv !== ev.id && S.conv === sentFrom) { S.conv = ev.id; loadConvs().then(() => remember(ev.id)); } }
         else if (ev.type === "controls") {
-          setControls(ev.controls, ev.changed); voiceLabel(row, ev.controls.voice);
-          notice(ev.changed.map(k => k === "voice" ? `Voice → ${voiceName(ev.controls.voice)}` : `${k[0].toUpperCase() + k.slice(1)} → ${labelOf(k, ev.controls[k])}`).join(", ") + " for this conversation", {important: true});
+          if ((ev.changed || []).length) { setControls(ev.controls, ev.changed); voiceLabel(row, ev.controls.voice); notice(`Voice → ${voiceName(ev.controls.voice)} for this conversation`, {important: true}); }
+          const once = ev.once || [], ans = ev.answer || ev.controls;
+          if (once.length) notice("This answer: " + once.map(k => `${k[0].toUpperCase() + k.slice(1)} → ${labelOf(k, ans[k])}`).join(", "), {important: true});
         }
         else if (ev.type === "tool") meta.textContent = stepText(ev);
         else if (ev.type === "status") { meta.textContent = ev.text; notice(ev.text, {level: "warn"}); }

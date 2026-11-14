@@ -112,7 +112,7 @@ struct RootView: View {
             Divider()
             StatusBar()
         }
-        .overlay(alignment: .topTrailing) { NoticesView().padding(.top, model.headerHeight + 8).padding(.trailing, 12) }
+        .overlay(alignment: .topTrailing) { NoticesView().padding(.top, model.mainHeaderHeight + 8).padding(.trailing, 12) }
         .sheet(item: $model.palette) { kind in PaletteView(kind: kind).environment(model) }
         .sheet(item: $model.instructionDraft) { d in InstructionEditor(draft: d).environment(model) }
         .sheet(item: $model.citePreview) { c in CitePreviewView(cite: c).environment(model) }
@@ -255,7 +255,9 @@ struct PaneHeader: View {
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)
+        // Level with the traffic lights, with half that height again below for breathing room.
         .frame(height: model.headerHeight)
+        .padding(.bottom, model.mainHeaderHeight - model.headerHeight)
         .background(Surface.middle)
         .dragsWindow()
     }
