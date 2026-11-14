@@ -517,7 +517,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     # ---------- Claude plan usage (what Claude Code's /usage shows) ----------
 
-    usage_cache = {"t": 0, "v": None}
+    # Anthropic rate-limits this endpoint, so: one request per 5 minutes at most (a forced refresh after 60 s),
+    # the last good reading kept when a request fails, and a longer wait after a refusal.
+    usage_cache = {"t": 0, "v": None, "good": None, "until": 0}
 
     def claude_token() -> str:
         try:
@@ -537,6 +539,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return ""
 
     def fetch_usage() -> dict:
+        import urllib.error
         import urllib.request
         tok = claude_token()
         if not tok:
@@ -547,6 +550,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 d = json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                wait = int(e.headers.get("retry-after") or 600)
+                usage_cache["until"] = time.time() + max(wait, 300)
+                return {"error": "Anthropic asked Ibid. to check less often; it will try again in a few minutes."}
+            return {"error": f"Couldn't read your plan's usage (HTTP {e.code})."}
         except Exception as e:
             return {"error": f"Couldn't read your plan's usage ({e})."}
         pick = lambda k: {"used": round(float((d.get(k) or {}).get("utilization") or 0), 1), "resets_at": (d.get(k) or {}).get("resets_at")} if d.get(k) else None
@@ -554,9 +563,17 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/usage")
     async def usage(force: bool = False):
-        if force or time.time() - usage_cache["t"] > 120 or not usage_cache["v"]:
-            usage_cache["v"] = await asyncio.to_thread(fetch_usage)
-            usage_cache["t"] = time.time()
+        now = time.time()
+        age = now - usage_cache["t"]
+        due = (age > 300 or (force and age > 60)) and now > usage_cache["until"]
+        if due or usage_cache["v"] is None:
+            v = await asyncio.to_thread(fetch_usage)
+            usage_cache["t"] = now
+            if "error" not in v:
+                usage_cache["good"] = v
+            elif usage_cache["good"]:
+                v = {**usage_cache["good"], "stale": v["error"]}
+            usage_cache["v"] = v
         return usage_cache["v"]
 
     @app.get("/api/workspaces/{wid}/search")
