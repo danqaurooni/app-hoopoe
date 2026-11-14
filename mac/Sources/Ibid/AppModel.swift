@@ -548,7 +548,7 @@ final class AppModel {
         case "collection": return (a.id ?? "Collection", "Collection (Zotero tag)", "tag")
         case "context":
             let w = contexts.first { $0.id == a.id }
-            return (w?.title ?? "A deleted context", w.map { "Context · \($0.nItems) sources" } ?? "", "folder")
+            return (w?.title ?? "A deleted context", w.map { "Context · \($0.nItems) sources" } ?? "", KindIcon.context)
         case "conversation":
             return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Other conversation", "bubble.left.and.bubble.right")
         case "prompt":

@@ -340,7 +340,7 @@ extension AppModel {
             ("Dictate", "mic", { self.dictate(); return .close }),
             ("Show Scope", "sidebar.right", { self.showInspector = true; return .close }),
             ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
-            ("Show contexts", "folder", { self.focusSection("contexts"); return .close }),
+            ("Show contexts", KindIcon.context, { self.focusSection("contexts"); return .close }),
             ("New voice", "person.wave.2", { self.newVoice(); return .close }),
             ("New context…", "folder.badge.plus", { self.newContext(); return .close }),
             ("Show archived conversations", "archivebox", { self.screen = .chat; self.trashMode = false; self.archiveMode = true; return .close }),
@@ -449,7 +449,7 @@ extension AppModel {
             }
             @MainActor func ctxItem(_ w: ContextSet, _ section: String) -> PalItem {
                 let a = Attachment(type: "context", id: w.id), on = self.has(a)
-                return PalItem(id: section + "|ctx:" + w.id, section: section, symbol: "folder", title: w.title, sub: "Context", accessory: "\(w.nItems)", checked: on, selKey: "ctx:" + w.id,
+                return PalItem(id: section + "|ctx:" + w.id, section: section, symbol: KindIcon.context, title: w.title, sub: "Context", accessory: "\(w.nItems)", checked: on, selKey: "ctx:" + w.id,
                                actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
                                          PalAction(label: "Edit its sources", symbol: "books.vertical") { self.switchPalette(.sources(w.id)) }])
             }
