@@ -232,7 +232,7 @@ struct PalRow: View {
                 Image(systemName: picked ? "checkmark.square.fill" : "square")
                     .foregroundStyle(picked ? model.accent : .secondary)
             }
-            Image(systemName: item.symbol).frame(width: 20).foregroundStyle(.secondary)
+            Symbol(item.symbol).frame(width: 20).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).lineLimit(1)
                 if !item.sub.isEmpty { Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }

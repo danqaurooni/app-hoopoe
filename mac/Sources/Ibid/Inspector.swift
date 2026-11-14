@@ -22,7 +22,7 @@ struct Inspector: View {
                             if a.type == "vault" {
                                 Label { Text(l.title) } icon: { VaultGlyph() }
                             } else {
-                                Label(l.title, systemImage: l.symbol)
+                                Label { Text(l.title) } icon: { Symbol(l.symbol) }
                             }
                         }
                         .toggleStyle(.checkbox)
@@ -89,7 +89,7 @@ struct ScopeRow: View {
     var body: some View {
         let l = model.label(a)
         HStack(spacing: 8) {
-            Image(systemName: l.symbol).foregroundStyle(.secondary).frame(width: 16)
+            Symbol(l.symbol).foregroundStyle(.secondary).frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(l.title).lineLimit(1)
                 if !l.sub.isEmpty { Text(l.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }

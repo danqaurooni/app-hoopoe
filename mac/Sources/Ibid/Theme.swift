@@ -18,8 +18,38 @@ enum Surface {
 enum KindIcon {
     static let conversation = "bubble.left.and.bubble.right"
     static let voice = "person.wave.2"
-    static let context = "books.vertical"
+    static let context = "ibid.web"   // drawn by Ibid. (WebGlyph): Apple has no spider web
     static let skill = "sparkles"
+}
+
+/// An icon by name: Apple's symbols, plus the ones Ibid. draws itself ("ibid.web").
+struct Symbol: View {
+    let name: String
+    init(_ name: String) { self.name = name }
+    var body: some View {
+        if name == "ibid.web" { WebGlyph() } else { Image(systemName: name) }
+    }
+}
+
+/// Contexts: a spider web hanging from a corner, drawn as a line icon to sit with Apple's symbols.
+struct WebGlyph: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let s = min(size.width, size.height) / 16
+            let o = CGPoint(x: 1.5 * s, y: 1.5 * s), R = 13.0 * s
+            let angles = [0.0, 22.5, 45.0, 67.5, 90.0].map { $0 * .pi / 180 }
+            func at(_ r: CGFloat, _ a: Double) -> CGPoint { CGPoint(x: o.x + r * CGFloat(cos(a)), y: o.y + r * CGFloat(sin(a))) }
+            var p = Path()
+            for a in angles { p.move(to: o); p.addLine(to: at(R, a)) }
+            for k in 1...3 {
+                let r = R * CGFloat(k) / 3.4
+                p.move(to: at(r, angles[0]))
+                for a in angles.dropFirst() { p.addLine(to: at(r, a)) }
+            }
+            ctx.stroke(p, with: .foreground, style: StrokeStyle(lineWidth: max(1, 0.85 * s), lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 16, height: 16)
+    }
 }
 
 /// The Vault: Obsidian's faceted stone, drawn as a line icon to sit with the other symbols.

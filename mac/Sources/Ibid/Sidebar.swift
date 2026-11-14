@@ -46,7 +46,7 @@ struct NavRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: symbol).frame(width: 18)
+                Symbol(symbol).frame(width: 18)
                 Text(title)
                 Spacer(minLength: 4)
                 if let shortcut { Text(shortcut).font(.caption).foregroundStyle(.tertiary) }
@@ -222,7 +222,7 @@ struct FoldTitle: View {
     var body: some View {
         Button { withAnimation(.snappy(duration: 0.18)) { open.toggle() } } label: {
             HStack(spacing: 5) {
-                if let icon { Image(systemName: icon).font(.system(size: 12)).frame(width: 18) }
+                if let icon { Symbol(icon).font(.system(size: 12)).frame(width: 18) }
                 Text(title).font(.system(size: 13, weight: .semibold))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .bold))
@@ -292,7 +292,7 @@ struct ContextRow: View {
     var body: some View {
         let isChosen = model.sidebarSelection == "context:" + w.id
         HStack(spacing: 6) {
-            Label(w.title, systemImage: KindIcon.context).lineLimit(1)
+            Label { Text(w.title) } icon: { Symbol(KindIcon.context) }.lineLimit(1)
             Spacer(minLength: 4)
             if hover || isChosen {
                 Button { model.palette = .sources(w.id) } label: { Image(systemName: "pencil") }.help("Edit its sources")

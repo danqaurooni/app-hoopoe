@@ -250,7 +250,7 @@ struct AttachedChips: View {
                     ForEach(items, id: \.key) { a in
                         let l = model.label(a)
                         HStack(spacing: 5) {
-                            Image(systemName: l.symbol).foregroundStyle(.secondary)
+                            Symbol(l.symbol).foregroundStyle(.secondary)
                             Text(l.title).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
                             Button { model.remove(a) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
                                 .buttonStyle(.borderless).help("Remove from this conversation")
