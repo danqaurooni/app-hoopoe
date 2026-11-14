@@ -16,8 +16,8 @@ struct Sidebar: View {
             .frame(height: model.headerHeight)
             .dragsWindow()
             VStack(spacing: 1) {
-                NavRow(symbol: "plus", title: "New conversation", shortcut: "⌘N",
-                       active: model.screen == .chat && model.currentID == nil && !model.trashMode) { model.newConversation() }
+                // Not highlighted: the unsent new conversation is the chosen row in Recents.
+                NavRow(symbol: "plus", title: "New conversation", shortcut: "⌘N", active: false) { model.newConversation() }
                 NavRow(symbol: "magnifyingglass", title: "Search", shortcut: "⌘F", active: false) { model.palette = .conversations }
                 NavRow(symbol: "person.wave.2", title: "Voices", shortcut: "⌃2", active: model.screen == .voices || model.isVoicePage) { model.showVoices() }
                 NavRow(symbol: "folder", title: "Contexts", shortcut: "⌃3", active: model.screen == .contexts || model.isContextPage) { model.showContexts() }
