@@ -1,0 +1,17 @@
+name: Render SF Symbols
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: Symbol names, space-separated
+        required: true
+jobs:
+  render:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift tools/render-symbols.swift symbols ${{ inputs.names }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols
+          path: symbols
