@@ -250,8 +250,6 @@ function registerCommands() {
   cmd("snapshot.take", "Take snapshot", "export", "", () => takeSnapshot());
   cmd("snapshot.export", "Take snapshot to another folder…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
-  cmd("layout.swap", "Swap the side panes", "swap", "", () => { S.prefs.layout.swap = !S.prefs.layout.swap; applyLayout(); saveLayout(); });
-  cmd("layout.reset", "Reset layout", "refresh", "", () => { S.prefs.layout = defaultLayout(); applyLayout(); saveLayout(); ok("Layout reset.", true); });
   cmd("chat.show", "Back to the conversation", "chat", "", () => { leftTab("conv"); showChat(); });
 }
 document.addEventListener("keydown", e => {
@@ -687,7 +685,7 @@ function applyLayout() {
   document.documentElement.style.setProperty("--leftw", L.leftw + "px");
   document.documentElement.style.setProperty("--rightw", L.rightw + "px");
   document.body.classList.toggle("noleft", L.noleft); document.body.classList.toggle("noright", L.noright);
-  document.body.classList.toggle("swap", L.swap);
+  document.body.classList.remove("swap");
 }
 let layoutT;
 function saveLayout() { clearTimeout(layoutT); layoutT = setTimeout(() => api("/api/ui", {method: "POST", body: JSON.stringify({key: "layout", value: S.prefs.layout}), quiet: true}).catch(() => {}), 400); }
@@ -714,7 +712,7 @@ function setupResizers() {
   const drag = (handle, which) => handle.addEventListener("mousedown", e => {
     e.preventDefault(); handle.classList.add("drag");
     const L = S.prefs.layout, startX = e.clientX, start = L[which + "w"];
-    const leftSide = (which === "left") !== L.swap;  // is this pane on the left edge of the window?
+    const leftSide = which === "left";  // is this pane on the left edge of the window?
     const move = ev => {
       const d = (ev.clientX - startX) * (leftSide ? 1 : -1);
       L[which + "w"] = Math.max(which === "left" ? 190 : 250, Math.min(which === "left" ? 480 : 560, start + d));

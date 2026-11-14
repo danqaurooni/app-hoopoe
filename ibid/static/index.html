@@ -77,11 +77,6 @@
         <label class="chk"><input type="radio" name="nmode" value="minimal"> Minimal: only errors, warnings and things you'd otherwise miss</label>
         <label class="chk"><input type="radio" name="nmode" value="verbose"> Verbose: also confirm every action</label></div>
       <div class="note">Errors stay until you click them. Everything is recorded in Activity either way. <a style="color:var(--accent);cursor:pointer" onclick="notice('This is a notice.', {force: true})">Show one</a></div>
-      <h2>Layout</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="btn" data-cmd="layout.swap"><i data-i="swap"></i>Swap the side panes</button>
-        <button class="btn" data-cmd="layout.reset"><i data-i="refresh"></i>Reset layout</button></div>
-      <div class="note">Drag section and group headers to reorder them, click them to fold, and drag the pane edges to resize.</div>
     </div>
     <div class="pane" id="pane-hotkeys">
       <p class="muted" style="margin:14px 0 8px">Click a shortcut to change it, then press the new keys (Esc cancels, Backspace clears). Browsers keep a few for themselves (⌘N, ⌘T, ⌘W, ⌘Q).</p>
