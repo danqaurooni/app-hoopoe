@@ -16,8 +16,8 @@ struct Sidebar: View {
             .frame(height: model.headerHeight)
             .dragsWindow()
             VStack(spacing: 1) {
-                // Not highlighted: the unsent new conversation is the chosen row in Recents.
-                NavRow(symbol: "plus", title: "New conversation", shortcut: "⌘N", active: false) { model.newConversation() }
+                NavRow(symbol: "plus", title: "New conversation", shortcut: "⌘N",
+                       active: model.screen == .chat && model.currentID == nil && !model.trashMode) { model.newConversation() }
                 NavRow(symbol: "magnifyingglass", title: "Search", shortcut: "⌘F", active: false) { model.palette = .conversations }
                 NavRow(symbol: "person.wave.2", title: "Voices", shortcut: "⌃2", active: model.screen == .voices || model.isVoicePage) { model.showVoices() }
                 NavRow(symbol: "folder", title: "Contexts", shortcut: "⌃3", active: model.screen == .contexts || model.isContextPage) { model.showContexts() }
@@ -82,8 +82,8 @@ struct ConversationList: View {
     var body: some View {
         @Bindable var model = model
         // Only a conversation on screen is chosen; on the Voices or Contexts page a click on any conversation opens it.
-        let selection = Binding<String?>(get: { model.screen == .chat ? (model.currentID ?? newRowID) : nil },
-                                         set: { if let id = $0, id != newRowID, id != model.currentID || model.screen != .chat { model.open(id) } })
+        let selection = Binding<String?>(get: { model.screen == .chat ? model.currentID : nil },
+                                         set: { if let id = $0, id != model.currentID || model.screen != .chat { model.open(id) } })
         let numbered = model.numbered
         List(selection: selection) {
             if model.trashMode {
@@ -122,9 +122,6 @@ struct ConversationList: View {
                 }
                 Section(isExpanded: $recentsOpen) {
                     let rest = model.visible(false)
-                    if model.currentID == nil && model.screen == .chat {
-                        Text("New conversation").foregroundStyle(.secondary).tag(newRowID)
-                    }
                     if model.view.group.isEmpty {
                         ForEach(rest) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                     } else {
@@ -133,7 +130,7 @@ struct ConversationList: View {
                             ForEach(g.items) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                         }
                     }
-                    if rest.isEmpty && pinned.isEmpty && model.currentID != nil { Text(model.view.voice == "*" ? "No conversations yet." : "No conversations in this voice.").foregroundStyle(.secondary) }
+                    if rest.isEmpty && pinned.isEmpty { Text(model.view.voice == "*" ? "No conversations yet." : "No conversations in this voice.").foregroundStyle(.secondary) }
                 } header: {
                     HStack {
                         Text("Recents")
@@ -151,8 +148,6 @@ struct ConversationList: View {
         }
     }
 }
-
-private let newRowID = "__new"
 
 struct ViewMenu: View {
     @Environment(AppModel.self) private var model

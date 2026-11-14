@@ -131,7 +131,9 @@ struct RootView: View {
                 model.cmdChanged(e.modifierFlags.contains(.command))
                 return e
             }
+            _ = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in model.tintCaret(); return e }
             _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+                model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
                 let sheetOpen = model.palette != nil || model.instructionDraft != nil || model.citePreview != nil || model.feedbackPage != nil
                 // ⌘1–⌘9: the conversations numbered in the list.
@@ -148,6 +150,8 @@ struct RootView: View {
                 return nil
             }
         }
+        .onChange(of: model.focusAsk) { model.tintCaret() }
+        .onChange(of: model.accent) { model.tintCaret() }
         .onChange(of: model.showInspector) { _, v in UserDefaults.standard.set(v, forKey: "showInspector") }
         .onChange(of: model.view) { _, _ in model.saveView() }
     }
@@ -238,10 +242,15 @@ struct PaneHeader: View {
             }
             Text(model.screenTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
+            // On: bright, on a light tile. Off: dimmed.
             Button { model.showInspector.toggle() } label: {
-                Image(systemName: "globe").foregroundStyle(model.showInspector ? model.accent : .secondary)
+                Image(systemName: "globe")
+                    .foregroundStyle(model.showInspector ? Color.primary : Color.secondary)
+                    .frame(width: 28, height: 24)
+                    .background(model.showInspector ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.plain)
             .help(model.showInspector ? "Hide Scope (⌃⌘I)" : "Show Scope (⌃⌘I)")
         }
         .font(.system(size: 13))

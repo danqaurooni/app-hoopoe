@@ -429,3 +429,4 @@ body.embed #left,body.embed #right,body.embed .rz,body.embed #foot,body.embed .t
 body.embed{--bg:#fbfbf9;background:var(--bg)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body.embed{--bg:#1c1c1e}}
 :root[data-theme="dark"] body.embed{--bg:#1c1c1e}
+input,textarea,select,[contenteditable]{caret-color:var(--accent)}

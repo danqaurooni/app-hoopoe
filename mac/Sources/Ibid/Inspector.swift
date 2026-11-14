@@ -1,58 +1,58 @@
 import AppKit
 import SwiftUI
 
-/// The right pane: Scope. The three switches (Library, Web, Vault) and the collections this conversation draws on.
-/// Instructions, attachments and referenced conversations show as chips above the question box.
+/// Scope, the right pane: General Sources (Library, Web, Vault), Curated Collections, and File Attachments when there are any.
+/// Instructions and referenced conversations show as chips above the question box.
 struct Inspector: View {
     @Environment(AppModel.self) private var model
     @Local private var selection: String? = nil
 
     var body: some View {
         let collections = model.env.filter { a in a.type == "collection" || (a.type == "context" && model.contexts.contains { $0.id == a.id }) }
-        VStack(spacing: 0) {
-            // × closes the pane; the globe in the header brings it back.
-            HStack {
-                Text("Scope").font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Button { model.showInspector = false } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless).help("Close (⌃⌘I)")
-            }
-            .font(.system(size: 13))
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            List(selection: $selection) {
-                Section {
-                    ForEach([Attachment.library, .web, .vault], id: \.key) { a in
-                        let l = model.label(a)
-                        Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
-                            Label(l.title, systemImage: l.symbol)
-                        }
-                        .toggleStyle(ScopeSwitch(tint: model.accent))
-                        .tag("scope:" + a.type)
+        let files = model.env.filter { $0.type == "file" || $0.type == "note" }
+        List(selection: $selection) {
+            Section("General Sources") {
+                ForEach([Attachment.library, .web, .vault], id: \.key) { a in
+                    let l = model.label(a)
+                    Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
+                        Label(l.title, systemImage: l.symbol)
                     }
-                }
-                Section {
-                    ForEach(collections, id: \.key) { a in AttachmentRow(a: a).tag(a.key) }
-                } header: {
-                    HStack {
-                        Text("Collections")
-                        Spacer()
-                        Button { model.palette = .collections } label: { Image(systemName: "plus") }
-                            .buttonStyle(.borderless).help("Add a collection")
-                    }
-                    .padding(.trailing, 8)   // keeps + clear of the pane's edge and scroller
+                    .toggleStyle(ScopeSwitch(tint: model.accent))
+                    .tag("scope:" + a.type)
                 }
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            // Keyboard: ↑↓ move, Space or ↵ switches a scope or opens a collection, ⌫ removes it from this conversation.
-            .onKeyPress(.space) { act() }
-            .onKeyPress(.return) { act() }
-            .onDeleteCommand {
-                if let s = selection, let a = model.env.first(where: { $0.key == s }) { model.remove(a); selection = nil }
+            Section {
+                ForEach(collections, id: \.key) { a in ScopeRow(a: a, edit: { edit(a) }).tag(a.key) }
+                if collections.isEmpty { Text("None").foregroundStyle(.tertiary) }
+            } header: {
+                HStack {
+                    Text("Curated Collections")
+                    Spacer()
+                    Button { model.palette = .collections } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless).help("Add a collection")
+                }
+                .padding(.trailing, 8)   // keeps + clear of the pane's edge and scroller
+            }
+            if !files.isEmpty {
+                Section("File Attachments") {
+                    ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil).tag(a.key) }
+                }
             }
         }
+        .listStyle(.sidebar)
+        .scrollContentBackground(.hidden)
         .background(Surface.pane)
+        // Keyboard: ↑↓ move; Space or ↵ switches a source, edits a collection or opens a note; ⌫ removes from this conversation.
+        .onKeyPress(.space) { act() }
+        .onKeyPress(.return) { act() }
+        .onDeleteCommand {
+            if let s = selection, let a = model.env.first(where: { $0.key == s }) { model.remove(a); selection = nil }
+        }
+    }
+
+    private func edit(_ a: Attachment) {
+        if a.type == "context", let id = a.id { model.palette = .sources(id) }
+        else { model.pendingQuery = "/collection: \(a.id ?? "")"; model.palette = .sources(nil) }
     }
 
     private func act() -> KeyPress.Result {
@@ -60,19 +60,19 @@ struct Inspector: View {
         if s.hasPrefix("scope:") { model.toggle(Attachment(type: String(s.dropFirst(6)))); return .handled }
         guard let a = model.env.first(where: { $0.key == s }) else { return .ignored }
         switch a.type {
-        case "context": if let id = a.id { model.palette = .sources(id) }
-        case "collection": model.pendingQuery = "/collection: \(a.id ?? "")"; model.palette = .sources(nil)
+        case "context", "collection": edit(a)
+        case "note": model.openNotePath(a.path ?? "", title: a.title ?? "")
         default: return .ignored
         }
         return .handled
     }
 }
 
-/// One attached thing; ⋯ on hover (or right-click) for what can be done with it.
-struct AttachmentRow: View {
+/// A collection or an attachment: pencil to edit (collections), × to remove.
+struct ScopeRow: View {
     @Environment(AppModel.self) private var model
     let a: Attachment
-    @Local private var hover = false
+    let edit: (() -> Void)?
 
     var body: some View {
         let l = model.label(a)
@@ -83,15 +83,15 @@ struct AttachmentRow: View {
                 if !l.sub.isEmpty { Text(l.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
             Spacer(minLength: 0)
-            Menu { AttachmentActions(a: a) } label: { Image(systemName: "ellipsis") }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .opacity(hover ? 1 : 0)
-                .help("More")
+            if let edit {
+                Button(action: edit) { Image(systemName: "pencil") }
+                    .buttonStyle(.borderless).help(a.type == "context" ? "Edit its sources" : "Show its items")
+            }
+            Button { model.remove(a) } label: { Image(systemName: "xmark") }
+                .buttonStyle(.borderless).help("Remove from this conversation")
         }
+        .foregroundStyle(.primary)
         .contentShape(Rectangle())
-        .onHover { hover = $0 }
         .contextMenu { AttachmentActions(a: a) }
     }
 }

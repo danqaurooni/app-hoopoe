@@ -10,7 +10,6 @@ struct ChatView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
-                        if model.messages.isEmpty && !model.showsBusy { EmptyChat() }
                         ForEach(model.messages) { m in MessageRow(message: m).id(m.id) }
                         if model.showsBusy {
                             HStack(spacing: 8) {
@@ -35,6 +34,9 @@ struct ChatView: View {
                 .frame(maxWidth: 860)
                 .frame(maxWidth: .infinity)
         }
+        .overlay {
+            if model.messages.isEmpty && !model.showsBusy { EmptyChat().allowsHitTesting(false) }
+        }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
@@ -49,10 +51,8 @@ struct ChatView: View {
 struct EmptyChat: View {
     var body: some View {
         Image(systemName: "bubble.left.and.bubble.right")
-            .font(.system(size: 34))
+            .font(.system(size: 68))
             .foregroundStyle(.tertiary)
-            .frame(maxWidth: .infinity)
-            .padding(.top, 140)
             .accessibilityLabel("New conversation")
     }
 }
@@ -155,16 +155,35 @@ struct Composer: View {
 
     var body: some View {
         @Bindable var model = model
-        VStack(alignment: .leading, spacing: 6) {
-            AttachedChips()
-            TextField("Ask about your sources", text: $model.draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.body)
-                .lineLimit(1...10)
-                .focused($focused)
-                .onSubmit { model.send() }
-                .padding(.horizontal, 4)
-            HStack(spacing: 2) {
+        VStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                AttachedChips()
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("Ask about your sources", text: $model.draft, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(.body)
+                        .lineLimit(1...10)
+                        .focused($focused)
+                        .onSubmit { model.send() }
+                        .padding(.vertical, 4)
+                    Button { model.send() } label: {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 26, height: 26)
+                            .background(Circle().fill(canSend ? model.accent : Color.secondary.opacity(0.4)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canSend)
+                    .help("Send (↵)")
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(Surface.field, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.12)))
+
+            // Under the box: add, dictate; on the right, the voice and the answer settings.
+            HStack(spacing: 6) {
                 Menu {
                     Button("Attach a File…") { model.attachFiles() }
                     Button("Add Sources…") { model.palette = .sources(nil) }
@@ -178,7 +197,7 @@ struct Composer: View {
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help("Attach a file, add sources, reference a conversation")
                 Button { model.dictate() } label: { Image(systemName: "mic") }
-                    .buttonStyle(.borderless).help("Dictate (macOS Dictation)")
+                    .buttonStyle(.borderless).help("Dictate (⌥⌘D)")
                 Menu {
                     Button("Start Dictation") { model.dictate() }
                     Button("Dictation Language and Shortcut…") {
@@ -188,22 +207,12 @@ struct Composer: View {
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                     .help("Dictation options")
                 Spacer(minLength: 8)
+                VoiceMenu()
                 SettingsMenu()
-                Button { model.send() } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 26, height: 26)
-                        .background(Circle().fill(canSend ? model.accent : Color.secondary.opacity(0.4)))
-                }
-                .buttonStyle(.plain)
-                .disabled(!canSend)
-                .help("Send (↵)")
             }
+            .padding(.horizontal, 8)
+            .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 8)
-        .background(Surface.field, in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.12)))
         .onChange(of: model.focusAsk) { focused = true }
         .onAppear { focused = true }
     }
@@ -211,12 +220,39 @@ struct Composer: View {
     private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
-/// What this conversation carries besides its scope: instructions, files, notes, other conversations. × removes one.
+/// Who answers: Neutral, or a voice. Its own control, apart from the answer settings.
+struct VoiceMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let v = model.controls.voice
+        Menu {
+            Picker("Voice", selection: Binding(get: { model.controls.voice }, set: { model.setControl("voice", $0) })) {
+                Text("Neutral").tag("")
+                ForEach(model.voices) { v in Text(v.name).tag(v.id) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Button("New Voice…") { model.newVoice() }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "person.wave.2")
+                if !v.isEmpty { Text(model.voiceName(v)).lineLimit(1) }
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Voice: " + model.voiceName(v))
+    }
+}
+
+/// Instructions and referenced conversations, above the question: × removes one. Files are in Scope.
 struct AttachedChips: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let items = model.env.filter { ["prompt", "file", "note", "conversation"].contains($0.type) }
+        let items = model.env.filter { $0.type == "prompt" || $0.type == "conversation" }
         if !items.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
@@ -252,7 +288,7 @@ struct AttachedChips: View {
     }
 }
 
-/// Depth · Length · Language · Voice, as choices.
+/// Depth · Length · Language, as choices. (Being redesigned.)
 struct SettingsMenu: View {
     @Environment(AppModel.self) private var model
 
@@ -265,19 +301,12 @@ struct SettingsMenu: View {
                 }
                 .pickerStyle(.inline)
             }
-            Picker("Voice", selection: Binding(get: { model.controls.voice }, set: { model.setControl("voice", $0) })) {
-                Text("Neutral").tag("")
-                ForEach(model.voices) { v in Text(v.name).tag(v.id) }
-            }
-            .pickerStyle(.inline)
-            Button("New Voice…") { model.newVoice() }
         } label: {
             Image(systemName: "slider.horizontal.3")
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
-        .help("Conversation settings: " + ([c.voice.isEmpty ? nil : model.voiceName(c.voice)] + [Controls.label("depth", c.depth),
-              Controls.label("length", c.length), Controls.label("language", c.language)]).compactMap { $0 }.joined(separator: " · "))
+        .help("Answer: " + [Controls.label("depth", c.depth), Controls.label("length", c.length), Controls.label("language", c.language)].joined(separator: " · "))
     }
 }
 

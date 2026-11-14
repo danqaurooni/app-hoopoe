@@ -63,7 +63,7 @@ final class AppModel {
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
     var fontSize: CGFloat = 13
-    var headerHeight: CGFloat = 28   // the title-bar band the traffic lights sit in
+    let headerHeight: CGFloat = 42   // 1.5× the standard title bar; the traffic lights are moved to its middle
     var trafficRight: CGFloat = 76   // where the traffic lights end
 
     init() {
@@ -671,13 +671,32 @@ final class AppModel {
 
     /// Where the traffic lights are: the pane headers are as tall as their band, and the left toggle sits just past them.
     func measureTitleBar(_ w: NSWindow) {
-        guard let close = w.standardWindowButton(.closeButton), let zoom = w.standardWindowButton(.zoomButton) else { return }
+        guard let close = w.standardWindowButton(.closeButton), let mini = w.standardWindowButton(.miniaturizeButton),
+              let zoom = w.standardWindowButton(.zoomButton) else { return }
         let full = w.styleMask.contains(.fullScreen)
-        let c = close.convert(close.bounds, to: nil), z = zoom.convert(zoom.bounds, to: nil)   // window coordinates, origin bottom-left
-        let h = full ? 32 : max(24, ((w.frame.height - c.midY) * 2).rounded())
-        let r = full ? 4 : z.maxX.rounded()
-        if abs(h - headerHeight) > 0.5 { headerHeight = h }
+        // Make the title-bar band as tall as the headers and centre the traffic lights in it, as Claude does.
+        // AppKit puts them back on some resizes, so this runs again on every layout.
+        if !full, let bar = close.superview, let container = bar.superview {
+            let H = headerHeight
+            if abs(container.frame.height - H) > 0.5 || abs(container.frame.minY - (w.frame.height - H)) > 0.5 {
+                container.frame = NSRect(x: container.frame.minX, y: w.frame.height - H, width: container.frame.width, height: H)
+            }
+            if bar.frame != container.bounds { bar.frame = container.bounds }
+            let gap = mini.frame.minX - close.frame.minX
+            for (i, b) in [close, mini, zoom].enumerated() {
+                let origin = NSPoint(x: 16 + CGFloat(i) * gap, y: ((H - b.frame.height) / 2).rounded())
+                if b.frame.origin != origin { b.setFrameOrigin(origin) }
+            }
+        }
+        let r = full ? 4 : zoom.convert(zoom.bounds, to: nil).maxX.rounded()
         if abs(r - trafficRight) > 0.5 { trafficRight = r }
+    }
+
+    /// The text cursor in the accent colour.
+    func tintCaret() {
+        DispatchQueue.main.async {
+            if let tv = NSApp.keyWindow?.firstResponder as? NSTextView { tv.insertionPointColor = NSColor(self.accent) }
+        }
     }
 
     /// The conversations in the order the list shows them.

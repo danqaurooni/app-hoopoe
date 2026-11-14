@@ -30,7 +30,21 @@ struct WindowReader: NSViewRepresentable {
     func updateNSView(_ v: Probe, context: Context) { v.onChange = onChange }
     final class Probe: NSView {
         var onChange: ((NSWindow) -> Void)?
-        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); report() }
+        private var observers: [NSObjectProtocol] = []
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            for o in observers { NotificationCenter.default.removeObserver(o) }
+            observers = []
+            if let w = window {
+                for name in [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification, NSWindow.didExitFullScreenNotification,
+                             NSWindow.didBecomeKeyNotification] {
+                    observers.append(NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.report() }
+                    })
+                }
+            }
+            report()
+        }
         override func layout() { super.layout(); report() }
         private func report() {
             guard let w = window else { return }
