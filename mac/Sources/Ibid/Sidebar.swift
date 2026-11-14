@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 /// Claude-style: the window controls; New, Search, Voices, Contexts; pinned and recent conversations; Trash at the bottom.
+/// The window controls; Search; three folding sections — Conversations (pinned, then recent), Voices, Contexts — each with +;
+/// Trash at the bottom. ⌃1 ⌃2 ⌃3 open a section and give the list the keyboard; ↑↓ move through all of it.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @FocusState private var listFocused: Bool
@@ -15,22 +17,14 @@ struct Sidebar: View {
             }
             .frame(height: model.headerHeight)
             .dragsWindow()
-            VStack(spacing: 1) {
-                NavRow(symbol: "plus", title: "New conversation", shortcut: "⌘N",
-                       active: model.screen == .chat && model.currentID == nil && !model.trashMode) { model.newConversation() }
-                NavRow(symbol: "magnifyingglass", title: "Search", shortcut: "⌘F", active: false) { model.palette = .conversations }
-                NavRow(symbol: "person.wave.2", title: "Voices", shortcut: "⌃2", active: model.screen == .voices || model.isVoicePage) { model.showVoices() }
-                NavRow(symbol: "folder", title: "Contexts", shortcut: "⌃3", active: model.screen == .contexts || model.isContextPage) { model.showContexts() }
-            }
-            .padding(.horizontal, 10)
-            .padding(.top, 6)
-            .padding(.bottom, 4)
-            ConversationList()
-                // ↑↓ move through it whenever it has the keyboard; Esc goes to the question box.
+            NavRow(symbol: "magnifyingglass", title: "Search", shortcut: "⌘F", active: false) { model.palette = .conversations }
+                .padding(.horizontal, 10)
+                .padding(.top, 6)
+            SidebarList()
                 .focused($listFocused)
                 .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
                 .onChange(of: model.focusSidebar) { listFocused = true }
-            NavRow(symbol: "trash", title: "Trash", shortcut: model.trashed.isEmpty ? nil : "\(model.trashed.count)", active: model.trashMode) {
+            NavRow(symbol: "trash", title: "Trash", shortcut: nil, active: model.trashMode) {
                 model.archiveMode = false
                 model.trashMode.toggle()
             }
@@ -74,16 +68,13 @@ struct NavRow: View {
 
 // MARK: - conversations
 
-struct ConversationList: View {
+struct SidebarList: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("pinnedOpen") private var pinnedOpen = true
-    @AppStorage("recentsOpen") private var recentsOpen = true
 
     var body: some View {
         @Bindable var model = model
-        // Only a conversation on screen is chosen; on the Voices or Contexts page a click on any conversation opens it.
-        let selection = Binding<String?>(get: { model.screen == .chat ? model.currentID : nil },
-                                         set: { if let id = $0, id != model.currentID || model.screen != .chat { model.open(id) } })
+        // One selection for the whole list: a conversation's id, "voice:<id>" or "context:<id>". Choosing one opens it.
+        let selection = Binding<String?>(get: { model.sidebarSelection }, set: { if let s = $0, s != model.sidebarSelection { model.openFromSidebar(s) } })
         let numbered = model.numbered
         List(selection: selection) {
             if model.trashMode {
@@ -107,36 +98,50 @@ struct ConversationList: View {
                     Button { model.archiveMode = false } label: { Label("Archived conversations", systemImage: "chevron.left") }.buttonStyle(.plain)
                 }
             } else {
-                if model.archiveRowShown && model.archivedCount > 0 {
-                    Button { model.archiveMode = true } label: {
-                        HStack { Label("Archived", systemImage: "archivebox"); Spacer(); Text("\(model.archivedCount)").foregroundStyle(.secondary) }
+                Section(isExpanded: $model.convOpen) {
+                    if model.archiveRowShown && model.archivedCount > 0 {
+                        Button { model.archiveMode = true } label: {
+                            HStack { Label("Archived", systemImage: "archivebox"); Spacer(); Text("\(model.archivedCount)").foregroundStyle(.secondary) }
+                        }
+                        .buttonStyle(.plain)
+                        .transition(.move(edge: .top).combined(with: .opacity))
                     }
-                    .buttonStyle(.plain)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-                let pinned = model.visible(true)
-                if !pinned.isEmpty {
-                    Section("Pinned", isExpanded: $pinnedOpen) {
-                        ForEach(pinned) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
-                    }
-                }
-                Section(isExpanded: $recentsOpen) {
+                    let pinned = model.visible(true)
                     let rest = model.visible(false)
+                    if !pinned.isEmpty {
+                        SubHeading(text: "Pinned")
+                        ForEach(pinned) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
+                        SubHeading(text: "Recents")
+                    }
                     if model.view.group.isEmpty {
                         ForEach(rest) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                     } else {
                         ForEach(model.grouped(rest)) { g in
-                            Text(g.id.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6)
+                            SubHeading(text: g.id)
                             ForEach(g.items) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                         }
                     }
                     if rest.isEmpty && pinned.isEmpty { Text(model.view.voice == "*" ? "No conversations yet." : "No conversations in this voice.").foregroundStyle(.secondary) }
                 } header: {
-                    HStack {
-                        Text("Recents")
-                        Spacer()
-                        ViewMenu()
+                    SectionHeading(title: "Conversations", shortcut: "⌃1", newHelp: "New conversation (⌘N)") { model.newConversation() } extra: { ViewMenu() }
+                }
+                Section(isExpanded: $model.voicesOpen) {
+                    ForEach(model.voices) { v in
+                        Label(v.name, systemImage: "person.wave.2")
+                            .tag("voice:" + v.id)
+                            .contextMenu {
+                                Button("Use in This Conversation") { model.setControl("voice", v.id) }
+                            }
                     }
+                    if model.voices.isEmpty { Text("No voices yet.").foregroundStyle(.secondary) }
+                } header: {
+                    SectionHeading(title: "Voices", shortcut: "⌃2", newHelp: "New voice (⇧⌘N)") { model.newVoice() } extra: { EmptyView() }
+                }
+                Section(isExpanded: $model.contextsOpen) {
+                    ForEach(model.contexts) { w in ContextRow(w: w).tag("context:" + w.id) }
+                    if model.contexts.isEmpty { Text("No contexts yet.").foregroundStyle(.secondary) }
+                } header: {
+                    SectionHeading(title: "Contexts", shortcut: "⌃3", newHelp: "New context (⌥⌘N)") { model.newContext() } extra: { EmptyView() }
                 }
             }
         }
@@ -145,6 +150,68 @@ struct ConversationList: View {
         .onScrollGeometryChange(for: CGFloat.self) { g in g.contentOffset.y + g.contentInsets.top } action: { _, y in
             if y < -28, !model.archiveRowShown { withAnimation(.snappy) { model.archiveRowShown = true } }
             else if y > 60, model.archiveRowShown { withAnimation(.snappy) { model.archiveRowShown = false } }
+        }
+    }
+}
+
+/// A section's heading: its name, its shortcut, anything extra (the sort and filter menu), and + for a new one.
+struct SectionHeading<Extra: View>: View {
+    let title: String
+    let shortcut: String
+    let newHelp: String
+    let new: () -> Void
+    @ViewBuilder let extra: () -> Extra
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Spacer()
+            Text(shortcut).font(.caption2).foregroundStyle(.tertiary)
+            extra()
+            Button(action: new) { Image(systemName: "plus") }
+                .buttonStyle(.borderless)
+                .help(newHelp)
+        }
+        .padding(.trailing, 4)
+    }
+}
+
+/// Pinned / Recents (or a group's name) inside Conversations.
+struct SubHeading: View {
+    let text: String
+    var body: some View {
+        Text(text.uppercased())
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.top, 6)
+            .selectionDisabled()
+    }
+}
+
+/// A context: on hover (or when chosen), edit its sources, rename it, delete it.
+struct ContextRow: View {
+    @Environment(AppModel.self) private var model
+    let w: ContextSet
+    @Local private var hover = false
+
+    var body: some View {
+        let chosen = model.sidebarSelection == "context:" + w.id
+        HStack(spacing: 6) {
+            Label(w.title, systemImage: "folder").lineLimit(1)
+            Spacer(minLength: 4)
+            if hover || chosen {
+                Button { model.palette = .sources(w.id) } label: { Image(systemName: "pencil") }.help("Edit its sources")
+                Button { model.renameContext(w.id) } label: { Image(systemName: "character.cursor.ibeam") }.help("Rename")
+                Button { model.deleteContext(w.id) } label: { Image(systemName: "trash") }.help("Delete")
+            }
+        }
+        .buttonStyle(.borderless)
+        .onHover { hover = $0 }
+        .contextMenu {
+            Button("Edit Sources…") { model.palette = .sources(w.id) }
+            Button("Rename…") { model.renameContext(w.id) }
+            Divider()
+            Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
         }
     }
 }

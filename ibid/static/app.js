@@ -1099,11 +1099,13 @@ async function openCtxView(wid) {
   const convs = S.convs.filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
   let mems = []; try { mems = await api(`/api/workspaces/${wid}/memory`, {quiet: true}); } catch (e) {}
   const on = S.ctx.some(a => a.type === "context" && a.id === wid);
-  $("cxBody").innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px">
+  // In the Mac app the context's actions live on its row in the sidebar (edit, rename, delete), so the page shows none.
+  const embedded = document.body.classList.contains("embed");
+  $("cxBody").innerHTML = (embedded ? "" : `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px">
       <button class="btn primary" onclick="${on ? `removeCtx({type:'context',id:'${wid}'})` : `addCtx({type:'context',id:'${wid}'})`};openCtxView('${wid}')">${icon("layers", 14)}${on ? "Remove from this conversation" : "Add to this conversation"}</button>
       <button class="btn" onclick="openPalette(sourcesProvider('', '${wid}'))">${icon("books", 14)}Edit sources<kbd data-key="sources.open"></kbd></button>
       <button class="btn" onclick="renameCtx('${wid}')">${icon("edit", 14)}Rename</button><span style="flex:1"></span>
-      <button class="btn danger" onclick="deleteCtx('${wid}')">${icon("trash", 14)}Delete</button></div>
+      <button class="btn danger" onclick="deleteCtx('${wid}')">${icon("trash", 14)}Delete</button></div>`) + `
     <h2>Collections</h2><div class="chips">${(d && d.rule.tags || []).map(t => `<span class="chip">${icon("tag", 13)}${esc(t)}</span>`).join("") || `<span class="muted">None: its sources were picked one by one.</span>`}</div>
     <h2>Sources (${d ? d.items.length : 0})</h2><div class="cxlist">${d ? d.items.map(it => srcRow(it, wid, true)).join("") : ""}</div>
     <h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="leftTab('conv');openConv('${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(convTime(c)))}</span></div>`).join("") || `<p class="muted">None yet.</p>`}

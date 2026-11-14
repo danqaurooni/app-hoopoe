@@ -312,7 +312,6 @@ enum Nav: Equatable {
 
 enum Screen: Equatable {
     case chat
-    case voices, contexts  // the lists of voices and of contexts
     case web(String)       // an embedded page of the web app: "voice&id=…", "context&id=…", "newvoice", "newcontext"
 }
 

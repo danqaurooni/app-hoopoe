@@ -60,9 +60,9 @@ struct IbidCommands: Commands {
             Button("Back") { model.goBack() }.keyboardShortcut("[").disabled(!model.canGoBack)
             Button("Forward") { model.goForward() }.keyboardShortcut("]").disabled(!model.canGoForward)
             Divider()
-            Button("Conversations") { model.screen = .chat; model.focusSidebar += 1 }.keyboardShortcut("1", modifiers: .control)
-            Button("Voices") { model.showVoices() }.keyboardShortcut("2", modifiers: .control)
-            Button("Contexts") { model.showContexts() }.keyboardShortcut("3", modifiers: .control)
+            Button("Conversations") { model.focusSection("conversations") }.keyboardShortcut("1", modifiers: .control)
+            Button("Voices") { model.focusSection("voices") }.keyboardShortcut("2", modifiers: .control)
+            Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut("3", modifiers: .control)
             Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }
             Button("Trash") { model.archiveMode = false; model.trashMode = true }
             Divider()
@@ -199,10 +199,6 @@ struct MainView: View {
         switch model.screen {
         case .chat:
             ChatView()
-        case .voices:
-            VoicesPage()
-        case .contexts:
-            ContextsPage()
         case .web(let embed):
             if let url = model.webURL(embed) {
                 WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.closePage() }, onTyping: { model.webTyping = $0 })

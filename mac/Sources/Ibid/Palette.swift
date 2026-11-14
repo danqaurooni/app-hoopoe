@@ -296,8 +296,16 @@ extension AppModel {
     }
 
     func conversationsSpec() -> PalSpec {
-        PalSpec(placeholder: "Search conversations: titles and everything said", search: { q in
+        PalSpec(placeholder: "Search conversations, voices and contexts", search: { q in
             let live = self.conversations.filter { !$0.isDeleted }
+            let voices = self.voices.filter { !q.isEmpty && self.matches(q, $0.name) }.map { v in
+                PalItem(id: "voice:" + v.id, section: "Voices", symbol: "person.wave.2", title: v.name, sub: v.nWorks == 1 ? "1 work" : "\(v.nWorks) works",
+                        actions: [PalAction(label: "Open", symbol: "person.wave.2") { self.openVoice(v.id); return .close }])
+            }
+            let contexts = self.contexts.filter { !q.isEmpty && self.matches(q, $0.title) }.map { w in
+                PalItem(id: "context:" + w.id, section: "Contexts", symbol: "folder", title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources",
+                        actions: [PalAction(label: "Open", symbol: "folder") { self.openContext(w.id); return .close }])
+            }
             if q.trimmingCharacters(in: .whitespaces).isEmpty {
                 let pinned = live.filter { $0.pinned && !$0.archived }.map { self.convItem($0, section: "Pinned") }
                 let recent = live.filter { !$0.pinned && !$0.archived }.prefix(15).map { self.convItem($0, section: "Recent") }
@@ -314,8 +322,9 @@ extension AppModel {
                     }
             }
             return found.filter { !$0.archived }.prefix(30).map { self.convItem($0, section: "Conversations") }
-                + found.filter(\.archived).prefix(15).map { self.convItem($0, section: "Archived") }
-        }, empty: { q in q.isEmpty ? "No conversations yet." : "No conversation mentions “\(q)”." })
+                + found.filter(\.archived).prefix(15).map { self.convItem($0, section: "Archived conversations") }
+                + voices + contexts
+        }, empty: { q in q.isEmpty ? "No conversations yet." : "Nothing matches “\(q)”." })
     }
 
     func commandsSpec() -> PalSpec {
@@ -331,8 +340,8 @@ extension AppModel {
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Dictate", "mic", { self.dictate(); return .close }),
             ("Show Scope", "globe", { self.showInspector = true; return .close }),
-            ("Show voices", "person.wave.2", { self.showVoices(); return .close }),
-            ("Show contexts", "folder", { self.showContexts(); return .close }),
+            ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
+            ("Show contexts", "folder", { self.focusSection("contexts"); return .close }),
             ("New voice", "person.wave.2", { self.newVoice(); return .close }),
             ("New context…", "folder.badge.plus", { self.newContext(); return .close }),
             ("Show archived conversations", "archivebox", { self.screen = .chat; self.trashMode = false; self.archiveMode = true; return .close }),

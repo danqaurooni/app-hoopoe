@@ -48,6 +48,10 @@ final class AppModel {
     var screen: Screen = .chat
     var settingsTab: String?          // the Settings window is open on this pane
     var feedbackPage: String?         // the Feedback window is open on this page
+    // The sidebar's three sections, open or folded (kept between launches).
+    var convOpen = UserDefaults.standard.object(forKey: "convOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(convOpen, forKey: "convOpen") } }
+    var voicesOpen = UserDefaults.standard.object(forKey: "voicesOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(voicesOpen, forKey: "voicesOpen") } }
+    var contextsOpen = UserDefaults.standard.object(forKey: "contextsOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(contextsOpen, forKey: "contextsOpen") } }
     var history: [Nav] = [.conversation(nil)]
     var historyIndex = 0
     var showInspector = true
@@ -194,10 +198,9 @@ final class AppModel {
     var numbered: [String] {
         if trashMode { return [] }
         // Folded sections hide their conversations, so they get no numbers.
-        let d = UserDefaults.standard
-        let pinnedOpen = d.object(forKey: "pinnedOpen") as? Bool ?? true, recentsOpen = d.object(forKey: "recentsOpen") as? Bool ?? true
-        let pinned = archiveMode || !pinnedOpen ? [] : visible(true)
-        let rest = archiveMode ? visible(nil) : recentsOpen ? visible(false) : []
+        if !archiveMode && !convOpen { return [] }
+        let pinned = archiveMode ? [] : visible(true)
+        let rest = archiveMode ? visible(nil) : visible(false)
         let ordered = pinned + (view.group.isEmpty ? rest : grouped(rest).flatMap(\.items))
         return Array(ordered.prefix(9).map(\.id))
     }
@@ -261,16 +264,39 @@ final class AppModel {
 
     /// Voices, Contexts, a voice, a context: in the middle pane.
     func go(_ s: Screen) { remember(.page(s)); screen = s }
-    func showVoices() { go(.voices) }
-    func showContexts() { go(.contexts) }
+    /// What the sidebar shows as chosen: the conversation, voice or context on screen.
+    var sidebarSelection: String? {
+        switch screen {
+        case .chat: return currentID
+        case .web(let e) where e.hasPrefix("voice&id="): return "voice:" + e.dropFirst(9)
+        case .web(let e) where e.hasPrefix("context&id="): return "context:" + e.dropFirst(11)
+        default: return nil
+        }
+    }
+    func openFromSidebar(_ s: String) {
+        if s.hasPrefix("voice:") { openVoice(String(s.dropFirst(6))) }
+        else if s.hasPrefix("context:") { openContext(String(s.dropFirst(8))) }
+        else { open(s) }
+    }
+
+    /// ⌃1 ⌃2 ⌃3: open that section of the sidebar and give the list the keyboard.
+    func focusSection(_ which: String) {
+        trashMode = false; archiveMode = false
+        switch which {
+        case "voices": voicesOpen = true
+        case "contexts": contextsOpen = true
+        default: convOpen = true
+        }
+        focusSidebar += 1
+    }
     func openVoice(_ id: String) { go(.web("voice&id=\(id)")) }
     func openContext(_ id: String) { go(.web("context&id=\(id)")) }
     func newVoice() { go(.web("newvoice")) }
     func newContext() { go(.web("newcontext")) }
     /// Esc on an embedded page: back to the list it came from.
     func closePage() {
-        guard case .web(let e) = screen else { return }
-        go(e.contains("voice") ? .voices : .contexts)
+        guard case .web = screen else { return }
+        if canGoBack { goBack() } else { newConversation() }
     }
     func showSettings(_ tab: String = "appearance") { settingsTab = tab }
     func showFeedback(new: Bool) {
@@ -282,8 +308,6 @@ final class AppModel {
     var screenTitle: String {
         switch screen {
         case .chat: return current?.title ?? ""
-        case .voices: return "Voices"
-        case .contexts: return "Contexts"
         case .web(let e):
             if e.hasPrefix("voice&id=") { return voiceName(String(e.dropFirst(9))) }
             if e.hasPrefix("context&id=") { let id = String(e.dropFirst(11)); return contexts.first { $0.id == id }?.title ?? "Context" }

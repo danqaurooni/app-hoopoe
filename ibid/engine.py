@@ -534,7 +534,9 @@ async def draft_profile(settings, library: Library, voice: dict) -> str:
         return (f"# {name}\n\n(Test engine: a template, not drawn from the texts.)\n\n## Concepts\n- …\n\n"
                 "## Style\n- …\n\n## Moves\n- …\n\n## Periods\n- …\n\n## Speaking rules\n- …\n")
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
-    run = ResearchRun(library, list(items), items, {"searches": 14, "max_turns": 40})
+    # Enough searches to visit every work (two each, plus room to compare); a profile is drafted once, so it can take the time.
+    searches = min(90, max(24, 2 * len(items) + 8))
+    run = ResearchRun(library, list(items), items, {"searches": searches, "max_turns": searches * 2 + 20})
     titles = "\n".join(f"- [{k}] {v.get('authors')} ({v.get('year')}). {v.get('title')}" for k, v in list(items.items())[:80])
     system = f"""You prepare a working profile of {name} for a research tool that will later answer "in {name}'s voice". Read a spread of passages from the works below (different periods and genres) with the library tools, then write the profile in Markdown with these sections:
 # {name}
@@ -544,12 +546,13 @@ One line: who, which works this profile rests on (originals or translations, wit
 ## Moves — characteristic ways of arguing (e.g. reversals, distinctions, lists of cases), with locators.
 ## Periods — how the work changes over time, if it does.
 ## Speaking rules — practical guidance for writing in this manner without caricature (e.g. when to say "we").
+Read at least one passage from every work listed before writing; you have {searches} searches, enough for that.
 Rules: paraphrase; quotations at most eight words and only for coined terms, always with a locator; never copy passages. Output only the Markdown.
 
 Works:
 {titles}"""
     options = ClaudeAgentOptions(system_prompt=system, mcp_servers={"library": build_tools(run)}, tools=[],
-                                 allowed_tools=["mcp__library__*"], setting_sources=[], max_turns=40,
+                                 allowed_tools=["mcp__library__*"], setting_sources=[], max_turns=searches * 2 + 20,
                                  model=settings["model"] or None, cli_path=settings.claude_cli,
                                  cwd=str(Path(settings["data_dir"]) / "engine"))
     result, last = None, ""
