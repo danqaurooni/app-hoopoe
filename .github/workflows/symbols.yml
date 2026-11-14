@@ -11,7 +11,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift tools/render-symbols.swift symbols ${{ inputs.names }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: symbols
-          path: symbols
+      # Printed into the log as base64, so the images can be read without artifact storage.
+      - run: for f in symbols/*.png; do echo "B64 $(basename "$f") $(base64 -i "$f" | tr -d '\n')"; done
