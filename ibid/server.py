@@ -37,8 +37,8 @@ INDEX_KEYS = {
     "COVERAGE": ("Coverage", "choice", ["whole", "first20", "custom"], True),
     "PDF_MAX_PAGES": ("Max pages per PDF (custom coverage)", "int", None, True),
     "MAX_CHUNKS": ("Max passages per item (custom coverage)", "int", None, True),
-    "NOTES_ENABLED": ("Index my Obsidian notes", "choice", ["yes", "no"], False),
-    "VAULT_DIR": ("Obsidian vault folder", "path", None, False),
+    "NOTES_ENABLED": ("Index my vault's notes", "choice", ["yes", "no"], False),
+    "VAULT_DIR": ("Vault folder", "path", None, False),
     "NOTES_EXCLUDE": ("Vault folders to skip (comma-separated)", "text", None, False),
     "OCR_ENABLED": ("OCR scanned PDFs (one Mac only)", "choice", ["yes", "no"], False),
     "OCR_LANGS": ("OCR languages (Tesseract codes, joined by +)", "text", None, False),
@@ -183,7 +183,7 @@ class FeedbackPick(BaseModel):
 
 class UiPref(BaseModel):
     key: str
-    value: dict | str
+    value: dict | list | str
 
 
 class Feedback(BaseModel):
@@ -1379,7 +1379,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     # ---------- interface preferences (hotkeys, layout, notices) ----------
 
-    UI_KEYS = {"hotkeys": dict, "layout": dict, "notices_mode": str, "notices": str, "snapshot_dir": str, "convview": dict, "dictlang": str}
+    UI_KEYS = {"pins": list, "hotkeys": dict, "layout": dict, "notices_mode": str, "notices": str, "snapshot_dir": str, "convview": dict, "dictlang": str}
 
     @app.get("/api/ui")
     async def ui_prefs():

@@ -49,9 +49,12 @@ final class AppModel {
     var settingsTab: String?          // the Settings window is open on this pane
     var feedbackPage: String?         // the Feedback window is open on this page
     // The sidebar's three sections, open or folded (kept between launches).
-    var convOpen = UserDefaults.standard.object(forKey: "convOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(convOpen, forKey: "convOpen") } }
-    var voicesOpen = UserDefaults.standard.object(forKey: "voicesOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(voicesOpen, forKey: "voicesOpen") } }
-    var contextsOpen = UserDefaults.standard.object(forKey: "contextsOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(contextsOpen, forKey: "contextsOpen") } }
+    // Folded by default: Conversations, Voices, Contexts. Open: Pinned and Recents.
+    var convOpen = UserDefaults.standard.object(forKey: "side.conv") as? Bool ?? false { didSet { UserDefaults.standard.set(convOpen, forKey: "side.conv") } }
+    var voicesOpen = UserDefaults.standard.object(forKey: "side.voices") as? Bool ?? false { didSet { UserDefaults.standard.set(voicesOpen, forKey: "side.voices") } }
+    var contextsOpen = UserDefaults.standard.object(forKey: "side.contexts") as? Bool ?? false { didSet { UserDefaults.standard.set(contextsOpen, forKey: "side.contexts") } }
+    var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
+    var recentsOpen = UserDefaults.standard.object(forKey: "side.recents") as? Bool ?? true { didSet { UserDefaults.standard.set(recentsOpen, forKey: "side.recents") } }
     var history: [Nav] = [.conversation(nil)]
     var historyIndex = 0
     var showInspector = true
@@ -60,6 +63,8 @@ final class AppModel {
     var instructionDraft: InstructionDraft?
     var citePreview: CitePreview?
     var cmdHeld = false
+    var ctrlHeld = false        // shows the ⌃1–⌃3 hints on the sidebar's headings
+    var pins: [String] = []     // pinned voices and contexts ("voice:<id>", "context:<id>"), kept in the server's settings
     var focusAsk = 0
     var focusSidebar = 0
     var columns: NavigationSplitViewVisibility = .all
@@ -95,6 +100,7 @@ final class AppModel {
         }
         await reloadAll()
         await loadAppearance()
+        await loadPins()
         await refreshStatus()
         await loadUsage()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await refreshStatus() } }
@@ -199,12 +205,46 @@ final class AppModel {
     /// The first nine conversations as the list shows them: ⌘1–⌘9.
     var numbered: [String] {
         if trashMode { return [] }
-        // Folded sections hide their conversations, so they get no numbers.
-        if !archiveMode && !convOpen { return [] }
-        let pinned = archiveMode ? [] : visible(true)
-        let rest = archiveMode ? visible(nil) : visible(false)
-        let ordered = pinned + (view.group.isEmpty ? rest : grouped(rest).flatMap(\.items))
-        return Array(ordered.prefix(9).map(\.id))
+        if archiveMode { return Array(visible(nil).prefix(9).map(\.id)) }
+        return Array(sidebarOrder.filter { !$0.contains(":") }.prefix(9))
+    }
+
+    /// The most recent conversations that aren't pinned or archived.
+    var recents: [Conversation] {
+        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }.sorted { $0.time > $1.time }.prefix(15).map { $0 }
+    }
+    /// Everything pinned: conversations, then voices and contexts in the order they were pinned.
+    var pinnedItems: [String] {
+        conversations.filter { $0.pinned && !$0.isDeleted && !$0.archived }.sorted { $0.time > $1.time }.map(\.id)
+            + pins.filter { p in p.hasPrefix("voice:") ? voices.contains { "voice:" + $0.id == p } : contexts.contains { "context:" + $0.id == p } }
+    }
+    /// The sidebar's rows from top to bottom, each once: what ⌃Tab and ⌘1–⌘9 go by.
+    var sidebarOrder: [String] {
+        if trashMode { return [] }
+        var out: [String] = []
+        if convOpen { out += (view.group.isEmpty ? visible(nil) : grouped(visible(nil)).flatMap(\.items)).map(\.id) }
+        if voicesOpen { out += voices.map { "voice:" + $0.id } }
+        if contextsOpen { out += contexts.map { "context:" + $0.id } }
+        if pinnedOpen { out += pinnedItems }
+        if recentsOpen { out += recents.map(\.id) }
+        var seen = Set<String>()
+        return out.filter { seen.insert($0).inserted }
+    }
+    /// ⌃Tab, ⌃⇧Tab: the next or previous row of the sidebar.
+    func cycleSidebar(_ d: Int) {
+        let order = sidebarOrder
+        guard !order.isEmpty else { return }
+        let i = sidebarSelection.flatMap { order.firstIndex(of: $0) } ?? (d > 0 ? -1 : order.count)
+        openFromSidebar(order[(i + d + order.count) % order.count])
+    }
+    func isPinned(_ item: String) -> Bool { pins.contains(item) }
+    func togglePinItem(_ item: String) {
+        if let i = pins.firstIndex(of: item) { pins.remove(at: i) } else { pins.append(item) }
+        let value = pins
+        Task { try? await api?.call("/api/ui", body: ["key": "pins", "value": value]) }
+    }
+    func loadPins() async {
+        if let d = try? await api?.json("/api/ui") as? [String: Any], let p = d["pins"] as? [String] { pins = p }
     }
     func openNumbered(_ n: Int) { let ids = numbered; if n >= 1, n <= ids.count { open(ids[n - 1]) } }
 
@@ -464,7 +504,7 @@ final class AppModel {
         switch a.type {
         case "library": return ("Library", "Your whole Zotero library", "building.columns")
         case "web": return ("Web", "Ibid. may search the web", "globe")
-        case "vault": return ("Obsidian vault", "Your notes, searched as needed", "note.text")
+        case "vault": return ("Vault", "Your notes, searched as needed", "note.text")
         case "collection": return (a.id ?? "Collection", "Collection (Zotero tag)", "tag")
         case "context":
             let w = contexts.first { $0.id == a.id }
@@ -762,6 +802,13 @@ final class AppModel {
         }
     }
 
+    func ctrlChanged(_ down: Bool) {
+        if !down { ctrlHeld = false; return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            if NSEvent.modifierFlags.contains(.control) { ctrlHeld = true }
+        }
+    }
     func cmdChanged(_ down: Bool) {
         if !down { cmdHeld = false; return }
         Task {

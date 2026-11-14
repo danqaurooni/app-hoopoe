@@ -106,6 +106,16 @@ function notice(text, o = {}) {
   if (!o.busy) activity(text, level === "ok" ? "info" : level);
   const verbose = S.prefs.notices_mode === "verbose";
   if (!o.force && !o.busy && !verbose && !o.important && level !== "error" && level !== "warn") return null;
+  // The same warning or note isn't shown again for ten minutes (pages reload as you move through Settings in the Mac app).
+  if (!o.force && !o.busy && (level === "warn" || level === "info")) {
+    try {
+      const seen = JSON.parse(localStorage.getItem("ibid.noticesSeen") || "{}"), now = Date.now();
+      if (seen[text] && now - seen[text] < 600000) return null;
+      seen[text] = now;
+      for (const k in seen) if (now - seen[k] > 600000) delete seen[k];
+      localStorage.setItem("ibid.noticesSeen", JSON.stringify(seen));
+    } catch (e) {}
+  }
   const sticky = level === "error" || o.ms === 0;
   const n = document.createElement("div");
   n.className = "notice" + (level !== "info" ? " " + level : "");
@@ -312,6 +322,13 @@ function closeModal(all = false) {
     if (m.onClose) m.onClose();
     if (!all && m.prev && m.prev.isConnected) setTimeout(() => m.prev.focus(), 0);
   } while (all && S.modals.length);
+  embedLeftEmpty();
+}
+/* Inside the Mac app a page never falls back to the web app's own chat: when the last sheet closes over nothing
+   (a new voice or context dismissed with Esc), the Mac app goes back to where you were. */
+function embedLeftEmpty() {
+  if (!S.embedReady || S.modals.length || S.screen !== "chat") return;
+  try { window.webkit.messageHandlers.ibid.postMessage("close"); } catch (x) {}
 }
 function dropModal(id) {
   const i = S.modals.findIndex(m => m.id === id); if (i < 0) return;
@@ -1736,7 +1753,7 @@ function showView(id) {
   if (id !== "voiceView") S.voiceOpen = null;
   loadVoices();
 }
-function showChat() { showView(null); }
+function showChat() { showView(null); embedLeftEmpty(); }
 function showSettings(tab) { showView("settings"); renderSwatches(); settingsTab(tab || S.settingsTab || "appearance"); }
 document.querySelector(".stabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) settingsTab(b.dataset.pane); });
 function settingsTab(t) {
@@ -1760,7 +1777,7 @@ function renderHotkeys() {
     const custom = (S.prefs.hotkeys || {})[c.id] !== undefined;
     return `<div class="hk">${icon(c.icon)}<span>${esc(c.name)}</span>
       <button class="combo ${k ? "" : "none"}" data-hk="${c.id}" data-tip="Click, then press the new keys">${k ? esc(showKey(k)) : "Not set"}</button>
-      <span style="display:flex">${custom ? `<button class="ib" data-tip="Back to the default${c.key ? " (" + esc(showKey(c.key)) + ")" : ""}" data-reset="${c.id}">${icon("refresh", 14)}</button>` : ""}
+      <span class="hkacts">${custom ? `<button class="ib" data-tip="Back to the default${c.key ? " (" + esc(showKey(c.key)) + ")" : ""}" data-reset="${c.id}">${icon("refresh", 14)}</button>` : ""}
         ${k ? `<button class="ib" data-tip="Remove the shortcut" data-clear="${c.id}">${icon("x", 14)}</button>` : ""}</span>
       ${conflict ? `<div class="conf">Also used by: ${esc(used[k].filter(n => n !== c.name).join(", "))}</div>` : ""}</div>`;
   }).join("");
@@ -1792,12 +1809,19 @@ async function loadIndexSettings() {
   $("slist").innerHTML = `<p class="muted">Reading…</p>`;
   try {
     const d = await api("/api/index/settings");
-    $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` : d.settings.map(s => {
+    // Grouped: what is indexed, how, the vault, OCR, and when it runs.
+    const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
+                    ["OCR", ["OCR_ENABLED", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR"]], ["Schedule", ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_AT_LOGIN"]]];
+    const groupOf = k => (GROUPS.find(g => g[1].includes(k)) || ["Other"])[0];
+    const ordered = d.available ? [...d.settings].sort((a, b) => { const ga = GROUPS.findIndex(g => g[0] === groupOf(a.key)), gb = GROUPS.findIndex(g => g[0] === groupOf(b.key)); return (ga < 0 ? 99 : ga) - (gb < 0 ? 99 : gb); }) : [];
+    let lastGroup = "";
+    $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` : ordered.map(s => {
+      const g = groupOf(s.key), head = g !== lastGroup ? `<h3 class="sgroup">${esc(g)}</h3>` : ""; lastGroup = g;
       const input = s.options && s.kind === "choice"
         ? `<select class="f" id="set-${s.key}">${s.options.map(o => `<option ${o === s.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
         : `<input class="f" id="set-${s.key}" value="${esc(s.value)}" ${s.options ? `list="opts-${s.key}"` : ""}>${s.options ? `<datalist id="opts-${s.key}">${s.options.map(o => `<option>${o}</option>`).join("")}</datalist>` : ""}`;
       const pick = s.kind === "path" ? `<button class="btn" type="button" onclick="pickInto('set-${s.key}', '${s.key === "VAULT_DIR" ? "vault" : "folder"}')">${icon("folder", 14)}Choose…</button>` : "";
-      return `<div class="setting"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${s.kind === "path" ? `<div style="display:flex;gap:6px;min-width:0">${input.replace('<input class="f"', '<input class="f" readonly')}${pick}</div>` : input}</div>`;
+      return head + `<div class="setting"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${s.kind === "path" ? `<div style="display:flex;gap:6px;min-width:0">${input.replace('<input class="f"', '<input class="f" readonly')}${pick}</div>` : input}</div>`;
     }).join("") + `<div style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
     S.idxOrig = Object.fromEntries((d.settings || []).map(s => [s.key, s.value ?? ""])); S.idxRb = Object.fromEntries((d.settings || []).map(s => [s.key, s.needs_rebuild]));
     $("slist").oninput = $("slist").onchange = idxDirty;
@@ -2097,6 +2121,7 @@ function showPeek(a) {
     else if (embed === "context" && id) openCtxView(id);
     else if (embed === "newvoice") openVoiceSheet();
     else if (embed === "newcontext") openWsSheet();
+    S.embedReady = true;   // from here on, falling back to the chat means "go back" in the Mac app
   }
   setInterval(status, 20000);
   setInterval(() => { if (!S.busy && S.screen === "chat" && !S.modals.length) { loadConvs(); loadContexts(); if (S.conv) loadMemory(); } }, 60000);

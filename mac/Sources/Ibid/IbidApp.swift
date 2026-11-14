@@ -118,14 +118,26 @@ struct RootView: View {
             StatusBar()
         }
         .overlay(alignment: .topTrailing) { NoticesView().padding(.top, model.mainHeaderHeight + 8).padding(.trailing, 12) }
-        .sheet(item: $model.palette) { kind in PaletteView(kind: kind).environment(model) }
-        .sheet(item: $model.instructionDraft) { d in InstructionEditor(draft: d).environment(model) }
-        .sheet(item: $model.citePreview) { c in CitePreviewView(cite: c).environment(model) }
-        .sheet(isPresented: Binding(get: { model.settingsTab != nil }, set: { if !$0 { model.settingsTab = nil } })) {
-            SettingsWindow().environment(model)
+        // Palettes, editors, Settings and Feedback: movable windows over this one (see Panels).
+        .onChange(of: model.palette) { _, k in
+            if let k { Panels.shared.show("palette", model: model, onClose: { model.palette = nil }) { PaletteView(kind: k) } }
+            else { Panels.shared.close("palette") }
         }
-        .sheet(isPresented: Binding(get: { model.feedbackPage != nil }, set: { if !$0 { model.feedbackPage = nil } })) {
-            FeedbackWindow().environment(model)
+        .onChange(of: model.instructionDraft?.id) { _, _ in
+            if let d = model.instructionDraft { Panels.shared.show("instruction", model: model, onClose: { model.instructionDraft = nil }) { InstructionEditor(draft: d) } }
+            else { Panels.shared.close("instruction") }
+        }
+        .onChange(of: model.citePreview?.id) { _, _ in
+            if let c = model.citePreview { Panels.shared.show("cite", model: model, onClose: { model.citePreview = nil }) { CitePreviewView(cite: c) } }
+            else { Panels.shared.close("cite") }
+        }
+        .onChange(of: model.settingsTab != nil) { _, open in
+            if open { Panels.shared.show("settings", model: model, onClose: { model.settingsTab = nil }) { SettingsWindow() } }
+            else { Panels.shared.close("settings") }
+        }
+        .onChange(of: model.feedbackPage) { _, page in
+            if page != nil { Panels.shared.show("feedback", model: model, onClose: { model.feedbackPage = nil }) { FeedbackWindow() } }
+            else { Panels.shared.close("feedback") }
         }
         .tint(model.accent)
         .fontDesign(model.fontDesign)
@@ -134,6 +146,7 @@ struct RootView: View {
         .onAppear {
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
+                model.ctrlChanged(e.modifierFlags.contains(.control))
                 return e
             }
             _ = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in model.tintCaret(); return e }
@@ -141,6 +154,10 @@ struct RootView: View {
                 model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
                 let sheetOpen = model.palette != nil || model.instructionDraft != nil || model.citePreview != nil || model.feedbackPage != nil
+                // ⌃Tab, ⌃⇧Tab: the next or previous row of the sidebar.
+                if e.keyCode == 48, mods == .control || mods == [.control, .shift], !sheetOpen, model.settingsTab == nil {
+                    model.cycleSidebar(mods.contains(.shift) ? -1 : 1); return nil
+                }
                 // ⌘1–⌘9: the conversations numbered in the list.
                 if mods == .command, !sheetOpen, model.settingsTab == nil,
                    let ch = e.charactersIgnoringModifiers, let n = Int(ch), (1...9).contains(n) {
@@ -256,9 +273,7 @@ struct PaneHeader: View {
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)
-        // Level with the traffic lights, with half that height again below for breathing room.
-        .frame(height: model.headerHeight)
-        .padding(.bottom, model.mainHeaderHeight - model.headerHeight)
+        .frame(height: model.mainHeaderHeight)
         .background(Surface.middle)
         .dragsWindow()
     }

@@ -53,28 +53,6 @@ struct WindowReader: NSViewRepresentable {
     }
 }
 
-/// A switch whose on and off states can't be mistaken: the accent colour when on, grey when off.
-struct ScopeSwitch: ToggleStyle {
-    let tint: Color
-    func makeBody(configuration: Configuration) -> some View {
-        HStack {
-            configuration.label
-            Spacer(minLength: 8)
-            Capsule()
-                .fill(configuration.isOn ? tint : Color.secondary.opacity(0.3))
-                .frame(width: 28, height: 16)
-                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.25), radius: 0.5, y: 0.5)
-                }
-                .animation(.snappy(duration: 0.15), value: configuration.isOn)
-                .contentShape(Rectangle())
-                .onTapGesture { configuration.isOn.toggle() }
-                .accessibilityAddTraits(.isToggle)
-                .accessibilityValue(configuration.isOn ? "On" : "Off")
-        }
-    }
-}
-
 /// A header row: its empty space drags the window, like a title bar.
 extension View {
     func dragsWindow() -> some View {
@@ -107,5 +85,51 @@ struct AppIconView: View {
             }
         }
         .frame(width: 1024, height: 1024)
+    }
+}
+
+/// Settings, Feedback, the palettes and the editors open in a window of their own above the main one:
+/// drag it anywhere by its background; click the main window (or press Esc) and it closes.
+@MainActor final class Panels {
+    static let shared = Panels()
+    private final class KeyPanel: NSPanel {
+        override var canBecomeKey: Bool { true }
+        override var canBecomeMain: Bool { false }
+    }
+    private struct Open { let panel: NSPanel; let onClose: () -> Void; let observer: NSObjectProtocol }
+    private var open: [String: Open] = [:]
+
+    func show<V: View>(_ id: String, model: AppModel, onClose: @escaping () -> Void, @ViewBuilder content: () -> V) {
+        close(id, notify: false)
+        guard let parent = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible && $0.contentView != nil && $0.canBecomeMain }) else { return }
+        let host = NSHostingController(rootView: content()
+            .environment(model).tint(model.accent).fontDesign(model.fontDesign).font(.system(size: model.fontSize)))
+        host.sizingOptions = [.preferredContentSize]
+        let panel = KeyPanel(contentViewController: host)
+        panel.styleMask = [.titled, .closable, .fullSizeContentView]
+        panel.titlebarAppearsTransparent = true
+        panel.titleVisibility = .hidden
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { panel.standardWindowButton(b)?.isHidden = true }
+        panel.isMovableByWindowBackground = true
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.layoutIfNeeded()
+        let pf = parent.frame, size = panel.frame.size
+        panel.setFrameOrigin(NSPoint(x: pf.midX - size.width / 2, y: min(pf.maxY - size.height - 40, pf.midY - size.height / 2 + pf.height * 0.08)))
+        parent.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+        // A click on the main window makes it key again: that closes this one.
+        let obs = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: parent, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.close(id, notify: true) }
+        }
+        open[id] = Open(panel: panel, onClose: onClose, observer: obs)
+    }
+
+    func close(_ id: String, notify: Bool = false) {
+        guard let o = open.removeValue(forKey: id) else { return }
+        NotificationCenter.default.removeObserver(o.observer)
+        o.panel.parent?.removeChildWindow(o.panel)
+        o.panel.orderOut(nil)
+        if notify { o.onClose() }
     }
 }

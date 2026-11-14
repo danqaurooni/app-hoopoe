@@ -6,27 +6,34 @@ import SwiftUI
 struct Inspector: View {
     @Environment(AppModel.self) private var model
     @Local private var selection: String? = nil
+    @AppStorage("scope.general") private var generalOpen = true
+    @AppStorage("scope.collections") private var collectionsOpen = true
+    @AppStorage("scope.files") private var filesOpen = true
 
     var body: some View {
         let collections = model.env.filter { a in a.type == "collection" || (a.type == "context" && model.contexts.contains { $0.id == a.id }) }
         let files = model.env.filter { $0.type == "file" || $0.type == "note" }
         List(selection: $selection) {
-            Section("General Sources") {
-                ForEach([Attachment.library, .web, .vault], id: \.key) { a in
-                    let l = model.label(a)
-                    Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
-                        Label(l.title, systemImage: l.symbol)
-                    }
-                    .toggleStyle(ScopeSwitch(tint: model.accent))
-                    .tag("scope:" + a.type)
-                }
-            }
             Section {
-                ForEach(collections, id: \.key) { a in ScopeRow(a: a, edit: { edit(a) }).tag(a.key) }
-                if collections.isEmpty { Text("None").foregroundStyle(.tertiary) }
+                if generalOpen {
+                    ForEach([Attachment.library, .web, .vault], id: \.key) { a in
+                        let l = model.label(a)
+                        Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
+                            Label(l.title, systemImage: l.symbol)
+                        }
+                        .toggleStyle(.checkbox)
+                        .tag("scope:" + a.type)
+                    }
+                }
+            } header: { FoldTitle(title: "General Sources", open: $generalOpen) }
+            Section {
+                if collectionsOpen {
+                    ForEach(collections, id: \.key) { a in ScopeRow(a: a, edit: { edit(a) }).tag(a.key) }
+                    if collections.isEmpty { Text("None").foregroundStyle(.tertiary) }
+                }
             } header: {
                 HStack {
-                    Text("Curated Collections")
+                    FoldTitle(title: "Curated Collections", open: $collectionsOpen)
                     Spacer()
                     Button { model.palette = .collections } label: { Image(systemName: "plus") }
                         .buttonStyle(.borderless).help("Add a collection")
@@ -34,9 +41,9 @@ struct Inspector: View {
                 .padding(.trailing, 8)   // keeps + clear of the pane's edge and scroller
             }
             if !files.isEmpty {
-                Section("File Attachments") {
-                    ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil).tag(a.key) }
-                }
+                Section {
+                    if filesOpen { ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil).tag(a.key) } }
+                } header: { FoldTitle(title: "File Attachments", open: $filesOpen) }
             }
         }
         .listStyle(.sidebar)

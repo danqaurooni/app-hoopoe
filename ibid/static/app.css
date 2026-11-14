@@ -289,9 +289,11 @@ pre{white-space:pre-wrap;font-size:11.5px;background:var(--side);padding:10px;bo
 table.t{border-collapse:collapse;width:100%;font-size:12.5px}
 table.t td,table.t th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 table.t th{color:var(--muted);font-weight:600}
-.hk{display:grid;grid-template-columns:24px 1fr auto auto;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line)}
+.hk{display:grid;grid-template-columns:24px minmax(0,1fr) 130px 60px;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line)}
+.hk .hkacts{display:flex;justify-content:flex-end}
+.sgroup{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:18px 0 6px}
 .hk .ico{color:var(--muted)}
-.hk .combo{min-width:110px;text-align:center;border:1px solid var(--line);border-radius:7px;padding:3px 8px;background:var(--field);cursor:pointer}
+.hk .combo{width:130px;text-align:center;border:1px solid var(--line);border-radius:7px;padding:3px 8px;background:var(--field);cursor:pointer}
 .hk .combo.rec{border-color:var(--accent);color:var(--accent)}
 .hk .combo.none{color:var(--muted)}
 .hk .conf{grid-column:2/5;font-size:11.5px;color:var(--warn)}
@@ -425,6 +427,8 @@ input.sw:checked::after{left:14px}
 /* embedded in the native app: the main area only */
 body.embed{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);grid-template-areas:"main"}
 body.embed #left,body.embed #right,body.embed .rz,body.embed #foot,body.embed .topbar{display:none}
+/* the web app's chat never shows inside the Mac app */
+body.embed #log,body.embed #composer{display:none!important}
 /* inside the Mac app: the off-white of its middle pane */
 body.embed{--bg:#fbfbf9;background:var(--bg)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body.embed{--bg:#1c1c1e}}

@@ -6,7 +6,6 @@ import SwiftUI
 /// In a membership list (sources of a context) the boxes show what is in it: Space checks or unchecks, ⌫ unchecks.
 struct PaletteView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     let kind: PaletteKind
 
     @Local private var query = ""
@@ -48,7 +47,7 @@ struct PaletteView: View {
                     }
                     .onKeyPress(.escape) {
                         if !picked.isEmpty { picked = [:]; return .handled }
-                        dismiss(); return .handled
+                        model.palette = nil; return .handled
                     }
                 if let scope = spec?.scope, !scope.isEmpty { Text(scope).font(.caption).foregroundStyle(.secondary) }
             }
@@ -203,7 +202,7 @@ struct PaletteView: View {
         Task {
             switch await a.run() {
             case .keep: picked = [:]; spec = model.paletteSpec(kind); refresh(debounce: false); focused = true
-            case .close: dismiss()
+            case .close: model.palette = nil
             case .handled: break
             }
         }

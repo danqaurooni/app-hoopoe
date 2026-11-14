@@ -234,8 +234,6 @@ struct VoiceMenu: View {
                 ForEach(model.voices) { v in Text(v.name).tag(v.id) }
             }
             .pickerStyle(.inline)
-            Divider()
-            Button("New Voice…") { model.newVoice() }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "person.wave.2")
@@ -342,7 +340,7 @@ struct AnswerChip: View {
     }
 }
 
-/// The pictures on the chips. Depth: a square, a stack, a deep stack. Length: a line and a half, a paragraph, two paragraphs.
+/// The pictures on the chips. Depth: one layer, two, three. Length: a line and a half, a paragraph, two paragraphs.
 /// Language: "ab", "Ab", and the ideogram 術 (art, technique) for technical.
 struct AnswerGlyph: View {
     let key: String
@@ -351,9 +349,19 @@ struct AnswerGlyph: View {
     var body: some View {
         switch key {
         case "depth":
-            Image(systemName: value == "fast" ? "square" : value == "standard" ? "square.stack" : "square.stack.3d.down.right")
-                .font(.system(size: 13))
-                .frame(width: 18, height: 16)
+            // Layers stacked upward: one for Fast, two for Standard, three for Deep.
+            if value == "fast" {
+                Path { p in
+                    p.move(to: CGPoint(x: 1, y: 8)); p.addLine(to: CGPoint(x: 8, y: 4.5)); p.addLine(to: CGPoint(x: 15, y: 8))
+                    p.addLine(to: CGPoint(x: 8, y: 11.5)); p.closeSubpath()
+                }
+                .stroke(style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+                .frame(width: 16, height: 16)
+            } else {
+                Image(systemName: value == "standard" ? "square.2.layers.3d" : "square.3.layers.3d")
+                    .font(.system(size: 14))
+                    .frame(width: 18, height: 16)
+            }
         case "length":
             let blocks: [[CGFloat]] = value == "sentence" ? [[14, 7]] : value == "paragraph" ? [[14, 14, 14, 8]] : [[14, 14, 8], [14, 14, 6]]
             VStack(alignment: .leading, spacing: 3) {
@@ -376,7 +384,6 @@ struct AnswerGlyph: View {
 
 struct CitePreviewView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     let cite: CitePreview
 
     var body: some View {
@@ -386,7 +393,7 @@ struct CitePreviewView: View {
                 Spacer()
                 Button("Open PDF") { model.openPDF(cite.key, page: cite.page) }
                 Button("Show in Zotero") { model.showInZotero(cite.key) }
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Done") { model.citePreview = nil }.keyboardShortcut(.cancelAction)
             }
             if let url = model.pageImageURL(cite.key, cite.page) {
                 ScrollView {
@@ -409,7 +416,6 @@ struct CitePreviewView: View {
 
 struct InstructionEditor: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
     @Local var draft: InstructionDraft
 
     var body: some View {
@@ -424,14 +430,14 @@ struct InstructionEditor: View {
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 if let id = draft.existingID {
-                    Button("Delete", role: .destructive) { model.deleteInstruction(id); dismiss() }
+                    Button("Delete", role: .destructive) { model.deleteInstruction(id); model.instructionDraft = nil }
                 }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { model.instructionDraft = nil }.keyboardShortcut(.cancelAction)
                 Button("Save") {
                     let d = draft
                     Task { await model.saveInstruction(d) }
-                    dismiss()
+                    model.instructionDraft = nil
                 }
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(draft.name.trimmingCharacters(in: .whitespaces).isEmpty)
