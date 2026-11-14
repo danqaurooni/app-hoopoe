@@ -1,0 +1,495 @@
+"""Access to the Zotero library and its search index.
+
+Semantic search calls zotero-mcp's Python API directly, because the command
+line's JSON output drops passages and pages. Scope is applied inside the index
+with an item-key filter, so nothing outside the scope can be returned.
+"""
+from __future__ import annotations
+
+import fnmatch
+import json
+import os
+import subprocess
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Iterable
+
+# corpus-query keeps a frozen copy of the index here after every successful update; searching
+# it means an update running on the live index never slows or blocks the app.
+READ_COPY = Path.home() / ".local/share/corpus-query/read-index/current"
+
+
+class LibraryError(Exception):
+    pass
+
+
+def _year(date) -> str:
+    d = str(date or "")
+    for i in range(len(d) - 3):
+        if d[i:i + 4].isdigit():
+            return d[i:i + 4]
+    return "n.d."
+
+
+def _authors(creators) -> str:
+    names = [c.get("last") or c.get("lastName") or c.get("name") or "" for c in (creators or [])]
+    names = [n for n in names if n]
+    if not names:
+        return "Anon."
+    if len(names) == 1:
+        return names[0]
+    if len(names) == 2:
+        return f"{names[0]} & {names[1]}"
+    return f"{names[0]} et al."
+
+
+def item_summary(it: dict) -> dict:
+    data = it.get("data", it)
+    return {"title": data.get("title") or "", "authors": _authors(data.get("creators")),
+            "year": _year(data.get("date"))}
+
+
+def _write_png(path: Path, buf: bytes, w: int, h: int, stride: int, ch: int) -> None:
+    """Minimal PNG writer (RGB or RGBA rows), so page previews need no imaging library."""
+    import struct
+    import zlib
+    rows = b"".join(b"\x00" + buf[y * stride: y * stride + w * ch] for y in range(h))
+
+    def chunk(t: bytes, d: bytes) -> bytes:
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    ctype = {3: 2, 4: 6}.get(ch)
+    if ctype is None:
+        raise ValueError(f"unexpected {ch} channels")
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, ctype, 0, 0, 0))
+                    + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+    os.replace(tmp, path)
+
+
+class Library:
+    def __init__(self, zotero_cli: str, zotero_mcp_config: str):
+        self.zotero_cli = zotero_cli
+        self.zotero_mcp_config = zotero_mcp_config
+        self._search = None
+        self._read_path = None
+        self._pdf_cache: dict = {}
+
+    # ---------- zotero-cli ----------
+
+    def _cli(self, *args: str, timeout: int = 120) -> str:
+        try:
+            p = subprocess.run([self.zotero_cli, *args], capture_output=True, text=True, timeout=timeout)
+        except FileNotFoundError:
+            raise LibraryError(f"zotero-cli not found at {self.zotero_cli}")
+        except subprocess.TimeoutExpired:
+            raise LibraryError(f"zotero-cli timed out: {' '.join(args[:3])}")
+        if p.returncode != 0:
+            raise LibraryError((p.stderr or p.stdout).strip()[:500] or f"zotero-cli failed ({p.returncode})")
+        return p.stdout
+
+    def _cli_json(self, *args: str) -> dict:
+        out = self._cli("--json", *args)
+        try:
+            env = json.loads(out)
+        except json.JSONDecodeError:
+            raise LibraryError("zotero-cli returned output that isn't JSON")
+        if not env.get("ok", True):
+            raise LibraryError(str(env.get("error") or env)[:500])
+        return env.get("data", {})
+
+    # ---------- tags and scope ----------
+
+    def list_tags(self, pattern: str = "*") -> list[dict]:
+        if not any(c in pattern for c in "*?"):
+            pattern = f"*{pattern}*"
+        tags = self._cli_json("get", "tags", "--limit", "1000000").get("tags", [])
+        pat = pattern.lower()
+        hits = [t for t in tags if fnmatch.fnmatchcase(t.get("tag", "").lower(), pat)]
+        return sorted(hits, key=lambda t: t["tag"].lower())
+
+    def expand_tags(self, patterns: Iterable[str]) -> list[str]:
+        """Exact tags pass through; patterns with * or ? become the matching tags."""
+        out: list[str] = []
+        pats = [p.strip().lstrip("#").strip() for p in patterns if p.strip().lstrip("#").strip()]
+        if any(any(c in p for c in "*?") for p in pats):
+            all_tags = [t.get("tag", "") for t in self._cli_json("get", "tags", "--limit", "1000000").get("tags", [])]
+        for p in pats:
+            if any(c in p for c in "*?"):
+                out += sorted(t for t in all_tags if fnmatch.fnmatchcase(t.lower(), p.lower()))
+            else:
+                out.append(p)
+        return list(dict.fromkeys(out))
+
+    # ---------- single items (Zotero's local API) ----------
+
+    @staticmethod
+    def _local(path: str, timeout: int = 15):
+        try:
+            with urllib.request.urlopen("http://localhost:23119/api/users/0/" + path, timeout=timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception as e:
+            raise LibraryError(f"Zotero's local API didn't answer ({e}). Is Zotero open?")
+
+    FILTERS = ("author", "title", "year", "collection", "type")
+
+    @classmethod
+    def parse_query(cls, q: str) -> tuple[str, dict]:
+        """“/author: guattari /year: 1980 rhizome” → ("rhizome", {"author": "guattari", "year": "1980"}).
+        A filter's value runs to the next /filter; plain words before any filter are free text."""
+        import re
+        parts = re.split(r"(?:^|\s)/(%s)\s*:\s*" % "|".join(cls.FILTERS), " " + q, flags=re.I)
+        free, f = parts[0].strip(), {}
+        for i in range(1, len(parts) - 1, 2):
+            f[parts[i].lower()] = parts[i + 1].strip()
+        return free, f
+
+    def search_items(self, q: str, limit: int = 25, filters: dict | None = None) -> list[dict]:
+        """Top-level items matching Zotero's quick search, narrowed by metadata filters:
+        author (any creator, first or last name), title (substring), year (1980 or 1975-1985),
+        collection (a Zotero tag), type (book, journalArticle…; prefix match)."""
+        f = {k: v for k, v in (filters or {}).items() if v}
+        keys = f.pop("keys", None)  # a context's items: search only among these
+        words = " ".join(x for x in (q, f.get("author", ""), f.get("title", "")) if x).strip()
+        years: list[str] = []
+        if f.get("year"):
+            rng = f["year"].replace("–", "-").split("-")
+            try:
+                lo, hi = int(rng[0]), int(rng[-1] or rng[0])
+                years = [str(y) for y in range(lo, hi + 1)][:40]
+            except ValueError:
+                years = [f["year"]]
+        # Zotero's quick search also matches the year, so a year alone (or a range, year by year) can drive it.
+        raw: list = []
+        if keys is not None:
+            # Within a known set (a context): read those items and filter here, words included.
+            raw = [{"key": k, "data": d} for k, d in self._local_items(keys)]
+            limit = max(limit, 300)
+        else:
+            queries = [words] if words else years if years and not f.get("collection") else [""]
+            for qq in queries:
+                params = {"limit": 100, "format": "json"}
+                if qq:
+                    params.update(q=qq, qmode="titleCreatorYear")
+                if f.get("collection"):
+                    params["tag"] = f["collection"]
+                if not qq and not f.get("collection"):
+                    continue
+                raw += self._local("items/top?" + urllib.parse.urlencode(params))
+        seen, out = set(), []
+        for it in raw:
+            data = it.get("data", it)
+            if data.get("itemType") in ("attachment", "note", "annotation"):
+                continue
+            if keys is not None and words:
+                hay = " ".join([data.get("title") or "", data.get("date") or ""] + [f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in data.get("creators", [])]).lower()
+                if not all(w in hay for w in words.lower().split()):
+                    continue
+            if f.get("author"):
+                names = " ".join(f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in data.get("creators", [])).lower()
+                if not all(w in names for w in f["author"].lower().split()):
+                    continue
+            if f.get("title") and f["title"].lower() not in (data.get("title") or "").lower():
+                continue
+            if f.get("type") and not data.get("itemType", "").lower().startswith(f["type"].lower().replace(" ", "")):
+                continue
+            s = item_summary(it)
+            if f.get("year"):
+                y, rng = str(s.get("year") or ""), f["year"].replace("–", "-").split("-")
+                try:
+                    lo, hi = int(rng[0]), int(rng[-1] or rng[0])
+                    if not (y.isdigit() and lo <= int(y) <= hi):
+                        continue
+                except ValueError:
+                    if f["year"] not in y:
+                        continue
+            k = data.get("key") or it.get("key")
+            if k in seen or (keys is not None and k not in keys):
+                continue
+            seen.add(k)
+            out.append({"key": k, **s, "type": data.get("itemType", "")})
+            if len(out) >= limit:
+                break
+        return out
+
+    def _local_items(self, keys) -> list:
+        """Full records for some item keys, 50 at a time."""
+        keys, out = list(keys), []
+        for i in range(0, len(keys), 50):
+            for it in self._local("items?" + urllib.parse.urlencode({"itemKey": ",".join(keys[i:i + 50]), "format": "json"})):
+                out.append(((it.get("data") or it).get("key") or it.get("key"), it.get("data", it)))
+        return out
+
+    def by_creator(self, names: Iterable[str], roles: tuple = ("author",)) -> dict:
+        """Items with any of these people among their creators (last name, or "Last, First"), keyed by item key."""
+        found: dict = {}
+        for raw in names:
+            name = raw.strip()
+            if not name:
+                continue
+            last, first = (name.split(",", 1) + [""])[:2] if "," in name else (name.split()[-1], " ".join(name.split()[:-1]))
+            last, first = last.strip().lower(), first.strip().lower()
+            start = 0
+            while start < 2000:
+                qs = urllib.parse.urlencode({"q": last, "qmode": "titleCreatorYear", "limit": 100, "start": start,
+                                             "format": "json"})
+                page = self._local(f"items/top?{qs}")
+                for it in page:
+                    data = it.get("data", it)
+                    hit = None
+                    for c in data.get("creators", []):
+                        cl = (c.get("lastName") or c.get("name") or "").lower()
+                        cf = (c.get("firstName") or "").lower()
+                        if (cl == last or cl.endswith(" " + last)) and (not first or cf.startswith(first[:1])) \
+                                and c.get("creatorType", "author") in roles:
+                            hit = c
+                    if hit:
+                        others = [c for c in data.get("creators", []) if c is not hit and c.get("creatorType") == "author"]
+                        found[data.get("key") or it.get("key")] = {
+                            **item_summary(it), "language": data.get("language", ""), "type": data.get("itemType", ""),
+                            "coauthors": [c.get("lastName") or c.get("name") for c in others][:4]}
+                if len(page) < 100:
+                    break
+                start += 100
+        return found
+
+    def creators(self, q: str, limit: int = 12) -> list[dict]:
+        """People in the library whose name starts with (or contains) q, with how many items name them."""
+        ql = q.lower()
+        seen: dict = {}
+        for start in (0, 100, 200):
+            qs = urllib.parse.urlencode({"q": q, "qmode": "titleCreatorYear", "limit": 100, "start": start, "format": "json"})
+            page = self._local(f"items/top?{qs}")
+            for it in page:
+                for c in it.get("data", it).get("creators", []):
+                    last, first = c.get("lastName") or c.get("name") or "", c.get("firstName") or ""
+                    full = f"{last}, {first}" if first else last
+                    if ql not in full.lower():
+                        continue
+                    e = seen.setdefault(full.lower(), {"name": full, "last": last, "first": first, "count": 0, "roles": set()})
+                    e["count"] += 1
+                    e["roles"].add(c.get("creatorType", "author"))
+            if len(page) < 100:
+                break
+        out = sorted(seen.values(), key=lambda e: (not e["last"].lower().startswith(ql), -e["count"]))[:limit]
+        return [{**e, "roles": sorted(e["roles"])} for e in out]
+
+    def items_meta(self, keys: Iterable[str]) -> dict:
+        keys = [k for k in dict.fromkeys(keys) if k]
+        out = {}
+        for i in range(0, len(keys), 50):
+            chunk = keys[i:i + 50]
+            for it in self._local("items?" + urllib.parse.urlencode({"itemKey": ",".join(chunk), "format": "json"})):
+                data = it.get("data", it)
+                out[data.get("key") or it.get("key")] = item_summary(it)
+        return out
+
+    def resolve(self, rule: dict) -> dict:
+        """A workspace's items: those with any of its tags, plus items added one by one, minus items removed."""
+        include = [k for k in rule.get("include", []) if k]
+        exclude = set(rule.get("exclude", []))
+        m = self.resolve_tags(rule.get("tags", [])) if rule.get("tags") else {"tags": [], "unmatched_tags": [], "items": {}}
+        for v in m["items"].values():
+            v["via"] = "tag"
+        missing = [k for k in include if k not in m["items"]]
+        meta = self.items_meta(missing) if missing else {}
+        for k in include:
+            if k in m["items"]:
+                m["items"][k]["added"] = True
+            else:
+                m["items"][k] = {**meta.get(k, {"title": "(not found in Zotero)", "authors": "", "year": ""}),
+                                 "tags": [], "via": "added"}
+        m["excluded"] = {k: m["items"].pop(k) for k in list(m["items"]) if k in exclude}
+        m["include"], m["exclude"] = include, sorted(exclude)
+        return m
+
+    # ---------- Obsidian notes (corpus-query's notes index) ----------
+
+    def notes_dir(self) -> str | None:
+        for p in (READ_COPY / "notes_db", Path.home() / ".config/corpus-query/notes_db"):
+            if (p / "chroma.sqlite3").exists():
+                return os.path.realpath(p)
+        return None
+
+    def notes_info(self) -> dict | None:
+        meta = READ_COPY / "snapshot.json"
+        try:
+            n = json.loads(meta.read_text()).get("notes") if meta.exists() else None
+        except (OSError, json.JSONDecodeError):
+            n = None
+        if not self.notes_dir():
+            return None
+        n = n or {}
+        vault = n.get("vault") or ""
+        return {"notes": n.get("notes"), "passages": n.get("passages"), "vault": vault,
+                "vault_name": os.path.basename(vault.rstrip("/")) if vault else ""}
+
+    def notes_search(self, query: str, limit: int = 8) -> list[dict]:
+        path = self.notes_dir()
+        if not path:
+            raise LibraryError("No notes index. Turn it on in Settings → Index (NOTES_ENABLED) and update the snapshot.")
+        if getattr(self, "_notes_path", None) != path:
+            import chromadb
+            self._notes_col = chromadb.PersistentClient(path=path).get_collection("obsidian_notes")
+            self._notes_path = path
+        col = self._notes_col
+        model = (col.metadata or {}).get("embedding_model", "bge-m3")
+        body = json.dumps({"model": model, "input": [query]}).encode()
+        req = urllib.request.Request("http://localhost:11434/api/embed", body, {"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                emb = json.loads(r.read())["embeddings"][0]
+        except Exception as e:
+            raise LibraryError(f"Ollama didn't answer ({e}). Is it running?")
+        res = col.query(query_embeddings=[emb], n_results=limit)
+        out = []
+        for d, m, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
+            out.append({"path": m.get("path"), "title": m.get("title"), "heading": m.get("heading") or "",
+                        "text": d, "score": round(1 - dist, 3)})
+        return out
+
+    # ---------- PDF pages ----------
+
+    def pdf_attachment(self, key: str) -> tuple[str, str] | None:
+        """(attachment key, file path) of an item's first PDF on disk, or None."""
+        if key in self._pdf_cache:
+            return self._pdf_cache[key]
+        found = None
+        try:
+            from zotero_mcp.local_db import LocalZoteroReader
+            with LocalZoteroReader() as reader:
+                for a in reader.get_attachment_paths(key):
+                    if a.get("exists") and (a.get("content_type") == "application/pdf"
+                                            or str(a.get("resolved_path", "")).lower().endswith(".pdf")):
+                        found = (a["key"], str(a["resolved_path"]))
+                        break
+        except Exception:
+            found = None
+        self._pdf_cache[key] = found
+        return found
+
+    def render_page(self, key: str, page: int, cache_dir: Path, width: int = 900) -> Path | None:
+        """PNG of one PDF page (1-based), cached by file and page."""
+        att = self.pdf_attachment(key)
+        if not att:
+            return None
+        pdf = Path(att[1])
+        stamp = int(pdf.stat().st_mtime)
+        out = cache_dir / f"{key}_{page}_{width}_{stamp}.png"
+        if out.exists():
+            return out
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            import pypdfium2 as pdfium
+            doc = pdfium.PdfDocument(str(pdf))
+            n = len(doc)
+            if not 1 <= page <= n:
+                return None
+            pg = doc[page - 1]
+            bm = pg.render(scale=width / pg.get_width(), rev_byteorder=True)
+            _write_png(out, bytes(bm.buffer), bm.width, bm.height, bm.stride, bm.n_channels)
+            doc.close()
+            return out
+        except ImportError:
+            pass
+        tmp = cache_dir / f".render-{key}-{page}"
+        p = subprocess.run(["pdftoppm", "-f", str(page), "-l", str(page), "-png", "-singlefile",
+                            "-scale-to-x", str(width), "-scale-to-y", "-1", str(pdf), str(tmp)], capture_output=True)
+        if p.returncode == 0 and Path(str(tmp) + ".png").exists():
+            os.replace(str(tmp) + ".png", out)
+            return out
+        return None
+
+    def resolve_tags(self, patterns: Iterable[str]) -> dict:
+        """Items carrying any of the tags. Returns a workspace manifest."""
+        tags = self.expand_tags(patterns)
+        items: dict[str, dict] = {}
+        empty = []
+        for tag in tags:
+            found = self._cli_json("search", "--mode", "tag", tag, "--limit", "100000",
+                                   "--detail", "summary").get("items", [])
+            if not found:
+                empty.append(tag)
+            for it in found:
+                key = it.get("key")
+                if not key:
+                    continue
+                rec = items.setdefault(key, {**item_summary(it), "tags": []})
+                rec["tags"].append(tag)
+        return {"tags": tags, "unmatched_tags": empty, "items": items}
+
+    # ---------- search ----------
+
+    def read_copy(self) -> str | None:
+        """The read copy's chroma_db folder, or None (then the live index is used)."""
+        p = READ_COPY / "chroma_db"
+        return os.path.realpath(p) if p.exists() else None
+
+    def _config_for(self, chroma_dir: str | None) -> str:
+        if not chroma_dir:
+            return self.zotero_mcp_config
+        try:
+            cfg = json.loads(Path(self.zotero_mcp_config).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            cfg = {}
+        cfg.setdefault("semantic_search", {})["persist_directory"] = chroma_dir
+        out = Path.home() / ".local/share/ibid/zotero-mcp-read-config.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        return str(out)
+
+    def _semantic(self):
+        target = self.read_copy()
+        if self._search is None or target != self._read_path:  # a newer read copy was published
+            os.environ.setdefault("ZOTERO_LOCAL", "true")
+            try:
+                from zotero_mcp.semantic_search import create_semantic_search
+            except ImportError as e:
+                raise LibraryError(f"zotero-mcp isn't installed in this environment: {e}")
+            self._search = create_semantic_search(self._config_for(target))
+            self._read_path = target
+        return self._search
+
+    def semantic(self, query: str, limit: int, keys: list[str] | None) -> list[dict]:
+        if keys is not None and not keys:
+            return []
+        filters = {"item_key": {"$in": list(keys)}} if keys is not None else None
+        res = self._semantic().search(query=query, limit=limit, filters=filters)
+        if res.get("error"):
+            raise LibraryError(res["error"])
+        out = []
+        for r in res.get("results", []):
+            key = r.get("item_key")
+            if keys is not None and key not in keys:  # defence in depth: never leak out-of-scope items
+                continue
+            zi = r.get("zotero_item") or {}
+            meta = item_summary(zi) if zi else {"title": (r.get("metadata") or {}).get("title", ""),
+                                                 "authors": "", "year": ""}
+            out.append({"key": key, **meta, "page": r.get("page"), "score": round(r.get("similarity_score") or 0, 3),
+                        "text": r.get("matched_text") or "", "snippet": r.get("matched_passage") or ""})
+        return out
+
+    def exact(self, term: str, limit: int, keys: list[str] | None) -> list[dict]:
+        items = self._cli_json("search", term, "--qmode", "everything", "--limit", "100000",
+                               "--detail", "summary").get("items", [])
+        keyset = set(keys) if keys is not None else None
+        hits = [it for it in items if keyset is None or it.get("key") in keyset][:limit]
+        return [{"key": it["key"], **item_summary(it)} for it in hits]
+
+    def find_in_item(self, key: str, term: str) -> str:
+        return self._cli("read", key, "--find", term)
+
+    def read_pages(self, key: str, start: int, end: int) -> str:
+        return self._cli("read", key, "--start-page", str(start), "--end-page", str(end))
+
+    def metadata(self, key: str) -> str:
+        return self._cli("get", "metadata", key)
+
+    def index_busy(self) -> bool:
+        """True only when an update is running AND the app has no read copy to fall back on."""
+        return self.read_copy() is None and self.update_running()
+
+    @staticmethod
+    def update_running() -> bool:
+        p = subprocess.run(["pgrep", "-f", "zotero-mcp update-db"], capture_output=True)
+        return p.returncode == 0

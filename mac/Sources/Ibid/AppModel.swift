@@ -1,0 +1,640 @@
+import AppKit
+import Foundation
+import Observation
+import UniformTypeIdentifiers
+
+/// Everything the window shows, and every action, in one place. All of it runs on the main thread;
+/// network calls are awaited.
+@MainActor
+@Observable
+final class AppModel {
+    // connection
+    var api: API?
+    var statusText = "Starting Ibid.…"
+    var statusBusy = true
+    var statusBad = false
+    var version = ""
+    var vaultName = ""
+    var usage: Usage?
+    var notices: [Notice] = []
+
+    // data
+    var conversations: [Conversation] = []
+    var contexts: [ContextSet] = []
+    var voices: [Voice] = []
+    var prompts: [Prompt] = []
+    var tags: [TagInfo]?
+    var reports: [FeedbackReport] = []
+    var colItems: [String: [Source]] = [:]
+    var ctxItems: [String: ContextItems] = [:]
+
+    // this conversation
+    var currentID: String?
+    var messages: [ChatMessage] = []
+    var env: [Attachment] = [.library]
+    var controls = Controls()
+    var memory: [MemoryEntry] = []
+    var busy = false
+    var busyIn: String? = nil   // the conversation the answer being written belongs to ("" = a new one)
+    var showsBusy: Bool { busy && busyIn == (currentID ?? "") }
+    var step = ""
+    var draft = ""
+
+    // interface
+    var leftTab: LeftTab = .conversations
+    var trashMode = false
+    var archiveMode = false
+    var archiveRowShown = false
+    var view = ViewOptions()
+    var screen: Screen = .chat
+    var webSelection: String?
+    var showInspector = true
+    var pendingQuery = ""   // what the next palette opens with
+    var palette: PaletteKind?
+    var instructionDraft: InstructionDraft?
+    var citePreview: CitePreview?
+    var cmdHeld = false
+    var mru: [String] = []
+    var focusAsk = 0
+
+    init() {
+        if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
+        showInspector = UserDefaults.standard.object(forKey: "showInspector") as? Bool ?? true
+    }
+    func saveView() { if let d = try? JSONEncoder().encode(view) { UserDefaults.standard.set(d, forKey: "convview") } }
+
+    var current: Conversation? { conversations.first { $0.id == currentID } }
+
+    // MARK: - start
+
+    func start() async {
+        do {
+            let info = try await ServerManager.shared.connect()
+            api = API(base: URL(string: "http://127.0.0.1:\(info.port)")!, token: info.token)
+        } catch {
+            statusText = error.localizedDescription; statusBad = true; statusBusy = false
+            notify(error.localizedDescription, .error)
+            return
+        }
+        await reloadAll()
+        await refreshStatus()
+        await loadUsage()
+        Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await refreshStatus() } }
+        Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(300)); await loadUsage() } }
+        Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); if !busy { await loadConversations(); await loadContexts() } } }
+    }
+
+    func reloadAll() async {
+        async let a: () = loadConversations()
+        async let b: () = loadContexts()
+        async let c: () = loadVoices()
+        async let d: () = loadPrompts()
+        _ = await (a, b, c, d)
+    }
+
+    func loadConversations() async {
+        guard let api else { return }
+        if let list = try? await api.get("/api/conversations", as: [Conversation].self) { conversations = list }
+    }
+    func loadContexts() async {
+        guard let api else { return }
+        if let list = try? await api.get("/api/workspaces", as: [ContextSet].self) { contexts = list }
+    }
+    func loadVoices() async {
+        guard let api else { return }
+        if let list = try? await api.get("/api/voices", as: [Voice].self) { voices = list }
+        if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
+    }
+    func loadPrompts() async {
+        guard let api else { return }
+        if let list = try? await api.get("/api/prompts", as: [Prompt].self) { prompts = list }
+    }
+    func loadReports() async {
+        guard let api else { return }
+        if let list = try? await api.get("/api/feedback", as: [FeedbackReport].self) { reports = list }
+    }
+    func loadTags() async -> [TagInfo] {
+        if let tags { return tags }
+        struct R: Decodable { let tags: [TagInfo] }
+        let t = (try? await api?.get("/api/tags", as: R.self))?.tags ?? []
+        tags = t
+        return t
+    }
+
+    func refreshStatus() async {
+        guard let api else { return }
+        guard let s = try? await api.json("/api/status") as? [String: Any] else {
+            statusText = "not connected"; statusBad = true; statusBusy = false
+            return
+        }
+        let engine = s["engine"] as? String ?? ""
+        let pending = s["pending_downloads"] as? Int ?? 0
+        let maint = s["maintenance"] as? String
+        let updating = s["update_running"] as? Bool ?? false
+        version = s["version"] as? String ?? ""
+        vaultName = (s["notes"] as? [String: Any])?["vault_name"] as? String ?? vaultName
+        statusText = [pending > 0 ? "\(pending) change(s) syncing" : "Synced",
+                      maint.map { $0.lowercased() + "…" } ?? (updating ? "index updating" : "index ready"),
+                      engine == "test" ? "test engine" : engine.contains("/") ? "Claude ready" : "no Claude"].joined(separator: " · ")
+        statusBusy = maint != nil || updating || pending > 0
+        statusBad = engine == "claude not found"
+    }
+
+    func loadUsage(force: Bool = false) async {
+        guard let api else { return }
+        usage = try? await api.get("/api/usage" + (force ? "?force=1" : ""), as: Usage.self)
+    }
+
+    // MARK: - notices
+
+    func notify(_ text: String, _ level: Notice.Level = .info) {
+        let n = Notice(text: text, level: level)
+        notices.append(n)
+        if level != .error {
+            Task { try? await Task.sleep(for: .seconds(level == .warn ? 7 : 4)); notices.removeAll { $0.id == n.id } }
+        }
+    }
+    func fail(_ error: Error) { notify(error.localizedDescription, .error) }
+
+    // MARK: - conversation list
+
+    func visible(_ pinned: Bool?) -> [Conversation] {
+        var list = conversations.filter { !$0.isDeleted && $0.archived == archiveMode }
+        if view.voice != "*" { list = list.filter { ($0.controls?.voice ?? "") == view.voice } }
+        if let pinned, !archiveMode { list = list.filter { $0.pinned == pinned } }
+        list.sort { view.sort == "old" ? $0.time < $1.time : $0.time > $1.time }
+        return list
+    }
+    var trashed: [Conversation] { conversations.filter(\.isDeleted).sorted { $0.deleted > $1.deleted } }
+    var archivedCount: Int { conversations.filter { $0.archived && !$0.isDeleted }.count }
+
+    func groupName(_ c: Conversation) -> String {
+        if view.group == "voice" { return c.controls?.voice.isEmpty == false ? voiceName(c.controls!.voice) : "Neutral" }
+        let a = c.context.first { $0.type == "context" } ?? c.context.first { $0.type == "collection" } ?? c.context.first
+        return a.map { label($0).title } ?? "No environment"
+    }
+    func grouped(_ list: [Conversation]) -> [ConvGroup] {
+        var order: [String] = [], groups: [String: [Conversation]] = [:]
+        for c in list {
+            let g = groupName(c)
+            if groups[g] == nil { order.append(g) }
+            groups[g, default: []].append(c)
+        }
+        return order.map { ConvGroup(id: $0, items: groups[$0] ?? []) }
+    }
+    /// The first nine conversations as the list shows them: ⌘1–⌘9.
+    var numbered: [String] {
+        if leftTab != .conversations || trashMode { return [] }
+        // Folded sections hide their conversations, so they get no numbers.
+        let d = UserDefaults.standard
+        let pinnedOpen = d.object(forKey: "pinnedOpen") as? Bool ?? true, recentsOpen = d.object(forKey: "recentsOpen") as? Bool ?? true
+        let pinned = archiveMode || !pinnedOpen ? [] : visible(true)
+        let rest = archiveMode ? visible(nil) : recentsOpen ? visible(false) : []
+        let ordered = pinned + (view.group.isEmpty ? rest : grouped(rest).flatMap(\.items))
+        return Array(ordered.prefix(9).map(\.id))
+    }
+    func openNumbered(_ n: Int) { let ids = numbered; if n >= 1, n <= ids.count { open(ids[n - 1]) } }
+
+    func voiceName(_ id: String) -> String { id.isEmpty ? "Neutral" : voices.first { $0.id == id }?.name ?? "a deleted voice" }
+
+    // MARK: - opening and making conversations
+
+    func open(_ id: String) {
+        guard let c = conversations.first(where: { $0.id == id }) else { return }
+        currentID = id
+        env = c.context
+        controls = c.controls ?? Controls()
+        if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
+        messages = []
+        screen = .chat
+        mru.removeAll { $0 == id }; mru.insert(id, at: 0)
+        Task {
+            guard let api else { return }
+            do {
+                let msgs = try await api.get("/api/conversations/\(id)/messages", as: [ChatMessage].self)
+                if currentID == id { messages = msgs }
+            } catch { fail(error) }
+            await loadMemory()
+        }
+    }
+
+    func newConversation() {
+        currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []
+        screen = .chat; leftTab = .conversations; trashMode = false
+        focusAsk += 1
+    }
+
+    func cycleRecent() {
+        guard mru.count > 1 else { notify("No other conversation opened yet."); return }
+        open(mru[1])
+    }
+
+    func patch(_ id: String, _ fields: [String: Any]) async {
+        guard let api else { return }
+        do { try await api.call("/api/conversations/\(id)", method: "PATCH", body: fields) } catch { fail(error) }
+        await loadConversations()
+    }
+    func togglePin(_ id: String) { Task { let c = conversations.first { $0.id == id }; await patch(id, ["pinned": !(c?.pinned ?? false)]) } }
+    func toggleArchive(_ id: String) {
+        Task {
+            let c = conversations.first { $0.id == id }
+            await patch(id, ["archived": !(c?.archived ?? false), "pinned": false])
+            notify(c?.archived == true ? "Back in your conversations." : "Archived. Scroll up past the top of the list to see the archive.")
+        }
+    }
+    func trash(_ id: String) {
+        Task {
+            let title = conversations.first { $0.id == id }?.title ?? "Conversation"
+            await patch(id, ["deleted": true, "pinned": false])
+            if id == currentID { newConversation() }
+            notify("Moved “\(title)” to the trash. It's deleted for good after 30 days.", .ok)
+        }
+    }
+    func restore(_ id: String) { Task { await patch(id, ["deleted": false]); notify("Restored.", .ok) } }
+    func purge(_ id: String) {
+        Task {
+            guard let api else { return }
+            do { try await api.call("/api/conversations/\(id)", method: "DELETE") } catch { fail(error) }
+            await loadConversations()
+        }
+    }
+    func emptyTrash() {
+        Task {
+            guard let api else { return }
+            do {
+                try await api.call("/api/trash/empty")
+                notify("Trash emptied.", .ok)
+            } catch { fail(error) }
+            await loadConversations()
+        }
+    }
+    func rename(_ id: String) {
+        guard let c = conversations.first(where: { $0.id == id }) else { return }
+        if let t = ask("Rename the conversation", value: c.title) { Task { await patch(id, ["title": t]) } }
+    }
+
+    // MARK: - asking
+
+    func send() {
+        let q = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, !busy, let api else { return }
+        draft = ""; busy = true; step = "Thinking…"
+        messages.append(ChatMessage(role: "user", content: q))
+        let sentFrom = currentID
+        var convID = currentID ?? ""
+        busyIn = convID
+        var body: [String: Any] = ["question": q, "context": env.map(\.dict)]
+        body.merge(controls.dict) { _, b in b }
+        if let id = currentID { body["conversation_id"] = id }
+        Task {
+            do {
+                for try await ev in api.stream("/api/ask", body: body) {
+                    switch ev["type"] as? String ?? "" {
+                    case "conversation":
+                        if let id = ev["id"] as? String {
+                            if currentID == sentFrom { currentID = id }
+                            convID = id; busyIn = id
+                            mru.removeAll { $0 == id }; mru.insert(id, at: 0)
+                            await loadConversations()
+                        }
+                    case "controls":
+                        if let c: Controls = decodeJSON(ev["controls"]), currentID == convID { controls = c }
+                        if let changed = ev["changed"] as? [String] {
+                            notify(changed.map { $0 == "voice" ? "Voice → \(voiceName(controls.voice))" : "\($0.capitalized) → \(Controls.label($0, controls[$0]))" }.joined(separator: ", ") + " for this conversation")
+                        }
+                    case "tool": step = stepText(ev)
+                    case "status": if let t = ev["text"] as? String { step = t }
+                    case "error": notify("The answer failed: \(ev["text"] as? String ?? "")", .error)
+                    case "done":
+                        let answer = ev["answer"] as? String ?? ""
+                        let run: RunInfo? = decodeJSON(ev["run"])
+                        // If you have moved to another conversation meanwhile, the answer waits in its own.
+                        guard (currentID ?? "") == convID else { break }
+                        messages.append(ChatMessage(id: ev["message_id"] as? String ?? UUID().uuidString, role: "assistant",
+                                                    content: answer.isEmpty ? "(no answer)" : answer, run: run))
+                    case "title":
+                        if let id = ev["id"] as? String, let t = ev["text"] as? String,
+                           let i = conversations.firstIndex(where: { $0.id == id }) { conversations[i].title = t }
+                    default: break
+                    }
+                }
+            } catch {
+                fail(error)
+                if (currentID ?? "") == convID { messages.append(ChatMessage(role: "assistant", content: "No answer: \(error.localizedDescription)")) }
+            }
+            busy = false; busyIn = nil; step = ""
+            await loadConversations(); await loadMemory(); await loadUsage(force: true)
+        }
+    }
+
+    private func stepText(_ ev: [String: Any]) -> String {
+        let kinds = ["search": "Searching", "exact": "Looking for the exact words", "find": "Finding pages in", "read": "Reading",
+                     "metadata": "Checking the record of", "scope": "Listing the sources", "memory": "Noting for memory",
+                     "notes": "Searching your notes for", "conversation": "Reading an earlier conversation", "file": "Reading an attachment"]
+        let kind = ev["kind"] as? String ?? ""
+        let arg = (ev["query"] as? String ?? ev["term"] as? String).map { "“\($0)”" } ?? (ev["key"] as? String ?? "")
+        return "\(kinds[kind] ?? kind) \(arg)…"
+    }
+
+    func setControl(_ key: String, _ value: String) {
+        controls[key] = value
+        if let id = currentID { Task { await patch(id, ["controls": controls.dict]) } }
+    }
+
+    func dictate() {
+        focusAsk += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+        }
+    }
+
+    // MARK: - environment
+
+    func has(_ type: String) -> Bool { env.contains { $0.type == type } }
+    func has(_ a: Attachment) -> Bool { env.contains { $0.same(a) } }
+
+    func setEnv(_ next: [Attachment]) {
+        env = next
+        guard let id = currentID else { return }
+        Task {
+            await patch(id, ["context": next.map(\.dict)])
+            await loadMemory()
+        }
+    }
+    func add(_ a: Attachment) { if !has(a) { setEnv(env + [a]) } }
+    func remove(_ a: Attachment) { setEnv(env.filter { !$0.same(a) }) }
+    func toggle(_ a: Attachment) { has(a) ? remove(a) : add(a) }
+
+    func label(_ a: Attachment) -> (title: String, sub: String, symbol: String) {
+        switch a.type {
+        case "library": return ("Library", "Your whole Zotero library", "building.columns")
+        case "web": return ("Web", "Ibid. may search the web", "globe")
+        case "vault": return ("Obsidian vault", "Your notes, searched as needed", "note.text")
+        case "collection": return (a.id ?? "Collection", "Collection (Zotero tag)", "tag")
+        case "context":
+            let w = contexts.first { $0.id == a.id }
+            return (w?.title ?? "A deleted context", w.map { "Context · \($0.nItems) sources" } ?? "", "folder")
+        case "conversation":
+            return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Other conversation", "bubble.left.and.bubble.right")
+        case "prompt":
+            let p = prompts.first { $0.id == a.id }
+            return (p?.name ?? "A deleted instruction", p?.summary ?? "", "sparkles")
+        case "note": return (a.title ?? a.path ?? "Note", "Obsidian note · \(a.path ?? "")", "note.text")
+        case "file": return (a.name ?? "Attachment", "Attachment · read with each question", "doc")
+        default: return (a.type, "", "square.stack.3d.up")
+        }
+    }
+    var envSummary: String { env.isEmpty ? "Nothing in the environment" : env.map { label($0).title }.joined(separator: " · ") }
+
+    // MARK: - files, instructions, skills
+
+    func attachFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "Attach text, Markdown or PDF files to this conversation"
+        guard panel.runModal() == .OK else { return }
+        Task { for url in panel.urls { await attach(url) } }
+    }
+
+    func attach(_ url: URL) async {
+        guard let api else { return }
+        do {
+            let data = try Data(contentsOf: url)
+            var body: [String: Any] = ["name": url.lastPathComponent]
+            if url.pathExtension.lowercased() == "pdf" {
+                body["base64"] = data.base64EncodedString()
+            } else {
+                body["text"] = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+            }
+            let r = try await api.call("/api/files", body: body)
+            guard let id = r["id"] as? String else { return }
+            add(Attachment(type: "file", id: id, name: r["name"] as? String ?? url.lastPathComponent))
+            notify("Attached “\(url.lastPathComponent)” (\(r["chars"] as? Int ?? 0) characters).", .ok)
+        } catch { fail(error) }
+    }
+
+    func importSkills() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
+        panel.message = "Import skills (.md files, e.g. a Claude skill's SKILL.md) as persistent instructions"
+        guard panel.runModal() == .OK else { return }
+        Task {
+            for url in panel.urls {
+                guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                var name = ""
+                if let r = text.range(of: #"(?m)^name:\s*(.+)$"#, options: .regularExpression) {
+                    name = String(text[r]).replacingOccurrences(of: #"^name:\s*"#, with: "", options: .regularExpression)
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+                }
+                if name.isEmpty, let r = text.range(of: #"(?m)^#\s+(.+)$"#, options: .regularExpression) {
+                    name = String(text[r]).replacingOccurrences(of: #"^#\s+"#, with: "", options: .regularExpression)
+                }
+                if name.isEmpty || name.lowercased() == "skill" { name = url.deletingPathExtension().lastPathComponent }
+                await saveInstruction(InstructionDraft(existingID: nil, name: name, body: text))
+            }
+        }
+    }
+
+    func saveInstruction(_ d: InstructionDraft) async {
+        guard let api else { return }
+        do {
+            let body: [String: Any] = ["name": d.name, "body": d.body]
+            if let id = d.existingID {
+                try await api.call("/api/prompts/\(id)", method: "PUT", body: body)
+                notify("“\(d.name)” saved.", .ok)
+            } else {
+                let r = try await api.call("/api/prompts", body: body)
+                await loadPrompts()
+                if let id = r["id"] as? String { add(Attachment(type: "prompt", id: id)) }
+                notify("Persistent instruction “\(d.name)” added to this conversation.", .ok)
+            }
+            await loadPrompts()
+        } catch { fail(error) }
+    }
+
+    func deleteInstruction(_ id: String) {
+        Task {
+            guard let api else { return }
+            do { try await api.call("/api/prompts/\(id)", method: "DELETE") } catch { fail(error) }
+            if env.contains(where: { $0.type == "prompt" && $0.id == id }) { setEnv(env.filter { !($0.type == "prompt" && $0.id == id) }) }
+            await loadPrompts()
+        }
+    }
+
+    // MARK: - contexts and sources
+
+    func loadContextItems(_ wid: String, force: Bool = false) async {
+        guard let api, force || ctxItems[wid] == nil else { return }
+        if let d = try? await api.get("/api/workspaces/\(wid)/items", as: ContextItems.self) { ctxItems[wid] = d }
+    }
+    func loadCollectionItems(_ tag: String) async {
+        guard let api, colItems[tag] == nil else { return }
+        colItems[tag] = (try? await api.get("/api/collections/items?tag=\(tag.urlQuery)", as: [Source].self)) ?? []
+    }
+
+    func changeSources(_ wid: String, _ change: [String: Any]) async {
+        guard let api else { return }
+        do {
+            let r = try await api.call("/api/workspaces/\(wid)/sources", method: "PUT", body: change)
+            await loadContexts(); await loadContextItems(wid, force: true)
+            let title = contexts.first { $0.id == wid }?.title ?? "The context"
+            notify("“\(title)” now has \(r["n_items"] as? Int ?? 0) sources.", .ok)
+        } catch { fail(error) }
+    }
+
+    /// Adds sources to this conversation: into its first context, or into a new one named after it.
+    func addSources(_ keys: [String]) async {
+        if let wid = env.first(where: { $0.type == "context" })?.id { await changeSources(wid, ["add": keys]); return }
+        guard let api else { return }
+        let name = current?.title ?? "Sources"
+        do {
+            let r = try await api.call("/api/workspaces", body: ["title": name, "tags": [String](), "items": keys])
+            await loadContexts()
+            if let id = r["id"] as? String { add(Attachment(type: "context", id: id)); await loadContextItems(id, force: true) }
+            notify("Made the context “\(name)” for this conversation's sources. Rename it any time.", .ok)
+        } catch { fail(error) }
+    }
+
+    func renameContext(_ wid: String) {
+        guard let w = contexts.first(where: { $0.id == wid }), let t = ask("Rename the context", value: w.title) else { return }
+        Task {
+            do { try await api?.call("/api/workspaces/\(wid)", method: "PATCH", body: ["title": t]) } catch { fail(error) }
+            await loadContexts()
+        }
+    }
+    func deleteContext(_ wid: String) {
+        guard let w = contexts.first(where: { $0.id == wid }),
+              confirm("Delete the context “\(w.title)”?", "Its memory goes with it; conversations that used it keep their messages.") else { return }
+        Task {
+            do { try await api?.call("/api/workspaces/\(wid)", method: "DELETE") } catch { fail(error) }
+            if env.contains(where: { $0.type == "context" && $0.id == wid }) { setEnv(env.filter { !($0.type == "context" && $0.id == wid) }) }
+            await loadContexts()
+        }
+    }
+
+    var citations: [Source] {
+        var seen: [String: Source] = [:], order: [String] = []
+        for m in messages where m.role == "assistant" {
+            for s in m.run?.sources ?? [] {
+                if var e = seen[s.key] { e.pages = Array(Set(e.pages + s.pages)).sorted(); seen[s.key] = e }
+                else { seen[s.key] = s; order.append(s.key) }
+            }
+        }
+        return order.compactMap { seen[$0] }
+    }
+
+    func openPDF(_ key: String, page: String = "") {
+        Task {
+            guard let api else { return }
+            do {
+                let data = try await api.data("/api/items/\(key)/pdf")
+                let url = FileManager.default.temporaryDirectory.appending(path: "Ibid-\(key).pdf")
+                try data.write(to: url)
+                NSWorkspace.shared.open(url)
+            } catch { fail(error) }
+        }
+    }
+    func showInZotero(_ key: String) {
+        if let url = URL(string: "zotero://select/library/items/\(key)") { NSWorkspace.shared.open(url) }
+    }
+    func pageImageURL(_ key: String, _ page: String) -> URL? {
+        guard let api else { return nil }
+        return URL(string: "/api/items/\(key)/page/\(page).png?t=\(api.token.urlQuery)", relativeTo: api.base)?.absoluteURL
+    }
+    func openNotePath(_ path: String, title: String) {
+        var c = URLComponents(string: "obsidian://open")!
+        c.queryItems = [URLQueryItem(name: "vault", value: vaultName),
+                        URLQueryItem(name: "file", value: path.replacingOccurrences(of: #"\.md$"#, with: "", options: .regularExpression))]
+        if let url = c.url { NSWorkspace.shared.open(url) }
+    }
+    func openNote(_ title: String) {
+        let path = messages.compactMap { $0.run?.notes.first { $0.title == title }?.path }.first
+            ?? env.first { $0.type == "note" && ($0.title == title) }?.path
+        guard let path else { notify("“\(title)” isn't among the notes this conversation used.", .warn); return }
+        var c = URLComponents(string: "obsidian://open")!
+        c.queryItems = [URLQueryItem(name: "vault", value: vaultName),
+                        URLQueryItem(name: "file", value: path.replacingOccurrences(of: #"\.md$"#, with: "", options: .regularExpression))]
+        if let url = c.url { NSWorkspace.shared.open(url) }
+    }
+
+    // MARK: - memory
+
+    func loadMemory() async {
+        guard let api, let id = currentID else { memory = []; return }
+        memory = (try? await api.get("/api/conversations/\(id)/memory", as: [MemoryEntry].self)) ?? []
+    }
+    func setMemory(_ id: String, _ fields: [String: Any]) {
+        Task {
+            do { try await api?.call("/api/memory/\(id)", method: "PATCH", body: fields) } catch { fail(error) }
+            await loadMemory()
+        }
+    }
+    func deleteMemory(_ id: String) {
+        Task {
+            do { try await api?.call("/api/memory/\(id)", method: "DELETE") } catch { fail(error) }
+            await loadMemory()
+        }
+    }
+
+    // MARK: - left pane and embedded pages
+
+    func selectLeft(_ t: LeftTab) {
+        leftTab = t; trashMode = false
+        switch t {
+        case .settings: showWeb("settings&tab=appearance", selection: "appearance")
+        case .feedback: showWeb("feedback", selection: "feedback"); Task { await loadReports() }
+        case .conversations: screen = .chat
+        default: break
+        }
+    }
+    func showWeb(_ embed: String, selection: String? = nil) { screen = .web(embed); webSelection = selection }
+    func newInLeftTab() {
+        switch leftTab {
+        case .conversations: newConversation()
+        case .voices: showWeb("newvoice")
+        case .contexts: showWeb("newcontext")
+        case .feedback: showWeb("feedback&new=\(UUID().uuidString.prefix(6))")
+        case .settings: break
+        }
+    }
+    func webURL(_ embed: String) -> URL? {
+        guard let api else { return nil }
+        return URL(string: "/?t=\(api.token.urlQuery)&embed=\(embed)", relativeTo: api.base)?.absoluteURL
+    }
+    /// The embedded web page changed something: refresh what the native views show.
+    func webChanged() {
+        Task { await reloadAll(); await loadReports(); ctxItems = [:]; colItems = [:] }
+    }
+
+    func cmdChanged(_ down: Bool) {
+        if !down { cmdHeld = false; return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            if NSEvent.modifierFlags.contains(.command) { cmdHeld = true }
+        }
+    }
+
+    // MARK: - small dialogs
+
+    func ask(_ message: String, value: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = message
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.stringValue = value
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK"); alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        let t = field.stringValue.trimmingCharacters(in: .whitespaces)
+        return t.isEmpty ? nil : t
+    }
+    func confirm(_ message: String, _ info: String = "") -> Bool {
+        let alert = NSAlert()
+        alert.messageText = message; alert.informativeText = info
+        alert.addButton(withTitle: "Delete"); alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+}

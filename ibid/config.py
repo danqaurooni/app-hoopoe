@@ -1,0 +1,94 @@
+"""Settings: ~/.config/ibid/settings.json (created with defaults on first run).
+
+The app was called Research Companion before 0.3: an existing ~/.config/research-companion/settings.json
+is copied over once, so its folders (and your conversations, workspaces and memory) carry on unchanged.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from pathlib import Path
+
+SETTINGS_PATH = Path.home() / ".config" / "ibid" / "settings.json"
+OLD_SETTINGS = Path.home() / ".config" / "research-companion" / "settings.json"
+
+DEFAULTS: dict = {
+    # Local, per-Mac: the SQLite cache (rebuilt from the records at any time).
+    "data_dir": "~/Library/Application Support/Ibid",
+    # Synced: one immutable JSON file per change. Set the folder to "Keep Downloaded".
+    "sync_dir": "~/Library/Mobile Documents/com~apple~CloudDocs/Ibid",
+    "zotero_mcp_config": "~/.config/zotero-mcp/config.json",
+    "corpus_query": "~/.local/bin/corpus-query",
+    "zotero_cli": "~/.local/bin/zotero-cli",
+    # Empty: use the `claude` command found on PATH (your signed-in Claude Code).
+    "claude_cli": "",
+    # Empty: Claude Code's default model.
+    "model": "",
+    "port": 8765,
+    # Per depth level: maximum library searches and maximum engine turns.
+    "depth": {
+        "fast": {"searches": 3, "max_turns": 8},
+        "standard": {"searches": 6, "max_turns": 16},
+        "deep": {"searches": 15, "max_turns": 40},
+    },
+    # How many earlier messages of the conversation are given to each new turn.
+    "history_messages": 8,
+    # Conversation titles: a short topic (up to three words), revised after every answer.
+    "auto_titles": True,
+    "title_model": "haiku",
+    # Interface accent colour.
+    "accent": "#2f6fed",
+}
+
+
+def _expand(v):
+    return str(Path(os.path.expanduser(v))) if isinstance(v, str) and v.startswith("~") else v
+
+
+class Settings:
+    def __init__(self, path: Path = SETTINGS_PATH):
+        self.path = path
+        data = {}
+        if path == SETTINGS_PATH and not path.exists() and OLD_SETTINGS.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(OLD_SETTINGS.read_text(encoding="utf-8"), encoding="utf-8")
+        if path.exists():
+            data = json.loads(path.read_text(encoding="utf-8"))
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(DEFAULTS, indent=2), encoding="utf-8")
+        merged = json.loads(json.dumps(DEFAULTS))
+        for k, v in data.items():
+            if isinstance(v, dict) and isinstance(merged.get(k), dict):
+                merged[k].update(v)
+            else:
+                merged[k] = v
+        self.raw = merged
+
+    def save(self, **changes) -> None:
+        data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        data.update(changes)
+        self.path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        self.raw.update(changes)
+
+    def __getitem__(self, key):
+        return _expand(self.raw[key])
+
+    def get(self, key, default=None):
+        return _expand(self.raw.get(key, default))
+
+    @property
+    def claude_cli(self) -> str | None:
+        return self["claude_cli"] or shutil.which("claude") or None
+
+    def tool_path(self, key: str) -> str:
+        """A command path from settings, falling back to PATH."""
+        p = self[key]
+        if p and Path(p).exists():
+            return p
+        found = shutil.which(Path(p).name)
+        if found:
+            return found
+        bundled = Path(__file__).parent / "bin" / Path(p).name  # Ibid.'s own copy of its index tool
+        return str(bundled) if bundled.exists() else p

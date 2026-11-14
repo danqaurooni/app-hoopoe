@@ -1,0 +1,394 @@
+"""Update All, snapshot export/import, run history. Wraps corpus-query; one job at a time.
+
+Stages of an update (specification section 11):
+  1. sync     ingest record files that arrived from the other Mac
+  2. ocr      corpus-query (only where OCR is on)
+  3. index    corpus-query index update, then a new version and read copy
+  4. refresh  re-resolve every workspace's tags; flag memory whose sources left
+  5. health   Zotero, Ollama, read copy, failed-extraction count, local database
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import signal
+import subprocess
+import threading
+import time
+import urllib.request
+import uuid
+from collections import deque
+from pathlib import Path
+
+STAGES = [("sync", "Sync records"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
+          ("notes", "Index Obsidian notes"),
+          ("refresh", "Refresh workspaces"), ("health", "Health checks")]
+
+_PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
+_EXTRACT = re.compile(r"Extraction complete:\s+(\d+) items to index,\s+(\d+) already up to date")
+_SKIPPED = re.compile(r"(\d+) item\(s\) skipped")
+_NOTEXT = re.compile(r"(\d+) item\(s\) (?:have no text-bearing|had attachments that produced no text)")
+_DELETED = re.compile(r"Deleted (\d+) items")
+
+
+class Maintenance:
+    def __init__(self, settings, store, library, log):
+        self.settings, self.store, self.library, self.log = settings, store, library, log
+        self.dir = Path(settings["data_dir"]) / "maintenance"
+        (self.dir / "logs").mkdir(parents=True, exist_ok=True)
+        self.history_path = self.dir / "history.jsonl"
+        self.job: dict | None = None
+        self.proc: subprocess.Popen | None = None
+        self.lock = threading.Lock()
+        self.cancelled = False
+
+    # ---------- info ----------
+
+    def cq(self) -> str:
+        return self.settings.tool_path("corpus_query")
+
+    def snapshot_info(self) -> dict:
+        try:
+            p = subprocess.run([self.cq(), "snapshot", "info", "--json"], capture_output=True, text=True, timeout=60)
+        except FileNotFoundError:
+            return {"error": "Ibid.'s index tool isn't installed. Run Ibid.'s install.sh again."}
+        except subprocess.TimeoutExpired:
+            return {"error": "Reading the index version took too long. Try again in a moment."}
+        try:
+            return json.loads(p.stdout.strip().splitlines()[-1])
+        except (json.JSONDecodeError, IndexError):
+            out = (p.stdout + p.stderr).strip()
+            if "snapshot" not in out.lower() or "usage" in out.lower():
+                return {"error": "Ibid.'s index tool is out of date. Run Ibid.'s install.sh again to update it."}
+            return {"error": "Couldn't read the index version: " + (out.splitlines()[-1] if out else "no output")[:300]}
+
+    def inspect(self, file: str) -> dict:
+        p = subprocess.run([self.cq(), "snapshot", "inspect", file, "--json"], capture_output=True, text=True,
+                           timeout=300)
+        try:
+            return json.loads(p.stdout)
+        except json.JSONDecodeError:
+            return {"error": (p.stdout or p.stderr).strip()[:300] or "Not a snapshot file."}
+
+    def history(self, n: int = 20) -> list[dict]:
+        if not self.history_path.exists():
+            return []
+        lines = self.history_path.read_text(encoding="utf-8").splitlines()[-n:]
+        out = []
+        for line in reversed(lines):
+            try:
+                out.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+        return out
+
+    def state(self) -> dict:
+        job = self.job
+        if job:
+            job = {k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-60:]}
+        return {"job": job, "history": self.history(), "snapshot": self.snapshot_info()}
+
+    def log_text(self, run_id: str) -> str:
+        p = self.dir / "logs" / f"{run_id}.log"
+        return p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
+
+    # ---------- jobs ----------
+
+    def _start(self, kind: str, title: str, stages: list[tuple[str, str]], target) -> dict:
+        with self.lock:
+            if self.job and not self.job.get("finished"):
+                raise RuntimeError("Another maintenance task is running.")
+            self.cancelled = False
+            self.job = {"id": time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4], "kind": kind,
+                        "title": title, "started": time.time(), "finished": None, "result": None,
+                        "stages": [{"id": s, "name": n, "status": "pending", "counts": {}, "message": ""}
+                                   for s, n in stages],
+                        "lines": deque(maxlen=400), "progress": {"pct": None, "text": "Starting…"}}
+        threading.Thread(target=self._wrap, args=(target,), daemon=True).start()
+        self.log("maintenance.start", f"{title} started", kind=kind, id=self.job["id"])
+        return {"id": self.job["id"]}
+
+    def _wrap(self, target):
+        job = self.job
+        try:
+            target()
+            if not self.cancelled:
+                self._progress(100.0)
+            failed = any(s["status"] == "failed" for s in job["stages"])
+            warned = any(s["status"] == "warning" for s in job["stages"])
+            job["result"] = "cancelled" if self.cancelled else "failed" if failed else "warnings" if warned else "ok"
+        except Exception as e:
+            job["result"] = "failed"
+            self._line(f"ERROR: {type(e).__name__}: {e}")
+            self.log("maintenance.error", f"{job['title']} failed: {type(e).__name__}: {e}", "error", error=f"{type(e).__name__}: {e}")
+        job["finished"] = time.time()
+        for s in job["stages"]:
+            if s["status"] in ("pending", "running"):
+                s["status"] = "cancelled" if self.cancelled else ("skipped" if s["status"] == "pending" else "failed")
+        rec = {k: v for k, v in job.items() if k != "lines"}
+        with open(self.history_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        with open(self.dir / "logs" / f"{job['id']}.log", "w", encoding="utf-8") as f:
+            f.write("\n".join(job["lines"]))
+        took = round(job["finished"] - job["started"])
+        self.log("maintenance.end", f"{job['title']} finished: {job['result']} ({took // 60} min {took % 60} s)",
+                 {"ok": "info", "warnings": "warn", "cancelled": "warn"}.get(job["result"], "error"),
+                 id=job["id"], result=job["result"])
+
+    def _stage(self, sid: str) -> dict:
+        return next(s for s in self.job["stages"] if s["id"] == sid)
+
+    def _set(self, sid: str, status: str, message: str = "", **counts):
+        s = self._stage(sid)
+        if status != s["status"] and status in ("done", "failed", "warning"):
+            self.log("maintenance.stage", f"{self.job['title']} · {s['name']}: {status}" + (f" — {message}" if message else ""),
+                     {"done": "info", "warning": "warn"}.get(status, "error"), stage=sid)
+        s["status"] = status
+        if message:
+            s["message"] = message
+        s["counts"].update({k: v for k, v in counts.items() if v is not None})
+        if status == "running" and "started" not in s:
+            s["started"] = time.time()
+        if status in ("done", "failed", "skipped", "warning"):
+            s["ended"] = time.time()
+
+    def _progress(self, pct=None, text=None):
+        p = self.job["progress"]
+        if pct is not None:
+            p["pct"] = max(0.0, min(100.0, round(pct, 1)))
+        if text:
+            p["text"] = text
+
+    def _watch_size(self, find, total: int, verb: str, stop: threading.Event):
+        """Progress from how many bytes have been written so far."""
+        while not stop.wait(0.5):
+            try:
+                done = find()
+            except OSError:
+                continue
+            if done and total:
+                self._progress(min(99.0, done / total * 100),
+                               f"{verb}: {done / 1e9:.2f} of {total / 1e9:.2f} GB")
+
+    def job_only(self) -> dict | None:
+        job = self.job
+        return ({k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-20:]}) if job else None
+
+    def _line(self, text: str):
+        self.job["lines"].append(time.strftime("%H:%M:%S ") + text)
+
+    def _run_cq(self, args: list[str], on_event, on_line=None) -> int:
+        env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1"}
+        self.proc = subprocess.Popen([self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, bufsize=1, env=env, start_new_session=True)
+        buf = ""
+        while True:
+            ch = self.proc.stdout.read(1)
+            if not ch:
+                break
+            if ch not in "\r\n":
+                buf += ch
+                continue
+            line, buf = buf.strip(), ""
+            if not line:
+                continue
+            if line.startswith("@@CQ "):
+                try:
+                    on_event(json.loads(line[5:]))
+                except json.JSONDecodeError:
+                    pass
+                continue
+            if on_line:
+                on_line(line)
+            if not _PROGRESS.search(line):  # progress redraws would flood the log
+                self._line(line)
+        rc = self.proc.wait()
+        self.proc = None
+        return rc
+
+    def cancel(self) -> bool:
+        if not self.job or self.job.get("finished"):
+            return False
+        self.cancelled = True
+        if self.proc and self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGINT)
+                time.sleep(3)
+                if self.proc and self.proc.poll() is None:
+                    os.killpg(self.proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        return True
+
+    # ---------- update all ----------
+
+    def start_update(self, refresh_workspaces) -> dict:
+        def run():
+            # 1. sync
+            self._set("sync", "running")
+            n = self.store.ingest()
+            self._set("sync", "done", f"{n} new record(s) from the other Mac", new=n)
+            if self.cancelled:
+                return
+            # 2 + 3. OCR and index
+            self._set("ocr", "running")
+
+            def on_event(ev):
+                st, status = ev.get("stage"), ev.get("status")
+                if ev.get("message"):
+                    self._progress(0 if status == "start" else None,
+                                   {"ocr": "OCR", "index": "Index", "notes": "Notes", "publish": "Ibid.'s copy"}.get(st, st) + ": " + ev["message"])
+                if st == "ocr":
+                    self._set("ocr", {"start": "running", "progress": "running", "done": "done",
+                                      "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
+                              done=ev.get("done"), failed=ev.get("failed"), checked=ev.get("checked"))
+                elif st == "index":
+                    if self._stage("ocr")["status"] in ("pending", "running"):
+                        self._set("ocr", "done")
+                    self._set("index", {"start": "running", "done": "done", "failed": "failed"}.get(status, "running"),
+                              ev.get("message", ""))
+                elif st == "notes":
+                    self._set("notes", {"start": "running", "progress": "running", "done": "done", "failed": "failed",
+                                        "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
+                              notes=ev.get("notes"), changed=ev.get("changed"), removed=ev.get("removed"),
+                              indexed=ev.get("indexed"), passages=ev.get("passages"))
+                elif st == "publish":
+                    self._stage("index")["counts"]["version"] = ev.get("id")
+
+            def on_line(line):
+                s = self._stage("index")
+                if m := _PROGRESS.search(line):
+                    s["counts"].update(indexed=int(m.group(2)), to_index=int(m.group(3)))
+                    self._progress(int(m.group(2)) / max(1, int(m.group(3))) * 100,
+                                   f"Indexing: {m.group(2)} of {m.group(3)} items")
+                elif m := _EXTRACT.search(line):
+                    s["counts"].update(to_index=int(m.group(1)), up_to_date=int(m.group(2)))
+                elif m := _SKIPPED.search(line):
+                    s["counts"]["skipped_failed"] = int(m.group(1))
+                elif m := _NOTEXT.search(line):
+                    s["counts"]["metadata_only"] = s["counts"].get("metadata_only", 0) + int(m.group(1))
+                elif m := _DELETED.search(line):
+                    s["counts"]["deleted"] = int(m.group(1))
+                elif "PDF(s) changed since the last update" in line:
+                    s["counts"]["changed_pdfs"] = int(line.split(" PDF(s)")[0].split()[-1])
+
+            rc = self._run_cq(["index", "scheduled"], on_event, on_line)
+            if self._stage("index")["status"] != "done":
+                self._set("index", "failed", f"corpus-query exited with {rc}")
+                return
+            if self.cancelled:
+                return
+            # 4. refresh workspaces
+            self._set("refresh", "running")
+            r = refresh_workspaces()
+            self._set("refresh", "done", f"{r['workspaces']} workspace(s); {r['added']} item(s) added, "
+                      f"{r['removed']} removed; {r['flagged']} memory entr{'y' if r['flagged'] == 1 else 'ies'} flagged",
+                      **r)
+            # 5. health
+            self._set("health", "running")
+            problems = self.health()
+            self._set("health", "warning" if problems else "done", "; ".join(problems) or "All good",
+                      problems=len(problems))
+        return self._start("update", "Update snapshot", STAGES, run)
+
+    def health(self) -> list[str]:
+        problems = []
+        for name, url in (("Zotero", "http://localhost:23119/api/users/0/items?limit=1"),
+                          ("Ollama", "http://localhost:11434/api/tags")):
+            try:
+                urllib.request.urlopen(url, timeout=3)
+            except Exception:
+                problems.append(f"{name} not reachable")
+        if not self.library.read_copy():
+            problems.append("no read copy of the index (corpus-query snapshot publish)")
+        try:
+            ok = self.store.db.execute("PRAGMA quick_check").fetchone()[0]
+            if ok != "ok":
+                problems.append(f"local database: {ok} (ibid rebuild-cache)")
+        except Exception as e:
+            problems.append(f"local database: {e}")
+        return problems
+
+    # ---------- export / import ----------
+
+    def start_export(self, dest: str) -> dict:
+        def run():
+            self._set("export", "running", f"To {dest}")
+            self._progress(0, "Measuring the index…")
+            home = Path.home()
+            total = sum(_tree_size(p) for p in (home / ".config/zotero-mcp", home / ".config/corpus-query/notes_db"))
+            stop = threading.Event()
+
+            def partial_size():
+                parts = list(Path(dest).glob("*.cqsnap.partial"))
+                return max((x.stat().st_size for x in parts), default=0)
+            threading.Thread(target=self._watch_size, args=(partial_size, total, "Writing the snapshot", stop),
+                             daemon=True).start()
+
+            def on_event(ev):
+                if ev.get("stage") == "export":
+                    msg = ev.get("message", "")
+                    if ev.get("status") == "start":
+                        self._progress(None, "Checksumming the index (making sure the copy can be verified)…")
+                    self._set("export", {"done": "done", "failed": "failed"}.get(ev.get("status"), "running"),
+                              msg, file=ev.get("file"))
+                    if ev.get("status") == "done":
+                        self._progress(100, f"Snapshot written: {ev.get('file', '')}")
+            rc = self._run_cq(["snapshot", "export", dest], on_event)
+            stop.set()
+            if rc != 0 and self._stage("export")["status"] != "failed":
+                self._set("export", "failed", self.job["lines"][-1] if self.job["lines"] else f"exit {rc}")
+        return self._start("export", "Take snapshot", [("export", "Write the snapshot file")], run)
+
+    def start_import(self, file: str, force: bool) -> dict:
+        def run():
+            self._set("import", "running", Path(file).name)
+            total, stop = Path(file).stat().st_size, threading.Event()
+
+            def staged_size():
+                st = sorted((Path.home() / ".config").glob(".zotero-mcp.import-*"))
+                return _tree_size(st[-1]) if st else 0
+            threading.Thread(target=self._watch_size, args=(staged_size, total, "Unpacking the snapshot", stop),
+                             daemon=True).start()
+
+            def on_event(ev):
+                if ev.get("stage") == "import":
+                    self._set("import", {"done": "done", "failed": "failed"}.get(ev.get("status"), "running"),
+                              ev.get("message", ""), version=ev.get("id"))
+                elif ev.get("stage") == "publish":
+                    self._set("publish", "done", ev.get("message", ""), version=ev.get("id"))
+            rc = self._run_cq(["snapshot", "import", file] + (["--force"] if force else []), on_event)
+            stop.set()
+            if rc != 0 and self._stage("import")["status"] != "failed":
+                self._set("import", "failed", self.job["lines"][-1] if self.job["lines"] else f"exit {rc}")
+        return self._start("import", "Import snapshot", [("import", "Install snapshot"),
+                                                          ("publish", "Refresh the read copy")], run)
+
+
+def pick(kind: str) -> str | None:
+    """Native macOS chooser via AppleScript. Returns a POSIX path, or None if cancelled."""
+    prompt = {"folder": 'choose folder with prompt "Export the index snapshot to:"',
+              "file": 'choose file with prompt "Choose an index snapshot (.cqsnap):"'}[kind]
+    script = f'tell application (path to frontmost application as text) to POSIX path of ({prompt})'
+    p = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
+    if p.returncode != 0:
+        if "-128" in p.stderr:  # user cancelled
+            return None
+        raise RuntimeError(p.stderr.strip() or "The chooser failed.")
+    return p.stdout.strip()
+
+
+def _tree_size(p: Path) -> int:
+    if not p.exists():
+        return 0
+    if p.is_file():
+        return p.stat().st_size
+    total = 0
+    for root, _, files in os.walk(p):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return total

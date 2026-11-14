@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ibid.</title>
+<link rel="icon" type="image/svg+xml" href="/static/icon.svg?v={{V}}">
+<link rel="apple-touch-icon" href="/static/icon.svg?v={{V}}">
+<link rel="stylesheet" href="/static/app.css?v={{V}}">
+</head>
+<body>
+
+<aside id="left">
+  <div class="brand" aria-label="Ibid."><i></i><span>Ibid<b>.</b></span><i></i></div>
+  <div class="ltabs" role="tablist">
+    <button class="ib on" data-t="conv" onclick="leftTab('conv')" data-tip="Conversations" aria-label="Conversations"><i data-i="chat"></i></button>
+    <button class="ib" data-t="voices" onclick="leftTab('voices')" data-tip="Voices" aria-label="Voices"><i data-i="voice"></i></button>
+    <button class="ib" data-t="contexts" onclick="leftTab('contexts')" data-tip="Contexts" aria-label="Contexts"><i data-i="folder"></i></button>
+    <button class="ib" data-t="settings" onclick="leftTab('settings')" data-tip="Settings" aria-label="Settings"><i data-i="gear"></i></button>
+    <button class="ib" data-t="feedback" onclick="leftTab('feedback')" data-tip="Feedback" aria-label="Feedback"><i data-i="flag"></i></button>
+  </div>
+  <div class="lnew" id="lnew"></div>
+  <div class="lscroll" id="lsections"><div id="convs"></div></div>
+</aside>
+<div class="rz" id="lr"></div>
+
+<main id="main">
+  <div class="topbar">
+    <div class="tt"><h1 ondblclick="S.conv && renameConv(S.conv)"><i data-i="chat" id="wsIcon"></i><span id="wsTitle">Ibid.</span></h1><div class="sub" id="wsMeta" onclick="inspTab('env')" style="cursor:pointer"></div></div>
+    <button class="ib" data-cmd="pane.left" data-tip="Show or hide the left pane"><i data-i="sideleft"></i></button>
+    <button class="ib" data-cmd="pane.right" data-tip="Show or hide the right pane"><i data-i="sideright"></i></button>
+  </div>
+  <div id="log"></div>
+  <div class="composer" id="composer">
+    <div class="field">
+      <textarea id="q" rows="1" dir="auto" placeholder="Ask about your sources"></textarea>
+      <div class="cbar">
+        <button class="ib" onclick="plusMenu(event)" data-tip="Attach, add to the environment, import a skill" aria-label="Add"><i data-i="plus"></i></button>
+        <button class="ib" id="mic" data-cmd="dictate" data-tip="Dictate" aria-label="Dictate"><i data-i="mic"></i></button>
+        <button class="ib chevb" onclick="dictMenu(event)" data-tip="Dictation language" aria-label="Dictation language"><i data-i="chev" data-s="12"></i></button>
+        <span class="cnote">Ibid. is AI and can make mistakes. Check the citations.</span>
+        <button class="cset" id="cset" onclick="csetMenu(event)" data-tip="Conversation settings: depth, length, language, voice"></button>
+        <button class="send" id="send" onclick="send()" disabled data-tip="Send" data-tipkey="↵"><i data-i="up"></i></button>
+      </div>
+    </div>
+  </div>
+
+  <section class="view" id="settings">
+    <h1>Settings</h1>
+    <div class="stabs" role="tablist">
+      <button class="tab on" data-pane="appearance"><i data-i="palette"></i>Appearance</button>
+      <button class="tab" data-pane="hotkeys"><i data-i="keyboard"></i>Hotkeys</button>
+      <button class="tab" data-pane="snapshot"><i data-i="database"></i>Snapshot</button>
+      <button class="tab" data-pane="index"><i data-i="sliders"></i>Index</button>
+      <button class="tab" data-pane="activity"><i data-i="pulse"></i>Activity</button>
+      <button class="tab" data-pane="feedback"><i data-i="flag"></i>Feedback</button>
+    </div>
+    <div class="pane on" id="pane-appearance">
+      <h2>Accent colour</h2><div class="swatches" id="swatches"></div>
+      <h2>Notices</h2>
+      <div style="display:flex;gap:16px;flex-wrap:wrap" id="nposBox"></div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px">
+        <label class="chk"><input type="radio" name="nmode" value="minimal"> Minimal: only errors, warnings and things you'd otherwise miss</label>
+        <label class="chk"><input type="radio" name="nmode" value="verbose"> Verbose: also confirm every action</label></div>
+      <div class="note">Errors stay until you click them. Everything is recorded in Activity either way. <a style="color:var(--accent);cursor:pointer" onclick="notice('This is a notice.', {force: true})">Show one</a></div>
+      <h2>Layout</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" data-cmd="layout.swap"><i data-i="swap"></i>Swap the side panes</button>
+        <button class="btn" data-cmd="layout.reset"><i data-i="refresh"></i>Reset layout</button></div>
+      <div class="note">Drag section and group headers to reorder them, click them to fold, and drag the pane edges to resize.</div>
+    </div>
+    <div class="pane" id="pane-hotkeys">
+      <p class="muted" style="margin:14px 0 8px">Click a shortcut to change it, then press the new keys (Esc cancels, Backspace clears). Browsers keep a few for themselves (⌘N, ⌘T, ⌘W, ⌘Q).</p>
+      <input class="f" id="hkFilter" placeholder="Filter commands" style="max-width:340px;margin-bottom:8px">
+      <div id="hklist"></div>
+    </div>
+    <div class="pane" id="pane-snapshot">
+      <h2>This Mac's index</h2>
+      <div class="card" id="snapInfo">…</div>
+      <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap">
+        <button class="btn primary" id="btnUpdate" data-cmd="snapshot.update"><i data-i="refresh"></i>Update snapshot</button>
+        <button class="btn" id="btnExport" data-cmd="snapshot.take"><i data-i="export"></i>Take snapshot</button>
+        <button class="btn" data-cmd="snapshot.export" data-tip="Choose where the snapshot file goes"><i data-i="folder"></i>To another folder…</button>
+        <button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>
+        <button class="btn danger" id="btnCancel" onclick="cancelJob()" style="display:none"><i data-i="x"></i>Cancel</button>
+      </div>
+      <div id="job"></div>
+      <h2>History</h2><div id="hist" class="muted">…</div>
+    </div>
+    <div class="pane" id="pane-index">
+      <p class="muted" style="margin:14px 0 8px">How your library and notes are indexed. Settings marked “rebuild” only affect existing passages after a full rebuild.</p>
+      <div id="slist"></div>
+      <h2>Detailed status</h2>
+      <button class="btn" onclick="loadIndexStatus()"><i data-i="pulse"></i>Show detailed status</button>
+      <div class="note">Opens the whole index: can take a few minutes on a large library. The app stays usable meanwhile.</div>
+      <pre id="istatus" style="display:none"></pre>
+    </div>
+    <div class="pane" id="pane-activity">
+      <p class="muted" style="margin:14px 0 8px">Everything Ibid. has told you and done, newest first; kept for two weeks. Problem reports include it.</p>
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><button class="btn" onclick="loadActivity()"><i data-i="refresh"></i>Refresh</button>
+        <label class="chk"><input type="checkbox" id="actTech"> Show technical events</label>
+        <button class="btn" onclick="api('/api/activity/reveal',{method:'POST'})"><i data-i="folder"></i>Open the log folder</button></div>
+      <div id="actlist"></div>
+    </div>
+    <div class="pane" id="pane-feedback">
+      <p class="muted" style="margin:14px 0 8px">Your problem reports, each with the app's logs. Tick the ones to send, then export them as one document and a zip.</p>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
+        <button class="btn" data-cmd="feedback.new"><i data-i="plus"></i>New report</button>
+        <label class="chk"><input type="checkbox" id="fbAll"> Select all</label>
+        <label class="chk"><input type="checkbox" id="fbLogs" checked> Include logs</label>
+        <button class="btn primary" id="fbExport" onclick="exportFeedback()" disabled><i data-i="export"></i>Export selected</button>
+        <button class="btn danger" id="fbDelete" onclick="deleteFeedback()" disabled><i data-i="trash"></i>Delete selected</button></div>
+      <div id="fblist"></div>
+    </div>
+  </section>
+
+  <section class="view" id="ctxView">
+    <h1 id="cxTitle">Context</h1>
+    <div class="muted" style="margin:2px 0 4px;font-size:12.5px">A named set of sources, with its own memory and the conversations that used it.</div>
+    <div id="cxBody"></div>
+  </section>
+
+  <section class="view" id="voiceView">
+    <h1 id="vTitle">Voice</h1>
+    <div class="muted" style="margin:2px 0 12px;font-size:12.5px">A voice answers in the first person, in the author's manner, from the author's works, with citations. Edit any part of it, like a skill.</div>
+    <div class="vform">
+      <label for="vName">Name</label><input class="f" id="vName">
+      <label for="vSlug">Command</label><div style="display:flex;align-items:center;gap:6px"><code>/voice:</code><input class="f" id="vSlug" style="width:200px"><span class="muted" style="font-size:12px">type it before a question</span></div>
+      <label>Authors</label><div class="ac" id="vAuthorsAC"></div>
+    </div>
+    <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap"><button class="btn primary" onclick="saveVoice()"><i data-i="check"></i>Save</button><button class="btn" onclick="useVoice()"><i data-i="voice"></i>Talk with this voice</button><span style="flex:1"></span><button class="btn danger" onclick="deleteVoice()"><i data-i="trash"></i>Delete voice</button></div>
+    <h2 id="vWorksHead">Works</h2>
+    <div class="note" style="margin:-4px 0 8px">Untick a work to leave it out. Add other works with <kbd data-key="sources.open"></kbd> while this page is open.</div>
+    <div class="works" id="vWorks" style="max-width:860px;max-height:none"></div>
+    <h2>Profile <span class="muted" style="font-weight:400">(Markdown: concepts, style, moves, periods, speaking rules)</span></h2>
+    <div style="display:flex;gap:8px;margin-bottom:6px;align-items:center"><button class="btn" id="vDraft" onclick="draftVoice()"><i data-i="sparkle"></i>Draft from the texts</button><span class="muted" style="font-size:12px">Reads a spread of the works and writes a first profile to edit. Uses your Claude plan; a few minutes.</span></div>
+    <textarea class="f" id="vProfile" dir="auto" spellcheck="false"></textarea>
+    <h2>Notes <span class="muted" style="font-weight:400">(yours; not given to the voice)</span></h2>
+    <textarea class="f" id="vNotes" dir="auto" rows="4"></textarea>
+  </section>
+</main>
+<div class="rz" id="rr"></div>
+
+<aside id="right">
+  <div class="rtabs" role="tablist">
+    <button class="ib on" id="tab-env" data-cmd="tab.environment" data-tip="Environment"><i data-i="layers"></i></button>
+    <button class="ib" id="tab-sources" data-cmd="tab.sources" data-tip="Sources: citations and collections"><i data-i="books"></i></button>
+    <button class="ib rclose" data-cmd="pane.right" data-tip="Hide this pane"><i data-i="x"></i></button>
+  </div>
+  <div class="rbody" id="renv"><div id="renvBody"></div></div>
+  <div class="rbody" id="rsources" style="display:none"></div>
+</aside>
+
+<footer id="foot">
+  <span class="fl"><button class="ib" data-cmd="settings.open" data-tip="Settings"><i data-i="gear"></i></button>
+    <button class="ib" data-cmd="feedback.new" data-tip="Report a problem (logs attached)"><i data-i="flag"></i></button>
+    <button class="ib" data-cmd="trash.show" data-tip="Trash: emptied after 30 days"><i data-i="trash"></i><span class="badge" id="trashN" style="display:none"></span></button></span>
+  <span class="fc" data-cmd="activity.open" data-tip="Activity log"><span class="dot" id="dot"></span><span id="status">…</span></span>
+  <span class="fr" id="usage" data-cmd="usage.refresh"></span>
+</footer>
+
+<!-- command palette and sources palette share one overlay -->
+<div class="overlay" id="palOv"><div class="pal" id="pal" role="dialog" aria-modal="true">
+  <div class="pin"><i data-i="search" id="palIcon"></i><input id="palIn" autocomplete="off" spellcheck="false"><span class="scope" id="palScope"></span></div>
+  <div class="list" id="palList" role="listbox"></div>
+  <div class="foot"><span class="busy"><span class="spin" style="border-color:var(--line);border-top-color:var(--text);border-width:2px;border-style:solid;width:11px;height:11px;border-radius:50%;animation:spin .8s linear infinite"></span><span id="palBusy">Working…</span></span>
+    <span class="hint" id="palHint"></span><span class="sp"></span><button id="palPrimary"></button><button id="palActBtn">Actions <kbd>⌘K</kbd></button></div>
+  <div class="actions" id="palActs"></div>
+</div></div>
+
+<div class="overlay" id="wsSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="wsH">
+  <h3 id="wsH"><i data-i="folder"></i>New context</h3>
+  <input class="f" id="wtitle" placeholder="Name, e.g. Interaction order" autofocus>
+  <div class="muted" style="font-size:12px;margin-top:-4px">The name is yours. Collections (Zotero tags) and items decide which sources it holds.</div>
+  <div class="ac" id="wsTagsAC"></div>
+  <div style="display:flex;align-items:center;gap:8px"><button class="btn" id="wsPick" onclick="pickForSheet()"><i data-i="books"></i>Pick items one by one…</button><kbd data-key="sources.open"></kbd><span class="muted" style="font-size:12px" id="pickedN"></span></div>
+  <div id="wprev" class="muted" style="font-size:12px;max-height:180px;overflow:auto">Add collections or items to see what the context holds.</div>
+  <div class="foot"><span class="hint">↵ create · Esc cancel</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="wsCreate" onclick="createWs()" disabled>Create</button></div>
+</div></div>
+
+<div class="overlay" id="voiceSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="vsH">
+  <h3 id="vsH"><i data-i="voice"></i>New voice</h3>
+  <div class="ac" id="nvAuthorsAC"></div>
+  <input class="f" id="nvName" placeholder="Name (defaults to the first author)">
+  <div id="nvWorksHead" class="muted" style="font-size:12px">Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like.</div>
+  <div class="works" id="nvWorks" style="display:none"></div>
+  <div class="foot"><span class="hint">Untick works to leave them out</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="nvCreate" onclick="createVoice()" disabled>Create</button></div>
+</div></div>
+
+<div class="overlay" id="fbSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fbH">
+  <h3 id="fbH"><i data-i="flag"></i>Report a problem</h3>
+  <textarea class="f" id="fbText" rows="5" dir="auto" placeholder="What happened? e.g. “text doesn't appear until I switch conversations”, “the app is slow”"></textarea>
+  <div class="muted" style="font-size:12px">The app's recent logs, timings, errors and the state of the screen are attached. Nothing is sent anywhere: it's saved under Settings → Feedback.</div>
+  <div class="foot"><span class="hint">⌘↵ save</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="sendFeedback()">Save report</button></div>
+</div></div>
+
+<div class="overlay" id="promptSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="prTitle" style="width:640px">
+  <h3><i data-i="sparkle"></i><span id="prTitle">New persistent instruction</span></h3>
+  <input class="f" id="prName" placeholder="Name, e.g. Close reading" autofocus>
+  <textarea class="f mono" id="prBody" rows="14" dir="auto" spellcheck="false"></textarea>
+  <div class="muted" style="font-size:12px">Written like a skill.md: Ibid. follows it in every answer of the conversations it's attached to.</div>
+  <div class="foot"><button class="btn danger" id="prDelete" onclick="deletePrompt()" style="margin-right:auto"><i data-i="trash"></i>Delete</button><span class="hint">⌘↵ save</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="savePrompt()">Save</button></div>
+</div></div>
+<input type="file" id="skillIn" multiple hidden accept=".md,.markdown,.txt,text/markdown,text/plain">
+<input type="file" id="fileIn" multiple hidden accept=".txt,.md,.markdown,.csv,.json,.html,.htm,.xml,.tex,.bib,.rtf,.org,.py,.js,.pdf,text/*,application/pdf">
+
+<div id="menu" role="menu"></div>
+<div class="overlay" id="switchOv" style="align-items:center;padding-top:0"><div class="pal" style="width:440px" id="switcher"></div></div>
+<div id="peek" onmouseenter="clearTimeout(peekHide)" onmouseleave="hidePeek()"></div>
+<div id="tip"></div>
+<div id="notices" aria-live="polite"></div>
+<script src="/static/app.js?v={{V}}"></script>
+</body>
+</html>

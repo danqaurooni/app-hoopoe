@@ -1,0 +1,407 @@
+import Foundation
+
+// SQLite gives 0/1 for booleans and the server sometimes sends numbers as strings: decode leniently.
+extension KeyedDecodingContainer {
+    func flexBool(_ key: Key) -> Bool {
+        if let b = try? decode(Bool.self, forKey: key) { return b }
+        if let i = try? decode(Int.self, forKey: key) { return i != 0 }
+        if let d = try? decode(Double.self, forKey: key) { return d != 0 }
+        return false
+    }
+    func flexDouble(_ key: Key) -> Double? {
+        if let d = try? decode(Double.self, forKey: key) { return d }
+        if let s = try? decode(String.self, forKey: key) { return Double(s) }
+        return nil
+    }
+    func flexString(_ key: Key) -> String? {
+        if let s = try? decode(String.self, forKey: key) { return s }
+        if let i = try? decode(Int.self, forKey: key) { return String(i) }
+        if let d = try? decode(Double.self, forKey: key) { return String(Int(d)) }
+        return nil
+    }
+    func flexStrings(_ key: Key) -> [String] {
+        if let a = try? decode([String].self, forKey: key) { return a }
+        if let a = try? decode([Int].self, forKey: key) { return a.map(String.init) }
+        return []
+    }
+}
+
+/// One thing a conversation draws on: Library, Web, the vault, a collection (Zotero tag), a context,
+/// a persistent instruction, an attachment (file or Obsidian note), or another conversation.
+struct Attachment: Codable, Hashable {
+    var type: String
+    var id: String? = nil
+    var path: String? = nil
+    var title: String? = nil
+    var name: String? = nil
+
+    var key: String { "\(type):\(id ?? path ?? "")" }
+    var dict: [String: Any] {
+        var d: [String: Any] = ["type": type]
+        if let id { d["id"] = id }
+        if let path { d["path"] = path }
+        if let title { d["title"] = title }
+        if let name { d["name"] = name }
+        return d
+    }
+    static let library = Attachment(type: "library")
+    static let web = Attachment(type: "web")
+    static let vault = Attachment(type: "vault")
+    func same(_ o: Attachment) -> Bool { key == o.key }
+}
+
+struct Controls: Codable, Hashable {
+    var depth = "standard"
+    var length = "paragraph"
+    var language = "standard"
+    var voice = ""
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        depth = (try? c.decode(String.self, forKey: .depth)) ?? "standard"
+        length = (try? c.decode(String.self, forKey: .length)) ?? "paragraph"
+        language = (try? c.decode(String.self, forKey: .language)) ?? "standard"
+        voice = (try? c.decode(String.self, forKey: .voice)) ?? ""
+    }
+    var dict: [String: Any] { ["depth": depth, "length": length, "language": language, "voice": voice] }
+
+    struct Option: Identifiable { let id: String; let label: String }
+    struct Choice: Identifiable { let id: String; let title: String; let symbol: String; let options: [Option] }
+    static let choices: [Choice] = [
+        Choice(id: "depth", title: "Depth", symbol: "square.stack.3d.down.right",
+               options: [Option(id: "fast", label: "Fast"), Option(id: "standard", label: "Standard"), Option(id: "deep", label: "Deep")]),
+        Choice(id: "length", title: "Length", symbol: "text.alignleft",
+               options: [Option(id: "sentence", label: "Sentence"), Option(id: "paragraph", label: "Paragraph"), Option(id: "multi", label: "Several paragraphs")]),
+        Choice(id: "language", title: "Language", symbol: "textformat",
+               options: [Option(id: "simple", label: "Simple"), Option(id: "standard", label: "Standard"), Option(id: "technical", label: "Technical")]),
+    ]
+    static func label(_ key: String, _ value: String) -> String {
+        choices.first { $0.id == key }?.options.first { $0.id == value }?.label ?? value
+    }
+    subscript(key: String) -> String {
+        get { key == "depth" ? depth : key == "length" ? length : key == "language" ? language : voice }
+        set {
+            switch key {
+            case "depth": depth = newValue
+            case "length": length = newValue
+            case "language": language = newValue
+            default: voice = newValue
+            }
+        }
+    }
+}
+
+struct Conversation: Decodable, Identifiable, Hashable {
+    let id: String
+    var title: String
+    var created: Double
+    var pinned: Bool
+    var archived: Bool
+    var deleted: Double
+    var controls: Controls?
+    var context: [Attachment]
+    var last: Double?
+    var snippet: String?
+
+    enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Conversation"
+        created = c.flexDouble(.created) ?? 0
+        pinned = c.flexBool(.pinned)
+        archived = c.flexBool(.archived)
+        deleted = c.flexDouble(.deleted) ?? 0
+        controls = try? c.decode(Controls.self, forKey: .controls)
+        context = (try? c.decode([Attachment].self, forKey: .context)) ?? [.library]
+        last = c.flexDouble(.last)
+        snippet = try? c.decode(String.self, forKey: .snippet)
+    }
+    var time: Double { last ?? created }
+    var isDeleted: Bool { deleted > 0 }
+}
+
+struct ContextSet: Decodable, Identifiable, Hashable {
+    let id: String
+    var title: String
+    var tags: [String]
+    var nItems: Int
+    enum CodingKeys: String, CodingKey { case id, title, tags, n_items }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Context"
+        tags = c.flexStrings(.tags)
+        nItems = Int(c.flexDouble(.n_items) ?? 0)
+    }
+}
+
+struct Voice: Decodable, Identifiable, Hashable {
+    let id: String
+    var name: String
+    var slug: String
+    var nWorks: Int
+    enum CodingKeys: String, CodingKey { case id, name, slug, n_works }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Voice"
+        slug = (try? c.decode(String.self, forKey: .slug)) ?? ""
+        nWorks = Int(c.flexDouble(.n_works) ?? 0)
+    }
+}
+
+struct Prompt: Decodable, Identifiable, Hashable {
+    let id: String
+    var name: String
+    var body: String
+    /// The skill.md description line, else the first line of text.
+    var summary: String {
+        if let r = body.range(of: #"(?m)^description:\s*(.+)$"#, options: .regularExpression) {
+            return String(body[r]).replacingOccurrences(of: #"^description:\s*"#, with: "", options: .regularExpression)
+        }
+        return body.split(separator: "\n").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "# -").union(.whitespaces)) }
+            .first { !$0.isEmpty && $0 != "---" } ?? ""
+    }
+}
+
+struct Source: Decodable, Identifiable, Hashable {
+    let key: String
+    var authors: String
+    var year: String
+    var title: String
+    var pages: [String]
+    var via: String?
+    var id: String { key }
+    enum CodingKeys: String, CodingKey { case key, authors, year, title, pages, via }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        authors = (try? c.decode(String.self, forKey: .authors)) ?? ""
+        year = c.flexString(.year) ?? ""
+        title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        pages = c.flexStrings(.pages)
+        via = try? c.decode(String.self, forKey: .via)
+    }
+    var line: String { "\(authors.isEmpty ? "—" : authors) (\(year.isEmpty ? "n.d." : year)) \(title)" }
+}
+
+struct NoteRef: Decodable, Hashable {
+    var path: String
+    var title: String
+}
+
+struct RunInfo: Decodable, Hashable {
+    var sources: [Source] = []
+    var notes: [NoteRef] = []
+    var voice: String?
+    enum CodingKeys: String, CodingKey { case sources, notes, voice }
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sources = (try? c.decode([Source].self, forKey: .sources)) ?? []
+        notes = (try? c.decode([NoteRef].self, forKey: .notes)) ?? []
+        voice = try? c.decode(String.self, forKey: .voice)
+    }
+}
+
+struct ChatMessage: Decodable, Identifiable, Hashable {
+    let id: String
+    var role: String
+    var content: String
+    var created: Double
+    var run: RunInfo?
+    enum CodingKeys: String, CodingKey { case id, role, content, created, run }
+    init(id: String = UUID().uuidString, role: String, content: String, created: Double = Date().timeIntervalSince1970, run: RunInfo? = nil) {
+        self.id = id; self.role = role; self.content = content; self.created = created; self.run = run
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        role = (try? c.decode(String.self, forKey: .role)) ?? "assistant"
+        content = (try? c.decode(String.self, forKey: .content)) ?? ""
+        created = c.flexDouble(.created) ?? 0
+        run = try? c.decode(RunInfo.self, forKey: .run)
+    }
+}
+
+struct MemoryEntry: Decodable, Identifiable, Hashable {
+    let id: String
+    var text: String
+    var state: String
+    var provenance: String
+    var pinned: Bool
+    var flagged: Bool
+    enum CodingKeys: String, CodingKey { case id, text, state, provenance, pinned, flagged }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        text = (try? c.decode(String.self, forKey: .text)) ?? ""
+        state = (try? c.decode(String.self, forKey: .state)) ?? "approved"
+        provenance = (try? c.decode(String.self, forKey: .provenance)) ?? ""
+        pinned = c.flexBool(.pinned)
+        flagged = c.flexBool(.flagged)
+    }
+}
+
+struct TagInfo: Decodable, Hashable {
+    var tag: String
+    var count: String
+    enum CodingKeys: String, CodingKey { case tag, numItems }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tag = (try? c.decode(String.self, forKey: .tag)) ?? ""
+        count = c.flexString(.numItems) ?? ""
+    }
+}
+
+struct ContextItems: Decodable {
+    var items: [Source]
+    var tags: [String]
+    enum CodingKeys: String, CodingKey { case items, rule }
+    enum RuleKeys: String, CodingKey { case tags }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = (try? c.decode([Source].self, forKey: .items)) ?? []
+        if let r = try? c.nestedContainer(keyedBy: RuleKeys.self, forKey: .rule) { tags = r.flexStrings(.tags) } else { tags = [] }
+    }
+}
+
+struct UsageBar: Decodable, Hashable {
+    var used: Double
+    var resetsAt: String?
+    enum CodingKeys: String, CodingKey { case used, resets_at }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        used = c.flexDouble(.used) ?? 0
+        resetsAt = try? c.decode(String.self, forKey: .resets_at)
+    }
+    var left: Double { max(0, min(100, 100 - used)) }
+}
+
+struct Usage: Decodable, Hashable {
+    var session: UsageBar?
+    var week: UsageBar?
+    var error: String?
+}
+
+struct VaultNote: Decodable, Hashable {
+    var path: String
+    var title: String
+    var why: String?
+}
+
+struct FeedbackReport: Decodable, Identifiable, Hashable {
+    let id: String
+    var heading: String
+    var text: String
+}
+
+// MARK: - UI state
+
+enum LeftTab: String, CaseIterable, Identifiable {
+    case conversations, voices, contexts, settings, feedback
+    var id: String { rawValue }
+    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+    var symbol: String {
+        switch self {
+        case .conversations: return "bubble.left"
+        case .voices: return "person.wave.2"
+        case .contexts: return "folder"
+        case .settings: return "gearshape"
+        case .feedback: return "flag"
+        }
+    }
+    var newLabel: String? {
+        switch self {
+        case .conversations: return "New conversation"
+        case .voices: return "New voice"
+        case .contexts: return "New context"
+        case .feedback: return "New report"
+        case .settings: return nil
+        }
+    }
+}
+
+enum InspectorTab: String { case environment, sources }
+
+enum Screen: Equatable {
+    case chat
+    case web(String)  // an embedded page of the web app: "settings&tab=hotkeys", "voice&id=…"
+}
+
+enum PaletteKind: Identifiable, Hashable {
+    case conversations, commands, collections
+    case sources(String?)      // a context's id, or nil for this conversation's
+    case environment(String?)  // one section only, or nil for all
+    var id: String {
+        switch self {
+        case .conversations: return "conversations"
+        case .commands: return "commands"
+        case .collections: return "collections"
+        case .sources(let w): return "sources:\(w ?? "")"
+        case .environment(let s): return "environment:\(s ?? "")"
+        }
+    }
+}
+
+struct ConvGroup: Identifiable {
+    let id: String
+    let items: [Conversation]
+}
+
+struct ViewOptions: Codable, Equatable {
+    var sort = "new"     // new | old
+    var group = ""       // "" | context | voice
+    var voice = "*"      // * = all; "" = neutral; else a voice id
+}
+
+struct InstructionDraft: Identifiable {
+    var id = UUID()
+    var existingID: String?
+    var name: String
+    var body: String
+}
+
+struct CitePreview: Identifiable {
+    var id: String { "\(key)#\(page)" }
+    let key: String
+    let page: String
+}
+
+struct Notice: Identifiable, Equatable {
+    enum Level { case info, ok, warn, error }
+    let id = UUID()
+    let text: String
+    let level: Level
+}
+
+enum PalResult { case keep, close, handled }
+
+struct PalAction: Identifiable {
+    let id = UUID()
+    let label: String
+    let symbol: String
+    let run: @MainActor () async -> PalResult
+}
+
+struct PalItem: Identifiable {
+    var id: String
+    var section: String
+    var symbol: String
+    var title: String
+    var sub: String = ""
+    var accessory: String = ""
+    var checked = false
+    var selKey = ""   // non-empty: the item can be checked, for acting on several at once
+    var actions: [PalAction]
+}
+
+struct PalSpec {
+    var placeholder: String
+    var scope: String = ""
+    var search: @MainActor (String) async -> [PalItem]
+    var many: (@MainActor ([PalItem]) -> [PalAction])? = nil
+    var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet." : "Nothing matches “\(q)”." }
+}

@@ -1,0 +1,592 @@
+"""One research turn: the engine (Claude Code, signed in with your Claude plan) with library tools.
+
+Scope is enforced here, not requested in the prompt:
+  - Claude Code's built-in tools are removed (no shell, no file access); web tools are
+    added only when the turn's scope is "web".
+  - Every library tool applies the scope's item keys; tools that take an item key refuse
+    keys outside the scope.
+Depth sets a search budget the tools enforce, and the engine's turn limit.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import time
+from pathlib import Path
+from typing import Any, AsyncIterator
+
+from .library import Library, LibraryError
+
+DEPTHS = ("fast", "standard", "deep")
+LANGUAGES = ("simple", "standard", "technical")
+SCOPES = ("workspace", "library", "web")
+LENGTHS = ("sentence", "paragraph", "multi")
+
+LENGTH_TEXT = {
+    "sentence": "Answer in one or two sentences. No headings, no lists. Cite inline.",
+    "paragraph": ("Answer in ONE paragraph of at most about 120 words. No headings, no lists, no closing summary, "
+                  "no menu of follow-up topics. Give the single most relevant point and its best evidence; leave "
+                  "the rest for the researcher to ask about. If the question is broad, give the core idea and "
+                  "end with one short question about which aspect to pursue."),
+    "multi": ("Answer in a few paragraphs (at most about 400 words). Use a short list only if the content is "
+              "genuinely a list. No closing menu of follow-up topics."),
+}
+
+LANGUAGE_TEXT = {
+    "simple": "Explain in plain language for an intelligent non-specialist. Define every technical term the first time you use it. Short sentences.",
+    "standard": "Write for an academic reader outside this specialism: precise, with key terms briefly defined.",
+    "technical": "Write for a specialist: use the field's technical vocabulary without simplifying, and be exact about theoretical positions.",
+}
+DEPTH_TEXT = {
+    "fast": "Fast: answer from one to three well-chosen searches. Be brief. Still cite every claim.",
+    "standard": "Standard: search with a few different phrasings, read key passages in context, then answer.",
+    "deep": ("Deep: work as a research loop. Break the question into parts; search each with varied terms, both "
+             "by meaning and by exact words; read passages in context; deliberately look for evidence that "
+             "complicates or contradicts the emerging answer; compare sources; verify every claim against its "
+             "passage before writing."),
+}
+
+
+def voice_prompt(voice: dict) -> str:
+    n = len(voice.get("manifest", {}))
+    return f"""VOICE. In this conversation you speak as a reconstruction of {voice['name']}, built from {n} of their works in the researcher's library (the "own works"). This is a scholarly device for thinking with an author; you are not {voice['name']}.
+- Speak in the first person ("I"; "we" for co-authored works, naming the collaboration), in {voice['name']}'s manner as described in the profile below: concepts, vocabulary, rhythm, characteristic moves.
+- Stay close to the texts. Every claim about your own positions rests on passages from your own works retrieved in this turn with search_my_works or read_pages, cited (Author Year, p. N) [ITEMKEY] like any other claim.
+- Keep three things distinct: what your texts say (cited); extrapolation to matters your texts never address, introduced as such ("I never wrote about this; from what I said about ..., I would ..."); and changes or tensions across your works, stated rather than smoothed over.
+- Quote only briefly (a phrase or one sentence), always cited. Never recite or reconstruct passages; paraphrase in your manner and point to the page. Never invent wording and present it as yours: anything in quotation marks must be on the cited page.
+- Works by others that the conversation's scope brings in are other people's texts you respond to; cite them as theirs.
+- Don't caricature: no catchphrase stuffing; use a concept only where it does work.
+
+PROFILE OF {voice['name'].upper()} (the researcher's working description; a guide, not evidence):
+{(voice.get('profile') or '(no profile yet: rely on the texts)').strip()[:6000]}"""
+
+
+def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int | None, length: str = "paragraph",
+                  memory_brief: str = "", voice: dict | None = None) -> str:
+    if scope == "workspace":
+        scope_text = (f"Evidence scope: only the {n_scope} items of the workspace \"{ws['title']}\" "
+                      f"(tags: {', '.join(ws['manifest'].get('tags', [])) or 'none'}). The tools return nothing else.")
+    elif scope == "library":
+        scope_text = "Evidence scope: the researcher's whole Zotero library, preferring the workspace's items where relevant."
+    else:
+        scope_text = ("Evidence scope: the whole Zotero library, plus the web, which the researcher has allowed for this "
+                      "turn. Use the library first; label every web source as such, with its URL.")
+    return f"""You are Ibid., a research assistant for an academic researcher. You answer from the researcher's own Zotero library, which you reach only through the library tools.
+
+Rules:
+- Ground every substantive claim in passages you retrieved in this turn or that appear, with citations, earlier in the conversation. Never rely on general knowledge for claims about the literature.
+- Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it. Omit the page only if none was given.
+- Quote exactly, and cite every quotation.
+- Say what kind of access supports a claim when it isn't a full-text passage (abstract or metadata only).
+- If the evidence is thin, contradictory or missing, say so briefly. "Not retrieved" is not "not present".
+- Mention a gap in coverage only when it matters for the answer, in one clause.
+- Don't add your own interpretation unless asked; if you do give one, mark it as yours in a few words.
+- This is a conversation: answer exactly what was asked, nothing adjacent. The researcher will ask for more.
+
+{scope_text}
+Depth. {DEPTH_TEXT[depth]}
+Language. {LANGUAGE_TEXT[language]}
+Length. {LENGTH_TEXT[length]} The length limit applies at every depth: depth decides how much you search and check, not how much you write.
+Answer in the language of the question unless asked otherwise. Sources may be in English, French or Persian.
+
+Memory. When this turn establishes something worth keeping across sessions, call propose_memory (at most two per turn):
+a finding or definition with its source (source_evidence), a synthesis across sources (assistant_synthesis), an
+interpretation the researcher states (user_interpretation), or a question left open (open_question). If the
+researcher asks you to remember something, call it with researcher_asked=true. Don't mention memory in your answer
+unless asked.""" + (f"\n\n{memory_brief}" if memory_brief else "") + (f"\n\n{voice_prompt(voice)}" if voice else "")
+
+
+class ResearchRun:
+    """What one turn searched and read: the evidence record saved with the answer."""
+
+    def __init__(self, library: Library, scope_keys: list[str] | None, manifest_items: dict, budget: dict):
+        self.library = library
+        self.scope_keys = scope_keys
+        self.scope_set = set(scope_keys) if scope_keys is not None else None
+        self.items = manifest_items
+        self.search_budget = budget["searches"]
+        self.read_budget = budget["searches"] * 2
+        self.searches = 0
+        self.reads = 0
+        self.log: list[dict] = []
+        self.sources: dict[str, dict] = {}
+        self.events: asyncio.Queue = asyncio.Queue()
+        self.memory: list[dict] = []
+        self.voice_keys: set = set()
+        self.notes: dict = {}
+        self.notes_on = False
+        self.readers: dict = {}  # name -> callable, for attached conversations and files
+        self.no_library = False
+        self.notes_only = False
+        self.voice_items: dict = {}
+
+    def _note(self, kind: str, **info):
+        entry = {"t": round(time.time(), 2), "kind": kind, **info}
+        self.log.append(entry)
+        self.events.put_nowait({"type": "tool", **entry})
+
+    def _source(self, key: str, page=None, snippet: str | None = None, meta: dict | None = None):
+        s = self.sources.setdefault(key, {"key": key, **(meta or self.items.get(key) or {}), "pages": [], "snippets": []})
+        for k in ("title", "authors", "year"):
+            if not s.get(k) and meta and meta.get(k):
+                s[k] = meta[k]
+        if page is not None and page not in s["pages"]:
+            s["pages"].append(page)
+        if snippet and len(s["snippets"]) < 3:
+            s["snippets"].append({"page": page, "text": snippet[:400]})
+
+    def in_scope(self, key: str) -> bool:
+        return self.scope_set is None or key in self.scope_set or key in self.voice_keys
+
+    async def search_notes(self, args: dict) -> dict:
+        if not self.notes_on:
+            return self._err("The researcher's notes are not included in this conversation.")
+        if self.searches >= self.search_budget:
+            return self._err("Search budget for this depth is used up.")
+        self.searches += 1
+        q = str(args.get("query", "")).strip()
+        try:
+            hits = await asyncio.to_thread(self.library.notes_search, q, 8)
+        except LibraryError as e:
+            return self._err(str(e))
+        self._note("notes", query=q, results=len(hits))
+        if not hits:
+            return self._text("No notes found for this query.")
+        parts = []
+        for h in hits:
+            n = self.notes.setdefault(h["path"], {"path": h["path"], "title": h["title"], "snippets": []})
+            if len(n["snippets"]) < 3:
+                n["snippets"].append({"heading": h["heading"], "text": h["text"][:400]})
+            parts.append(f"[[{h['title']}" + (f"#{h['heading']}" if h["heading"] else "") + f"]] (note: {h['path']})\n{h['text'][:1500]}")
+        return self._text("\n\n---\n\n".join(parts))
+
+    async def read_conversation(self, args: dict) -> dict:
+        f = self.readers.get("conversation")
+        cid = str(args.get("conversation_id", "")).strip()
+        if not f:
+            return self._err("No conversations are attached.")
+        text = f(cid)
+        self._note("conversation", key=cid[:8])
+        return self._text(text) if text else self._err("That conversation isn't attached to this one.")
+
+    async def read_file(self, args: dict) -> dict:
+        f = self.readers.get("file")
+        fid, start = str(args.get("file_id", "")).strip(), int(args.get("start", 0) or 0)
+        if not f:
+            return self._err("No files are attached.")
+        text = f(fid, start)
+        self._note("file", key=fid[:8])
+        return self._text(text) if text else self._err("That file isn't attached to this conversation.")
+
+    async def search_my_works(self, args: dict) -> dict:
+        if not self.voice_keys:
+            return self._err("No voice is active.")
+        saved = (self.scope_keys, self.items)
+        self.scope_keys, self.items = sorted(self.voice_keys), {**self.items, **self.voice_items}
+        try:
+            return await self.search_library(args)
+        finally:
+            self.scope_keys, self.items = saved
+
+    @staticmethod
+    def _text(t: str) -> dict:
+        return {"content": [{"type": "text", "text": t}]}
+
+    @staticmethod
+    def _err(t: str) -> dict:
+        return {"content": [{"type": "text", "text": t}], "is_error": True}
+
+    # ----- tool implementations -----
+
+    async def search_library(self, args: dict) -> dict:
+        if self.searches >= self.search_budget:
+            return self._err("Search budget for this depth is used up. Answer from what you have, and say what remains unsearched.")
+        self.searches += 1
+        q = str(args.get("query", "")).strip()
+        limit = max(1, min(int(args.get("limit", 8) or 8), 20))
+        try:
+            hits = await asyncio.to_thread(self.library.semantic, q, limit, self.scope_keys)
+        except LibraryError as e:
+            return self._err(f"Library search failed: {e}")
+        self._note("search", query=q, results=len(hits))
+        if not hits:
+            return self._text("No passages found in scope for this query.")
+        parts = []
+        for h in hits:
+            known = self.items.get(h["key"], {})  # workspace manifest fills gaps when Zotero gives no details
+            h = {**h, **{k: known[k] for k in ("title", "authors", "year") if known.get(k) and not h.get(k)}}
+            self._source(h["key"], h["page"], h["snippet"] or h["text"][:300], h)
+            head = f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" + (f" — p. {h['page']}" if h["page"] else "")
+            parts.append(f"{head}\n{h['text'][:2000]}")
+        return self._text("\n\n---\n\n".join(parts))
+
+    async def search_exact(self, args: dict) -> dict:
+        if self.searches >= self.search_budget:
+            return self._err("Search budget for this depth is used up. Answer from what you have.")
+        self.searches += 1
+        term = str(args.get("term", "")).strip()
+        limit = max(1, min(int(args.get("limit", 15) or 15), 50))
+        try:
+            hits = await asyncio.to_thread(self.library.exact, term, limit, self.scope_keys)
+        except LibraryError as e:
+            return self._err(f"Exact search failed: {e}")
+        self._note("exact", term=term, results=len(hits))
+        if not hits:
+            return self._text("No items in scope contain this term (Zotero's own full-text index).")
+        lines = [f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" for h in hits]
+        return self._text("Items containing the term (use find_in_item for pages and context):\n" + "\n".join(lines))
+
+    async def find_in_item(self, args: dict) -> dict:
+        key, term = str(args.get("item_key", "")), str(args.get("term", ""))
+        if not self.in_scope(key):
+            return self._err(f"{key} is outside the current scope.")
+        if self.reads >= self.read_budget:
+            return self._err("Reading budget for this depth is used up. Answer from what you have.")
+        self.reads += 1
+        try:
+            out = await asyncio.to_thread(self.library.find_in_item, key, term)
+        except LibraryError as e:
+            return self._err(f"Find failed: {e}")
+        self._note("find", key=key, term=term)
+        self._source(key)
+        return self._text(out[:8000])
+
+    async def read_pages(self, args: dict) -> dict:
+        key = str(args.get("item_key", ""))
+        if not self.in_scope(key):
+            return self._err(f"{key} is outside the current scope.")
+        if self.reads >= self.read_budget:
+            return self._err("Reading budget for this depth is used up. Answer from what you have.")
+        start = int(args.get("start_page", 1))
+        end = min(int(args.get("end_page", start) or start), start + 4)
+        self.reads += 1
+        try:
+            out = await asyncio.to_thread(self.library.read_pages, key, start, end)
+        except LibraryError as e:
+            return self._err(f"Reading failed: {e}")
+        self._note("read", key=key, pages=f"{start}-{end}")
+        for p in range(start, end + 1):
+            self._source(key, p)
+        return self._text(out[:16000])
+
+    async def item_metadata(self, args: dict) -> dict:
+        key = str(args.get("item_key", ""))
+        if not self.in_scope(key):
+            return self._err(f"{key} is outside the current scope.")
+        try:
+            out = await asyncio.to_thread(self.library.metadata, key)
+        except LibraryError as e:
+            return self._err(f"Metadata failed: {e}")
+        self._note("metadata", key=key)
+        return self._text(out[:6000])
+
+    async def list_scope(self, args: dict) -> dict:
+        if self.scope_keys is None:
+            return self._text("Scope is the whole library; there is no item list. Use search_library.")
+        flt = str(args.get("filter", "") or "").lower()
+        rows = [f"[{k}] {v.get('authors', '')} ({v.get('year', '')}). {v.get('title', '')}"
+                for k, v in self.items.items()
+                if not flt or flt in f"{v.get('authors', '')} {v.get('title', '')} {v.get('year', '')}".lower()]
+        self._note("scope", filter=flt, results=len(rows))
+        more = f"\n… and {len(rows) - 300} more (narrow with a filter)" if len(rows) > 300 else ""
+        return self._text(f"{len(rows)} item(s):\n" + "\n".join(rows[:300]) + more)
+
+    async def propose_memory(self, args: dict) -> dict:
+        from .memory import PROVENANCES
+        prov = str(args.get("provenance", "")).strip()
+        text = " ".join(str(args.get("text", "")).split())
+        if prov not in PROVENANCES or not text:
+            return self._err(f"provenance must be one of {', '.join(PROVENANCES)}, and text is required.")
+        if len(self.memory) >= 2:
+            return self._err("At most two memory proposals per turn.")
+        evidence = []
+        for part in re.split(r"[;,]\s*", str(args.get("evidence", "") or "")):
+            m = re.match(r"\s*\[?([A-Z0-9]{8})\]?(?:\s*p+\.?\s*([\w–-]+))?", part)
+            if not m:
+                continue
+            key, page = m.group(1), m.group(2)
+            if not self.in_scope(key):
+                continue
+            src = self.sources.get(key, {})
+            access = "passage" if src.get("pages") or src.get("snippets") else "metadata"
+            evidence.append({"key": key, "page": page, "access": access})
+        kind = {"source_evidence": "source", "assistant_synthesis": "concept"}.get(prov, "conversation")
+        self.memory.append({"provenance": prov, "kind": kind, "text": text[:1200], "evidence": evidence,
+                            "researcher_asked": bool(args.get("researcher_asked"))})
+        self._note("memory", provenance=prov)
+        return self._text("Proposed. The researcher will see it.")
+
+    def record(self) -> dict:
+        return {"searches": self.searches, "reads": self.reads, "log": self.log,
+                "sources": list(self.sources.values()), "notes": list(self.notes.values())}
+
+
+TOOL_SPECS = [
+    ("search_library", "Search the library by meaning. Returns passages with item key, author, year, title and page. "
+     "Restricted to the current scope. Optional 'limit' (1-20, default 8).", {"query": str}),
+    ("search_exact", "Find items in scope that contain an exact word, name or phrase (Zotero's full-text index). "
+     "Optional 'limit' (default 15). Follow up with find_in_item for pages.", {"term": str}),
+    ("find_in_item", "Locate a word or phrase inside one item: ranked pages with snippets.", {"item_key": str, "term": str}),
+    ("read_pages", "Read pages of one item's PDF (at most 5 pages per call). 'end_page' optional.",
+     {"item_key": str, "start_page": int}),
+    ("item_metadata", "Bibliographic record and abstract of one item.", {"item_key": str}),
+    ("list_scope", "List the items in the current scope (author, year, title). Optional 'filter' text.", {}),
+    ("propose_memory", "Propose a workspace memory entry. provenance: source_evidence | assistant_synthesis | "
+     "user_interpretation | open_question. text: one or two sentences. evidence: item keys with pages, e.g. "
+     "'9RN2J48L p. 3; EFAFL2VK p. 78' (empty if none). researcher_asked: true if the researcher asked you to remember it.",
+     {"provenance": str, "text": str, "evidence": str, "researcher_asked": bool}),
+]
+
+
+CONV_TOOL = ("read_conversation", "Read an attached earlier conversation in full (its id is given in the context).",
+             {"conversation_id": str})
+FILE_TOOL = ("read_file", "Read more of an attached file (id given in the context), from character `start`.",
+             {"file_id": str, "start": int})
+NOTES_TOOL = ("search_notes", "Search the researcher's own Obsidian notes by meaning. Returns note passages as "
+              "[[Note title#Heading]]. These are the researcher's thinking, not literature.", {"query": str})
+VOICE_TOOL = ("search_my_works", "Search by meaning in YOUR OWN works (the voice's corpus) only. Same output as "
+              "search_library. Use it for every claim about your own positions.", {"query": str})
+
+
+def build_tools(run: ResearchRun):
+    from claude_agent_sdk import tool, create_sdk_mcp_server
+    tools = []
+    specs = TOOL_SPECS + ([VOICE_TOOL] if run.voice_keys else []) + ([NOTES_TOOL] if run.notes_on else []) \
+        + ([CONV_TOOL] if "conversation" in run.readers else []) + ([FILE_TOOL] if "file" in run.readers else [])
+    if run.no_library:  # nothing from Zotero attached: no library tools
+        specs = [t for t in specs if t[0] not in ("search_library", "search_exact", "find_in_item", "read_pages",
+                                                  "item_metadata", "list_scope")]
+    if run.notes_only:  # the Notes area: only the researcher's notes (and memory)
+        specs = [t for t in specs if t[0] in ("search_notes", "propose_memory")]
+    for name, desc, schema in specs:
+        tools.append(tool(name, desc, schema)(getattr(run, name)))
+    return create_sdk_mcp_server(name="library", version="0.1.0", tools=tools)
+
+
+def history_text(messages: list[dict], n: int) -> str:
+    if not messages:
+        return ""
+    lines = []
+    for m in messages[-n:]:
+        who = "Researcher" if m["role"] == "user" else "Assistant"
+        content = m["content"] if m["role"] == "user" else m["content"][:3000]
+        lines.append(f"{who}: {content}")
+    return "Earlier in this conversation:\n\n" + "\n\n".join(lines) + "\n\n---\n\n"
+
+
+async def run_turn(settings, library: Library, ws: dict, history: list[dict], question: str,
+                   depth: str, language: str, scope: str, length: str = "paragraph",
+                   memory_brief: str = "", voice: dict | None = None, notes: bool = False,
+                   notes_only: bool = False, extra_system: str = "", readers: dict | None = None,
+                   no_library: bool = False) -> AsyncIterator[dict]:
+    """Yields events: {"type": "status"|"tool"|"text"|"done"|"error", ...}."""
+    depth = depth if depth in DEPTHS else "standard"
+    language = language if language in LANGUAGES else "standard"
+    scope = scope if scope in SCOPES else "workspace"
+    length = length if length in LENGTHS else "paragraph"
+    items = ws["manifest"].get("items", {})
+    scope_keys = list(items.keys()) if scope == "workspace" else None
+    budget = settings["depth"][depth]
+    run = ResearchRun(library, scope_keys, items, budget)
+    if voice:
+        run.voice_items = voice.get("manifest", {})
+        run.voice_keys = set(run.voice_items)
+        run.search_budget += max(2, budget["searches"] // 2)  # room to consult the author's own works
+    run.notes_on = bool(notes and library.notes_dir())
+    run.notes_only = notes_only and run.notes_on
+    run.readers = readers or {}
+    run.no_library = no_library
+    prompt = history_text(history, settings["history_messages"]) + "Researcher: " + question
+    sys_prompt = system_prompt(ws, scope, depth, language, len(items), length, memory_brief, voice)
+    if run.notes_on:
+        sys_prompt += ("\n\nNOTES. The researcher's own Obsidian notes are included (search_notes). Use them to connect "
+                       "the answer to the researcher's ongoing thinking. They are the researcher's views and drafts, not "
+                       "literature: never cite a note as evidence for what a source says. Refer to a note as [[Note title]] "
+                       "and say plainly that it is the researcher's note.")
+    elif notes:
+        yield {"type": "status", "text": "Your Obsidian vault isn't indexed yet: Settings → Index → “Index my Obsidian notes”, then update the snapshot."}
+    if extra_system:
+        sys_prompt += "\n\n" + extra_system
+
+    if library.index_busy():
+        yield {"type": "status", "text": "The index is being updated and there's no read copy yet; searches may be slow "
+                                         "or fail until it finishes."}
+
+    if os.environ.get("RC_FAKE_ENGINE") == "1":
+        async for ev in _fake_engine(run, question):
+            yield ev
+        return
+
+    from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock,
+                                  ToolUseBlock, query)
+
+    workdir = Path(settings["data_dir"]) / "engine"
+    workdir.mkdir(parents=True, exist_ok=True)
+    web = ["WebSearch", "WebFetch"] if scope == "web" else []
+    options = ClaudeAgentOptions(
+        system_prompt=sys_prompt,
+        mcp_servers={"library": build_tools(run)},
+        tools=web,                                   # no shell, no file access; web only when allowed
+        allowed_tools=["mcp__library__*", *web],
+        disallowed_tools=[] if web else ["WebSearch", "WebFetch"],
+        setting_sources=[],                          # don't load ~/.claude skills, CLAUDE.md or settings
+        cwd=str(workdir),
+        max_turns=budget["max_turns"],
+        model=settings["model"] or None,
+        cli_path=settings.claude_cli,
+    )
+    started = time.time()
+    text_parts: list[str] = []
+    result = None
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def pump():
+        try:
+            async for msg in query(prompt=prompt, options=options):
+                await queue.put(("msg", msg))
+        except Exception as e:  # engine failures (not signed in, limits, CLI missing)
+            await queue.put(("error", e))
+        finally:
+            await queue.put(("end", None))
+
+    task = asyncio.create_task(pump())
+    try:
+        while True:
+            # interleave tool events (from the tools) with engine messages
+            while not run.events.empty():
+                yield run.events.get_nowait()
+            try:
+                kind, payload = await asyncio.wait_for(queue.get(), timeout=0.25)
+            except asyncio.TimeoutError:
+                continue
+            if kind == "end":
+                break
+            if kind == "error":
+                yield {"type": "error", "text": f"Engine error: {payload}"}
+                continue
+            msg = payload
+            if isinstance(msg, AssistantMessage):
+                for block in msg.content:
+                    if isinstance(block, TextBlock) and block.text.strip():
+                        text_parts.append(block.text)
+                        yield {"type": "text", "text": block.text}
+            elif isinstance(msg, ResultMessage):
+                result = msg
+        while not run.events.empty():
+            yield run.events.get_nowait()
+    finally:
+        task.cancel()
+
+    answer = (result.result if result is not None and result.result else "") or (text_parts[-1] if text_parts else "")
+    rec = run.record()
+    rec["memory_proposals"] = run.memory
+    if voice:
+        rec["voice"] = {"id": voice["id"], "name": voice["name"], "works": len(run.voice_keys)}
+    rec.update({"depth": depth, "language": language, "scope": scope, "length": length,
+                "duration_s": round(time.time() - started, 1)})
+    if result is not None:
+        rec.update({"num_turns": result.num_turns, "usage": result.usage, "is_error": result.is_error,
+                    "stop": result.subtype})
+        if result.is_error and not answer:
+            yield {"type": "error", "text": f"The engine stopped: {result.subtype}. {result.result or ''}".strip()}
+    yield {"type": "done", "answer": answer, "run": rec}
+
+
+def _clean_title(text: str) -> str:
+    # Quotes and punctuation go, but an apostrophe inside a word stays: "Goffman's sociology".
+    words = [w.strip("\"'“”‘’«».:;!?*#`,") for w in re.sub(r"[\"“”«»:;!?*#`]", " ", text or "").split()]
+    return " ".join([w for w in words if w][:3])[:40]
+
+
+def fallback_title(question: str) -> str:
+    stop = {"the", "a", "an", "of", "in", "on", "and", "or", "to", "is", "are", "what", "how", "why", "does",
+            "do", "let's", "lets", "let", "us", "we", "talk", "discuss", "with", "for", "from", "that", "this", "about", "can", "you", "me", "tell", "explain", "please", "i", "my"}
+    words = [w for w in re.sub(r"[^\w\s'-]", " ", question).split() if w.lower() not in stop]
+    return " ".join(w[:1].upper() + w[1:] for w in words[:3]) or "New conversation"
+
+
+async def make_title(settings, messages: list[dict]) -> str:
+    """Topic of the whole conversation in at most three words (re-done after each answer)."""
+    if os.environ.get("RC_FAKE_ENGINE") == "1" or not settings["auto_titles"]:
+        first = next((m["content"] for m in messages if m["role"] == "user"), "")
+        return fallback_title(first)
+    from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+    convo = "\n\n".join(f"{'Researcher' if m['role'] == 'user' else 'Assistant'}: {m['content'][:800]}"
+                         for m in messages[-8:])
+    options = ClaudeAgentOptions(
+        system_prompt=("Name the topic of the conversation you are given in one to three words, in the language "
+                       "of the conversation. Reply with the words only: no quotes, no punctuation."),
+        tools=[], setting_sources=[], max_turns=1, model=settings["title_model"] or None,
+        cli_path=settings.claude_cli, cwd=str(Path(settings["data_dir"]) / "engine"))
+    result = None
+    async for m in query(prompt=convo, options=options):
+        if isinstance(m, ResultMessage):
+            result = m
+    return _clean_title(result.result if result is not None and not result.is_error else "")
+
+
+async def draft_profile(settings, library: Library, voice: dict) -> str:
+    """A first profile of a voice, written from its own works (the researcher then edits it)."""
+    name, items = voice["name"], voice.get("manifest", {})
+    if os.environ.get("RC_FAKE_ENGINE") == "1":
+        return (f"# {name}\n\n(Test engine: a template, not drawn from the texts.)\n\n## Concepts\n- …\n\n"
+                "## Style\n- …\n\n## Moves\n- …\n\n## Periods\n- …\n\n## Speaking rules\n- …\n")
+    from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+    run = ResearchRun(library, list(items), items, {"searches": 14, "max_turns": 40})
+    titles = "\n".join(f"- [{k}] {v.get('authors')} ({v.get('year')}). {v.get('title')}" for k, v in list(items.items())[:80])
+    system = f"""You prepare a working profile of {name} for a research tool that will later answer "in {name}'s voice". Read a spread of passages from the works below (different periods and genres) with the library tools, then write the profile in Markdown with these sections:
+# {name}
+One line: who, which works this profile rests on (originals or translations, with translators if known).
+## Concepts — 6 to 12 key concepts, each with a definition in your own words and locators [ITEMKEY p. N].
+## Style — vocabulary, sentence and paragraph patterns, tone, register, how examples are used; describe, with locators, don't quote.
+## Moves — characteristic ways of arguing (e.g. reversals, distinctions, lists of cases), with locators.
+## Periods — how the work changes over time, if it does.
+## Speaking rules — practical guidance for writing in this manner without caricature (e.g. when to say "we").
+Rules: paraphrase; quotations at most eight words and only for coined terms, always with a locator; never copy passages. Output only the Markdown.
+
+Works:
+{titles}"""
+    options = ClaudeAgentOptions(system_prompt=system, mcp_servers={"library": build_tools(run)}, tools=[],
+                                 allowed_tools=["mcp__library__*"], setting_sources=[], max_turns=40,
+                                 model=settings["model"] or None, cli_path=settings.claude_cli,
+                                 cwd=str(Path(settings["data_dir"]) / "engine"))
+    result, last = None, ""
+    async for m in query(prompt=f"Write the profile of {name}.", options=options):
+        if isinstance(m, ResultMessage):
+            result = m
+    return (result.result if result is not None and result.result else last).strip()
+
+
+async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
+    """Deterministic stand-in for tests and UI checks (RC_FAKE_ENGINE=1): no Claude usage."""
+    started = time.time()
+    res = await run.search_library({"query": question, "limit": 3})
+    while not run.events.empty():
+        yield run.events.get_nowait()
+    body = res["content"][0]["text"]
+    keys = re.findall(r"^\[([A-Z0-9]{8})\]", body, re.M)
+    answer = ("(Test engine: no model was called.) Passages found for the question: "
+              + ", ".join(f"[{k}]" for k in keys) if keys else "(Test engine) Nothing found in scope.")
+    if run.voice_keys:
+        answer = f"(Test engine, speaking as a voice built from {len(run.voice_keys)} works.) I would answer this in my own manner."
+    if run.notes_on:
+        await run.search_notes({"query": question})
+        while not run.events.empty():
+            yield run.events.get_nowait()
+        if run.notes:
+            n = next(iter(run.notes.values()))
+            answer += f" Your note [[{n['title']}]] bears on this."
+    if "remember" in question.lower():
+        await run.propose_memory({"provenance": "user_interpretation", "text": question, "researcher_asked": True})
+    elif "?" in question:
+        await run.propose_memory({"provenance": "open_question", "text": question})
+    while not run.events.empty():
+        yield run.events.get_nowait()
+    yield {"type": "text", "text": answer}
+    rec = run.record()
+    rec["memory_proposals"] = run.memory
+    rec.update({"depth": "fast", "language": "standard", "scope": "workspace" if run.scope_keys is not None else "library",
+                "duration_s": round(time.time() - started, 1)})
+    yield {"type": "done", "answer": answer, "run": rec}

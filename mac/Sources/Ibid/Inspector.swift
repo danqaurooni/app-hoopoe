@@ -1,0 +1,155 @@
+import AppKit
+import SwiftUI
+
+/// The right pane, one list: Scope · Collections · Persistent instructions · Attachments · Other conversations · Memory.
+/// Empty sections show only their heading (with +). Citations live in the sources palette (⌘R).
+struct Inspector: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage("env.instructions") private var instructionsOpen = true
+    @AppStorage("env.attachments") private var attachmentsOpen = true
+    @AppStorage("env.others") private var othersOpen = true
+    @AppStorage("env.memory") private var memoryOpen = true
+
+    var body: some View {
+        let instructions = model.env.filter { $0.type == "prompt" }
+        let attachments = model.env.filter { $0.type == "file" || $0.type == "note" }
+        let others = model.env.filter { $0.type == "conversation" }
+        let collections = model.env.filter { $0.type == "collection" || ($0.type == "context" && model.contexts.contains { c in c.id == $0.id }) }
+        let memory = model.memory.filter { $0.state != "archived" }
+        List {
+            Section("Scope") {
+                ForEach([Attachment.library, .web, .vault], id: \.key) { a in
+                    let l = model.label(a)
+                    Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
+                        Label { VStack(alignment: .leading, spacing: 1) { Text(l.title); Text(l.sub).font(.caption).foregroundStyle(.secondary) } } icon: { Image(systemName: l.symbol) }
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                }
+            }
+            Section {
+                ForEach(collections, id: \.key) { a in AttachmentRow(a: a) }
+            } header: { header("Collections", collections.count) { model.palette = .collections } }
+            Section(isExpanded: open($instructionsOpen, instructions)) {
+                ForEach(instructions, id: \.key) { a in AttachmentRow(a: a) }
+            } header: { header("Persistent instructions", instructions.count) { model.palette = .environment("instructions") } }
+            Section(isExpanded: open($attachmentsOpen, attachments)) {
+                ForEach(attachments, id: \.key) { a in AttachmentRow(a: a) }
+            } header: { header("Attachments", attachments.count) { model.palette = .environment("attachments") } }
+            Section(isExpanded: open($othersOpen, others)) {
+                ForEach(others, id: \.key) { a in AttachmentRow(a: a) }
+            } header: { header("Other conversations", others.count) { model.palette = .environment("others") } }
+            if !memory.isEmpty {
+                Section(isExpanded: $memoryOpen) {
+                    ForEach(memory) { m in MemoryRow(m: m) }
+                } header: { Text("Memory \(memory.count)") }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    /// An empty section stays closed; one with items opens and closes as the reader left it.
+    private func open(_ stored: Binding<Bool>, _ items: [Attachment]) -> Binding<Bool> {
+        Binding(get: { !items.isEmpty && stored.wrappedValue }, set: { if !items.isEmpty { stored.wrappedValue = $0 } })
+    }
+
+    private func header(_ title: String, _ n: Int, add: @escaping () -> Void) -> some View {
+        HStack {
+            Text(n > 0 ? "\(title) \(n)" : title)
+            Spacer()
+            Button(action: add) { Image(systemName: "plus") }
+                .buttonStyle(.borderless)
+                .help("Add")
+        }
+    }
+}
+
+/// One attached thing; ⋯ on hover (or right-click) for what can be done with it.
+struct AttachmentRow: View {
+    @Environment(AppModel.self) private var model
+    let a: Attachment
+    @Local private var hover = false
+
+    var body: some View {
+        let l = model.label(a)
+        HStack(spacing: 8) {
+            Image(systemName: l.symbol).foregroundStyle(.secondary).frame(width: 16)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(l.title).lineLimit(1)
+                if !l.sub.isEmpty { Text(l.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+            Menu { AttachmentActions(a: a) } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .opacity(hover ? 1 : 0)
+                .help("More")
+        }
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .contextMenu { AttachmentActions(a: a) }
+    }
+}
+
+struct AttachmentActions: View {
+    @Environment(AppModel.self) private var model
+    let a: Attachment
+
+    var body: some View {
+        switch a.type {
+        case "context":
+            if let id = a.id {
+                Button("Edit Sources…") { model.palette = .sources(id) }
+                Button("Rename…") { model.renameContext(id) }
+            }
+        case "collection":
+            Button("Show Its Items…") { model.palette = .sources(nil); model.pendingQuery = "/collection: \(a.id ?? "")" }
+        case "prompt":
+            if let id = a.id, let p = model.prompts.first(where: { $0.id == id }) {
+                Button("Edit…") { model.instructionDraft = InstructionDraft(existingID: p.id, name: p.name, body: p.body) }
+            }
+        case "conversation":
+            if let id = a.id { Button("Open It") { model.open(id) } }
+        case "note":
+            if let t = a.title { Button("Open in Obsidian") { model.openNotePath(a.path ?? "", title: t) } }
+        default:
+            EmptyView()
+        }
+        Divider()
+        Button("Remove from This Conversation") { model.remove(a) }
+    }
+}
+
+struct MemoryRow: View {
+    @Environment(AppModel.self) private var model
+    let m: MemoryEntry
+    @Local private var hover = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
+                if m.state == "proposed" || m.pinned {
+                    HStack(spacing: 6) {
+                        if m.state == "proposed" { Text("To review").font(.caption2).foregroundStyle(.orange) }
+                        if m.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary) }
+                    }
+                }
+                Text(m.text).font(.callout).textSelection(.enabled)
+            }
+            Spacer(minLength: 0)
+            Menu {
+                if m.state == "proposed" { Button("Approve") { model.setMemory(m.id, ["state": "approved"]) } }
+                Button(m.pinned ? "Unpin" : "Pin: Always in the Brief") { model.setMemory(m.id, ["pinned": !m.pinned]) }
+                Button("Archive") { model.setMemory(m.id, ["state": "archived"]) }
+                Divider()
+                Button("Delete", role: .destructive) { model.deleteMemory(m.id) }
+            } label: { Image(systemName: "ellipsis") }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .opacity(hover ? 1 : 0)
+        }
+        .onHover { hover = $0 }
+    }
+}
