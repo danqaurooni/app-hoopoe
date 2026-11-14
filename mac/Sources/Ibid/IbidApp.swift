@@ -245,7 +245,7 @@ struct PaneHeader: View {
             Spacer(minLength: 8)
             // On: bright, on a light tile. Off: dimmed.
             Button { model.showInspector.toggle() } label: {
-                Image(systemName: "globe")
+                Image(systemName: "sidebar.right")
                     .foregroundStyle(model.showInspector ? Color.primary : Color.secondary)
                     .frame(width: 28, height: 24)
                     .background(model.showInspector ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))

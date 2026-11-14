@@ -339,7 +339,7 @@ extension AppModel {
             ("New persistent instruction…", "sparkles", { self.instructionDraft = InstructionDraft(name: "", body: newInstructionTemplate); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Dictate", "mic", { self.dictate(); return .close }),
-            ("Show Scope", "globe", { self.showInspector = true; return .close }),
+            ("Show Scope", "sidebar.right", { self.showInspector = true; return .close }),
             ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
             ("Show contexts", "folder", { self.focusSection("contexts"); return .close }),
             ("New voice", "person.wave.2", { self.newVoice(); return .close }),
