@@ -1,0 +1,32 @@
+# Builds the Mac app on GitHub's Mac machines and publishes Ibid-<version>.dmg as a release.
+name: Mac app
+
+on:
+  push:
+    branches: [main]
+    paths: ["mac/**", "ibid/static/icon.svg", ".github/workflows/mac-app.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Ibid.app and the disk image
+        run: bash mac/build-app.sh
+      - name: Keep the disk image with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ibid-dmg
+          path: mac/build/Ibid-*.dmg
+      - name: Publish it as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' mac/Info.plist)
+          gh release delete "v$VER" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "v$VER" mac/build/Ibid-*.dmg --title "Ibid. $VER" \
+            --notes "Drag Ibid. onto Applications. The first time, right-click it and choose Open (it isn't notarized). Ibid.'s server must be installed with install.sh."
