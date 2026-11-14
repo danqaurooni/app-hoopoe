@@ -87,6 +87,13 @@ struct ScopeRow: View {
                 Button(action: edit) { Image(systemName: "pencil") }
                     .buttonStyle(.borderless).help(a.type == "context" ? "Edit its sources" : "Show its items")
             }
+            if a.type == "context", let id = a.id {
+                let changed = model.contexts.first { $0.id == id }?.nChanged ?? 0
+                Button { model.restoreContext(id) } label: { Image(systemName: "arrow.counterclockwise") }
+                    .buttonStyle(.borderless)
+                    .disabled(changed == 0)
+                    .help(changed == 0 ? "Nothing to restore: it has only what its tags bring in" : "Restore: undo the \(changed) item(s) added or removed by hand")
+            }
             Button { model.remove(a) } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless).help("Remove from this conversation")
         }

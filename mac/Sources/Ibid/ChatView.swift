@@ -342,7 +342,7 @@ struct AnswerChip: View {
     }
 }
 
-/// The pictures on the chips. Depth: one square, two, a stack. Length: a line and a half, a paragraph, two paragraphs.
+/// The pictures on the chips. Depth: a square, a stack, a deep stack. Length: a line and a half, a paragraph, two paragraphs.
 /// Language: "ab", "Ab", and the ideogram 術 (art, technique) for technical.
 struct AnswerGlyph: View {
     let key: String
@@ -351,17 +351,9 @@ struct AnswerGlyph: View {
     var body: some View {
         switch key {
         case "depth":
-            let n = value == "fast" ? 1 : value == "standard" ? 2 : 3
-            ZStack {
-                ForEach(0..<n, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 1.5)
-                        .strokeBorder(lineWidth: 1.3)
-                        .background(RoundedRectangle(cornerRadius: 1.5).fill(Surface.middle))
-                        .frame(width: 8, height: 8)
-                        .offset(x: CGFloat(i) * 3 - CGFloat(n - 1) * 1.5, y: CGFloat(n - 1 - i) * 3 - CGFloat(n - 1) * 1.5)
-                }
-            }
-            .frame(width: 16, height: 16)
+            Image(systemName: value == "fast" ? "square" : value == "standard" ? "square.stack" : "square.stack.3d.down.right")
+                .font(.system(size: 13))
+                .frame(width: 18, height: 16)
         case "length":
             let blocks: [[CGFloat]] = value == "sentence" ? [[14, 7]] : value == "paragraph" ? [[14, 14, 14, 8]] : [[14, 14, 8], [14, 14, 6]]
             VStack(alignment: .leading, spacing: 3) {

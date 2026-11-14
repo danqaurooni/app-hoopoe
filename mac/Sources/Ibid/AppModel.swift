@@ -543,6 +543,13 @@ final class AppModel {
         colItems[tag] = (try? await api.get("/api/collections/items?tag=\(tag.urlQuery)", as: [Source].self)) ?? []
     }
 
+    /// Back to what the context's tags bring in: every item added or removed by hand is dropped.
+    func restoreContext(_ wid: String) {
+        let title = contexts.first { $0.id == wid }?.title ?? "this context"
+        guard confirm("Restore “\(title)”?", "Items you added by hand are dropped and items you removed come back.") else { return }
+        Task { await changeSources(wid, ["restore": true]) }
+    }
+
     func changeSources(_ wid: String, _ change: [String: Any]) async {
         guard let api else { return }
         do {

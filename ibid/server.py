@@ -61,6 +61,7 @@ class Sources(BaseModel):
     tags: list[str] | None = None
     add: list[str] = []
     remove: list[str] = []
+    restore: bool = False   # drop every item added or removed by hand: back to what the tags bring in
 
 
 class Ask(BaseModel):
@@ -365,7 +366,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         ws = store.workspace(wid) or _404()
         old = ws["rule"]
         rule = {"tags": body.tags if body.tags is not None else old.get("tags", []),
-                "include": list(old.get("include", [])), "exclude": list(old.get("exclude", []))}
+                "include": [] if body.restore else list(old.get("include", [])),
+                "exclude": [] if body.restore else list(old.get("exclude", []))}
         for k in body.add:
             if k in rule["exclude"]:
                 rule["exclude"].remove(k)
@@ -380,7 +382,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             r = await asyncio.to_thread(refresh_one, ws, rule)
         except LibraryError as e:
             raise HTTPException(502, str(e))
-        log("workspace.sources", workspace=wid, add=len(body.add), remove=len(body.remove), **r)
+        log("workspace.sources", workspace=wid, add=len(body.add), remove=len(body.remove), restore=body.restore, **r)
         return r
 
     @app.get("/api/collections/items")

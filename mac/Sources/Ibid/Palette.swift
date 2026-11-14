@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// One search-and-act sheet for conversations (⌘O), commands (⌘P), sources (⌘R), the environment (⌘E)
-/// and collections. ↑↓ move, ↵ acts, ⇧↑↓ or ⌘-click select several, Esc clears the selection or closes.
+/// One search-and-act sheet for conversations, commands, sources, what a conversation carries, and collections.
+/// ↑↓ move, ↵ acts, ⇧↑↓ or ⌘-click select several, ⌘K shows what can be done, Esc clears the selection or closes.
+/// In a membership list (sources of a context) the boxes show what is in it: Space checks or unchecks, ⌫ unchecks.
 struct PaletteView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -33,7 +34,17 @@ struct PaletteView: View {
                     }
                     .onKeyPress(.space) {
                         guard keyboardMode, items.indices.contains(index), selectable(items[index]) else { return .ignored }
-                        toggle(items[index]); return .handled
+                        if membership { flip(targets) } else { toggle(items[index]) }
+                        return .handled
+                    }
+                    // ⌫ unchecks (removes) — from the list, or with ⌘ from anywhere; in the search text it still deletes text.
+                    .onKeyPress(keys: [.delete]) { press in
+                        guard membership, keyboardMode || query.isEmpty || press.modifiers.contains(.command), !targets.isEmpty else { return .ignored }
+                        setChecked(targets, false); return .handled
+                    }
+                    .onKeyPress(KeyEquivalent("k"), phases: .down) { press in
+                        guard press.modifiers.contains(.command) else { return .ignored }
+                        showActionMenu(); return .handled
                     }
                     .onKeyPress(.escape) {
                         if !picked.isEmpty { picked = [:]; return .handled }
@@ -51,7 +62,8 @@ struct PaletteView: View {
                                 Text(it.section).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                     .padding(.horizontal, 10).padding(.top, i == 0 ? 4 : 10).padding(.bottom, 3)
                             }
-                            PalRow(item: it, on: i == index, picked: picked[it.selKey] != nil, selectable: selectable(it))
+                            PalRow(item: it, on: i == index, picked: picked[it.selKey] != nil, selectable: selectable(it), membership: membership,
+                                   flip: { setChecked([it], !it.checked) })
                                 .id(it.id)
                                 .contentShape(Rectangle())
                                 .onTapGesture {
@@ -98,17 +110,44 @@ struct PaletteView: View {
         .onChange(of: query) { keyboardMode = false; refresh(debounce: true) }
     }
 
-    private func selectable(_ it: PalItem) -> Bool { spec?.many != nil && !it.selKey.isEmpty }
+    private func selectable(_ it: PalItem) -> Bool { (spec?.many != nil || membership) && !it.selKey.isEmpty }
+    private var membership: Bool { spec?.setChecked != nil }
 
-    private var hint: String {
-        if !picked.isEmpty { return "\(picked.count) selected · Esc clears · right-click for more" }
-        return spec?.many != nil ? "Click or Space checks · ⌘-click keeps others · ⇧↑↓ extends · double-click opens" : "Right-click for more"
+    /// The selected items, or the highlighted one when nothing is selected.
+    private var targets: [PalItem] {
+        if !picked.isEmpty { return Array(picked.values) }
+        return items.indices.contains(index) && !items[index].selKey.isEmpty ? [items[index]] : []
     }
 
-    /// What ↵ does: act on the checked items when there are any, else on the highlighted one.
+    private var hint: String {
+        if membership {
+            return (picked.isEmpty ? "" : "\(picked.count) selected · ") + "Space checks or unchecks · ⌫ removes · ↵ opens · ⌘K more"
+        }
+        if !picked.isEmpty { return "\(picked.count) selected · Esc clears · ⌘K more" }
+        return spec?.many != nil ? "Click or Space checks · ⌘-click keeps others · ⇧↑↓ extends · ⌘K more" : "⌘K more"
+    }
+
+    /// What ↵ does. In a membership list: the highlighted item's first action (open it), never adding or removing.
+    /// Elsewhere: act on the checked items when there are any, else on the highlighted one.
     private var actions: [PalAction] {
+        if membership { return items.indices.contains(index) ? items[index].actions : [] }
         if !picked.isEmpty, let many = spec?.many { return many(Array(picked.values)) }
         return items.indices.contains(index) ? items[index].actions : []
+    }
+
+    private func setChecked(_ list: [PalItem], _ on: Bool) {
+        guard let set = spec?.setChecked else { return }
+        let change = list.filter { $0.checked != on }
+        guard !change.isEmpty else { return }
+        Task { await set(change, on); spec = model.paletteSpec(kind); refresh(debounce: false); focused = true }
+    }
+    /// Space: if every target is checked, uncheck them all; otherwise check them all.
+    private func flip(_ list: [PalItem]) { setChecked(list, !list.allSatisfy(\.checked)) }
+
+    /// ⌘K: what can be done with the selection, as a menu (↑↓ and ↵ work in it).
+    private func showActionMenu() {
+        let acts = targets.count > 1 ? (spec?.many?(targets) ?? []) : (targets.first ?? (items.indices.contains(index) ? items[index] : nil))?.actions ?? []
+        ActionMenu.show(acts) { perform($0) }
     }
     private func contextActions(_ it: PalItem) -> [PalAction] {
         if picked[it.selKey] != nil, picked.count > 1, let many = spec?.many { return many(Array(picked.values)) }
@@ -125,9 +164,9 @@ struct PaletteView: View {
             guard !Task.isCancelled else { return }
             items = result
             index = min(index, max(0, result.count - 1))
-            // Keep what was checked, with fresh copies of the items that are still listed.
+            // Keep the selection, with fresh copies, for the items still listed; ones no longer listed drop out of it.
             var fresh: [String: PalItem] = [:]
-            for (k, v) in picked { fresh[k] = result.first { $0.selKey == k } ?? v }
+            for k in picked.keys { if let it = result.first(where: { $0.selKey == k }) { fresh[k] = it } }
             picked = fresh
         }
     }
@@ -149,6 +188,10 @@ struct PaletteView: View {
         index = i
         let it = items[i]
         guard selectable(it) else { perform(it.actions.first); return }
+        if membership && NSEvent.modifierFlags.contains(.shift), let anchor = items.firstIndex(where: { picked[$0.selKey] != nil }) {
+            for j in min(anchor, i)...max(anchor, i) where selectable(items[j]) { picked[items[j].selKey] = items[j] }
+            return
+        }
         if NSEvent.modifierFlags.contains(.command) { toggle(it); return }
         if picked.count == 1, picked[it.selKey] != nil { picked = [:] } else { picked = [it.selKey: it] }
     }
@@ -159,7 +202,7 @@ struct PaletteView: View {
         guard let a else { return }
         Task {
             switch await a.run() {
-            case .keep: spec = model.paletteSpec(kind); refresh(debounce: false); focused = true
+            case .keep: picked = [:]; spec = model.paletteSpec(kind); refresh(debounce: false); focused = true
             case .close: dismiss()
             case .handled: break
             }
@@ -173,10 +216,20 @@ struct PalRow: View {
     let on: Bool
     let picked: Bool
     let selectable: Bool
+    var membership = false
+    var flip: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 10) {
-            if selectable {
+            if membership {
+                // The box is membership: checked = in it. Click it to add or remove; click the row to select.
+                Button(action: flip) {
+                    Image(systemName: item.checked ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(item.checked ? model.accent : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help(item.checked ? "Remove" : "Add")
+            } else if selectable {
                 Image(systemName: picked ? "checkmark.square.fill" : "square")
                     .foregroundStyle(picked ? model.accent : .secondary)
             }
@@ -187,7 +240,7 @@ struct PalRow: View {
             }
             Spacer(minLength: 8)
             if !item.accessory.isEmpty { Text(item.accessory).font(.caption).foregroundStyle(.secondary) }
-            if item.checked { Image(systemName: "checkmark").foregroundStyle(model.accent) }
+            if item.checked && !membership { Image(systemName: "checkmark").foregroundStyle(model.accent) }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(on ? Color.primary.opacity(0.08) : picked ? model.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7))
@@ -432,7 +485,9 @@ extension AppModel {
         func item(_ s: Source, _ section: String) -> PalItem {
             let inside = members().contains(s.key)
             let attached = inside || inConversation().contains(s.key)
-            var acts: [PalAction] = []
+            // Opening comes first, so ↵ opens; adding and removing are Space, ⌫ and the box.
+            var acts = [PalAction(label: "Open the PDF", symbol: "doc.richtext") { self.openPDF(s.key); return .handled },
+                        PalAction(label: "Show in Zotero", symbol: "arrow.up.forward.app") { self.showInZotero(s.key); return .handled }]
             if let t = target {
                 acts.append(PalAction(label: inside ? "Remove from \(where_)" : "Add to \(where_)", symbol: inside ? "minus" : "plus") {
                     await self.changeSources(t, inside ? ["remove": [s.key]] : ["add": [s.key]]); return .keep
@@ -440,11 +495,6 @@ extension AppModel {
             } else if !attached {
                 acts.append(PalAction(label: "Add to this conversation", symbol: "plus") { await self.addSources([s.key]); return .keep })
             }
-            acts += [PalAction(label: "Open the PDF", symbol: "doc.richtext") { self.openPDF(s.key); return .handled },
-                     PalAction(label: "Show in Zotero", symbol: "arrow.up.forward.app") { self.showInZotero(s.key); return .handled },
-                     PalAction(label: "Copy item key", symbol: "doc.on.doc") {
-                         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s.key, forType: .string); return .handled
-                     }]
             let pages = s.pages.isEmpty ? "" : "p. " + s.pages.joined(separator: ", ")
             return PalItem(id: section + "|" + s.key, section: section, symbol: "book.closed", title: s.line,
                            sub: [s.via == "tag" ? "via collection" : "", pages].filter { !$0.isEmpty }.joined(separator: " · "),
@@ -489,10 +539,42 @@ extension AppModel {
                 })
             }
             if rem.count < add.count { acts.reverse() }
-            acts.append(PalAction(label: "Copy \(n(keys))' keys", symbol: "doc.on.doc") {
-                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(keys.joined(separator: " "), forType: .string); return .handled
+            acts.append(PalAction(label: "Open \(keys.count == 1 ? "the PDF" : "the \(keys.count) PDFs")", symbol: "doc.richtext") {
+                for k in keys { self.openPDF(k) }; return .handled
             })
             return acts
+        }, setChecked: { items, on in
+            let keys = items.map(\.selKey)
+            if let t = target {
+                await self.changeSources(t, on ? ["add": keys] : ["remove": keys])
+            } else if on {
+                await self.addSources(keys)
+            } else {
+                self.notify("These come from a collection in Scope. Remove the collection there, or edit it.", .warn)
+            }
         }, empty: { q in q.isEmpty ? "Type to search your library. Narrow it with /author: /year: /title: /collection: /type:, e.g. “/author: guattari /year: 1980”." : "No items match “\(q)”." })
+    }
+}
+
+/// ⌘K: a menu of actions at the middle of the frontmost window. ↑↓ and ↵ work in it; Esc closes it.
+@MainActor enum ActionMenu {
+    private final class Target: NSObject {
+        let fire: (Int) -> Void
+        init(_ fire: @escaping (Int) -> Void) { self.fire = fire }
+        @objc func run(_ sender: NSMenuItem) { fire(sender.tag) }
+    }
+    static func show(_ actions: [PalAction], perform: @escaping (PalAction) -> Void) {
+        guard !actions.isEmpty, let view = NSApp.keyWindow?.contentView else { return }
+        let target = Target { i in if actions.indices.contains(i) { perform(actions[i]) } }
+        let menu = NSMenu()
+        for (i, a) in actions.enumerated() {
+            let item = NSMenuItem(title: a.label, action: #selector(Target.run(_:)), keyEquivalent: "")
+            item.target = target
+            item.tag = i
+            item.image = NSImage(systemSymbolName: a.symbol, accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: menu.items.first, at: NSPoint(x: view.bounds.midX - 120, y: view.bounds.midY + 60), in: view)
+        withExtendedLifetime(target) {}
     }
 }

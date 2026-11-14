@@ -127,13 +127,15 @@ struct ContextSet: Decodable, Identifiable, Hashable {
     var title: String
     var tags: [String]
     var nItems: Int
-    enum CodingKeys: String, CodingKey { case id, title, tags, n_items }
+    var nChanged: Int   // items added or removed by hand
+    enum CodingKeys: String, CodingKey { case id, title, tags, n_items, n_added, n_removed }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         title = (try? c.decode(String.self, forKey: .title)) ?? "Context"
         tags = c.flexStrings(.tags)
         nItems = Int(c.flexDouble(.n_items) ?? 0)
+        nChanged = Int(c.flexDouble(.n_added) ?? 0) + Int(c.flexDouble(.n_removed) ?? 0)
     }
 }
 
@@ -386,5 +388,7 @@ struct PalSpec {
     var scope: String = ""
     var search: @MainActor (String) async -> [PalItem]
     var many: (@MainActor ([PalItem]) -> [PalAction])? = nil
+    /// Set: the boxes show membership (checked = in it). Space checks or unchecks, ⌫ unchecks, ↵ runs the first action.
+    var setChecked: (@MainActor ([PalItem], Bool) async -> Void)? = nil
     var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet." : "Nothing matches “\(q)”." }
 }
