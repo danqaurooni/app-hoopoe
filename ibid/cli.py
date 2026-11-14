@@ -11,6 +11,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -173,7 +174,7 @@ REPO = "danqaurooni/ibid"
 SRC = Path.home() / ".local" / "share" / "ibid" / "src"
 
 
-def update(app: bool = True) -> int:
+def update(app: bool = True, server: bool = True) -> int:
     """Brings Ibid. up to date from GitHub: the server (this command and its code) and the Mac app."""
     import signal
     import tempfile
@@ -188,31 +189,43 @@ def update(app: bool = True) -> int:
     subprocess.run([gh, "auth", "setup-git"], capture_output=True)  # lets git use gh's sign-in
     before = __version__
     # 1. The server: a clone of the repository, refreshed, then installed as usual.
-    if (SRC / ".git").exists():
+    if not server:
+        pass
+    elif (SRC / ".git").exists():
         r = subprocess.run(["git", "-C", str(SRC), "pull", "--ff-only", "-q"])
     else:
         SRC.parent.mkdir(parents=True, exist_ok=True)
         r = subprocess.run([gh, "repo", "clone", REPO, str(SRC), "--", "-q"])
-    if r.returncode != 0:
-        print(f"Couldn't fetch {REPO} from GitHub (see above).")
-        return 1
-    # A running server keeps the old code; stop it (the Mac app starts the new one when it opens).
-    info = Path.home() / ".config" / "ibid" / "server.json"
-    try:
-        os.kill(json.loads(info.read_text())["pid"], signal.SIGTERM)
-        print("Stopped the running server.")
-    except (OSError, ValueError, KeyError):
-        pass
-    if subprocess.run(["bash", str(SRC / "install.sh")], cwd=SRC).returncode != 0:
-        print("The server's install failed (see above).")
-        return 1
-    new = re.search(r'version = "([^"]+)"', (SRC / "pyproject.toml").read_text())
-    print(f"Server: {before} → {new.group(1) if new else '?'}")
+    if server:
+        if r.returncode != 0:
+            print(f"Couldn't fetch {REPO} from GitHub (see above).")
+            return 1
+        # A running server keeps the old code; stop it (the Mac app starts the new one when it opens).
+        info = Path.home() / ".config" / "ibid" / "server.json"
+        try:
+            os.kill(json.loads(info.read_text())["pid"], signal.SIGTERM)
+            print("Stopped the running server.")
+        except (OSError, ValueError, KeyError):
+            pass
+        if subprocess.run(["bash", str(SRC / "install.sh")], cwd=SRC).returncode != 0:
+            print("The server's install failed (see above).")
+            return 1
+        new = re.search(r'version = "([^"]+)"', (SRC / "pyproject.toml").read_text())
+        print(f"Server: {before} → {new.group(1) if new else '?'}")
     # 2. The Mac app: the newest disk image from the repository's releases, copied into /Applications.
     if app and sys.platform == "darwin":
         with tempfile.TemporaryDirectory() as tmp:
-            if subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Ibid-*.dmg", "--dir", tmp, "--clobber"]).returncode != 0:
-                print("Couldn't download the Mac app (see above). The server is updated.")
+            # GitHub's API sometimes times out on a slow connection: try a few times before giving up.
+            for attempt in range(1, 5):
+                ok = subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Ibid-*.dmg", "--dir", tmp, "--clobber"]).returncode == 0
+                if ok:
+                    break
+                if attempt < 4:
+                    print(f"Download failed; trying again ({attempt + 1} of 4)…")
+                    time.sleep(5 * attempt)
+            if not ok:
+                print("Couldn't download the Mac app (see above)." + (" The server is updated." if server else "")
+                      + "\nTry again with:  ibid update --app-only")
                 return 1
             dmg = next(Path(tmp).glob("Ibid-*.dmg"))
             mnt = Path(tmp) / "mnt"
@@ -250,6 +263,7 @@ def main(argv=None) -> int:
     sub.add_parser("rebuild-cache", help="rebuild the local database from the synced records")
     u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
+    u.add_argument("--app-only", action="store_true", help="only download and install the Mac app")
     args = ap.parse_args(argv)
     settings = Settings()
     if args.cmd == "serve":
@@ -260,7 +274,7 @@ def main(argv=None) -> int:
         return asyncio.run(ask(settings, args.workspace, args.question, args.depth, args.language, args.scope,
                                  args.length))
     elif args.cmd == "update":
-        return update(app=not args.server_only)
+        return update(app=not args.server_only, server=not args.app_only)
     elif args.cmd == "rebuild-cache":
         from .records import Store
         n = Store(settings["data_dir"], settings["sync_dir"]).rebuild()
