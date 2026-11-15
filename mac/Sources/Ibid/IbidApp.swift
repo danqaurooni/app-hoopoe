@@ -79,12 +79,15 @@ struct IbidCommands: Commands {
         }
         CommandMenu("Conversation") {
             // Change these in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts, by their names.
-            Button("Read Earlier Messages") {
-                if !Transcript.shared.move(-1, in: NSApp.keyWindow) { NSSound.beep() }
-            }.keyboardShortcut(.upArrow, modifiers: .control)
-            Button("Read Later Messages") {
-                if !Transcript.shared.move(1, in: NSApp.keyWindow) { model.focusAsk += 1 }
-            }.keyboardShortcut(.downArrow, modifiers: .control)
+            // ⌃ + arrows move between the parts of the window (handled in RootView, so they work everywhere).
+            Button("Go Up: the Conversation, or an Earlier Message") { _ = model.moveFocus("up", window: NSApp.keyWindow) }
+                .keyboardShortcut(.upArrow, modifiers: .control)
+            Button("Go Down: a Later Message, or the Question Box") { _ = model.moveFocus("down", window: NSApp.keyWindow) }
+                .keyboardShortcut(.downArrow, modifiers: .control)
+            Button("Go Left: the Sidebar") { _ = model.moveFocus("left", window: NSApp.keyWindow) }
+                .keyboardShortcut(.leftArrow, modifiers: .control)
+            Button("Go Right: the Right Pane") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
+                .keyboardShortcut(.rightArrow, modifiers: .control)
             Divider()
             Button("Add Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
             Button("Add Context…") { model.palette = .collections }
@@ -171,6 +174,11 @@ struct RootView: View {
                     if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK") { return e }
                     if model.escape() { return nil }
                     return e
+                }
+                // ⌃ + arrow: to the part of the window in that direction (sidebar, conversation, question box, right pane).
+                if mods == .control, [123, 124, 125, 126].contains(e.keyCode), !sheetOpen, !(NSApp.keyWindow is NSPanel) {
+                    let dir = [123: "left", 124: "right", 125: "down", 126: "up"][Int(e.keyCode)] ?? ""
+                    if model.moveFocus(dir, window: NSApp.keyWindow) { return nil }
                 }
                 // ⌃Tab, ⌃⇧Tab: the next or previous row of the sidebar.
                 if e.keyCode == 48, mods == .control || mods == [.control, .shift], !sheetOpen, model.settingsTab == nil {

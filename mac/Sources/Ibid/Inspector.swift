@@ -6,6 +6,7 @@ import SwiftUI
 struct Inspector: View {
     @Environment(AppModel.self) private var model
     @AppStorage("scope.files") private var filesOpen = true
+    @FocusState private var focused: Bool
 
     var body: some View {
         let files = model.env.filter { $0.type == "file" || $0.type == "note" }
@@ -49,6 +50,12 @@ struct Inspector: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Surface.pane)
+        // The pane can hold the keyboard (⌃→ from anywhere): ↑↓ scroll it.
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onChange(of: model.focusInspector) { focused = true }
+        .onChange(of: focused) { _, f in model.inspectorFocused = f }
     }
 }
 

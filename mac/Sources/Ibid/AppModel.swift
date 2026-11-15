@@ -69,6 +69,12 @@ final class AppModel {
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
     var vaultReady = false             // Obsidian's command line answers and knows a vault
+    /// Which part of the window has the keyboard: ⌃ and an arrow move between them.
+    enum Region { case sidebar, transcript, composer, inspector }
+    var composerFocused = false
+    var sidebarFocused = false
+    var inspectorFocused = false
+    var focusInspector = 0
     var voiceSearches = 40             // library searches per round when drafting a voice's profile
     var explanation: Explanation? = nil  // ELI15 on a selected passage, shown in the right pane
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
@@ -299,6 +305,7 @@ final class AppModel {
     func newConversation(record: Bool = true) {
         if record { remember(.conversation(nil)) }
         currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []
+        Transcript.shared.forget()
         screen = .chat; trashMode = false
         focusAsk += 1
     }
@@ -732,6 +739,25 @@ final class AppModel {
     func setVoiceSearches(_ n: Int) {
         voiceSearches = n
         Task { try? await api?.call("/api/appearance", body: ["voice_searches": n]) }
+    }
+
+    /// ⌃ + arrow: the part of the window in that direction. Left: the sidebar. Right: the right pane (opened if
+    /// closed). Up from the question box: the conversation, back where you were in it. Down: the question box.
+    /// Within the conversation, ⌃↑ ⌃↓ move between messages; ⌃↓ after the last one goes to the question box.
+    func moveFocus(_ dir: String, window: NSWindow?) -> Bool {
+        let here: Region = composerFocused ? .composer : sidebarFocused ? .sidebar : inspectorFocused ? .inspector
+            : (window?.firstResponder is TranscriptTextView ? .transcript : .composer)
+        switch (here, dir) {
+        case (.transcript, "up"): if !Transcript.shared.move(-1, in: window) { NSSound.beep() }
+        case (.transcript, "down"): if !Transcript.shared.move(1, in: window) { focusAsk += 1 }
+        case (.composer, "up"), (.sidebar, "right"), (.inspector, "left"):
+            if screen != .chat || messages.isEmpty || !Transcript.shared.enter(window) { focusAsk += 1 }
+        case (.sidebar, "down"), (.inspector, "down"): focusAsk += 1
+        case (_, "left"): focusSidebar += 1
+        case (_, "right"): showInspector = true; focusInspector += 1
+        default: return false
+        }
+        return true
     }
 
     /// Quote: the passage goes into the question box as a quotation, and the box gets the keyboard.

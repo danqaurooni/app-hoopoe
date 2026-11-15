@@ -101,7 +101,26 @@ struct LinkText: NSViewRepresentable {
     static let shared = Transcript()
     private var views: [Int: WeakView] = [:]
     private struct WeakView { weak var view: NSTextView? }
+    private var last: (index: Int, range: NSRange)?   // where the keyboard was in the conversation
     func register(_ tv: NSTextView, at i: Int) { if i >= 0 { views[i] = WeakView(view: tv) } }
+    /// Remembered as the keyboard leaves a message, so coming back puts the cursor where it was.
+    func remember(_ tv: NSTextView) {
+        if let i = views.first(where: { $0.value.view === tv })?.key { last = (i, tv.selectedRange()) }
+    }
+    func forget() { last = nil }
+
+    /// Back into the conversation: where you were, or the end of the last message.
+    func enter(_ window: NSWindow?) -> Bool {
+        if let l = last, let tv = views[l.index]?.view, tv.window == window {
+            window?.makeFirstResponder(tv)
+            let len = (tv.string as NSString).length
+            let r = NSRange(location: min(l.range.location, len), length: min(l.range.length, max(0, len - min(l.range.location, len))))
+            tv.setSelectedRange(r)
+            tv.scrollRangeToVisible(r)
+            return true
+        }
+        return move(-1, in: window)
+    }
 
     /// The message to move to from the one with the keyboard (or from the question box: the last one).
     func move(_ d: Int, in window: NSWindow?) -> Bool {
@@ -129,6 +148,10 @@ struct LinkText: NSViewRepresentable {
 final class TranscriptTextView: NSTextView {
     override var shouldDrawInsertionPoint: Bool { true }
     override func becomeFirstResponder() -> Bool { let ok = super.becomeFirstResponder(); needsDisplay = true; return ok }
+    override func resignFirstResponder() -> Bool {
+        MainActor.assumeIsolated { Transcript.shared.remember(self) }
+        return super.resignFirstResponder()
+    }
 }
 
 /// The pop-up over selected text: Copy, Quote, ELI15. It never takes the keyboard from the text.

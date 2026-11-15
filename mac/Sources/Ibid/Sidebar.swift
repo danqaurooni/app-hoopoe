@@ -30,6 +30,7 @@ struct Sidebar: View {
                 .focused($listFocused)
                 .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
                 .onChange(of: model.focusSidebar) { listFocused = true }
+                .onChange(of: listFocused) { _, f in model.sidebarFocused = f }
             NavRow(symbol: "trash", title: "Trash", key: nil, active: model.trashMode) {
                 model.archiveMode = false
                 model.trashMode.toggle()

@@ -232,6 +232,7 @@ struct Composer: View {
             .overlay { SourceToggles() }   // centred under the box, whatever is on either side
         }
         .onChange(of: model.focusAsk) { focused = true }
+        .onChange(of: focused) { _, f in model.composerFocused = f }
         .onAppear { focused = true }
     }
 
