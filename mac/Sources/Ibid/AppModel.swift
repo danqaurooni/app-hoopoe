@@ -68,6 +68,7 @@ final class AppModel {
     let fontSize: CGFloat = 13         // the interface's text
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
+    var citeColor: Color? = nil        // Citation colour; nil: the accent
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
     var iconColor = "#7a2a24"   // "accent" follows the accent colour
     var iconFont = "serif"
@@ -769,7 +770,7 @@ final class AppModel {
     /// Accent colour, colour mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "icon_color", "icon_font"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "cite_color", "icon_color", "icon_font"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -783,6 +784,7 @@ final class AppModel {
         let r = a["response_font"] as? String ?? "match"
         respDesign = r == "match" ? nil : r == "system" ? .default : designs[r]
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
+        citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
         iconColor = a["icon_color"] as? String ?? "#7a2a24"
         iconFont = a["icon_font"] as? String ?? "serif"

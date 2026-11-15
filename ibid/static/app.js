@@ -754,7 +754,22 @@ function applyAccent(hex) {
   document.documentElement.style.setProperty("--on-accent", lum > 0.66 ? "#1d1d1f" : "#ffffff");
   renderSwatches();
 }
+/* the citations' colour: the accent, or a colour of their own */
+function applyCiteColor(c) {
+  S.citeColor = c || "accent";
+  if (S.citeColor === "accent") document.documentElement.style.removeProperty("--cite");
+  else document.documentElement.style.setProperty("--cite", S.citeColor);
+  renderSwatches();
+}
+async function setCiteColor(c) {
+  applyCiteColor(c);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({cite_color: c}), quiet: true}); } catch (e) { errN(e.message); }
+}
 function renderSwatches() {
+  const cc = S.citeColor || "accent";
+  if ($("citeSwatches")) $("citeSwatches").innerHTML = `<button class="sw ${cc === "accent" ? "on" : ""}" data-tip="Match the accent" aria-label="Match the accent" style="background:conic-gradient(var(--accent) 0 50%, transparent 0) , var(--hover)" onclick="setCiteColor('accent')"></button>` +
+    ACCENTS.map(([n, h]) => `<button class="sw ${h === cc ? "on" : ""}" data-tip="${n}" aria-label="${n}" style="background:${h}" onclick="setCiteColor('${h}')"></button>`).join("") +
+    `<label class="chk" style="margin-left:6px">Custom <input type="color" value="${cc === "accent" ? S.accent : cc}" onchange="setCiteColor(this.value)" style="width:28px;height:24px;border:0;background:none;padding:0"></label>`;
   $("swatches").innerHTML = ACCENTS.map(([n, h]) => `<button class="sw ${h === S.accent ? "on" : ""}" data-tip="${n}" aria-label="${n}" style="background:${h}" onclick="setAccent('${h}')"></button>`).join("") +
     `<label class="chk" style="margin-left:6px">Custom <input type="color" value="${S.accent}" onchange="setAccent(this.value)" style="width:28px;height:24px;border:0;background:none;padding:0"></label>`;
 }
@@ -2128,7 +2143,7 @@ function showPeek(a) {
   S.prefs.notices_mode = S.prefs.notices_mode || "minimal";
   applyLayout();
   setupResizers(); paintKeys();
-  try { const a = await api("/api/appearance", {quiet: true}); applyAccent(a.accent); applyNotices(a.notices); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme);
+  try { const a = await api("/api/appearance", {quiet: true}); applyAccent(a.accent); applyNotices(a.notices); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices(); $("voiceSearches").value = a.voice_searches || 40; } catch (e) { applyAccent(S.accent); applyNotices("top-right"); }
   await status(); await Promise.all([loadVoices(), loadContexts(), loadPrompts()]); await loadConvs();
   newConv(); inspTab("env"); renderLeft(); loadUsage(); setInterval(() => loadUsage(), 300000);

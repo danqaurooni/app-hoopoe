@@ -67,6 +67,7 @@ struct MessageRow: View {
                 Spacer(minLength: 80)
                 Text(message.content)
                     .font(responseFont)
+                    .fontDesign(model.respDesign ?? model.fontDesign)
                     .textSelection(.enabled)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(model.accent, in: RoundedRectangle(cornerRadius: 18))
@@ -79,6 +80,8 @@ struct MessageRow: View {
                 }
                 Text(Self.render(message.content))
                     .font(responseFont)
+                    .fontDesign(model.respDesign ?? model.fontDesign)   // nearer than the window's own design, so it wins
+                    .tint(model.citeColor ?? model.accent)              // citations (and note links)
                     .textSelection(.enabled)
                     .lineSpacing(3)
                     .environment(\.openURL, OpenURLAction { url in handle(url) })
