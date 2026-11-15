@@ -84,12 +84,7 @@ struct MessageRow: View {
                          linkColor: model.citeColor ?? model.accent, index: index) { url in
                     if !handle(url) { NSWorkspace.shared.open(url) }
                 }
-                if let run = message.run, !run.sources.isEmpty {
-                    Text("\(run.sources.count) source\(run.sources.count == 1 ? "" : "s")")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .onTapGesture { model.palette = .sources(nil) }
-                        .help("Citations and sources (⌘R)")
-                }
+                if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
             }
             .padding(.trailing, 40)
         }
@@ -439,6 +434,47 @@ struct AnswerGlyph: View {
 }
 
 // MARK: - a cited page
+
+/// Under an answer: the sources it drew on, folded to one line; unfolded, each source with its pages.
+/// A source opens in the preview at its first page.
+struct SourcesList: View {
+    @Environment(AppModel.self) private var model
+    let sources: [Source]
+    @Local private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { withAnimation(.snappy(duration: 0.15)) { open.toggle() } } label: {
+                HStack(spacing: 4) {
+                    Text("Sources (\(sources.count))")
+                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? "Hide the sources" : "The sources this answer drew on")
+            if open {
+                ForEach(sources) { s in
+                    Button {
+                        if let p = s.pages.first { model.citePreview = CitePreview(key: s.key, page: p) } else { model.showInZotero(s.key) }
+                    } label: {
+                        (Text(s.authors.isEmpty ? "—" : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
+                         + Text(s.title).italic() + Text(s.pages.isEmpty ? "" : ", p. " + s.pages.prefix(6).joined(separator: ", ")))
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .help(s.pages.isEmpty ? "Show in Zotero" : "Open at page \(s.pages[0])")
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.top, 2)
+    }
+}
 
 /// A citation's source, opened where it was cited: a PDF at its page (scroll or ←→ through the whole document),
 /// an EPUB at the cited passage (←→ to the passages before and after). One button: open it in Zotero.
