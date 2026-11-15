@@ -231,7 +231,9 @@ struct SourceToggles: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach([Attachment.vault, .library, .web], id: \.key) { a in
-                let off = a.type == "vault" && !model.vaultReady   // nothing to search until a vault is connected
+                // Usable only when it can be reached: a connected vault, Zotero running, an internet connection.
+                let why = a.type == "vault" ? (model.vaultReady ? nil : model.vaultProblem) : model.sourceProblems[a.type]
+                let off = why != nil
                 let on = model.has(a.type) && !off
                 let l = model.label(a)
                 Button { model.toggle(a) } label: {
@@ -246,7 +248,7 @@ struct SourceToggles: View {
                 .buttonStyle(.plain)
                 .disabled(off)
                 .opacity(off ? 0.5 : 1)
-                .help(off ? "\(l.title): \(model.vaultProblem)" : "\(l.title): \(on ? "on" : "off")")
+                .help(off ? "\(l.title): \(why ?? "")" : "\(l.title): \(on ? "on" : "off")")
                 .accessibilityLabel(l.title)
                 .accessibilityValue(on ? "On" : "Off")
                 .accessibilityAddTraits(.isToggle)
@@ -421,17 +423,24 @@ struct AnswerGlyph: View {
 struct CitePreviewView: View {
     @Environment(AppModel.self) private var model
     let cite: CitePreview
+    @Local private var kind: String? = nil       // "pdf", "epub", or nil (no file)
+    @Local private var loaded = false
+    @Local private var passage: String? = nil
 
     var body: some View {
         VStack(spacing: 10) {
             HStack {
                 Text("\(cite.key) · p. \(cite.page)").font(.headline)
                 Spacer()
-                Button("Open PDF") { model.openPDF(cite.key, page: cite.page) }
-                Button("Show in Zotero") { model.showInZotero(cite.key) }
+                Button(kind == "epub" ? "Open EPUB" : "Open PDF") { model.openPDF(cite.key, page: cite.page) }
+                    .disabled(loaded && kind == nil)
+                Button("Show in Zotero") { model.showInZotero(cite.key, page: cite.page) }
+                    .help(kind == "pdf" ? "Opens it in Zotero at page \(cite.page)" : "Opens it in Zotero")
                 Button("Done") { model.citePreview = nil }.keyboardShortcut(.cancelAction)
             }
-            if let url = model.pageImageURL(cite.key, cite.page) {
+            if !loaded {
+                ProgressView().padding(60)
+            } else if kind == "pdf", let url = model.pageImageURL(cite.key, cite.page) {
                 ScrollView {
                     AsyncImage(url: url) { phase in
                         switch phase {
@@ -441,10 +450,28 @@ struct CitePreviewView: View {
                         }
                     }
                 }
+            } else {
+                // An EPUB has no pages to picture: show the text at the citation's place.
+                ScrollView {
+                    Text(passage ?? (kind == nil ? "This item has no PDF or EPUB on this Mac." : "Reading…"))
+                        .font(.system(size: model.respSize, design: model.respDesign ?? model.fontDesign))
+                        .textSelection(.enabled)
+                        .lineSpacing(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
             }
         }
         .padding(16)
         .frame(width: 620, height: 760)
+        .task {
+            kind = await model.itemFile(cite.key, page: cite.page).kind
+            loaded = true
+            if kind != "pdf", let api = model.api,
+               let d = try? await api.json("/api/items/\(cite.key)/passage/\(cite.page)") as? [String: Any] {
+                passage = d["text"] as? String
+            }
+        }
     }
 }
 

@@ -69,6 +69,7 @@ final class AppModel {
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
     var vaultReady = false             // Obsidian's command line answers and knows a vault
+    var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
     var vaultProblem = "Connect a vault first: Settings → Index → Vault."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
@@ -103,6 +104,7 @@ final class AppModel {
         await reloadAll()
         await loadAppearance()
         await loadVaultState()
+        watchSources()
         await refreshStatus()
         await loadUsage()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await refreshStatus() } }
@@ -717,19 +719,25 @@ final class AppModel {
         return order.compactMap { seen[$0] }
     }
 
+    /// An item's file (PDF or EPUB) and the Zotero link that opens it in Zotero's reader, at the page for a PDF.
+    func itemFile(_ key: String, page: String = "") async -> (kind: String?, path: String?, zotero: URL?) {
+        guard let api, let d = try? await api.json("/api/items/\(key)/open?page=\(page.urlQuery)") as? [String: Any] else { return (nil, nil, nil) }
+        return (d["kind"] as? String, d["path"] as? String, (d["zotero"] as? String).flatMap(URL.init(string:)))
+    }
+
     func openPDF(_ key: String, page: String = "") {
         Task {
-            guard let api else { return }
-            do {
-                let data = try await api.data("/api/items/\(key)/pdf")
-                let url = FileManager.default.temporaryDirectory.appending(path: "Ibid-\(key).pdf")
-                try data.write(to: url)
-                NSWorkspace.shared.open(url)
-            } catch { fail(error) }
+            let f = await itemFile(key, page: page)
+            if let p = f.path { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
+            else { notify("This item has no PDF or EPUB on this Mac.", .warn) }
         }
     }
-    func showInZotero(_ key: String) {
-        if let url = URL(string: "zotero://select/library/items/\(key)") { NSWorkspace.shared.open(url) }
+    /// Opens the item in Zotero's reader, at the cited page when there is one (a PDF); else selects it in Zotero.
+    func showInZotero(_ key: String, page: String = "") {
+        Task {
+            let f = await itemFile(key, page: page)
+            if let url = f.zotero ?? URL(string: "zotero://select/library/items/\(key)") { NSWorkspace.shared.open(url) }
+        }
     }
     func pageImageURL(_ key: String, _ page: String) -> URL? {
         guard let api else { return nil }
@@ -787,8 +795,24 @@ final class AppModel {
         vaultReady = cli && err == nil && !names.isEmpty
         vaultProblem = !cli ? "Turn on Obsidian's command line first (in Obsidian: Settings → General → Command line interface)."
             : err ?? (names.isEmpty ? "Obsidian doesn't know any vault yet." : "")
-        // A conversation that had the Vault on keeps it only while a vault is there to search.
-        if !vaultReady, has("vault") { env.removeAll { $0.type == "vault" } }
+    }
+
+    /// Library (Zotero running) and Web (online): checked at start, then every 30 seconds.
+    func loadSourceState() async {
+        guard let api, let d = try? await api.json("/api/sources/status") as? [String: Any] else { return }
+        var p: [String: String] = [:]
+        for (k, v) in d {
+            if let v = v as? [String: Any], (v["ok"] as? Bool) == false { p[k] = v["why"] as? String ?? "Not available right now." }
+        }
+        if p != sourceProblems { sourceProblems = p }
+    }
+    func watchSources() {
+        Task {
+            while true {
+                await loadSourceState()
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
     }
 
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.

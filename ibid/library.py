@@ -370,6 +370,22 @@ class Library:
         self._pdf_cache[key] = found
         return found
 
+    def attachment(self, key: str) -> dict | None:
+        """An item's file to open: its first PDF, else its first EPUB, on disk. {key, path, kind}."""
+        pdf = self.pdf_attachment(key)
+        if pdf:
+            return {"key": pdf[0], "path": pdf[1], "kind": "pdf"}
+        try:
+            from zotero_mcp.local_db import LocalZoteroReader
+            with LocalZoteroReader() as reader:
+                for a in reader.get_attachment_paths(key):
+                    p = str(a.get("resolved_path", ""))
+                    if a.get("exists") and (a.get("content_type") == "application/epub+zip" or p.lower().endswith(".epub")):
+                        return {"key": a["key"], "path": p, "kind": "epub"}
+        except Exception:
+            pass
+        return None
+
     def render_page(self, key: str, page: int, cache_dir: Path, width: int = 900) -> Path | None:
         """PNG of one PDF page (1-based), cached by file and page."""
         att = self.pdf_attachment(key)

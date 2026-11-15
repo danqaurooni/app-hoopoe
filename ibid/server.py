@@ -443,6 +443,51 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         att = await asyncio.to_thread(library.pdf_attachment, key)
         return {"attachment": att[0] if att else None}
 
+    @app.get("/api/items/{key}/open")
+    async def item_open(key: str, page: str = ""):
+        """How to open an item: its file (PDF or EPUB) and the Zotero link that opens it in Zotero's reader,
+        at the page for a PDF."""
+        if not re.fullmatch(r"[A-Z0-9]{8}", key):
+            _404()
+        att = await asyncio.to_thread(library.attachment, key)
+        if not att:
+            return {"kind": None, "path": None, "zotero": f"zotero://select/library/items/{key}"}
+        n = page if page.isdigit() else ""
+        url = f"zotero://open-pdf/library/items/{att['key']}" + (f"?page={n}" if n and att["kind"] == "pdf" else "")
+        return {"kind": att["kind"], "path": att["path"], "zotero": url}
+
+    @app.get("/api/items/{key}/passage/{page}")
+    async def item_passage(key: str, page: int):
+        """The text at a citation's location, for a file there's no page picture of (an EPUB)."""
+        if not re.fullmatch(r"[A-Z0-9]{8}", key) or page < 1:
+            _404()
+        try:
+            return {"text": await asyncio.to_thread(library.read_pages, key, page, page)}
+        except LibraryError as e:
+            raise HTTPException(404, str(e))
+
+    # ---------- whether each source can be used right now ----------
+
+    @app.get("/api/sources/status")
+    async def sources_status():
+        """Library: Zotero answering on this Mac. Web: an internet connection. Vault: Obsidian's command line."""
+        def check() -> dict:
+            import socket
+            import urllib.request
+            out = {}
+            try:
+                urllib.request.urlopen("http://127.0.0.1:23119/connector/ping", timeout=1.5)
+                out["library"] = {"ok": True}
+            except Exception:
+                out["library"] = {"ok": False, "why": "Zotero isn't running. Open Zotero to use your library."}
+            try:
+                socket.create_connection(("api.anthropic.com", 443), timeout=2).close()
+                out["web"] = {"ok": True}
+            except OSError:
+                out["web"] = {"ok": False, "why": "No internet connection."}
+            return out
+        return await asyncio.to_thread(check)
+
     @app.get("/api/items/{key}/page/{page}.png")
     async def item_page(key: str, page: int):
         if not re.fullmatch(r"[A-Z0-9]{8}", key) or page < 1:
