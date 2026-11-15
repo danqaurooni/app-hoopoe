@@ -32,37 +32,47 @@ struct UsageView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button { Task { await model.loadUsage(force: true) } } label: {
-            if let u = model.usage, u.error == nil, let s = u.session {
-                HStack(spacing: 14) {
-                    bar("Session", s)
-                    if let w = u.week { bar("Week", w) }
-                }
-            } else {
-                Text("Claude usage unavailable").foregroundStyle(.secondary)
-                    .help(model.usage?.error ?? "No usage reported yet.")
+        if let u = model.usage, u.error == nil, let s = u.session {
+            HStack(spacing: 14) {
+                bar("Session", s)
+                if let w = u.week { bar("Week", w) }
             }
+        } else {
+            Button { Task { await model.loadUsage(force: true) } } label: {
+                Text("Claude usage unavailable").foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .help((model.usage?.error ?? "No usage reported yet.") + "\nClick to try again.")
+        }
+    }
+
+    /// Each bar is its own button, so its tooltip (when it resets) shows on hover.
+    private func bar(_ label: String, _ b: UsageBar) -> some View {
+        Button { Task { await model.loadUsage(force: true) } } label: {
+            HStack(spacing: 6) {
+                Text(label).foregroundStyle(.secondary)
+                ProgressView(value: b.left, total: 100)
+                    .progressViewStyle(.linear)
+                    .tint(b.left < 15 ? .red : b.left < 35 ? .orange : .green)
+                    .frame(width: 70)
+                Text("\(Int(b.left.rounded()))% left")
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help("\(label): \(Int(b.used.rounded()))% used\n\(resets(b.resets))\nClick to refresh.")
     }
 
-    private func bar(_ label: String, _ b: UsageBar) -> some View {
-        HStack(spacing: 6) {
-            Text(label).foregroundStyle(.secondary)
-            ProgressView(value: b.left, total: 100)
-                .progressViewStyle(.linear)
-                .tint(b.left < 15 ? .red : b.left < 35 ? .orange : .green)
-                .frame(width: 70)
-            Text("\(Int(b.left.rounded()))% left")
-        }
-        .help("\(label): \(Int(b.used.rounded()))% used\(resets(b.resetsAt)) · click to refresh")
-    }
-
-    private func resets(_ iso: String?) -> String {
-        guard let iso else { return "" }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let d = f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return "" }
-        return " · resets " + RelativeDateTimeFormatter().localizedString(for: d, relativeTo: Date())
+    /// "Resets in 2 hours (today at 23:30)", "Resets in 3 days (Thu 18 Nov at 09:00)".
+    private func resets(_ d: Date?) -> String {
+        guard let d else { return "Reset time not reported." }
+        if d <= Date() { return "Resetting now." }
+        let rel = RelativeDateTimeFormatter()
+        rel.unitsStyle = .full
+        let when: String
+        if Calendar.current.isDateInToday(d) { when = "today at " + d.formatted(date: .omitted, time: .shortened) }
+        else if Calendar.current.isDateInTomorrow(d) { when = "tomorrow at " + d.formatted(date: .omitted, time: .shortened) }
+        else { when = d.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) + " at " + d.formatted(date: .omitted, time: .shortened) }
+        return "Resets " + rel.localizedString(for: d, relativeTo: Date()) + " (" + when + ")."
     }
 }

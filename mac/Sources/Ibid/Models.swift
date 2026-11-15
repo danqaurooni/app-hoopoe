@@ -273,11 +273,20 @@ struct ContextItems: Decodable {
 struct UsageBar: Decodable, Hashable {
     var used: Double
     var resetsAt: String?
-    enum CodingKeys: String, CodingKey { case used, resets_at }
+    var resets: Date?
+    enum CodingKeys: String, CodingKey { case used, resets_at, resets_ts }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         used = c.flexDouble(.used) ?? 0
         resetsAt = try? c.decode(String.self, forKey: .resets_at)
+        if let t = c.flexDouble(.resets_ts) { resets = Date(timeIntervalSince1970: t) }
+        else if let iso = resetsAt {
+            // An older server: trim the fraction to milliseconds, which the parser accepts.
+            let trimmed = iso.replacingOccurrences(of: #"(\.\d{3})\d+"#, with: "$1", options: .regularExpression)
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            resets = f.date(from: trimmed) ?? ISO8601DateFormatter().date(from: trimmed)
+        }
     }
     var left: Double { max(0, min(100, 100 - used)) }
 }

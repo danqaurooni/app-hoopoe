@@ -689,7 +689,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return {"error": f"Couldn't read your plan's usage (HTTP {e.code})."}
         except Exception as e:
             return {"error": f"Couldn't read your plan's usage ({e})."}
-        pick = lambda k: {"used": round(float((d.get(k) or {}).get("utilization") or 0), 1), "resets_at": (d.get(k) or {}).get("resets_at")} if d.get(k) else None
+        def stamp(iso):
+            # Epoch seconds, so the app needn't parse the ISO string (it has microseconds, which macOS's parser refuses).
+            try:
+                from datetime import datetime
+                return datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp() if iso else None
+            except ValueError:
+                return None
+
+        pick = lambda k: {"used": round(float((d.get(k) or {}).get("utilization") or 0), 1), "resets_at": (d.get(k) or {}).get("resets_at"),
+                          "resets_ts": stamp((d.get(k) or {}).get("resets_at"))} if d.get(k) else None
         return {"session": pick("five_hour"), "week": pick("seven_day")}
 
     @app.get("/api/usage")
