@@ -781,18 +781,27 @@ final class AppModel {
 
     private func applyAppearance(_ a: [String: Any]) {
         if let hex = a["accent"] as? String, let c = Color(hex: hex) { accent = c }
-        switch a["theme"] as? String {
-        case "light": NSApp.appearance = NSAppearance(named: .aqua)
-        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
-        default: NSApp.appearance = nil
-        }
+        theme = a["theme"] as? String ?? "system"
         let designs: [String: Font.Design] = ["serif": .serif, "rounded": .rounded, "mono": .monospaced]
         let sizes: [String: CGFloat] = ["small": 12, "large": 15]
         fontDesign = designs[a["font"] as? String ?? ""] ?? .default
         iconColor = a["icon_color"] as? String ?? "#7a2a24"
         iconFont = a["icon_font"] as? String ?? "serif"
-        applyAppIcon()
         fontSize = sizes[a["font_size"] as? String ?? ""] ?? 13
+        applyToApp()
+    }
+
+    var theme = "system"
+    /// Colour mode and Dock icon belong to the application object, which doesn't exist yet while the model is first
+    /// made at launch (touching it then crashed 0.10.5); the app delegate calls this again once launching is done.
+    func applyToApp() {
+        guard let app = NSApp else { return }
+        switch theme {
+        case "light": app.appearance = NSAppearance(named: .aqua)
+        case "dark": app.appearance = NSAppearance(named: .darkAqua)
+        default: app.appearance = nil
+        }
+        applyAppIcon()
     }
 
     func toggleSidebar() { columns = columns == .detailOnly ? .all : .detailOnly }
@@ -813,7 +822,7 @@ final class AppModel {
         let color = iconColor == "accent" ? accent : (Color(hex: iconColor) ?? Color(red: 0.478, green: 0.165, blue: 0.141))
         let r = ImageRenderer(content: AppIconView(color: color, font: iconFont))
         r.scale = 1
-        if let img = r.nsImage { NSApp.applicationIconImage = img }
+        if let img = r.nsImage, let app = NSApp { app.applicationIconImage = img }
     }
 
     /// The text cursor in the accent colour.
