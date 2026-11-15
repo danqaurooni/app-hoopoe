@@ -386,6 +386,74 @@ class Library:
             pass
         return None
 
+    @staticmethod
+    def epub_cfi(path: str, passage: str) -> str | None:
+        """An EPUB CFI for the element of the book where `passage` begins, so Zotero's reader can open there
+        (zotero://open-pdf/...?cfi=). Finds the passage by its opening words in the book's spine documents."""
+        import html.entities
+        import posixpath
+        import re as _re
+        import xml.etree.ElementTree as ET
+        import zipfile
+
+        def norm(t: str) -> str:
+            return " ".join(_re.sub(r"[^\w]+", " ", t.lower()).split())
+
+        words = norm(passage).split()
+        if len(words) < 4:
+            return None
+        probes = [" ".join(words[i:i + 8]) for i in range(0, min(len(words) - 7, 40), 6)] or [" ".join(words)]
+
+        def parse(raw: bytes):
+            text = raw.decode("utf-8", "replace")
+            # XHTML may use HTML entity names (&nbsp;) that plain XML doesn't know
+            text = _re.sub(r"&([A-Za-z][A-Za-z0-9]*);", lambda m: m.group(0) if m.group(1) in ("amp", "lt", "gt", "quot", "apos")
+                           else (f"&#{html.entities.name2codepoint[m.group(1)]};" if m.group(1) in html.entities.name2codepoint else " "), text)
+            text = _re.sub(r"<!DOCTYPE[^>]*>", "", text, flags=_re.S)
+            return ET.fromstring(text)
+
+        def kids(e):
+            return [c for c in e if isinstance(c.tag, str)]
+
+        try:
+            z = zipfile.ZipFile(path)
+            container = parse(z.read("META-INF/container.xml"))
+            opf_path = next(e.get("full-path") for e in container.iter() if e.tag.endswith("rootfile"))
+            opf = parse(z.read(opf_path))
+            opf_children = kids(opf)
+            spine = next(e for e in opf_children if e.tag.endswith("spine"))
+            spine_step = 2 * (opf_children.index(spine) + 1)
+            manifest = {e.get("id"): e.get("href") for e in opf.iter() if e.tag.endswith("item")}
+            base = posixpath.dirname(opf_path)
+            for si, ref in enumerate(e for e in kids(spine) if e.tag.endswith("itemref")):
+                href = manifest.get(ref.get("idref"))
+                if not href:
+                    continue
+                try:
+                    doc = parse(z.read(posixpath.normpath(posixpath.join(base, href.split("#")[0]))))
+                except Exception:
+                    continue
+                if not any(p in norm("".join(doc.itertext())) for p in probes):
+                    continue
+                # the deepest element whose text still holds a probe
+                parents = {c: par for par in doc.iter() for c in kids(par)}
+                best = None
+                for el in doc.iter():
+                    if isinstance(el.tag, str) and any(p in norm("".join(el.itertext())) for p in probes):
+                        best = el
+                if best is None:
+                    continue
+                steps, el = [], best
+                while el in parents:
+                    par = parents[el]
+                    steps.append(2 * (kids(par).index(el) + 1))
+                    el = par
+                inner = "".join(f"/{n}" for n in reversed(steps))
+                return f"epubcfi(/{spine_step}/{2 * (si + 1)}[{ref.get('idref')}]!{inner})"
+        except Exception:
+            return None
+        return None
+
     def render_page(self, key: str, page: int, cache_dir: Path, width: int = 900) -> Path | None:
         """PNG of one PDF page (1-based), cached by file and page."""
         att = self.pdf_attachment(key)

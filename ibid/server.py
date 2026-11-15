@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import urllib.parse
 import signal
 import platform
 import re
@@ -454,6 +455,15 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return {"kind": None, "path": None, "zotero": f"zotero://select/library/items/{key}"}
         n = page if page.isdigit() else ""
         url = f"zotero://open-pdf/library/items/{att['key']}" + (f"?page={n}" if n and att["kind"] == "pdf" else "")
+        if n and att["kind"] == "epub":
+            # An EPUB has no pages: find the cited passage in the book and open the reader at it (an EPUB CFI).
+            try:
+                passage = await asyncio.to_thread(library.read_pages, key, int(n), int(n))
+                cfi = await asyncio.to_thread(library.epub_cfi, att["path"], passage)
+                if cfi:
+                    url += "?cfi=" + urllib.parse.quote(cfi, safe="")
+            except LibraryError:
+                pass
         return {"kind": att["kind"], "path": att["path"], "zotero": url}
 
     @app.get("/api/items/{key}/passage/{page}")
