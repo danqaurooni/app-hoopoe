@@ -1,12 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Scope, the right pane: General Sources (Library, Web, Vault), Curated Collections, and File Attachments when there are any.
+/// Scope, the right pane: Context, and File Attachments when there are any. (Vault, Library and Web are under the question box.)
 /// Instructions and referenced conversations show as chips above the question box.
 struct Inspector: View {
     @Environment(AppModel.self) private var model
     @Local private var selection: String? = nil
-    @AppStorage("scope.general") private var generalOpen = true
     @AppStorage("scope.collections") private var collectionsOpen = true
     @AppStorage("scope.files") private var filesOpen = true
 
@@ -14,24 +13,6 @@ struct Inspector: View {
         let collections = model.env.filter { a in a.type == "collection" || (a.type == "context" && model.contexts.contains { $0.id == a.id }) }
         let files = model.env.filter { $0.type == "file" || $0.type == "note" }
         List(selection: $selection) {
-            Group {
-                    HeadingRow { FoldTitle(title: "General Sources", open: $generalOpen) }
-                if generalOpen {
-                    ForEach([Attachment.library, .web, .vault], id: \.key) { a in
-                        let l = model.label(a)
-                        Toggle(isOn: Binding(get: { model.has(a.type) }, set: { _ in model.toggle(a) })) {
-                            if a.type == "vault" {
-                                Label { Text(l.title) } icon: { VaultGlyph() }
-                            } else {
-                                Label { Text(l.title) } icon: { Symbol(l.symbol) }
-                            }
-                        }
-                        .toggleStyle(.checkbox)
-                        .chosen(selection == "scope:" + a.type, model.accent)
-                        .tag("scope:" + a.type)
-                    }
-                }
-            }
             Group {
                     HeadingRow {
                 HStack {

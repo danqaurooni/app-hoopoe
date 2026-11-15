@@ -187,7 +187,8 @@ struct Composer: View {
             .background(Surface.field, in: RoundedRectangle(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.12)))
 
-            // Under the box: add, dictate; on the right, the voice and the answer settings.
+            // Under the box: add and dictate on the left; Vault, Library and Web in the middle; the voice and the
+            // answer settings on the right.
             HStack(spacing: 6) {
                 Button { model.attachFiles() } label: { Image(systemName: "plus") }
                     .buttonStyle(.borderless)
@@ -210,12 +211,42 @@ struct Composer: View {
             }
             .padding(.horizontal, 8)
             .foregroundStyle(.secondary)
+            .overlay { SourceToggles() }   // centred under the box, whatever is on either side
         }
         .onChange(of: model.focusAsk) { focused = true }
         .onAppear { focused = true }
     }
 
     private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// Vault, Library and Web: what this conversation may draw on. Each is only its picture: bright on a light tile when on,
+/// dimmed when off. Click, or Space when it has the keyboard, to switch it.
+struct SourceToggles: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach([Attachment.vault, .library, .web], id: \.key) { a in
+                let on = model.has(a.type)
+                let l = model.label(a)
+                Button { model.toggle(a) } label: {
+                    Group {
+                        if a.type == "vault" { VaultGlyph() } else { Symbol(l.symbol) }
+                    }
+                    .foregroundStyle(on ? Color.primary : Color.secondary.opacity(0.45))
+                    .frame(width: 30, height: 24)
+                    .background(on ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("\(l.title): \(on ? "on" : "off")")
+                .accessibilityLabel(l.title)
+                .accessibilityValue(on ? "On" : "Off")
+                .accessibilityAddTraits(.isToggle)
+            }
+        }
+    }
 }
 
 /// Who answers: Neutral, or a voice. Its own control, apart from the answer settings.
