@@ -506,7 +506,7 @@ function commandProvider() {
     async search(q) {
       const out = [], sec = (t, l) => { if (l.length) out.push({sec: t}, ...l); };
       const cmdItems = CMDS.filter(c => !c.hidden).map(c => ({icon: c.icon, title: c.name, key: hk(c.id), actions: [{label: "Run", icon: "flash", run: () => run(c.id)}]}));
-      const voiceItems = [{id: "", name: "Neutral", slug: "neutral"}, ...S.voices].map(v => ({icon: "voice", title: `Voice: ${v.name}`, sub: v.id ? `/voice:${v.slug} · ${v.n_works} works` : "Ibid.'s own voice",
+      const voiceItems = [{id: "", name: "Neutral", slug: "neutral"}, ...S.voices].map(v => ({icon: "voice", title: `Voice: ${v.name}`, sub: v.id ? `/voice ${v.slug} · ${v.n_works} works` : "Ibid.'s own voice",
         actions: [{label: "Use in this conversation", icon: "voice", run: () => setVoice(v.id)}].concat(v.id ? [{label: "Edit voice", icon: "edit", key: "⌘↵", run: () => openVoice(v.id)},
           {label: "Delete voice…", icon: "trash", key: "⌥↵", run: () => deleteVoiceById(v.id)}] : [])}));
       if (!q.trim()) { sec("Commands", cmdItems); return out; }

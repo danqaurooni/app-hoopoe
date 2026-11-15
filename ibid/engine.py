@@ -633,33 +633,102 @@ ELI15 = ("Explain the passage you are given to a curious, bright 15-year-old. Pl
          "to keep; one concrete example from everyday life; short paragraphs; about 120 to 220 words. Stay faithful "
          "to what the passage means, including what it doesn't claim. No preamble: start with the explanation.")
 
+# How each ELI age changes the reader the explanation is written for.
+ELI_READERS = {
+    5: "a curious 5-year-old: the simplest words, very short sentences, one picture from a child's everyday life, about 60 to 120 words",
+    10: "a bright 10-year-old: simple words, short sentences, one everyday example, about 100 to 180 words",
+    15: "a curious, bright 15-year-old",
+    20: "an intelligent 20-year-old undergraduate outside this field: name the field's terms and define them, "
+        "say where the idea sits in the wider debate, about 150 to 260 words",
+}
 
-async def explain_stream(settings, passage: str, around: str = "", skill: str = "") -> AsyncIterator[str]:
-    """ELI15: an explanation of a passage, yielded piece by piece as it is written. `skill` overrides the
-    built-in instructions (the researcher's own skill called ELI15, if there is one)."""
-    if os.environ.get("RC_FAKE_ENGINE") == "1":
-        for w in ("(Test engine) Put simply: " + passage[:200]).split(" "):
-            yield w + " "
-            await asyncio.sleep(0.02)
-        return
-    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
+
+def eli_prompt(age: int, skill: str = "") -> str:
+    """The instructions for an ELI at `age` (5, 10, 15 or 20). The researcher's own ELI skill, if any, is kept and
+    told the age."""
+    age = age if age in ELI_READERS else 15
+    if skill.strip():
+        return skill.strip() + f"\n\nWrite this explanation for a {age}-year-old reader."
+    if age == 15:
+        return ELI15
+    return ELI15.replace("a curious, bright 15-year-old", ELI_READERS[age]).replace("; about 120 to 220 words", "")
+
+
+async def stream_text(settings, system: str, prompt: str) -> AsyncIterator[str]:
+    """One answer with no tools, yielded piece by piece. Raises with the reason when nothing comes back
+    (an expired sign-in, a usage limit), so the caller can show it instead of an empty pane."""
+    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock, query
     try:
         from claude_agent_sdk import StreamEvent
     except ImportError:
         StreamEvent = None
-    prompt = (f"PASSAGE:\n{passage}" + (f"\n\nWHERE IT COMES FROM (for context only):\n{around[:4000]}" if around else ""))
-    options = ClaudeAgentOptions(system_prompt=skill.strip() or ELI15, tools=[], setting_sources=[], max_turns=1,
+    workdir = Path(settings["data_dir"]).expanduser() / "engine"
+    workdir.mkdir(parents=True, exist_ok=True)
+    options = ClaudeAgentOptions(system_prompt=system, tools=[], setting_sources=[], max_turns=1,
                                  include_partial_messages=StreamEvent is not None,
-                                 cli_path=settings.claude_cli, cwd=str(Path(settings["data_dir"]) / "engine"))
-    streamed = False
+                                 model=settings["model"] or None,
+                                 cli_path=settings.claude_cli, cwd=str(workdir))
+    streamed = said = False
+    problem = ""
     async for m in query(prompt=prompt, options=options):
         if StreamEvent is not None and isinstance(m, StreamEvent):
             ev = getattr(m, "event", {}) or {}
             d = ev.get("delta") or {}
             if ev.get("type") == "content_block_delta" and d.get("type") == "text_delta" and d.get("text"):
-                streamed = True
+                streamed = said = True
                 yield d["text"]
-        elif isinstance(m, AssistantMessage) and not streamed:
-            for b in m.content:
-                if isinstance(b, TextBlock) and b.text:
-                    yield b.text
+        elif isinstance(m, AssistantMessage):
+            if getattr(m, "error", None):
+                problem = str(m.error)
+            if not streamed:
+                for b in m.content:
+                    if isinstance(b, TextBlock) and b.text:
+                        said = True
+                        yield b.text
+        elif isinstance(m, ResultMessage) and getattr(m, "is_error", False):
+            problem = problem or (getattr(m, "result", "") or getattr(m, "subtype", "") or "")
+    if not said or problem:
+        raise RuntimeError(_explain_problem(problem))
+
+
+def _explain_problem(p: str) -> str:
+    low = (p or "").lower()
+    if "401" in low or "authentication" in low or "oauth" in low or "login" in low:
+        return "Claude's sign-in has expired. Run `claude` in Terminal and sign in again (/login)."
+    if "rate" in low or "limit" in low or "429" in low:
+        return "Claude's usage limit is reached for now. " + p
+    return p or "Claude sent nothing back."
+
+
+async def explain_stream(settings, passage: str, around: str = "", skill: str = "", age: int = 15) -> AsyncIterator[str]:
+    """ELI: an explanation of a passage for a reader of `age`, yielded piece by piece as it is written. `skill`
+    overrides the built-in instructions (the researcher's own skill called ELI15 or ELI5, if there is one)."""
+    if os.environ.get("RC_FAKE_ENGINE") == "1":
+        for w in (f"(Test engine, ELI{age}) Put simply: " + passage[:200]).split(" "):
+            yield w + " "
+            await asyncio.sleep(0.02)
+        return
+    prompt = (f"PASSAGE:\n{passage}" + (f"\n\nWHERE IT COMES FROM (for context only):\n{around[:4000]}" if around else ""))
+    async for piece in stream_text(settings, eli_prompt(age, skill), prompt):
+        yield piece
+
+
+SCRATCHPAD = ("You keep the researcher's scratch pad for one conversation. They give you an instruction, the "
+              "conversation so far and what the pad already holds. Write ONLY the text to add to the end of the pad: "
+              "plain Markdown (lists with '- ', short headings with '## ' if useful), no preamble, no closing remark, "
+              "nothing about what you are doing. Don't repeat what the pad already has. Keep the researcher's citations "
+              "as they appear in the conversation, e.g. (Goffman 1959, p. 22).")
+
+
+async def scratchpad_stream(settings, instruction: str, transcript: list[dict], pad: str = "") -> AsyncIterator[str]:
+    """What to append to a conversation's scratch pad, following the researcher's /scratchpad instruction."""
+    if os.environ.get("RC_FAKE_ENGINE") == "1":
+        for w in f"- (Test engine) {instruction[:80]}\n- second item\n".split(" "):
+            yield w + " "
+            await asyncio.sleep(0.02)
+        return
+    convo = "\n\n".join(f"{'RESEARCHER' if t.get('role') == 'user' else 'IBID.'}: {t.get('content', '')}" for t in transcript)
+    prompt = (f"INSTRUCTION:\n{instruction}\n\nTHE CONVERSATION:\n{convo[-30000:] or '(nothing yet)'}"
+              f"\n\nTHE PAD NOW:\n{pad[-8000:] or '(empty)'}")
+    async for piece in stream_text(settings, SCRATCHPAD, prompt):
+        yield piece

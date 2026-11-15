@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from . import __version__
 from .config import Settings
-from .engine import DEPTHS, LANGUAGES, LENGTHS, SCOPES, draft_profile, explain_stream, fallback_title, make_title, run_turn
+from .engine import DEPTHS, LANGUAGES, LENGTHS, SCOPES, draft_profile, explain_stream, fallback_title, scratchpad_stream, make_title, run_turn
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import NEEDS_APPROVAL, PROVENANCES, brief, infer_controls
@@ -495,15 +495,43 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, "Select some text first.")
         around = str(body.get("around", ""))[:4000]
         mine = next((p for p in store.prompts() if p["name"].strip().lower().replace(" ", "") in ("eli15", "eli5")), None)
+        try:
+            age = int(body.get("age", 15))
+        except (TypeError, ValueError):
+            age = 15
+        age = age if age in (5, 10, 15, 20) else 15
 
         async def gen():
             try:
-                async for piece in explain_stream(settings, passage, around, mine["body"] if mine else ""):
+                async for piece in explain_stream(settings, passage, around, mine["body"] if mine else "", age):
                     yield _sse({"type": "text", "text": piece})
                 yield _sse({"type": "done"})
             except Exception as e:
+                log("explain.error", f"ELI{age} failed: {e}", level="error")
                 yield _sse({"type": "error", "text": f"Couldn't explain it: {e}"})
-        log("explain", f"ELI15 on {len(passage)} characters")
+        log("explain", f"ELI{age} on {len(passage)} characters")
+        return StreamingResponse(gen(), media_type="text/event-stream")
+
+    @app.post("/api/scratchpad")
+    async def scratchpad(body: dict):
+        """/scratchpad <instruction>: text to append to a conversation's scratch pad, streamed. The pad itself lives in
+        the app; the conversation so far is read here."""
+        instruction = str(body.get("instruction", "")).strip()[:4000]
+        if not instruction:
+            raise HTTPException(400, "Say what to put in the scratch pad, e.g. /scratchpad list what I still need to read.")
+        cid = str(body.get("conversation_id") or "")
+        transcript = [{"role": m["role"], "content": m["content"]} for m in store.messages(cid)] if cid and store.conversation(cid) else []
+        pad = str(body.get("pad", ""))[:20000]
+
+        async def gen():
+            try:
+                async for piece in scratchpad_stream(settings, instruction, transcript, pad):
+                    yield _sse({"type": "text", "text": piece})
+                yield _sse({"type": "done"})
+            except Exception as e:
+                log("scratchpad.error", f"Scratch pad failed: {e}", level="error")
+                yield _sse({"type": "error", "text": f"Couldn't write to the scratch pad: {e}"})
+        log("scratchpad", "Scratch pad: " + instruction[:80])
         return StreamingResponse(gen(), media_type="text/event-stream")
 
     @app.get("/api/sources/status")
@@ -701,8 +729,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         controls = {"depth": body.depth, "language": body.language, "length": body.length, "scope": body.scope,
                     "voice": body.voice, "notes": body.notes}
         changed_voice = False
-        vm = re.match(r"^/voice:(\S+)\s*", q, re.I)
-        if vm:  # "/voice:deleuze ..." switches the conversation's voice from this question on
+        vm = re.match(r"^/voice(?::\s*|\s+)(\S+)\s*", q, re.I)
+        if vm:  # "/voice deleuze ..." (the old "/voice:deleuze" still works) switches the conversation's voice from this question on
             slug = vm.group(1).lower()
             if slug in ("neutral", "none", "off"):
                 controls["voice"] = ""
@@ -948,7 +976,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         cid = body.conversation_id if body.conversation_id and store.conversation(body.conversation_id) else None
         controls = {"depth": body.depth, "language": body.language, "length": body.length, "voice": body.voice, "scope": "library"}
         changed_voice = False
-        vm = re.match(r"^/voice:(\S+)\s*", q, re.I)
+        vm = re.match(r"^/voice(?::\s*|\s+)(\S+)\s*", q, re.I)
         if vm:
             slug = vm.group(1).lower()
             if slug in ("neutral", "none", "off"):

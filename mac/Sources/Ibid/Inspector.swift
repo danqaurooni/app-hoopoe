@@ -1,23 +1,66 @@
 import AppKit
 import SwiftUI
 
-/// The right pane: room for what happens around a conversation. An explanation (ELI15 on a selected passage)
-/// is written here as it comes; files attached to the conversation are listed under it.
+/// The right pane, in two tabs: ELI (a selected passage explained, as it is written) and the conversation's
+/// scratch pad (typed in, or filled from the question box with /scratchpad). Files attached to the conversation
+/// are listed under the ELI tab.
 struct Inspector: View {
     @Environment(AppModel.self) private var model
     @AppStorage("scope.files") private var filesOpen = true
-    @FocusState private var focused: Bool
+    enum Field: Hashable { case eli, pad }
+    @FocusState private var focus: Field?
 
     var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                tab("eli", "ELI", "lightbulb")
+                tab("pad", "Scratch Pad", "square.and.pencil")
+                Spacer()
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            Divider()
+            if model.inspectorTab == "pad" { pad } else { eli }
+        }
+        .background(Surface.pane)
+        .onChange(of: model.focusInspector) { focus = model.inspectorTab == "pad" ? .pad : .eli }
+        .onChange(of: focus) { _, f in model.inspectorFocused = f != nil }
+    }
+
+    private func tab(_ id: String, _ title: String, _ symbol: String) -> some View {
+        let on = model.inspectorTab == id
+        let dot = id == "pad" && !(model.pads[model.padKey] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return Button { model.inspectorTab = id } label: {
+            HStack(spacing: 5) {
+                Image(systemName: symbol)
+                Text(title)
+                if dot && !on { Circle().fill(model.accent).frame(width: 5, height: 5) }
+            }
+            .font(.system(size: 12, weight: on ? .semibold : .regular))
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Color.primary.opacity(on ? 0.14 : 0.05), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help(id == "pad" ? "This conversation's scratch pad. From the question box: /scratchpad and what to add" : "Explanations of passages you select")
+    }
+
+    // ---------- ELI ----------
+
+    private var eli: some View {
         let files = model.env.filter { $0.type == "file" || $0.type == "note" }
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let e = model.explanation {
                     VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Label("ELI15", systemImage: "lightbulb").font(.system(size: 13, weight: .semibold))
+                        HStack(spacing: 8) {
+                            Text("ELI\(e.age)").font(.system(size: 13, weight: .semibold)).monospacedDigit()
                             if e.running { ProgressView().controlSize(.mini) }
                             Spacer()
+                            Picker("Age", selection: Binding(get: { e.age }, set: { model.reExplain(age: $0) })) {
+                                ForEach([5, 10, 15, 20], id: \.self) { Text("\($0)").tag($0) }
+                            }
+                            .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+                            .help("Explain it again for another age")
                             Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(e.text, forType: .string) } label: {
                                 Image(systemName: "doc.on.doc").frame(width: 18, height: 18)
                             }
@@ -35,8 +78,8 @@ struct Inspector: View {
                             .lineSpacing(3)
                             .animation(.easeOut(duration: 0.15), value: e.text)
                     }
-                } else if files.isEmpty {
-                    Text("Select text in the conversation and choose ELI15: the explanation appears here.")
+                } else {
+                    Text("Select text in the conversation, then choose ELI15 (or press Tab and use the arrows): the explanation appears here.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if !files.isEmpty {
@@ -49,13 +92,47 @@ struct Inspector: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Surface.pane)
-        // The pane can hold the keyboard (⌃→ from anywhere): ↑↓ scroll it.
+        // The pane can hold the keyboard (⌃⌥→ from anywhere): ↑↓ scroll it.
         .focusable()
-        .focused($focused)
+        .focused($focus, equals: .eli)
         .focusEffectDisabled()
-        .onChange(of: model.focusInspector) { focused = true }
-        .onChange(of: focused) { _, f in model.inspectorFocused = f }
+    }
+
+    // ---------- Scratch pad ----------
+
+    private var pad: some View {
+        let key = model.padKey
+        let text = Binding(get: { model.pads[key] ?? "" }, set: { model.pads[key] = $0 })
+        let busy = model.padBusy == key
+        let empty = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                if busy { ProgressView().controlSize(.mini); Text("Writing…").font(.caption).foregroundStyle(.secondary) }
+                Spacer()
+                Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text.wrappedValue, forType: .string) } label: {
+                    Image(systemName: "doc.on.doc").frame(width: 18, height: 18)
+                }
+                .buttonStyle(.borderless).help("Copy the scratch pad").disabled(empty)
+                Button {
+                    if model.confirm("Clear this scratch pad?", "Its notes can't be brought back.") { model.pads[key] = nil }
+                } label: { Image(systemName: "trash").frame(width: 18, height: 18) }
+                .buttonStyle(.borderless).help("Clear the scratch pad").disabled(empty || busy)
+            }
+            .padding(.horizontal, 12).padding(.top, 8).frame(height: 30)
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: text)
+                    .font(.system(size: model.respSize, design: model.respDesign ?? model.fontDesign))
+                    .scrollContentBackground(.hidden)
+                    .focused($focus, equals: .pad)
+                if empty && !busy {
+                    Text("Notes for this conversation. Type here, or from the question box:\n/scratchpad list what I still need to read")
+                        .font(.callout).foregroundStyle(.tertiary)
+                        .padding(.leading, 5).padding(.top, 1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .padding(.horizontal, 10).padding(.bottom, 10)
+        }
     }
 }
 

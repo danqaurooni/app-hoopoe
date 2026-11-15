@@ -76,7 +76,16 @@ final class AppModel {
     var inspectorFocused = false
     var focusInspector = 0
     var voiceSearches = 40             // library searches per round when drafting a voice's profile
-    var explanation: Explanation? = nil  // ELI15 on a selected passage, shown in the right pane
+    var explanation: Explanation? = nil  // ELI on a selected passage, shown in the right pane
+    private var explainTask: Task<Void, Never>?
+    var inspectorTab = "eli"             // the right pane: "eli" or "pad"
+    /// Each conversation's scratch pad ("" for a conversation not yet saved). Kept while Ibid. runs, not saved:
+    /// quitting with notes in a pad asks first.
+    var pads: [String: String] = [:]
+    var padBusy: String? = nil           // the pad /scratchpad is writing to
+    var padKey: String { currentID ?? "" }
+    var padsWithNotes: [String] { pads.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map(\.key) }
+    static weak var live: AppModel?      // for the app delegate (quitting with notes in a scratch pad)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
     var vaultProblem = "Connect a vault first: Settings → Index → Vault."
     var citeColor: Color? = nil        // Citation color; nil: the accent
@@ -89,6 +98,7 @@ final class AppModel {
     var trafficRight: CGFloat = 76   // where the traffic lights end
 
     init() {
+        AppModel.live = self
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
         showInspector = UserDefaults.standard.object(forKey: "showInspector") as? Bool ?? true
         // The last appearance seen, applied before the first frame: no blue flash while the server answers.
@@ -467,6 +477,12 @@ final class AppModel {
 
     func send() {
         let q = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        // /scratchpad goes to the scratch pad, not into the conversation.
+        if q.lowercased().hasPrefix("/scratchpad"), q.count == 11 || q.dropFirst(11).first?.isWhitespace == true {
+            draft = ""
+            scratch(String(q.dropFirst(11)).trimmingCharacters(in: .whitespacesAndNewlines))
+            return
+        }
         guard !q.isEmpty, !busy, let api else { return }
         draft = ""; busy = true; step = "Thinking…"
         messages.append(ChatMessage(role: "user", content: q))
@@ -482,6 +498,8 @@ final class AppModel {
                     switch ev["type"] as? String ?? "" {
                     case "conversation":
                         if let id = ev["id"] as? String {
+                            // A pad started before the conversation was saved stays with it.
+                            if sentFrom == nil, let p = pads.removeValue(forKey: "") { pads[id] = p }
                             if currentID == sentFrom {
                                 currentID = id
                                 // The new conversation's place in the history now has its id.
@@ -492,7 +510,7 @@ final class AppModel {
                             await loadConversations()
                         }
                     case "controls":
-                        // The saved settings change only for an explicit /voice:; "elaborate" and the like change this answer only.
+                        // The saved settings change only for an explicit /voice; "elaborate" and the like change this answer only.
                         if let c: Controls = decodeJSON(ev["controls"]), currentID == convID { controls = c }
                         if let changed = ev["changed"] as? [String], changed.contains("voice") {
                             notify("Voice → \(voiceName(controls.voice)) for this conversation")
@@ -767,22 +785,64 @@ final class AppModel {
         focusAsk += 1
     }
 
-    /// ELI15: the passage explained for a 15-year-old, written into the right pane as it comes.
-    func explain(_ text: String, around: String) {
+    /// ELI: the passage explained for a reader of `age` (5, 10, 15 or 20), written into the right pane as it comes.
+    func explain(_ text: String, around: String, age: Int = 15) {
         guard let api else { return }
-        explanation = Explanation(passage: text, text: "", running: true)
+        explainTask?.cancel()
+        explanation = Explanation(passage: text, around: around, age: age, text: "", running: true)
         showInspector = true
-        Task {
+        inspectorTab = "eli"
+        explainTask = Task {
+            func add(_ s: String) {
+                let t = explanation?.text ?? ""
+                explanation?.text = t.isEmpty ? s : t + "\n\n" + s
+            }
             do {
-                for try await ev in api.stream("/api/explain", body: ["text": text, "around": around]) {
+                for try await ev in api.stream("/api/explain", body: ["text": text, "around": around, "age": age]) {
+                    if Task.isCancelled { return }
                     switch ev["type"] as? String {
                     case "text": explanation?.text += ev["text"] as? String ?? ""
-                    case "error": explanation?.text += "\n\n" + (ev["text"] as? String ?? "Something went wrong.")
+                    case "error": add(ev["text"] as? String ?? "Something went wrong.")
                     default: break
                     }
                 }
-            } catch { explanation?.text += "\n\n\(error.localizedDescription)" }
+            } catch { if !Task.isCancelled { add("Couldn't explain it: \(error.localizedDescription)") } }
+            if Task.isCancelled { return }
+            if explanation?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { add("Nothing came back. Try again.") }
             explanation?.running = false
+        }
+    }
+    /// The same passage again, for another age.
+    func reExplain(age: Int) {
+        guard let e = explanation, e.age != age else { return }
+        explain(e.passage, around: e.around, age: age)
+    }
+
+    /// /scratchpad <instruction>: the answer is added to the end of this conversation's scratch pad.
+    func scratch(_ instruction: String) {
+        showInspector = true
+        inspectorTab = "pad"
+        guard !instruction.isEmpty else { return }
+        guard let api else { return }
+        let key = padKey
+        let pad = pads[key] ?? ""
+        var body: [String: Any] = ["instruction": instruction, "pad": pad]
+        if let id = currentID { body["conversation_id"] = id }
+        let trimmed = pad.trimmingCharacters(in: .whitespacesAndNewlines)
+        pads[key] = trimmed.isEmpty ? "" : trimmed + "\n\n"
+        padBusy = key
+        Task {
+            do {
+                for try await ev in api.stream("/api/scratchpad", body: body) {
+                    switch ev["type"] as? String {
+                    case "text": pads[key, default: ""] += ev["text"] as? String ?? ""
+                    case "error": notify(ev["text"] as? String ?? "Couldn't write to the scratch pad.", .error)
+                    default: break
+                    }
+                }
+            } catch { notify("Couldn't write to the scratch pad: \(error.localizedDescription)", .error) }
+            if let p = pads[key] { pads[key] = p.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" }
+            padBusy = nil
         }
     }
 

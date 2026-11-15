@@ -32,6 +32,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // Like other Mac apps: closing the window (⌘W) keeps Ibid. running; the Dock icon brings it back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+    /// Scratch pads aren't saved: quitting with notes in one asks first.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            guard let model = AppModel.live else { return .terminateNow }
+            let keys = model.padsWithNotes
+            guard !keys.isEmpty else { return .terminateNow }
+            let alert = NSAlert()
+            alert.messageText = keys.count == 1 ? "Quit with notes in a scratch pad?" : "Quit with notes in \(keys.count) scratch pads?"
+            alert.informativeText = "Scratch pads aren't saved: their notes will be lost when Ibid. quits."
+            alert.addButton(withTitle: "Quit")
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Copy Notes and Quit")
+            alert.buttons.first?.hasDestructiveAction = true
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: return .terminateNow
+            case .alertThirdButtonReturn:
+                let all = keys.map { k -> String in
+                    let title = model.conversations.first { $0.id == k }?.title ?? "New conversation"
+                    return "# \(title)\n\n" + (model.pads[k] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                }.joined(separator: "\n\n")
+                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(all, forType: .string)
+                return .terminateNow
+            default: return .terminateCancel
+            }
+        }
+    }
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { ServerManager.shared.stopIfOurs() }
     }
@@ -172,6 +198,7 @@ struct RootView: View {
                 if e.keyCode == 53, mods.isEmpty, !sheetOpen, let w = NSApp.keyWindow, !(w is NSPanel) {
                     let fr = w.firstResponder
                     if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK") { return e }
+                    if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
                     if model.escape() { return nil }
                     return e
                 }

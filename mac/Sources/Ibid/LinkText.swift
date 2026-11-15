@@ -154,6 +154,11 @@ struct LinkText: NSViewRepresentable {
 /// A transcript text view that shows a blinking caret while it has the keyboard, but can't be changed:
 /// typing, pasting, cutting and dropping are all refused.
 final class TranscriptTextView: NSTextView {
+    /// The pop-up over a selection takes Tab, the arrows, Return and Esc while it's open.
+    override func keyDown(with event: NSEvent) {
+        if MainActor.assumeIsolated({ SelectionMenu.shared.handle(event) }) { return }
+        super.keyDown(with: event)
+    }
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool { false }
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [] }
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
@@ -171,26 +176,52 @@ final class TranscriptTextView: NSTextView {
     }
 }
 
-/// The pop-up over selected text: Copy, Quote, ELI15. It never takes the keyboard from the text.
+/// What the pop-up shows: which item the keyboard is on (nil: the keyboard is still in the text) and the ELI age.
+@Observable @MainActor final class SelectionMenuState {
+    var highlighted: Int? = nil
+    var age = 15
+}
+
+/// The pop-up over selected text: Copy, Quote, ELI15. It never takes the keyboard from the text: Tab moves into it,
+/// ← → choose, ↑ ↓ on ELI change the age (5, 10, 15, 20), Return does it, Esc goes back to the text.
 @MainActor final class SelectionMenu {
     static let shared = SelectionMenu()
+    static let ages = [5, 10, 15, 20]
     var model: AppModel?
+    let state = SelectionMenuState()
     private var popover: NSPopover?
+    private var actions: [() -> Void] = []
+
+    var isOpen: Bool { popover?.isShown == true }
+    var engaged: Bool { isOpen && state.highlighted != nil }
 
     func show(for tv: NSTextView) {
         guard let model else { return }
         let r = tv.selectedRange()
-        let text = (tv.string as NSString).substring(with: r)
+        let s = tv.string as NSString
+        let exact = s.substring(with: r)
+        // Quote and ELI take whole words, so a selection that starts or ends mid-word isn't cut off.
+        let snapped = tv.selectionRange(forProposedRange: r, granularity: .selectByWord)
+        let words = s.substring(with: NSIntersectionRange(snapped, NSRange(location: 0, length: s.length)))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let passage = words.isEmpty ? exact : words
         let around = tv.string
         close()
+        state.highlighted = nil
+        state.age = 15
+        actions = [
+            { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(exact, forType: .string); self.close() },
+            { model.quote(passage); self.close() },
+            { model.explain(passage, around: around, age: self.state.age); self.close() },
+        ]
         let pop = NSPopover()
         pop.behavior = .semitransient
         pop.animates = false
-        pop.contentViewController = NSHostingController(rootView: SelectionActions(
-            copy: { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string); self.close() },
-            quote: { model.quote(text); self.close() },
-            explain: { model.explain(text, around: around); self.close() })
-            .tint(model.accent))
+        let host = NSHostingController(rootView: SelectionActions(state: state, accent: model.accent) { [weak self] i in
+            self?.actions[i]()
+        }.tint(model.accent))
+        host.sizingOptions = .preferredContentSize
+        pop.contentViewController = host
         // under the selection's first line
         var rect = tv.firstRect(forCharacterRange: r, actualRange: nil)
         if let w = tv.window {
@@ -203,24 +234,61 @@ final class TranscriptTextView: NSTextView {
         DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
     }
 
-    func close() { popover?.close(); popover = nil }
+    /// A key typed in the text while the pop-up is open. True: the pop-up used it.
+    func handle(_ e: NSEvent) -> Bool {
+        guard isOpen else { return false }
+        let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
+        guard mods.isEmpty || (mods == .shift && e.keyCode == 48) else { return false }
+        let n = actions.count
+        guard let h = state.highlighted else {
+            switch e.keyCode {
+            case 48 where mods.isEmpty: state.highlighted = 0; return true      // Tab: into the pop-up
+            case 53: close(); return true                                       // Esc: close it, keep the selection
+            default: return false
+            }
+        }
+        switch e.keyCode {
+        case 123: state.highlighted = (h + n - 1) % n                            // ←
+        case 124: state.highlighted = (h + 1) % n                                // →
+        case 48: state.highlighted = mods == .shift ? (h + n - 1) % n : (h + 1) % n   // Tab, ⇧Tab
+        case 126, 125:                                                          // ↑ ↓: the ELI age
+            guard h == 2, let i = Self.ages.firstIndex(of: state.age) else { return true }
+            state.age = Self.ages[max(0, min(Self.ages.count - 1, i + (e.keyCode == 126 ? 1 : -1)))]
+        case 36, 76: actions[h]()                                               // Return
+        case 53: state.highlighted = nil                                        // Esc: back to the text
+        default: state.highlighted = nil; return false                          // anything else: back to the text
+        }
+        return true
+    }
+
+    func close() { popover?.close(); popover = nil; state.highlighted = nil }
 }
 
 private struct SelectionActions: View {
-    let copy: () -> Void
-    let quote: () -> Void
-    let explain: () -> Void
+    let state: SelectionMenuState
+    let accent: Color
+    let run: (Int) -> Void
     var body: some View {
         HStack(spacing: 2) {
-            item("doc.on.doc", "Copy", copy)
-            item("text.quote", "Quote", quote)
-            item("lightbulb", "ELI15", explain)
+            item(0, "doc.on.doc", "Copy")
+            item(1, "text.quote", "Quote")
+            item(2, "lightbulb", "ELI\(state.age)", ages: true)
+            if state.highlighted == nil {
+                Text("⇥").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.horizontal, 4)
+                    .help("Tab: choose with the keyboard (← → to move, ↑ ↓ for the ELI age, Return to do it)")
+            }
         }
         .padding(4)
     }
-    private func item(_ symbol: String, _ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol).labelStyle(.titleAndIcon).font(.system(size: 12)).padding(.horizontal, 8).padding(.vertical, 4)
+    private func item(_ i: Int, _ symbol: String, _ title: String, ages: Bool = false) -> some View {
+        let on = state.highlighted == i
+        return Button { run(i) } label: {
+            HStack(spacing: 4) {
+                Label(title, systemImage: symbol).labelStyle(.titleAndIcon).monospacedDigit()
+                if ages && on { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(.secondary) }
+            }
+            .font(.system(size: 12)).padding(.horizontal, 8).padding(.vertical, 4)
+            .background(on ? accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.borderless)
     }
