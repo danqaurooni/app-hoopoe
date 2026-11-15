@@ -134,6 +134,8 @@ class Appearance(BaseModel):
     font_size: str | None = None
     notices: str | None = None
     icon_color: str | None = None
+    response_font: str | None = None
+    transcript_width: str | None = None
     icon_font: str | None = None
     voice_searches: int | None = None
 
@@ -1163,7 +1165,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "notices": {"right": "top-right", "left": "top-left"}.get(settings.get("notices"), settings.get("notices")) or "top-right", "library_defaults": settings.get("library_defaults") or {},
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "notices": {"right": "top-right", "left": "top-left"}.get(settings.get("notices"), settings.get("notices")) or "top-right", "library_defaults": settings.get("library_defaults") or {},
                 "web_defaults": settings.get("web_defaults") or {}}
 
     @app.post("/api/appearance")
@@ -1184,6 +1186,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.font_size not in ("small", "medium", "large"):
                 raise HTTPException(400, "The text size is small, medium or large.")
             settings.save(font_size=body.font_size)
+        if body.response_font is not None:
+            if body.response_font not in ("match", "system", "serif", "rounded", "mono"):
+                raise HTTPException(400, "The response font is match, system, serif, rounded or mono.")
+            settings.save(response_font=body.response_font)
+        if body.transcript_width is not None:
+            if body.transcript_width not in ("narrow", "wide"):
+                raise HTTPException(400, "The transcript width is narrow or wide.")
+            settings.save(transcript_width=body.transcript_width)
         if body.icon_color is not None:
             if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):
                 raise HTTPException(400, "Use a colour like #7a2a24, or accent.")

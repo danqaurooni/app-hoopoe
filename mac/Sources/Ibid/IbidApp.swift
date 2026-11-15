@@ -66,9 +66,12 @@ struct IbidCommands: Commands {
             Button("Forward") { model.goForward() }.keyboardShortcut("]").disabled(!model.canGoForward)
             Divider()
             Button("Conversations") { model.focusSection("conversations") }.keyboardShortcut("1", modifiers: .control)
-            Button("Voices") { model.focusSection("voices") }.keyboardShortcut("2", modifiers: .control)
-            Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut("3", modifiers: .control)
-            Button("Skills") { model.focusSection("skills") }.keyboardShortcut("4", modifiers: .control)
+            Button("All Conversations") { model.go(.allConversations) }
+            Button("Projects") { model.focusSection("projects") }.keyboardShortcut("2", modifiers: .control)
+            Divider()
+            Button("Voices") { model.focusSection("voices") }.keyboardShortcut("3", modifiers: .control)
+            Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut("4", modifiers: .control)
+            Button("Skills") { model.focusSection("skills") }.keyboardShortcut("5", modifiers: .control)
             Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }
             Button("Trash") { model.archiveMode = false; model.trashMode = true }
             Divider()
@@ -221,6 +224,14 @@ struct MainView: View {
             ChatView()
         case .skill(let id):
             SkillPage(id: id)
+        case .allConversations:
+            AllConversationsPage()
+        case .projects:
+            ProjectsPage()
+        case .project(let id):
+            ProjectPage(id: id)
+        case .configure(let tab):
+            ConfigurePage(tab: tab)
         case .web(let embed):
             if let url = model.webURL(embed) {
                 WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.closePage() }, onTyping: { model.webTyping = $0 },

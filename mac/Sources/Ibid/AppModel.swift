@@ -49,11 +49,6 @@ final class AppModel {
     var settingsTab: String?          // the Settings window is open on this pane
     var feedbackPage: String?         // the Feedback window is open on this page
     // The sidebar's three sections, open or folded (kept between launches).
-    // Folded by default: Conversations, Voices, Contexts. Open: Pinned and Recents.
-    var convOpen = UserDefaults.standard.object(forKey: "side.conv") as? Bool ?? false { didSet { UserDefaults.standard.set(convOpen, forKey: "side.conv") } }
-    var voicesOpen = UserDefaults.standard.object(forKey: "side.voices") as? Bool ?? false { didSet { UserDefaults.standard.set(voicesOpen, forKey: "side.voices") } }
-    var contextsOpen = UserDefaults.standard.object(forKey: "side.contexts") as? Bool ?? false { didSet { UserDefaults.standard.set(contextsOpen, forKey: "side.contexts") } }
-    var skillsOpen = UserDefaults.standard.object(forKey: "side.skills") as? Bool ?? false { didSet { UserDefaults.standard.set(skillsOpen, forKey: "side.skills") } }
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
     var recentsOpen = UserDefaults.standard.object(forKey: "side.recents") as? Bool ?? true { didSet { UserDefaults.standard.set(recentsOpen, forKey: "side.recents") } }
     var history: [Nav] = [.conversation(nil)]
@@ -64,14 +59,16 @@ final class AppModel {
     var citePreview: CitePreview?
     var cmdHeld = false
     var ctrlHeld = false        // shows the ⌃1–⌃3 hints on the sidebar's headings
-    var pins: [String] = []     // pinned voices and contexts ("voice:<id>", "context:<id>"), kept in the server's settings
     var focusAsk = 0
     var focusSidebar = 0
     var columns: NavigationSplitViewVisibility = .all
     var webTyping = false            // a text field in an embedded page has the keyboard
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
-    var fontSize: CGFloat = 13
+    let fontSize: CGFloat = 13         // the interface's text
+    var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
+    var respSize: CGFloat = 15         // Transcript text size
+    var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
     var iconColor = "#7a2a24"   // "accent" follows the accent colour
     var iconFont = "serif"
     var headerHeight: CGFloat = 28   // the title-bar band the traffic lights sit in (measured)
@@ -102,7 +99,6 @@ final class AppModel {
         }
         await reloadAll()
         await loadAppearance()
-        await loadPins()
         await refreshStatus()
         await loadUsage()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await refreshStatus() } }
@@ -227,29 +223,35 @@ final class AppModel {
         if item.hasPrefix("skill:") { return prompts.contains { "skill:" + $0.id == item } }
         return conversations.contains { $0.id == item && !$0.isDeleted && !$0.archived }
     }
-    /// Recents: the last 15 things opened, of any kind, leaving out what is pinned; topped up with the newest conversations.
+    /// Recents: the conversations opened last (pinned ones are under Pinned); topped up with the newest.
     var recents: [String] {
         let pinned = Set(pinnedItems)
-        var out = recentItems.filter { !pinned.contains($0) && exists($0) }
-        for c in conversations.filter({ !$0.isDeleted && !$0.archived && !$0.pinned }).sorted(by: { $0.time > $1.time }) where out.count < 15 {
+        let live = conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }
+        var out = recentItems.filter { id in !id.contains(":") && !pinned.contains(id) && live.contains { $0.id == id } }
+        for c in live.sorted(by: { $0.time > $1.time }) where out.count < 12 {
             if !out.contains(c.id) { out.append(c.id) }
         }
-        return Array(out.prefix(15))
+        return Array(out.prefix(12))
     }
     /// Everything pinned: conversations, then voices and contexts in the order they were pinned.
     var pinnedItems: [String] {
         conversations.filter { $0.pinned && !$0.isDeleted && !$0.archived }.sorted { $0.time > $1.time }.map(\.id)
-            + pins.filter { p in p.hasPrefix("voice:") ? voices.contains { "voice:" + $0.id == p } : contexts.contains { "context:" + $0.id == p } }
+    }
+    /// A project is a context and the conversations that use it.
+    func projectConversations(_ wid: String) -> [Conversation] {
+        conversations.filter { c in !c.isDeleted && c.context.contains { $0.type == "context" && $0.id == wid } }.sorted { $0.time > $1.time }
+    }
+    /// A new conversation in a project: the library and the project's context.
+    func newConversation(inProject wid: String) {
+        newConversation()
+        env = [.library, Attachment(type: "context", id: wid)]
     }
     /// The sidebar's rows from top to bottom, each once: what ⌃Tab and ⌘1–⌘9 go by.
     var sidebarOrder: [String] {
         if trashMode { return [] }
         var out: [String] = []
-        if convOpen { out += (view.group.isEmpty ? visible(nil) : grouped(visible(nil)).flatMap(\.items)).map(\.id) }
-        if voicesOpen { out += voices.map { "voice:" + $0.id } }
-        if contextsOpen { out += contexts.map { "context:" + $0.id } }
         if pinnedOpen { out += pinnedItems }
-        if recentsOpen { out += recents.filter { !$0.hasPrefix("skill:") } }
+        if recentsOpen { out += recents }
         var seen = Set<String>()
         return out.filter { seen.insert($0).inserted }
     }
@@ -259,15 +261,6 @@ final class AppModel {
         guard !order.isEmpty else { return }
         let i = sidebarSelection.flatMap { order.firstIndex(of: $0) } ?? (d > 0 ? -1 : order.count)
         openFromSidebar(order[(i + d + order.count) % order.count])
-    }
-    func isPinned(_ item: String) -> Bool { pins.contains(item) }
-    func togglePinItem(_ item: String) {
-        if let i = pins.firstIndex(of: item) { pins.remove(at: i) } else { pins.append(item) }
-        let value = pins
-        Task { try? await api?.call("/api/ui", body: ["key": "pins", "value": value]) }
-    }
-    func loadPins() async {
-        if let d = try? await api?.json("/api/ui") as? [String: Any], let p = d["pins"] as? [String] { pins = p }
     }
     func openNumbered(_ n: Int) { let ids = numbered; if n >= 1, n <= ids.count { open(ids[n - 1]) } }
 
@@ -361,12 +354,10 @@ final class AppModel {
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
-        case "voices": voicesOpen = true
-        case "contexts": contextsOpen = true
-        case "skills": skillsOpen = true
-        default: convOpen = true
+        case "projects": go(.projects)
+        case "voices", "contexts", "skills": go(.configure(which))
+        default: focusSidebar += 1
         }
-        focusSidebar += 1
     }
     func openVoice(_ id: String) { noteRecent("voice:" + id); go(.web("voice&id=\(id)")) }
     func openContext(_ id: String) { noteRecent("context:" + id); go(.web("context&id=\(id)")) }
@@ -393,6 +384,10 @@ final class AppModel {
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
         case .skill(let id):
             return id.flatMap { i in prompts.first { $0.id == i }?.name } ?? "New skill"
+        case .allConversations: return "All conversations"
+        case .projects: return "Projects"
+        case .project(let id): return contexts.first { $0.id == id }?.title ?? "Project"
+        case .configure: return "Configure"
         }
     }
 
@@ -774,7 +769,7 @@ final class AppModel {
     /// Accent colour, colour mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "icon_color", "icon_font"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "icon_color", "icon_font"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -783,11 +778,14 @@ final class AppModel {
         if let hex = a["accent"] as? String, let c = Color(hex: hex) { accent = c }
         theme = a["theme"] as? String ?? "system"
         let designs: [String: Font.Design] = ["serif": .serif, "rounded": .rounded, "mono": .monospaced]
-        let sizes: [String: CGFloat] = ["small": 12, "large": 15]
+        let sizes: [String: CGFloat] = ["small": 13, "medium": 15, "large": 17]
         fontDesign = designs[a["font"] as? String ?? ""] ?? .default
+        let r = a["response_font"] as? String ?? "match"
+        respDesign = r == "match" ? nil : r == "system" ? .default : designs[r]
+        respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
+        transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
         iconColor = a["icon_color"] as? String ?? "#7a2a24"
         iconFont = a["icon_font"] as? String ?? "serif"
-        fontSize = sizes[a["font_size"] as? String ?? ""] ?? 13
         applyToApp()
     }
 

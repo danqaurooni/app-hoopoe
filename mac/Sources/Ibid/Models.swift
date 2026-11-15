@@ -315,6 +315,10 @@ enum Nav: Equatable {
 enum Screen: Equatable {
     case chat
     case skill(String?)    // a skill, edited in the middle pane (nil: a new one)
+    case allConversations  // "View all": every conversation
+    case projects          // every project (a context and its conversations)
+    case project(String)   // one project: a context's conversations
+    case configure(String) // Voices, Contexts, Skills, as tiles ("voices", "contexts", "skills")
     case web(String)       // an embedded page of the web app: "voice&id=…", "context&id=…", "newvoice", "newcontext"
 }
 

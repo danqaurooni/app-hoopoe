@@ -22,7 +22,7 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 28)
                     .padding(.vertical, 20)
-                    .frame(maxWidth: 820)
+                    .frame(maxWidth: model.transcriptWidth + 56)
                     .frame(maxWidth: .infinity)
                 }
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
@@ -31,7 +31,7 @@ struct ChatView: View {
             Composer()
                 .padding(.horizontal, 20)
                 .padding(.bottom, 14)
-                .frame(maxWidth: 860)
+                .frame(maxWidth: model.transcriptWidth + 40)
                 .frame(maxWidth: .infinity)
         }
         .overlay {
@@ -66,6 +66,7 @@ struct MessageRow: View {
             HStack {
                 Spacer(minLength: 80)
                 Text(message.content)
+                    .font(responseFont)
                     .textSelection(.enabled)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(model.accent, in: RoundedRectangle(cornerRadius: 18))
@@ -77,6 +78,7 @@ struct MessageRow: View {
                     Label(model.voiceName(v), systemImage: "person.wave.2").font(.caption).foregroundStyle(.secondary)
                 }
                 Text(Self.render(message.content))
+                    .font(responseFont)
                     .textSelection(.enabled)
                     .lineSpacing(3)
                     .environment(\.openURL, OpenURLAction { url in handle(url) })
@@ -90,6 +92,9 @@ struct MessageRow: View {
             .padding(.trailing, 40)
         }
     }
+
+    /// Settings → General: the response font (or the interface's) at the transcript's text size.
+    private var responseFont: Font { .system(size: model.respSize, design: model.respDesign ?? model.fontDesign) }
 
     private func handle(_ url: URL) -> OpenURLAction.Result {
         guard url.scheme == "ibid" else { return .systemAction }

@@ -68,6 +68,9 @@ const P = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/>',
   doc: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
   flash: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
+  monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
+  sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/>',
+  moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
 };
 function icon(name, size = 16) {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.command}</svg>`;
@@ -757,26 +760,44 @@ function renderSwatches() {
 }
 const FONTS = {system: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif', serif: '"New York", "Iowan Old Style", Georgia, serif',
   rounded: 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif', mono: 'ui-monospace, "SF Mono", Menlo, monospace'};
-const SIZES = {small: "13px", medium: "14px", large: "16px"};
+const SIZES = {small: "13px", medium: "15px", large: "17px"};   // the transcript's text
+const WIDTHS = {narrow: "640px", wide: "900px"};
 function applyTheme(t) {
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
-  document.querySelectorAll('#themeBox input').forEach(i => i.checked = i.value === (t || "system"));
+  document.querySelectorAll('#themeSeg button').forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === (t || "system"))));
   S.theme = t || "system";
 }
-$("themeBox").addEventListener("change", async e => { applyTheme(e.target.value); try { await api("/api/appearance", {method: "POST", body: JSON.stringify({theme: e.target.value}), quiet: true}); } catch (x) { errN(x.message); } });
-function applyFont(f, size) {
-  document.body.style.fontFamily = FONTS[f] || FONTS.system;
-  document.body.style.fontSize = SIZES[size] || SIZES.medium;
-  document.querySelectorAll('#fontBox input').forEach(i => i.checked = i.value === (f || "system"));
-  document.querySelectorAll('#sizeBox input').forEach(i => i.checked = i.value === (size || "medium"));
-  S.font = f || "system"; S.fontSize = size || "medium";
+$("themeSeg").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  applyTheme(b.dataset.v);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({theme: b.dataset.v}), quiet: true}); } catch (x) { errN(x.message); }
+});
+// ←→ move through the theme buttons, as in a segmented control
+$("themeSeg").addEventListener("keydown", e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const bs = [...$("themeSeg").querySelectorAll("button")], i = bs.indexOf(document.activeElement), j = Math.max(0, Math.min(bs.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
+  bs[j].focus(); bs[j].click(); e.preventDefault();
+});
+/* interface font; and the transcript's font, text size and width */
+function applyFont(f, size, resp, width) {
+  S.font = f || "system"; S.fontSize = size || "medium"; S.respFont = resp || "match"; S.width = width || "narrow";
+  document.body.style.fontFamily = FONTS[S.font] || FONTS.system;
+  const log = document.getElementById("log");
+  if (log) {
+    log.style.setProperty("--resp-font", S.respFont === "match" ? "inherit" : FONTS[S.respFont]);
+    log.style.setProperty("--resp-size", SIZES[S.fontSize]);
+    log.style.setProperty("--log-width", WIDTHS[S.width]);
+  }
+  $("prefFont").value = S.font; $("prefRespFont").value = S.respFont; $("prefSize").value = S.fontSize; $("prefWidth").value = S.width;
 }
 async function setFont(change) {
-  applyFont(change.font ?? S.font, change.font_size ?? S.fontSize);
+  applyFont(change.font ?? S.font, change.font_size ?? S.fontSize, change.response_font ?? S.respFont, change.transcript_width ?? S.width);
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); } catch (e) { errN(e.message); }
 }
-$("fontBox").addEventListener("change", e => setFont({font: e.target.value}));
-$("sizeBox").addEventListener("change", e => setFont({font_size: e.target.value}));
+$("prefFont").addEventListener("change", e => setFont({font: e.target.value}));
+$("prefRespFont").addEventListener("change", e => setFont({response_font: e.target.value}));
+$("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
+$("prefWidth").addEventListener("change", e => setFont({transcript_width: e.target.value}));
 /* the app icon: a colour and a font (the Mac app redraws its Dock icon from these) */
 const ICON_COLORS = [["Oxblood", "#7a2a24"], ["Ink", "#1f2a44"], ["Forest", "#2f4a3a"], ["Graphite", "#2b2b2e"], ["Ochre", "#9a6a1f"], ["Plum", "#4a2a4a"], ["Accent", "accent"]];
 const ICON_FONTS = {system: ["System", FONTS.system], serif: ["Serif", '"EB Garamond Ibid", "EB Garamond", "Iowan Old Style", serif'], rounded: ["Rounded", FONTS.rounded], mono: ["Monospaced", FONTS.mono]};
@@ -2107,7 +2128,7 @@ function showPeek(a) {
   S.prefs.notices_mode = S.prefs.notices_mode || "minimal";
   applyLayout();
   setupResizers(); paintKeys();
-  try { const a = await api("/api/appearance", {quiet: true}); applyAccent(a.accent); applyNotices(a.notices); applyFont(a.font, a.font_size); applyTheme(a.theme);
+  try { const a = await api("/api/appearance", {quiet: true}); applyAccent(a.accent); applyNotices(a.notices); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme);
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices(); $("voiceSearches").value = a.voice_searches || 40; } catch (e) { applyAccent(S.accent); applyNotices("top-right"); }
   await status(); await Promise.all([loadVoices(), loadContexts(), loadPrompts()]); await loadConvs();
   newConv(); inspTab("env"); renderLeft(); loadUsage(); setInterval(() => loadUsage(), 300000);

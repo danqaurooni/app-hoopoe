@@ -56,22 +56,23 @@
       <button class="tab" data-pane="feedback"><i data-i="flag"></i>Feedback</button>
     </div>
     <div class="pane on" id="pane-appearance">
-      <h2>Colour mode</h2>
-      <div style="display:flex;gap:16px;flex-wrap:wrap" id="themeBox">
-        <label class="chk"><input type="radio" name="itheme" value="light"> Light</label>
-        <label class="chk"><input type="radio" name="itheme" value="dark"> Dark</label>
-        <label class="chk"><input type="radio" name="itheme" value="system"> Match the system</label></div>
+      <h2>General</h2>
+      <div class="prefs">
+        <div class="pref"><span>Theme</span>
+          <div class="seg" id="themeSeg" role="radiogroup" aria-label="Theme">
+            <button role="radio" data-v="system" data-tip="Match the system"><i data-i="monitor"></i></button>
+            <button role="radio" data-v="light" data-tip="Light"><i data-i="sun"></i></button>
+            <button role="radio" data-v="dark" data-tip="Dark"><i data-i="moon"></i></button></div></div>
+        <div class="pref"><label for="prefFont">Interface font</label>
+          <select id="prefFont"><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospaced</option></select></div>
+        <div class="pref"><label for="prefRespFont">Response font</label>
+          <select id="prefRespFont"><option value="match">Match interface</option><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospaced</option></select></div>
+        <div class="pref"><label for="prefSize">Transcript text size</label>
+          <select id="prefSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div>
+        <div class="pref"><label for="prefWidth">Transcript width</label>
+          <select id="prefWidth"><option value="narrow">Narrow</option><option value="wide">Wide</option></select></div>
+      </div>
       <h2>Accent colour</h2><div class="swatches" id="swatches"></div>
-      <h2>Interface font</h2>
-      <div style="display:flex;gap:16px;flex-wrap:wrap" id="fontBox">
-        <label class="chk"><input type="radio" name="ifont" value="system"> System</label>
-        <label class="chk"><input type="radio" name="ifont" value="serif"> Serif</label>
-        <label class="chk"><input type="radio" name="ifont" value="rounded"> Rounded</label>
-        <label class="chk"><input type="radio" name="ifont" value="mono"> Monospaced</label></div>
-      <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:8px" id="sizeBox">
-        <label class="chk"><input type="radio" name="isize" value="small"> Small</label>
-        <label class="chk"><input type="radio" name="isize" value="medium"> Medium</label>
-        <label class="chk"><input type="radio" name="isize" value="large"> Large</label></div>
       <h2>App icon</h2>
       <div class="note" style="margin-top:0">The Mac app's icon in the Dock. Pick a colour and a font.</div>
       <div class="icons" id="iconColors"></div>
