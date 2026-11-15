@@ -793,7 +793,7 @@ final class AppModel {
         showInspector = true
         inspectorTab = "eli"
         explainTask = Task {
-            func add(_ s: String) {
+            @MainActor func add(_ s: String) {
                 let t = explanation?.text ?? ""
                 explanation?.text = t.isEmpty ? s : t + "\n\n" + s
             }
