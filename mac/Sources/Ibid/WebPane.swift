@@ -8,8 +8,9 @@ struct WebPane: NSViewRepresentable {
     let onChange: () -> Void
     var onClose: () -> Void = {}
     var onTyping: (Bool) -> Void = { _ in }
+    var onSettings: (String) -> Void = { _ in }   // the page asked for Settings: open the app's Settings window
 
-    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange, onClose: onClose, onTyping: onTyping) }
+    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange, onClose: onClose, onTyping: onTyping, onSettings: onSettings) }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -38,9 +39,10 @@ struct WebPane: NSViewRepresentable {
         let onChange: () -> Void
         let onClose: () -> Void
         let onTyping: (Bool) -> Void
+        let onSettings: (String) -> Void
         var loaded: URL?
-        init(onChange: @escaping () -> Void, onClose: @escaping () -> Void, onTyping: @escaping (Bool) -> Void) {
-            self.onChange = onChange; self.onClose = onClose; self.onTyping = onTyping
+        init(onChange: @escaping () -> Void, onClose: @escaping () -> Void, onTyping: @escaping (Bool) -> Void, onSettings: @escaping (String) -> Void) {
+            self.onChange = onChange; self.onClose = onClose; self.onTyping = onTyping; self.onSettings = onSettings
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -48,6 +50,7 @@ struct WebPane: NSViewRepresentable {
             case "close": onClose()
             case "typing": onTyping(true)
             case "idle": onTyping(false)
+            case let s? where s.hasPrefix("settings:"): onSettings(String(s.dropFirst(9)))
             default: onChange()
             }
         }

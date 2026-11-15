@@ -1754,7 +1754,13 @@ function showView(id) {
   loadVoices();
 }
 function showChat() { showView(null); embedLeftEmpty(); }
-function showSettings(tab) { showView("settings"); renderSwatches(); settingsTab(tab || S.settingsTab || "appearance"); }
+function showSettings(tab) {
+  // Inside the Mac app, Settings is the app's own window: a page there (a voice, a context) asks the app to open it.
+  if (S.embedKind && S.embedKind !== "settings") {
+    try { window.webkit.messageHandlers.ibid.postMessage("settings:" + (tab || "appearance")); } catch (x) {}
+    return;
+  }
+  showView("settings"); renderSwatches(); settingsTab(tab || S.settingsTab || "appearance"); }
 document.querySelector(".stabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) settingsTab(b.dataset.pane); });
 function settingsTab(t) {
   S.settingsTab = t;
@@ -2115,6 +2121,7 @@ function showPeek(a) {
     addEventListener("focusout", () => setTimeout(() => { try { window.webkit.messageHandlers.ibid.postMessage(typing() ? "typing" : "idle"); } catch (x) {} }, 0));
     // Esc, with nothing open on the page, takes the Mac app back to your conversations.
     addEventListener("keydown", e => { if (e.key === "Escape" && !S.modals.length && !e.defaultPrevented) { try { window.webkit.messageHandlers.ibid.postMessage("close"); } catch (x) {} } });
+    S.embedKind = embed;
     if (embed === "settings") { leftTab("settings"); if (P.get("tab")) showSettings(P.get("tab")); }
     else if (embed === "feedback") { leftTab("feedback"); if (P.get("new")) openFeedback(); }
     else if (embed === "voice" && id) openVoice(id);

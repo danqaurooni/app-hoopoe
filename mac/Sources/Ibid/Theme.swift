@@ -213,11 +213,21 @@ struct AppIconView: View {
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.layoutIfNeeded()
-        // Opens in the middle of the main window; from there it can be dragged anywhere.
-        let pf = parent.frame, size = panel.frame.size
-        panel.setFrameOrigin(NSPoint(x: (pf.midX - size.width / 2).rounded(), y: (pf.midY - size.height / 2).rounded()))
+        // Opens in the middle of the main window; from there it can be dragged anywhere. The content's size is only
+        // known after layout (before it, the window grew from its bottom-left corner), so size it first, then centre,
+        // and centre again once SwiftUI has settled its size, unless it has been moved by then.
+        host.view.layoutSubtreeIfNeeded()
+        let fit = host.view.fittingSize
+        if fit.width > 50, fit.height > 50 { panel.setContentSize(fit) }
+        func centre() {
+            let pf = parent.frame, size = panel.frame.size
+            panel.setFrameOrigin(NSPoint(x: (pf.midX - size.width / 2).rounded(), y: (pf.midY - size.height / 2).rounded()))
+        }
+        centre()
         parent.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
+        let placed = panel.frame.origin
+        DispatchQueue.main.async { if panel.frame.origin == placed { centre() } }
         DispatchQueue.main.async { ListHighlight.off(in: panel.contentView) }
         // A click on the main window makes it key again: that closes this one.
         let obs = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: parent, queue: .main) { [weak self] _ in

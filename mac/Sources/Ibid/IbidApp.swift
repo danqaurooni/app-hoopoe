@@ -223,7 +223,8 @@ struct MainView: View {
             SkillPage(id: id)
         case .web(let embed):
             if let url = model.webURL(embed) {
-                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.closePage() }, onTyping: { model.webTyping = $0 })
+                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.closePage() }, onTyping: { model.webTyping = $0 },
+                        onSettings: { model.showSettings($0) })
             } else {
                 ProgressView()
             }

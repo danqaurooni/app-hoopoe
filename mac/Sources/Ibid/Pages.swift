@@ -86,7 +86,8 @@ struct FeedbackWindow: View {
     var body: some View {
         Group {
             if let page = model.feedbackPage, let url = model.webURL(page) {
-                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.feedbackPage = nil }, onTyping: { model.webTyping = $0 })
+                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.feedbackPage = nil }, onTyping: { model.webTyping = $0 },
+                        onSettings: { model.showSettings($0) })
                     .padding(.top, 28)   // clear of the traffic lights
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
