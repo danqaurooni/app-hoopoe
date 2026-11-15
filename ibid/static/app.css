@@ -466,3 +466,6 @@ input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 .scard{background:var(--hover);border-radius:12px;padding:14px 16px;display:grid;gap:6px;min-width:0}
 .scard label{font-weight:500}
 .sdesc{color:var(--muted);font-size:.92em}
+
+/* inside the Mac app, a page shows only once it has opened what it was asked for (no flash of the web app first) */
+body.embed:not(.ready){visibility:hidden}

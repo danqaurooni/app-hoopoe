@@ -231,7 +231,8 @@ struct SourceToggles: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach([Attachment.vault, .library, .web], id: \.key) { a in
-                let on = model.has(a.type)
+                let off = a.type == "vault" && !model.vaultReady   // nothing to search until a vault is connected
+                let on = model.has(a.type) && !off
                 let l = model.label(a)
                 Button { model.toggle(a) } label: {
                     Group {
@@ -243,7 +244,9 @@ struct SourceToggles: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("\(l.title): \(on ? "on" : "off")")
+                .disabled(off)
+                .opacity(off ? 0.5 : 1)
+                .help(off ? "\(l.title): \(model.vaultProblem)" : "\(l.title): \(on ? "on" : "off")")
                 .accessibilityLabel(l.title)
                 .accessibilityValue(on ? "On" : "Off")
                 .accessibilityAddTraits(.isToggle)
@@ -451,9 +454,15 @@ struct CitePreviewView: View {
 struct SkillPage: View {
     @Environment(AppModel.self) private var model
     let id: String?
-    @Local private var name = ""
-    @Local private var text = ""
-    @Local private var loadedFor: String? = "\u{0}"
+    @Local private var name: String
+    @Local private var text: String
+
+    /// Made with the skill's text already in hand, so the page appears complete.
+    init(id: String?, prompt: Prompt?) {
+        self.id = id
+        _name = Local(wrappedValue: prompt?.name ?? "")
+        _text = Local(wrappedValue: prompt?.body ?? newInstructionTemplate)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -479,15 +488,6 @@ struct SkillPage: View {
         .padding(24)
         .frame(maxWidth: 900, maxHeight: .infinity)
         .frame(maxWidth: .infinity)
-        .onAppear { load() }
-        .onChange(of: id) { load() }
-    }
-
-    private func load() {
-        guard loadedFor != id else { return }
-        loadedFor = id
-        if let id, let p = model.prompts.first(where: { $0.id == id }) { name = p.name; text = p.body }
-        else { name = ""; text = newInstructionTemplate }
     }
 
     private func save() {

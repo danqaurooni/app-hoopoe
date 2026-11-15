@@ -1957,7 +1957,28 @@ function renderSnapInfo(s) {
       <div>Embedding · coverage</div><div>${esc(i.embedding_model)} · ${esc(i.coverage)}</div>
       <div>Copy Ibid. searches</div><div>${s.read_copy && s.read_copy.id ? esc(s.read_copy.id) + (s.read_copy.id !== i.id ? ' <span class="err">(older than the index)</span>' : "") : '<span class="err">none yet: searches use the live index</span>'}</div></div>`
     : `<div class="big">No version yet</div><div class="muted">The index gets a version (and Ibid. its own copy to search) after the next successful update.</div>`) +
-    (s.busy ? `<div style="margin-top:8px;color:var(--warn)">An update or OCR is running (started outside Ibid.).</div>` : "");
+    (s.busy ? `<div id="jobsBox" style="margin-top:8px;color:var(--warn)">An update or OCR is running (started outside Ibid.).</div>` : "");
+  if (s.busy) showJobs();
+}
+/* what exactly is running, for how long, and a way to stop it (a stuck job otherwise looks like a busy index for days) */
+async function showJobs() {
+  try {
+    const jobs = await api("/api/index/jobs", {quiet: true});
+    if (!$("jobsBox")) return;
+    $("jobsBox").innerHTML = !jobs.length ? "" : `<div>Running on this Mac, started outside Ibid.:</div>` + jobs.map(j =>
+      `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)"><span class="muted" style="min-width:110px">for ${esc(fmtElapsed(j.elapsed))}</span>
+        <code style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(j.command)}">${esc(j.command)}</code>
+        <button class="btn" onclick="stopJob(${j.pid})">Stop</button></div>`).join("");
+  } catch (e) {}
+}
+function fmtElapsed(e) {  // ps etime: [[dd-]hh:]mm:ss
+  const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(e || ""); if (!m) return e;
+  const d = +(m[1] || 0), h = +(m[2] || 0), min = +m[3];
+  return d ? `${d} day${d > 1 ? "s" : ""} ${h} h` : h ? `${h} h ${min} min` : `${min} min`;
+}
+async function stopJob(pid) {
+  if (!confirm("Stop this process?\n\nYou can start an update again from here afterwards.")) return;
+  try { await api("/api/index/jobs/stop", {method: "POST", body: JSON.stringify({pid})}); ok("Stopped.", true); setTimeout(loadMaintenance, 1500); } catch (e) { errN(e.message); }
 }
 const ST_ICON = {done: "check", failed: "x", warning: "flag", running: "refresh", pending: "history", skipped: "minus", cancelled: "minus"};
 function renderJob(j) {
@@ -2208,6 +2229,7 @@ function showPeek(a) {
     else if (embed === "newvoice") openVoiceSheet();
     else if (embed === "newcontext") openWsSheet();
     S.embedReady = true;   // from here on, falling back to the chat means "go back" in the Mac app
+    requestAnimationFrame(() => document.body.classList.add("ready"));
   }
   setInterval(status, 20000);
   setInterval(() => { if (!S.busy && S.screen === "chat" && !S.modals.length) { loadConvs(); loadContexts(); if (S.conv) loadMemory(); } }, 60000);

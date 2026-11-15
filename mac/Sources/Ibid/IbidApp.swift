@@ -155,6 +155,14 @@ struct RootView: View {
                 model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
                 let sheetOpen = model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
+                // Esc in the main window: a step back toward the conversation. Pages from the web app handle it
+                // themselves (they close their own sheets first, then send "close"); the separate windows close.
+                if e.keyCode == 53, mods.isEmpty, !sheetOpen, let w = NSApp.keyWindow, !(w is NSPanel) {
+                    let fr = w.firstResponder
+                    if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK") { return e }
+                    if model.escape() { return nil }
+                    return e
+                }
                 // ⌃Tab, ⌃⇧Tab: the next or previous row of the sidebar.
                 if e.keyCode == 48, mods == .control || mods == [.control, .shift], !sheetOpen, model.settingsTab == nil {
                     model.cycleSidebar(mods.contains(.shift) ? -1 : 1); return nil
@@ -223,7 +231,8 @@ struct MainView: View {
         case .chat:
             ChatView()
         case .skill(let id):
-            SkillPage(id: id)
+            SkillPage(id: id, prompt: id.flatMap { i in model.prompts.first { $0.id == i } })
+                .id(id ?? "new")   // a fresh page for each skill
         case .allConversations:
             AllConversationsPage()
         case .projects:

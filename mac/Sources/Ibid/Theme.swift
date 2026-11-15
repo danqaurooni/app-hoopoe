@@ -302,6 +302,43 @@ struct AppIconView: View {
     }
 }
 
+/// Tabs as pills, like Settings → Index: each a rounded button, the chosen one bold on a lighter fill.
+/// ←→ move between them when one has the keyboard.
+struct TabPills: View {
+    let tabs: [(id: String, title: String)]
+    @Binding var selection: String
+    @FocusState private var focused: String?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(tabs, id: \.id) { t in
+                let on = t.id == selection
+                Button { selection = t.id } label: {
+                    Text(t.title)
+                        .font(.system(size: 13, weight: on ? .semibold : .regular))
+                        .padding(.horizontal, 14).padding(.vertical, 6)
+                        .background(Color.primary.opacity(on ? 0.14 : 0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .focusable()
+                .focused($focused, equals: t.id)
+                .onKeyPress(.leftArrow) { move(-1) }
+                .onKeyPress(.rightArrow) { move(1) }
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+            }
+        }
+    }
+
+    private func move(_ d: Int) -> KeyPress.Result {
+        guard let i = tabs.firstIndex(where: { $0.id == selection }) else { return .ignored }
+        let j = max(0, min(tabs.count - 1, i + d))
+        selection = tabs[j].id
+        focused = tabs[j].id
+        return .handled
+    }
+}
+
 /// A heading inside a list, as an ordinary row: lists in a sidebar give real section headings a fold arrow of their
 /// own (on the right, on hover), on top of the one after the name, so Ibid. doesn't use them.
 struct HeadingRow<Content: View>: View {

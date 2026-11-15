@@ -151,14 +151,8 @@ struct ConfigurePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Picker("", selection: Binding(get: { tab }, set: { model.screen = .configure($0) })) {
-                Text("Voices").tag("voices")
-                Text("Contexts").tag("contexts")
-                Text("Skills").tag("skills")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 360)
+            TabPills(tabs: [("voices", "Voices"), ("contexts", "Contexts"), ("skills", "Skills")],
+                     selection: Binding(get: { tab }, set: { model.screen = .configure($0) }))
             ScrollView {
                 LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
                     switch tab {

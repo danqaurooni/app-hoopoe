@@ -492,6 +492,19 @@ class Library:
         return self.read_copy() is None and self.update_running()
 
     @staticmethod
+    def running_jobs() -> list[dict]:
+        """Index updates and OCR running on this Mac, however they were started: pid, how long, the command."""
+        p = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|ocrmypdf"], capture_output=True, text=True)
+        out = []
+        for pid in p.stdout.split():
+            q = subprocess.run(["ps", "-o", "etime=,args=", "-p", pid], capture_output=True, text=True)
+            line = q.stdout.strip()
+            if line:
+                elapsed, _, args = line.partition(" ")
+                out.append({"pid": int(pid), "elapsed": elapsed, "command": args.strip()[:240]})
+        return out
+
+    @staticmethod
     def update_running() -> bool:
         p = subprocess.run(["pgrep", "-f", "zotero-mcp update-db"], capture_output=True)
         return p.returncode == 0

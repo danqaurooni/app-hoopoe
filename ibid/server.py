@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import signal
 import platform
 import re
 import secrets
@@ -1273,6 +1274,22 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return {"path": await asyncio.to_thread(pick, body.kind)}
         except Exception as e:
             raise HTTPException(500, str(e))
+
+    @app.get("/api/index/jobs")
+    async def index_jobs():
+        return await asyncio.to_thread(library.running_jobs)
+
+    @app.post("/api/index/jobs/stop")
+    async def index_job_stop(body: dict):
+        pid = int(body.get("pid", 0))
+        if pid not in {j["pid"] for j in await asyncio.to_thread(library.running_jobs)}:
+            raise HTTPException(400, "That process isn't an index update or OCR.")
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError as e:
+            raise HTTPException(400, f"Couldn't stop it: {e}")
+        log("index.stop", f"Stopped process {pid} (an index update or OCR started outside Ibid.)")
+        return {"ok": True}
 
     @app.post("/api/snapshot/export")
     async def snapshot_export(body: PathIn):

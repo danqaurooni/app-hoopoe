@@ -68,6 +68,8 @@ final class AppModel {
     let fontSize: CGFloat = 13         // the interface's text
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
+    var vaultReady = false             // Obsidian's command line answers and knows a vault
+    var vaultProblem = "Connect a vault first: Settings → Index → Vault."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
     var iconColor = "#7a2a24"   // "accent" follows the accent color
@@ -100,6 +102,7 @@ final class AppModel {
         }
         await reloadAll()
         await loadAppearance()
+        await loadVaultState()
         await refreshStatus()
         await loadUsage()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await refreshStatus() } }
@@ -307,6 +310,17 @@ final class AppModel {
     }
     var canGoBack: Bool { historyIndex > 0 }
     var canGoForward: Bool { historyIndex < history.count - 1 }
+    /// Esc, anywhere in the main window: one step back toward the conversation — out of the trash or the archive,
+    /// then back through the pages you opened. On the conversation itself it does nothing (false).
+    func escape() -> Bool {
+        if trashMode { trashMode = false; return true }
+        if archiveMode { archiveMode = false; return true }
+        if screen != .chat {
+            if canGoBack { goBack() } else { screen = .chat }
+            return true
+        }
+        return false
+    }
     func goBack() { if canGoBack { historyIndex -= 1; visit(history[historyIndex]) } }
     func goForward() { if canGoForward { historyIndex += 1; visit(history[historyIndex]) } }
     private func visit(_ n: Nav) {
@@ -764,7 +778,17 @@ final class AppModel {
     }
     /// The embedded web page changed something: refresh what the native views show.
     func webChanged() {
-        Task { await reloadAll(); await loadAppearance(); ctxItems = [:]; colItems = [:] }
+        Task { await reloadAll(); await loadAppearance(); await loadVaultState(); ctxItems = [:]; colItems = [:] }
+    }
+
+    func loadVaultState() async {
+        guard let api, let v = try? await api.json("/api/vaults") as? [String: Any] else { vaultReady = false; return }
+        let cli = v["cli"] as? Bool ?? false, names = v["vaults"] as? [String] ?? [], err = v["error"] as? String
+        vaultReady = cli && err == nil && !names.isEmpty
+        vaultProblem = !cli ? "Turn on Obsidian's command line first (in Obsidian: Settings → General → Command line interface)."
+            : err ?? (names.isEmpty ? "Obsidian doesn't know any vault yet." : "")
+        // A conversation that had the Vault on keeps it only while a vault is there to search.
+        if !vaultReady, has("vault") { env.removeAll { $0.type == "vault" } }
     }
 
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
