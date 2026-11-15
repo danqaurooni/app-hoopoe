@@ -14,6 +14,12 @@ enum Surface {
     static let field = adaptive(light: (1, 1, 1), dark: (0.173, 0.173, 0.180))               // #FFFFFF / #2C2C2E
 }
 
+/// Other apps' own icons.
+enum AppIcons {
+    @MainActor static let zotero: NSImage? = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "org.zotero.zotero")
+        .map { NSWorkspace.shared.icon(forFile: $0.path) }
+}
+
 /// The icons of the kinds of things in the sidebar (and in Recents and Pinned).
 enum KindIcon {
     static let conversation = "bubble.left.and.bubble.right"

@@ -398,3 +398,12 @@ struct PalSpec {
     var setChecked: (@MainActor ([PalItem], Bool) async -> Void)? = nil
     var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet." : "Nothing matches “\(q)”." }
 }
+
+/// An item as the preview shows it: its file, and who wrote what when.
+struct ItemFile: Equatable {
+    let kind: String?   // "pdf", "epub", or nil (no file on this Mac)
+    let path: String?
+    let title: String
+    let authors: String
+    let year: String
+}

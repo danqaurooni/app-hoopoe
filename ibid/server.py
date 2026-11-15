@@ -451,8 +451,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if not re.fullmatch(r"[A-Z0-9]{8}", key):
             _404()
         att = await asyncio.to_thread(library.attachment, key)
+        info = {"title": "", "authors": "", "year": ""}
+        try:
+            from .library import item_summary
+            got = await asyncio.to_thread(library._local_items, [key])
+            if got:
+                info = item_summary(got[0][1])
+        except Exception:
+            pass
         if not att:
-            return {"kind": None, "path": None, "zotero": f"zotero://select/library/items/{key}"}
+            return {"kind": None, "path": None, "zotero": f"zotero://select/library/items/{key}", **info}
         n = page if page.isdigit() else ""
         url = f"zotero://open-pdf/library/items/{att['key']}" + (f"?page={n}" if n and att["kind"] == "pdf" else "")
         if n and att["kind"] == "epub":
@@ -464,7 +472,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     url += "?cfi=" + urllib.parse.quote(cfi, safe="")
             except LibraryError:
                 pass
-        return {"kind": att["kind"], "path": att["path"], "zotero": url}
+        return {"kind": att["kind"], "path": att["path"], "zotero": url, **info}
 
     @app.get("/api/items/{key}/passage/{page}")
     async def item_passage(key: str, page: int):

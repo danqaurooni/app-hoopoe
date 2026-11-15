@@ -173,7 +173,8 @@ struct RootView: View {
                     model.openNumbered(n); return nil
                 }
                 // ↑↓ anywhere that isn't a text field or a list: move through what the window shows.
-                guard e.keyCode == 125 || e.keyCode == 126, mods.isEmpty, !sheetOpen else { return e }
+                // (Only in the main window: in a separate window, such as a preview, the arrows are that window's.)
+                guard e.keyCode == 125 || e.keyCode == 126, mods.isEmpty, !sheetOpen, !(NSApp.keyWindow is NSPanel) else { return e }
                 let fr = NSApp.keyWindow?.firstResponder
                 if fr is NSTextView || fr is NSTableView || fr is NSOutlineView { return e }   // typing, or a list that moves itself
                 if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK"), model.webTyping { return e }

@@ -78,13 +78,11 @@ struct MessageRow: View {
                 if let v = message.run?.voice, !v.isEmpty {
                     Label(model.voiceName(v), systemImage: "person.wave.2").font(.caption).foregroundStyle(.secondary)
                 }
-                Text(Self.render(message.content))
-                    .font(responseFont)
-                    .fontDesign(model.respDesign ?? model.fontDesign)   // nearer than the window's own design, so it wins
-                    .tint(model.citeColor ?? model.accent)              // citations (and note links)
-                    .textSelection(.enabled)
-                    .lineSpacing(3)
-                    .environment(\.openURL, OpenURLAction { url in handle(url) })
+                // AppKit-drawn, so the pointer turns into a hand over citations and note links.
+                LinkText(text: Self.render(message.content), size: model.respSize, design: model.respDesign ?? model.fontDesign,
+                         linkColor: model.citeColor ?? model.accent) { url in
+                    if !handle(url) { NSWorkspace.shared.open(url) }
+                }
                 if let run = message.run, !run.sources.isEmpty {
                     Text("\(run.sources.count) source\(run.sources.count == 1 ? "" : "s")")
                         .font(.caption).foregroundStyle(.secondary)
@@ -99,8 +97,9 @@ struct MessageRow: View {
     /// Settings → General: the response font (or the interface's) at the transcript's text size.
     private var responseFont: Font { .system(size: model.respSize, design: model.respDesign ?? model.fontDesign) }
 
-    private func handle(_ url: URL) -> OpenURLAction.Result {
-        guard url.scheme == "ibid" else { return .systemAction }
+    /// Ibid.'s own links (citations, notes); false for any other, which the system opens.
+    private func handle(_ url: URL) -> Bool {
+        guard url.scheme == "ibid" else { return false }
         let parts = url.pathComponents.filter { $0 != "/" }
         if url.host == "cite", let key = parts.first {
             let page = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "page" }?.value ?? ""
@@ -109,7 +108,7 @@ struct MessageRow: View {
         } else if url.host == "note", let title = parts.first {
             model.openNote(title)
         }
-        return .handled
+        return true
     }
 
     /// Markdown with Ibid.'s citation forms made clickable: [ABCD1234] (a Zotero item, with the page
@@ -440,58 +439,128 @@ struct AnswerGlyph: View {
 
 // MARK: - a cited page
 
+/// A citation's source, opened where it was cited: a PDF at its page (scroll or ←→ through the whole document),
+/// an EPUB at the cited passage (←→ to the passages before and after). One button: open it in Zotero.
 struct CitePreviewView: View {
     @Environment(AppModel.self) private var model
     let cite: CitePreview
-    @Local private var kind: String? = nil       // "pdf", "epub", or nil (no file)
-    @Local private var loaded = false
+    @Local private var info: ItemFile? = nil
+    @Local private var passagePage = 0
     @Local private var passage: String? = nil
+    @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack {
-                Text("\(cite.key) · p. \(cite.page)").font(.headline)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(info.map { $0.title.isEmpty ? "Untitled" : $0.title } ?? " ")
+                        .font(.headline).lineLimit(2)
+                    Text(info.map { [$0.authors, $0.year].filter { !$0.isEmpty }.joined(separator: " · ") } ?? " ")
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Spacer()
-                Button(kind == "epub" ? "Open EPUB" : "Open PDF") { model.openPDF(cite.key, page: cite.page) }
-                    .disabled(loaded && kind == nil)
-                Button("Show in Zotero") { model.showInZotero(cite.key, page: cite.page) }
-                    .help(kind == "pdf" ? "Opens it in Zotero at page \(cite.page)" : "Opens it in Zotero")
-                Button("Done") { model.citePreview = nil }.keyboardShortcut(.cancelAction)
+                ZoteroButton { model.showInZotero(cite.key, page: info?.kind == "pdf" ? currentPDFPage : "\(passagePage)") }
             }
-            if !loaded {
-                ProgressView().padding(60)
-            } else if kind == "pdf", let url = model.pageImageURL(cite.key, cite.page) {
-                ScrollView {
-                    AsyncImage(url: url) { phase in
-                        switch phase {
-                        case .success(let img): img.resizable().scaledToFit()
-                        case .failure: Text("Couldn't render that page.").foregroundStyle(.secondary).padding(40)
-                        default: ProgressView().padding(60)
-                        }
+            .padding(.horizontal, 16)
+            .padding(.top, 30)   // clear of the window's top edge, where it is dragged
+            .padding(.bottom, 10)
+            Divider()
+            Group {
+                if let info {
+                    if info.kind == "pdf", let path = info.path {
+                        PDFPreview(path: path, page: Int(cite.page) ?? 1, current: $pdfPage)
+                    } else {
+                        epub(info)
                     }
-                }
-            } else {
-                // An EPUB has no pages to picture: show the text at the citation's place.
-                ScrollView {
-                    Text(passage ?? (kind == nil ? "This item has no PDF or EPUB on this Mac." : "Reading…"))
-                        .font(.system(size: model.respSize, design: model.respDesign ?? model.fontDesign))
-                        .textSelection(.enabled)
-                        .lineSpacing(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
-        .padding(16)
-        .frame(width: 620, height: 760)
+        .frame(width: 680, height: 820)
         .task {
-            kind = await model.itemFile(cite.key, page: cite.page).kind
-            loaded = true
-            if kind != "pdf", let api = model.api,
-               let d = try? await api.json("/api/items/\(cite.key)/passage/\(cite.page)") as? [String: Any] {
-                passage = d["text"] as? String
+            passagePage = Int(cite.page) ?? 1
+            info = await model.itemInfo(cite.key, page: cite.page)
+            if info?.kind != "pdf" { await loadPassage() }
+        }
+    }
+
+    @Local private var pdfPage = 0
+    private var currentPDFPage: String { pdfPage > 0 ? "\(pdfPage)" : cite.page }
+
+    @ViewBuilder private func epub(_ info: ItemFile) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                Text(passage ?? (info.kind == nil ? "This item has no PDF or EPUB on this Mac." : "Reading…"))
+                    .font(.system(size: model.respSize, design: model.respDesign ?? model.fontDesign))
+                    .textSelection(.enabled)
+                    .lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            }
+            if info.kind != nil {
+                Divider()
+                HStack {
+                    Button { step(-1) } label: { Image(systemName: "chevron.left").frame(width: 28, height: 22) }
+                        .buttonStyle(.borderless).disabled(passagePage <= 1).help("Before (←)")
+                    Text("Location \(passagePage)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: 28, height: 22) }
+                        .buttonStyle(.borderless).help("After (→)")
+                }
+                .padding(8)
             }
         }
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onAppear { focused = true }
+        .onKeyPress(.leftArrow) { step(-1); return .handled }
+        .onKeyPress(.upArrow) { step(-1); return .handled }
+        .onKeyPress(.rightArrow) { step(1); return .handled }
+        .onKeyPress(.downArrow) { step(1); return .handled }
+    }
+
+    private func step(_ d: Int) {
+        let n = max(1, passagePage + d)
+        guard n != passagePage else { return }
+        passagePage = n
+        Task { await loadPassage() }
+    }
+
+    private func loadPassage() async {
+        passage = nil
+        guard let api = model.api,
+              let d = try? await api.json("/api/items/\(cite.key)/passage/\(passagePage)") as? [String: Any] else {
+            passage = "Nothing more here."
+            return
+        }
+        passage = (d["text"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Nothing more here."
+    }
+}
+
+/// "Show in Zotero": Zotero's own icon in a pill.
+struct ZoteroButton: View {
+    let action: () -> Void
+    @Local private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon = AppIcons.zotero {
+                    Image(nsImage: icon).resizable().frame(width: 20, height: 20)
+                } else {
+                    Text("Z").font(.system(size: 14, weight: .heavy, design: .serif)).foregroundStyle(Color(red: 0.8, green: 0.16, blue: 0.21))
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(Color.primary.opacity(hover ? 0.14 : 0.08), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Show in Zotero")
+        .accessibilityLabel("Show in Zotero")
     }
 }
 

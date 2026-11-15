@@ -321,6 +321,8 @@ final class AppModel {
             if canGoBack { goBack() } else { screen = .chat }
             return true
         }
+        // On a conversation, one more Esc: the blank new-conversation screen.
+        if currentID != nil { newConversation(); return true }
         return false
     }
     func goBack() { if canGoBack { historyIndex -= 1; visit(history[historyIndex]) } }
@@ -723,6 +725,14 @@ final class AppModel {
     func itemFile(_ key: String, page: String = "") async -> (kind: String?, path: String?, zotero: URL?) {
         guard let api, let d = try? await api.json("/api/items/\(key)/open?page=\(page.urlQuery)") as? [String: Any] else { return (nil, nil, nil) }
         return (d["kind"] as? String, d["path"] as? String, (d["zotero"] as? String).flatMap(URL.init(string:)))
+    }
+
+    func itemInfo(_ key: String, page: String = "") async -> ItemFile {
+        guard let api, let d = try? await api.json("/api/items/\(key)/open?page=\(page.urlQuery)") as? [String: Any] else {
+            return ItemFile(kind: nil, path: nil, title: key, authors: "", year: "")
+        }
+        return ItemFile(kind: d["kind"] as? String, path: d["path"] as? String, title: d["title"] as? String ?? "",
+                        authors: d["authors"] as? String ?? "", year: (d["year"] as? String) ?? (d["year"] as? Int).map(String.init) ?? "")
     }
 
     func openPDF(_ key: String, page: String = "") {
