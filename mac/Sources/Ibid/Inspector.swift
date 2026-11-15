@@ -6,8 +6,7 @@ import SwiftUI
 /// are listed under the ELI tab.
 struct Inspector: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("scope.files") private var filesOpen = true
-    enum Field: Hashable { case eli, pad }
+    enum Field: Hashable { case eli, pad, files }
     @FocusState private var focus: Field?
 
     var body: some View {
@@ -15,25 +14,33 @@ struct Inspector: View {
             HStack(spacing: 6) {
                 tab("eli", "ELI", "lightbulb")
                 tab("pad", "Scratch Pad", "square.and.pencil")
+                tab("files", "Attachments", "paperclip")
                 Spacer()
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             Divider()
-            if model.inspectorTab == "pad" { pad } else { eli }
+            switch model.inspectorTab {
+            case "pad": pad
+            case "files": attachments
+            default: eli
+            }
         }
         .background(Surface.pane)
-        .onChange(of: model.focusInspector) { focus = model.inspectorTab == "pad" ? .pad : .eli }
+        .onChange(of: model.focusInspector) { focus = model.inspectorTab == "pad" ? .pad : model.inspectorTab == "files" ? .files : .eli }
         .onChange(of: focus) { _, f in model.inspectorFocused = f != nil }
     }
 
     private func tab(_ id: String, _ title: String, _ symbol: String) -> some View {
         let on = model.inspectorTab == id
         let dot = id == "pad" && !(model.pads[model.padKey] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let count = id == "files" ? model.env.filter { $0.type == "file" || $0.type == "note" }.count : 0
         return Button { model.inspectorTab = id } label: {
             HStack(spacing: 5) {
                 Image(systemName: symbol)
-                Text(title)
+                // the chosen tab is named; the others are icons, so three fit in a narrow pane
+                if on { Text(title) }
                 if dot && !on { Circle().fill(model.accent).frame(width: 5, height: 5) }
+                if count > 0 { Text("\(count)").foregroundStyle(.secondary).monospacedDigit() }
             }
             .font(.system(size: 12, weight: on ? .semibold : .regular))
             .padding(.horizontal, 10).padding(.vertical, 5)
@@ -41,14 +48,15 @@ struct Inspector: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help(id == "pad" ? "This conversation's scratch pad. From the question box: /scratchpad and what to add" : "Explanations of passages you select")
+        .accessibilityLabel(title)
+        .help(id == "pad" ? "This conversation's scratch pad. From the question box: /scratchpad and what to add"
+              : id == "files" ? "Files and notes attached to this conversation" : "Explanations of passages you select")
     }
 
     // ---------- ELI ----------
 
     private var eli: some View {
-        let files = model.env.filter { $0.type == "file" || $0.type == "note" }
-        return ScrollView {
+        ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let e = model.explanation {
                     VStack(alignment: .leading, spacing: 8) {
@@ -82,12 +90,6 @@ struct Inspector: View {
                     Text("Select text in the conversation, then choose ELI15 (or press Tab and use the arrows): the explanation appears here.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                if !files.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        FoldTitle(title: "File Attachments", open: $filesOpen)
-                        if filesOpen { ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil) } }
-                    }
-                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,6 +97,27 @@ struct Inspector: View {
         // The pane can hold the keyboard (⌃⌥→ from anywhere): ↑↓ scroll it.
         .focusable()
         .focused($focus, equals: .eli)
+        .focusEffectDisabled()
+    }
+
+    // ---------- Attachments ----------
+
+    private var attachments: some View {
+        let files = model.env.filter { $0.type == "file" || $0.type == "note" }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                if files.isEmpty {
+                    Text("Nothing attached. Attach a file with + under the question box, or drop one on the conversation.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil) }
+                }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .focusable()
+        .focused($focus, equals: .files)
         .focusEffectDisabled()
     }
 

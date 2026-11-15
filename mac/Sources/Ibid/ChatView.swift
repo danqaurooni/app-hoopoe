@@ -67,9 +67,8 @@ struct MessageRow: View {
             HStack {
                 Spacer(minLength: 80)
                 LinkText(text: AttributedString(message.content), size: model.respSize, design: model.respDesign ?? model.fontDesign,
-                         linkColor: .white, textColor: .white, index: index) { _ in }
+                         linkColor: .white, textColor: .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true) { _ in }
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: model.transcriptWidth * 0.75, alignment: .leading)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(model.accent, in: RoundedRectangle(cornerRadius: 18))
                     .foregroundStyle(.white)

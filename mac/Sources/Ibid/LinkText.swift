@@ -11,6 +11,8 @@ struct LinkText: NSViewRepresentable {
     let linkColor: Color
     var textColor: Color? = nil      // nil: the label color
     var index = -1                   // the message's place, so ⌃↑ ⌃↓ can find it
+    var maxWidth: CGFloat? = nil     // never wider than this
+    var hugs = false                 // as wide as its longest line (a question's bubble), not the whole width
     let onLink: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -45,11 +47,14 @@ struct LinkText: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView, context: Context) -> CGSize? {
-        let width = max(50, proposal.width ?? 600)
+        var width = max(50, proposal.width ?? 600)
+        if let m = maxWidth { width = min(width, m) }
         guard let container = tv.textContainer, let layout = tv.layoutManager else { return nil }
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
-        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
+        let used = layout.usedRect(for: container)
+        // +1 so the narrower box doesn't wrap the longest line again
+        return CGSize(width: hugs ? min(width, ceil(used.width) + 1) : width, height: ceil(used.height))
     }
 
     private func build() -> NSAttributedString {
@@ -273,20 +278,27 @@ private struct SelectionActions: View {
             item(0, "doc.on.doc", "Copy")
             item(1, "text.quote", "Quote")
             item(2, "lightbulb", "ELI\(state.age)", ages: true)
-            if state.highlighted == nil {
-                Text("⇥").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.horizontal, 4)
-                    .help("Tab: choose with the keyboard (← → to move, ↑ ↓ for the ELI age, Return to do it)")
-            }
+            Text("⇥").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.horizontal, 4)
+                .opacity(state.highlighted == nil ? 1 : 0)
+                .help("Tab: choose with the keyboard (← → to move, ↑ ↓ for the ELI age, Return to do it)")
         }
         .padding(4)
+        .fixedSize()
     }
     private func item(_ i: Int, _ symbol: String, _ title: String, ages: Bool = false) -> some View {
         let on = state.highlighted == i
         return Button { run(i) } label: {
             HStack(spacing: 4) {
-                Label(title, systemImage: symbol).labelStyle(.titleAndIcon).monospacedDigit()
-                if ages && on { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(.secondary) }
+                Image(systemName: symbol)
+                // room for the widest ("ELI20"), so changing the age never changes the size
+                Text(title).monospacedDigit()
+                    .frame(minWidth: ages ? 40 : nil, alignment: .leading)
+                if ages {
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(.secondary)
+                        .opacity(on ? 1 : 0)
+                }
             }
+            .fixedSize()
             .font(.system(size: 12)).padding(.horizontal, 8).padding(.vertical, 4)
             .background(on ? accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 5))
         }
