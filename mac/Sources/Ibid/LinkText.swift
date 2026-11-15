@@ -17,8 +17,15 @@ struct LinkText: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSTextView {
         let tv = TranscriptTextView()
-        tv.isEditable = false
+        // Editable so AppKit draws and blinks the caret (it never does in read-only text);
+        // TranscriptTextView refuses every change, so the text can't actually be edited.
+        tv.isEditable = true
         tv.isSelectable = true
+        tv.allowsUndo = false
+        tv.isContinuousSpellCheckingEnabled = false
+        tv.isGrammarCheckingEnabled = false
+        tv.isAutomaticSpellingCorrectionEnabled = false
+        tv.unregisterDraggedTypes()
         tv.drawsBackground = false
         tv.textContainerInset = .zero
         tv.textContainer?.lineFragmentPadding = 0
@@ -144,9 +151,19 @@ struct LinkText: NSViewRepresentable {
     }
 }
 
-/// A transcript text view that shows its insertion point while it has the keyboard, so keyboard selection is visible.
+/// A transcript text view that shows a blinking caret while it has the keyboard, but can't be changed:
+/// typing, pasting, cutting and dropping are all refused.
 final class TranscriptTextView: NSTextView {
-    override var shouldDrawInsertionPoint: Bool { true }
+    override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool { false }
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [] }
+    override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+        if let a = item.action, [#selector(cut(_:)), #selector(paste(_:)), #selector(delete(_:)), #selector(pasteAsPlainText(_:))].contains(a) { return false }
+        return super.validateUserInterfaceItem(item)
+    }
+    // Return and Tab would otherwise try to insert; leave them to the window.
+    override func insertNewline(_ sender: Any?) {}
+    override func insertTab(_ sender: Any?) { window?.selectNextKeyView(self) }
+    override func insertBacktab(_ sender: Any?) { window?.selectPreviousKeyView(self) }
     override func becomeFirstResponder() -> Bool { let ok = super.becomeFirstResponder(); needsDisplay = true; return ok }
     override func resignFirstResponder() -> Bool {
         MainActor.assumeIsolated { Transcript.shared.remember(self) }
