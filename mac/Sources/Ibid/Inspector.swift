@@ -14,7 +14,8 @@ struct Inspector: View {
         let collections = model.env.filter { a in a.type == "collection" || (a.type == "context" && model.contexts.contains { $0.id == a.id }) }
         let files = model.env.filter { $0.type == "file" || $0.type == "note" }
         List(selection: $selection) {
-            Section {
+            Group {
+                    HeadingRow { FoldTitle(title: "General Sources", open: $generalOpen) }
                 if generalOpen {
                     ForEach([Attachment.library, .web, .vault], id: \.key) { a in
                         let l = model.label(a)
@@ -30,13 +31,9 @@ struct Inspector: View {
                         .tag("scope:" + a.type)
                     }
                 }
-            } header: { FoldTitle(title: "General Sources", open: $generalOpen) }.collapsible(false)
-            Section {
-                if collectionsOpen {
-                    ForEach(collections, id: \.key) { a in ScopeRow(a: a, edit: { edit(a) }).chosen(selection == a.key, model.accent).tag(a.key) }
-                    if collections.isEmpty { Text("None").foregroundStyle(.tertiary) }
-                }
-            } header: {
+            }
+            Group {
+                    HeadingRow {
                 HStack {
                     FoldTitle(title: "Context", open: $collectionsOpen)
                     Spacer()
@@ -44,11 +41,17 @@ struct Inspector: View {
                         .buttonStyle(.borderless).help("Add context")
                 }
                 .padding(.trailing, 8)   // keeps + clear of the pane's edge and scroller
-            }.collapsible(false)
+            }
+                if collectionsOpen {
+                    ForEach(collections, id: \.key) { a in ScopeRow(a: a, edit: { edit(a) }).chosen(selection == a.key, model.accent).tag(a.key) }
+                    if collections.isEmpty { Text("None").foregroundStyle(.tertiary) }
+                }
+            }
             if !files.isEmpty {
-                Section {
+                Group {
+                    HeadingRow { FoldTitle(title: "File Attachments", open: $filesOpen) }
                     if filesOpen { ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil).chosen(selection == a.key, model.accent).tag(a.key) } }
-                } header: { FoldTitle(title: "File Attachments", open: $filesOpen) }.collapsible(false)
+                }
             }
         }
         .listStyle(.sidebar)

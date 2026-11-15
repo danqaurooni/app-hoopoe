@@ -74,27 +74,33 @@ struct SidebarList: View {
         let numbered = model.numbered
         List(selection: selection) {
             if model.trashMode {
-                Section {
-                    ForEach(model.trashed) { c in TrashRow(c: c) }
-                    if model.trashed.isEmpty { Text("The trash is empty.").foregroundStyle(.secondary) }
-                } header: {
+                Group {
+                    HeadingRow {
                     HStack {
                         Button { model.trashMode = false } label: { Label("Trash", systemImage: "chevron.left") }.buttonStyle(.plain)
                         Spacer()
                         if !model.trashed.isEmpty { Button("Empty") { if model.confirm("Delete \(model.trashed.count) conversation(s) for good?", "This can't be undone.") { model.emptyTrash() } }.buttonStyle(.link) }
                     }
-                } footer: {
+                }
+                    ForEach(model.trashed) { c in TrashRow(c: c) }
+                    if model.trashed.isEmpty { Text("The trash is empty.").foregroundStyle(.secondary) }
+                
+                    FootRow {
                     Text("Deleted for good after 30 days.").font(.caption).foregroundStyle(.secondary)
-                }.collapsible(false)
+                }}
             } else if model.archiveMode {
-                Section {
+                Group {
+                    HeadingRow {
+                    Button { model.archiveMode = false } label: { Label("Archived conversations", systemImage: "chevron.left") }.buttonStyle(.plain)
+                }
                     ForEach(model.visible(nil)) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                     if model.visible(nil).isEmpty { Text("Nothing archived.").foregroundStyle(.secondary) }
-                } header: {
-                    Button { model.archiveMode = false } label: { Label("Archived conversations", systemImage: "chevron.left") }.buttonStyle(.plain)
-                }.collapsible(false)
+                }
             } else {
-                Section {
+                Group {
+                    HeadingRow {
+                    SectionHeading(icon: KindIcon.conversation, title: "Conversations", open: $model.convOpen, shortcut: "1", newHelp: "New conversation (⌘N)", new: { model.newConversation() }) { ViewMenu() }
+                }
                     if model.convOpen {
                         if model.archiveRowShown && model.archivedCount > 0 {
                             Button { model.archiveMode = true } label: {
@@ -113,52 +119,55 @@ struct SidebarList: View {
                         }
                         if all.isEmpty { Text(model.view.voice == "*" ? "No conversations yet." : "No conversations in this voice.").foregroundStyle(.secondary) }
                     }
-                } header: {
-                    SectionHeading(icon: KindIcon.conversation, title: "Conversations", open: $model.convOpen, shortcut: "1", newHelp: "New conversation (⌘N)", new: { model.newConversation() }) { ViewMenu() }
-                }.collapsible(false)
-                Section {
+                }
+                Group {
+                    HeadingRow {
+                    SectionHeading(icon: KindIcon.voice, title: "Voices", open: $model.voicesOpen, shortcut: "2", newHelp: "New voice (⇧⌘N)", new: { model.newVoice() }) { EmptyView() }
+                }
                     if model.voicesOpen {
                         ForEach(model.voices) { v in VoiceRow(v: v).tag("voice:" + v.id) }
                         if model.voices.isEmpty { Text("No voices yet.").foregroundStyle(.secondary) }
                     }
-                } header: {
-                    SectionHeading(icon: KindIcon.voice, title: "Voices", open: $model.voicesOpen, shortcut: "2", newHelp: "New voice (⇧⌘N)", new: { model.newVoice() }) { EmptyView() }
-                }.collapsible(false)
-                Section {
+                }
+                Group {
+                    HeadingRow {
+                    SectionHeading(icon: KindIcon.context, title: "Contexts", open: $model.contextsOpen, shortcut: "3", newHelp: "New context (⌥⌘N)", new: { model.newContext() }) { EmptyView() }
+                }
                     if model.contextsOpen {
                         ForEach(model.contexts) { w in ContextRow(w: w).tag("context:" + w.id) }
                         if model.contexts.isEmpty { Text("No contexts yet.").foregroundStyle(.secondary) }
                     }
-                } header: {
-                    SectionHeading(icon: KindIcon.context, title: "Contexts", open: $model.contextsOpen, shortcut: "3", newHelp: "New context (⌥⌘N)", new: { model.newContext() }) { EmptyView() }
-                }.collapsible(false)
-                Section {
+                }
+                Group {
+                    HeadingRow {
+                    SectionHeading(icon: KindIcon.skill, title: "Skills", open: $model.skillsOpen, shortcut: "4", newHelp: "New or imported skill",
+                                   new: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }
+                }
                     if model.skillsOpen {
                         ForEach(model.prompts) { p in SkillRow(p: p).tag("skill:" + p.id) }
                         if model.prompts.isEmpty { Text("No skills yet.").foregroundStyle(.secondary) }
                     }
-                } header: {
-                    SectionHeading(icon: KindIcon.skill, title: "Skills", open: $model.skillsOpen, shortcut: "4", newHelp: "New or imported skill",
-                                   new: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }
-                }.collapsible(false)
+                }
                 let pinned = model.pinnedItems
                 if !pinned.isEmpty {
-                    Section {
+                    Group {
+                    HeadingRow {
+                        SectionHeading(title: "Pinned", open: $model.pinnedOpen, shortcut: nil, newHelp: nil, new: nil) { EmptyView() }
+                    }
                         if model.pinnedOpen {
                             ForEach(pinned, id: \.self) { item in ItemRow(item: item, numbered: numbered).tag(item) }
                         }
-                    } header: {
-                        SectionHeading(title: "Pinned", open: $model.pinnedOpen, shortcut: nil, newHelp: nil, new: nil) { EmptyView() }
-                    }.collapsible(false)
+                    }
                 }
-                Section {
+                Group {
+                    HeadingRow {
+                    SectionHeading(title: "Recents", open: $model.recentsOpen, shortcut: nil, newHelp: nil, new: nil) { EmptyView() }
+                }
                     if model.recentsOpen {
                         ForEach(model.recents, id: \.self) { item in ItemRow(item: item, numbered: numbered).tag(item) }
                         if model.recents.isEmpty { Text("Nothing opened yet.").foregroundStyle(.secondary) }
                     }
-                } header: {
-                    SectionHeading(title: "Recents", open: $model.recentsOpen, shortcut: nil, newHelp: nil, new: nil) { EmptyView() }
-                }.collapsible(false)
+                }
             }
         }
         .listStyle(.sidebar)

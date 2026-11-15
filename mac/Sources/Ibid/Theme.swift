@@ -239,3 +239,26 @@ struct AppIconView: View {
         if notify { o.onClose() }
     }
 }
+
+/// A heading inside a list, as an ordinary row: lists in a sidebar give real section headings a fold arrow of their
+/// own (on the right, on hover), on top of the one after the name, so Ibid. doesn't use them.
+struct HeadingRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content()
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+            .selectionDisabled()
+            .listRowBackground(Color.clear)
+    }
+}
+
+/// A note under a list's rows (the trash's 30 days), not selectable.
+struct FootRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content().selectionDisabled().listRowBackground(Color.clear)
+    }
+}
