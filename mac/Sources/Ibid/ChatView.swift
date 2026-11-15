@@ -127,6 +127,26 @@ struct MessageRow: View {
             }
             s = out + ns.substring(from: last)
         }
+        // "(Goffman & Lemert 2007, p. 78) [EFAFL2VK]": the citation itself becomes the link (in the citation color);
+        // the item keys after it are dropped. The page, if the citation gives one, goes with the link.
+        if let rx = try? NSRegularExpression(pattern: #"\(([^()\[\]]{3,200})\)((?:\s*\[[A-Z0-9]{8}\])+)"#),
+           let keyRx = try? NSRegularExpression(pattern: #"[A-Z0-9]{8}"#),
+           let pageRx = try? NSRegularExpression(pattern: #"\bpp?\.\s*(\d+)"#) {
+            let ns = s as NSString
+            var out = "", last = 0
+            for m in rx.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
+                let cite = ns.substring(with: m.range(at: 1))
+                let keys = ns.substring(with: m.range(at: 2)) as NSString
+                let key = keyRx.firstMatch(in: keys as String, range: NSRange(location: 0, length: keys.length)).map { keys.substring(with: $0.range) } ?? ""
+                let cns = cite as NSString
+                let page = pageRx.matches(in: cite, range: NSRange(location: 0, length: cns.length)).last.map { cns.substring(with: $0.range(at: 1)) } ?? ""
+                out += "[(\(cite))](ibid://cite/\(key)?page=\(page))"
+                last = m.range.location + m.range.length
+            }
+            s = out + ns.substring(from: last)
+        }
+        // A key on its own, with no citation before it: a small "(source)" link instead of the code.
         if let rx = try? NSRegularExpression(pattern: #"\[([A-Z0-9]{8})\](?!\()"#),
            let pageRx = try? NSRegularExpression(pattern: #"\bpp?\.\s*(\d+)"#) {
             let ns = s as NSString
@@ -138,7 +158,7 @@ struct MessageRow: View {
                 let before = ns.substring(with: NSRange(location: from, length: m.range.location - from))
                 let bns = before as NSString
                 let page = pageRx.matches(in: before, range: NSRange(location: 0, length: bns.length)).last.map { bns.substring(with: $0.range(at: 1)) } ?? ""
-                out += "[[\(key)]](ibid://cite/\(key)?page=\(page))"
+                out += "[(source)](ibid://cite/\(key)?page=\(page))"
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)

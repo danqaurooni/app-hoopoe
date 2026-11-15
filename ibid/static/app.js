@@ -852,10 +852,16 @@ function md(text, rid) {
   let h = esc(text);
   h = h.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<i>$2</i>");
   h = h.replace(/\[\[([^\]|#]+)(?:#([^\]|]+))?\]\]/g, (m, t, hd) => `<a class="notelink" onclick="openNote('${rid}', this.dataset.t)" data-t="${t}" data-tip="Your note${hd ? " · " + hd : ""}">${icon("note", 13).replace("<svg ", '<svg style="display:inline;vertical-align:-2px" ')} ${t}</a>`);
+  // "(Goffman & Lemert 2007, p. 78) [EFAFL2VK]": the citation itself becomes the link; the item keys are dropped.
+  h = h.replace(/\(([^()<>]{3,200})\)((?:\s*\[[A-Z0-9]{8}\])+)/g, (m, cite, keys) => {
+    const k = keys.match(/[A-Z0-9]{8}/)[0], pm = [...cite.matchAll(/\bpp?\.\s*(\d+)/g)].pop();
+    return `<a class="cite" data-rid="${rid}" data-key="${k}" data-page="${pm ? pm[1] : ""}" onclick="showSources('${rid}','${k}')">(${cite})</a>`;
+  });
+  // A key on its own (no citation before it) stays a small link.
   h = h.replace(/\[([A-Z0-9]{8})\]/g, (m, k, off, all) => {
     const before = all.slice(Math.max(0, off - 70), off).split("]").pop();
     const pm = [...before.matchAll(/\bpp?\.\s*(\d+)/g)].pop();
-    return `<a class="cite" data-rid="${rid}" data-key="${k}" data-page="${pm ? pm[1] : ""}" onclick="showSources('${rid}','${k}')">[${k}]</a>`;
+    return `<a class="cite bare" data-rid="${rid}" data-key="${k}" data-page="${pm ? pm[1] : ""}" onclick="showSources('${rid}','${k}')" data-tip="Source">(source)</a>`;
   });
   return h.split(/\n{2,}/).map(p => `<p dir="auto">${p.replace(/\n/g, "<br>")}</p>`).join("");
 }

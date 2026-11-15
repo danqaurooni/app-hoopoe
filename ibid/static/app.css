@@ -97,7 +97,8 @@ body.swap #left{border-right:0;border-left:1px solid var(--line)}
 .row.them .bubble{background:var(--them);color:var(--them-text);border-bottom-left-radius:5px}
 .bubble p{margin:0}.bubble p+p{margin-top:.55em}
 .row.me + .row.them,.row.them + .row.me{margin-top:12px}
-.cite{color:var(--cite,var(--accent));cursor:pointer;font-size:.85em;white-space:nowrap}
+.cite{color:var(--cite,var(--accent));cursor:pointer}
+.cite.bare{font-size:.85em;white-space:nowrap}
 .notelink{color:var(--accent);cursor:pointer;white-space:nowrap}
 .meta{font-size:11px;color:var(--muted);margin:3px 8px 0}
 .meta a{color:var(--accent);cursor:pointer}
