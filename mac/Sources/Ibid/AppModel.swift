@@ -69,7 +69,7 @@ final class AppModel {
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
     var vaultReady = false             // Obsidian's command line answers and knows a vault
-    /// Which part of the window has the keyboard: ⌃ and an arrow move between them.
+    /// Which part of the window has the keyboard: ⌃⌥ and an arrow move between them.
     enum Region { case sidebar, transcript, composer, inspector }
     var composerFocused = false
     var sidebarFocused = false
@@ -741,9 +741,9 @@ final class AppModel {
         Task { try? await api?.call("/api/appearance", body: ["voice_searches": n]) }
     }
 
-    /// ⌃ + arrow: the part of the window in that direction. Left: the sidebar. Right: the right pane (opened if
+    /// ⌃⌥ + arrow: the part of the window in that direction. Left: the sidebar. Right: the right pane (opened if
     /// closed). Up from the question box: the conversation, back where you were in it. Down: the question box.
-    /// Within the conversation, ⌃↑ ⌃↓ move between messages; ⌃↓ after the last one goes to the question box.
+    /// Within the conversation, ⌃⌥↑ ⌃⌥↓ move between messages; ⌃⌥↓ after the last one goes to the question box.
     func moveFocus(_ dir: String, window: NSWindow?) -> Bool {
         let here: Region = composerFocused ? .composer : sidebarFocused ? .sidebar : inspectorFocused ? .inspector
             : (window?.firstResponder is TranscriptTextView ? .transcript : .composer)
