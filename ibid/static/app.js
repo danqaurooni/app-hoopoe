@@ -754,7 +754,7 @@ function applyAccent(hex) {
   document.documentElement.style.setProperty("--on-accent", lum > 0.66 ? "#1d1d1f" : "#ffffff");
   renderSwatches();
 }
-/* the citations' colour: the accent, or a colour of their own */
+/* the citations' color: the accent, or a color of their own */
 function applyCiteColor(c) {
   S.citeColor = c || "accent";
   if (S.citeColor === "accent") document.documentElement.style.removeProperty("--cite");
@@ -813,7 +813,7 @@ $("prefFont").addEventListener("change", e => setFont({font: e.target.value}));
 $("prefRespFont").addEventListener("change", e => setFont({response_font: e.target.value}));
 $("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
 $("prefWidth").addEventListener("change", e => setFont({transcript_width: e.target.value}));
-/* the app icon: a colour and a font (the Mac app redraws its Dock icon from these) */
+/* the app icon: a color and a font (the Mac app redraws its Dock icon from these) */
 const ICON_COLORS = [["Oxblood", "#7a2a24"], ["Ink", "#1f2a44"], ["Forest", "#2f4a3a"], ["Graphite", "#2b2b2e"], ["Ochre", "#9a6a1f"], ["Plum", "#4a2a4a"], ["Accent", "accent"]];
 const ICON_FONTS = {system: ["System", FONTS.system], serif: ["Serif", '"EB Garamond Ibid", "EB Garamond", "Iowan Old Style", serif'], rounded: ["Rounded", FONTS.rounded], mono: ["Monospaced", FONTS.mono]};
 const iconTile = (color, font) => `<span class="appicon" style="background:${color === "accent" ? "var(--accent)" : color};font-family:${ICON_FONTS[font][1].replace(/"/g, "'")}"><i></i><b>Ibid.</b><i></i></span>`;
@@ -1851,23 +1851,66 @@ async function loadIndexSettings() {
   $("slist").innerHTML = `<p class="muted">Reading…</p>`;
   try {
     const d = await api("/api/index/settings");
-    // Grouped: what is indexed, how, the vault, OCR, and when it runs.
+    // Tabs, as in the screenshot the researcher sent: what is indexed, the vault, OCR, and when it runs. Each setting is a card.
     const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
                     ["OCR", ["OCR_ENABLED", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR"]], ["Schedule", ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_AT_LOGIN"]]];
+    const DESC = {
+      PDF_DIR: "Where Zotero keeps the PDFs to index.", EMBED_MODEL: "The Ollama model that turns passages into meaning for search.",
+      COVERAGE: "How much of each PDF is indexed.", PDF_MAX_PAGES: "Longer PDFs are indexed up to this many pages.", MAX_CHUNKS: "The most passages kept per item.",
+      NOTES_ENABLED: "Index your notes so answers can find them by meaning, not only by words.",
+      VAULT_DIR: "Set from the vault chosen above, as Obsidian reports it. The notes index reads the notes from here.",
+      NOTES_EXCLUDE: "Vault folders the notes index skips.",
+      OCR_ENABLED: "Read the text of scanned PDFs.", OCR_LANGS: "The languages OCR reads, e.g. eng+fra+fas.",
+      BACKUP_ENABLED: "Keep a copy of each PDF before OCR changes it.", BACKUP_DIR: "Where those copies go.",
+      SCHEDULE: "How often the index updates itself.", RUN_WEEKDAY: "The day of a weekly update.", RUN_HOUR: "The hour it runs.", RUN_AT_LOGIN: "Also update when you log in.",
+    };
     const groupOf = k => (GROUPS.find(g => g[1].includes(k)) || ["Other"])[0];
-    const ordered = d.available ? [...d.settings].sort((a, b) => { const ga = GROUPS.findIndex(g => g[0] === groupOf(a.key)), gb = GROUPS.findIndex(g => g[0] === groupOf(b.key)); return (ga < 0 ? 99 : ga) - (gb < 0 ? 99 : gb); }) : [];
-    let lastGroup = "";
-    $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` : ordered.map(s => {
-      const g = groupOf(s.key), head = g !== lastGroup ? `<h3 class="sgroup">${esc(g)}</h3>` : ""; lastGroup = g;
+    const names = [...GROUPS.map(g => g[0]), ...(d.available && d.settings.some(x => groupOf(x.key) === "Other") ? ["Other"] : [])];
+    S.idxTab = names.includes(S.idxTab) ? S.idxTab : names[0];
+    const card = s => {
       const input = s.options && s.kind === "choice"
         ? `<select class="f" id="set-${s.key}">${s.options.map(o => `<option ${o === s.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
         : `<input class="f" id="set-${s.key}" value="${esc(s.value)}" ${s.options ? `list="opts-${s.key}"` : ""}>${s.options ? `<datalist id="opts-${s.key}">${s.options.map(o => `<option>${o}</option>`).join("")}</datalist>` : ""}`;
-      const pick = s.kind === "path" ? `<button class="btn" type="button" onclick="pickInto('set-${s.key}', '${s.key === "VAULT_DIR" ? "vault" : "folder"}')">${icon("folder", 14)}Choose…</button>` : "";
-      return head + `<div class="setting"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${s.kind === "path" ? `<div style="display:flex;gap:6px;min-width:0">${input.replace('<input class="f"', '<input class="f" readonly')}${pick}</div>` : input}</div>`;
-    }).join("") + `<div style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
+      const field = s.key === "VAULT_DIR" ? input.replace('<input class="f"', '<input class="f" readonly')
+        : s.kind === "path" ? `<div style="display:flex;gap:6px;min-width:0">${input.replace('<input class="f"', '<input class="f" readonly')}<button class="btn" type="button" onclick="pickInto('set-${s.key}', 'folder')">${icon("folder", 14)}Choose…</button></div>` : input;
+      return `<div class="scard"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}${field}</div>`;
+    };
+    const vaultCard = `<div class="scard"><label for="vaultPick">Obsidian vault</label><div class="sdesc">Ibid. reaches your notes through Obsidian's command line, so Obsidian must be running. Turn the command line on in Obsidian: Settings → General → Command line interface.</div><select class="f" id="vaultPick" disabled><option>Asking Obsidian…</option></select></div>`;
+    $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` :
+      `<div class="itabs" role="tablist">${names.map(n => `<button role="tab" class="itab" aria-selected="${n === S.idxTab}" data-g="${n}">${esc(n)}</button>`).join("")}</div>` +
+      names.map(n => `<div class="igroup" data-g="${n}" ${n === S.idxTab ? "" : "hidden"}>${n === "Vault" ? vaultCard : ""}${d.settings.filter(x => groupOf(x.key) === n).map(card).join("")}</div>`).join("")
+      + `<div style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
+    const showTab = n => { S.idxTab = n; document.querySelectorAll("#slist .itab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === n))); document.querySelectorAll("#slist .igroup").forEach(g => g.hidden = g.dataset.g !== n); };
+    document.querySelectorAll("#slist .itab").forEach(b => {
+      b.onclick = () => showTab(b.dataset.g);
+      b.onkeydown = e => {  // ←→ move between the tabs
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        const bs = [...document.querySelectorAll("#slist .itab")], i = bs.indexOf(b), j = Math.max(0, Math.min(bs.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
+        bs[j].focus(); showTab(bs[j].dataset.g); e.preventDefault();
+      };
+    });
+    if (d.available) loadVaults();
     S.idxOrig = Object.fromEntries((d.settings || []).map(s => [s.key, s.value ?? ""])); S.idxRb = Object.fromEntries((d.settings || []).map(s => [s.key, s.needs_rebuild]));
     $("slist").oninput = $("slist").onchange = idxDirty;
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+/* the vault: chosen among those Obsidian knows (through its command line) */
+async function loadVaults() {
+  const sel = $("vaultPick"); if (!sel) return;
+  try {
+    const v = await api("/api/vaults", {quiet: true});
+    if (!v.cli) { sel.innerHTML = `<option>Obsidian's command line is off</option>`; return; }
+    if (v.error) { sel.innerHTML = `<option>${esc(v.error)}</option>`; return; }
+    sel.innerHTML = `<option value="">Obsidian's active vault</option>` + v.vaults.map(n => `<option ${n === v.selected ? "selected" : ""}>${esc(n)}</option>`).join("");
+    sel.disabled = false;
+    sel.onchange = async () => {
+      try {
+        const r = await api("/api/vaults/select", {method: "POST", body: JSON.stringify({name: sel.value})});
+        ok(r.path ? `Vault: ${sel.value || "the active one"} (${r.path}).` : `Vault: ${sel.value || "the active one"}.`, true);
+        if (r.path && $("set-VAULT_DIR")) { $("set-VAULT_DIR").value = r.path; S.idxOrig.VAULT_DIR = r.path; }
+      } catch (e) { errN(e.message); }
+    };
+  } catch (e) { sel.innerHTML = `<option>${esc(e.message)}</option>`; }
 }
 async function loadIndexStatus() {
   const pre = $("istatus"); pre.style.display = ""; pre.textContent = "Reading the whole index… (the rest of the app keeps working)";

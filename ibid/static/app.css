@@ -456,3 +456,13 @@ input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 #log{--resp-font:inherit;--resp-size:inherit}
 #log .bubble{font-family:var(--resp-font);font-size:var(--resp-size)}
 #log .row .bubble{max-width:min(var(--log-width,640px),74%)}
+
+/* Settings → Index: tabs, then a card per setting */
+.itabs{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.itab{border:0;background:var(--hover);color:var(--text);font:inherit;padding:6px 14px;border-radius:8px;cursor:pointer}
+.itab[aria-selected="true"]{background:var(--line);font-weight:600}
+.igroup{display:grid;gap:10px}
+.igroup[hidden]{display:none}
+.scard{background:var(--hover);border-radius:12px;padding:14px 16px;display:grid;gap:6px;min-width:0}
+.scard label{font-weight:500}
+.sdesc{color:var(--muted);font-size:.92em}

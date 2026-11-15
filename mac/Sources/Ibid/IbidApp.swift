@@ -144,7 +144,7 @@ struct RootView: View {
         .font(.system(size: model.fontSize))
         .background(WindowReader { model.measureTitleBar($0); ListHighlight.off(in: $0.contentView) })
         .onAppear {
-            model.applyToApp()   // colour mode and Dock icon, now that the application exists
+            model.applyToApp()   // color mode and Dock icon, now that the application exists
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
                 model.ctrlChanged(e.modifierFlags.contains(.control))

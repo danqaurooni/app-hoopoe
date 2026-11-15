@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, AsyncIterator
 
+from . import vault
 from .library import Library, LibraryError
 
 DEPTHS = ("fast", "standard", "deep")
@@ -117,6 +118,7 @@ class ResearchRun:
         self.voice_keys: set = set()
         self.notes: dict = {}
         self.notes_on = False
+        self.vault_name = ""
         self.readers: dict = {}  # name -> callable, for attached conversations and files
         self.no_library = False
         self.notes_only = False
@@ -147,10 +149,22 @@ class ResearchRun:
             return self._err("Search budget for this depth is used up.")
         self.searches += 1
         q = str(args.get("query", "")).strip()
-        try:
-            hits = await asyncio.to_thread(self.library.notes_search, q, 8)
-        except LibraryError as e:
-            return self._err(str(e))
+        hits, problems = [], []
+        if self.library.notes_dir():  # by meaning, from the notes index
+            try:
+                hits = await asyncio.to_thread(self.library.notes_search, q, 8)
+            except LibraryError as e:
+                problems.append(str(e))
+        if vault.cli():  # by words, from Obsidian itself
+            try:
+                have = {h["path"] for h in hits}
+                for h in await asyncio.to_thread(vault.search, q, self.vault_name, 8):
+                    if h["path"] not in have:
+                        hits.append({"path": h["path"], "title": h["title"], "heading": "", "text": h["text"]})
+            except vault.VaultError as e:
+                problems.append(str(e))
+        if not hits and problems:
+            return self._err("; ".join(problems))
         self._note("notes", query=q, results=len(hits))
         if not hits:
             return self._text("No notes found for this query.")
@@ -161,6 +175,18 @@ class ResearchRun:
                 n["snippets"].append({"heading": h["heading"], "text": h["text"][:400]})
             parts.append(f"[[{h['title']}" + (f"#{h['heading']}" if h["heading"] else "") + f"]] (note: {h['path']})\n{h['text'][:1500]}")
         return self._text("\n\n---\n\n".join(parts))
+
+    async def read_note(self, args: dict) -> dict:
+        if not self.notes_on:
+            return self._err("The researcher's notes are not included in this conversation.")
+        path = str(args.get("path", "")).strip()
+        try:
+            body = await asyncio.to_thread(vault.read, path, self.vault_name)
+        except vault.VaultError as e:
+            return self._err(str(e))
+        self._note("note", path=path)
+        self.notes.setdefault(path, {"path": path, "title": Path(path).stem, "snippets": []})
+        return self._text(body[:20000])
 
     async def read_conversation(self, args: dict) -> dict:
         f = self.readers.get("conversation")
@@ -346,6 +372,8 @@ FILE_TOOL = ("read_file", "Read more of an attached file (id given in the contex
              {"file_id": str, "start": int})
 NOTES_TOOL = ("search_notes", "Search the researcher's own Obsidian notes by meaning. Returns note passages as "
               "[[Note title#Heading]]. These are the researcher's thinking, not literature.", {"query": str})
+READ_NOTE_TOOL = ("read_note", "Read one of the researcher's Obsidian notes in full, by its path (as search_notes gives it).",
+                  {"path": str})
 VOICE_TOOL = ("search_my_works", "Search by meaning in YOUR OWN works (the voice's corpus) only. Same output as "
               "search_library. Use it for every claim about your own positions.", {"query": str})
 
@@ -353,13 +381,13 @@ VOICE_TOOL = ("search_my_works", "Search by meaning in YOUR OWN works (the voice
 def build_tools(run: ResearchRun):
     from claude_agent_sdk import tool, create_sdk_mcp_server
     tools = []
-    specs = TOOL_SPECS + ([VOICE_TOOL] if run.voice_keys else []) + ([NOTES_TOOL] if run.notes_on else []) \
+    specs = TOOL_SPECS + ([VOICE_TOOL] if run.voice_keys else []) + ([NOTES_TOOL] + ([READ_NOTE_TOOL] if vault.cli() else []) if run.notes_on else []) \
         + ([CONV_TOOL] if "conversation" in run.readers else []) + ([FILE_TOOL] if "file" in run.readers else [])
     if run.no_library:  # nothing from Zotero attached: no library tools
         specs = [t for t in specs if t[0] not in ("search_library", "search_exact", "find_in_item", "read_pages",
                                                   "item_metadata", "list_scope")]
     if run.notes_only:  # the Notes area: only the researcher's notes (and memory)
-        specs = [t for t in specs if t[0] in ("search_notes", "propose_memory")]
+        specs = [t for t in specs if t[0] in ("search_notes", "read_note", "propose_memory")]
     for name, desc, schema in specs:
         tools.append(tool(name, desc, schema)(getattr(run, name)))
     return create_sdk_mcp_server(name="library", version="0.1.0", tools=tools)
@@ -394,7 +422,8 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
         run.voice_items = voice.get("manifest", {})
         run.voice_keys = set(run.voice_items)
         run.search_budget += max(2, budget["searches"] // 2)  # room to consult the author's own works
-    run.notes_on = bool(notes and library.notes_dir())
+    run.vault_name = settings.get("vault_name") or ""
+    run.notes_on = bool(notes and (library.notes_dir() or vault.cli()))
     run.notes_only = notes_only and run.notes_on
     run.readers = readers or {}
     run.no_library = no_library
@@ -406,7 +435,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                        "literature: never cite a note as evidence for what a source says. Refer to a note as [[Note title]] "
                        "and say plainly that it is the researcher's note.")
     elif notes:
-        yield {"type": "status", "text": "Your Obsidian vault isn't indexed yet: Settings → Index → “Index my Obsidian notes”, then update the snapshot."}
+        yield {"type": "status", "text": "Ibid. can't reach your vault: turn on Obsidian's command line (in Obsidian: Settings → General → Command line interface)."}
     if extra_system:
         sys_prompt += "\n\n" + extra_system
 

@@ -25,6 +25,7 @@ from .engine import DEPTHS, LANGUAGES, LENGTHS, SCOPES, draft_profile, fallback_
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import NEEDS_APPROVAL, PROVENANCES, brief, infer_controls
+from . import vault
 from .records import DEVICE, Store
 
 STATIC = Path(__file__).parent / "static"
@@ -790,13 +791,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             mems += store.memories(cid, include_archived=False)
         if readable:
             readers["conversation"] = lambda x: conv_full(x) if x in readable else ""
-        vd, notes_txt = vault_dir(), []
+        notes_txt = []
         for a in ctx:
-            if a["type"] == "note" and vd and a.get("path"):
-                f = (vd / a["path"]).resolve()
-                if str(f).startswith(str(vd.resolve())) and f.exists():
-                    notes_txt.append(f"[[{a.get('title') or f.stem}]] ({a['path']}):\n"
-                                     + f.read_text(encoding="utf-8", errors="replace")[:8000])
+            if a["type"] == "note" and a.get("path"):
+                try:  # read through Obsidian's command line, not from the folder
+                    body = vault.read(a["path"], settings.get("vault_name") or "")
+                    notes_txt.append(f"[[{a.get('title') or Path(a['path']).stem}]] ({a['path']}):\n" + body[:8000])
+                except vault.VaultError as e:
+                    notes_txt.append(f"[[{a.get('title') or a['path']}]]: couldn't be read ({e})")
         if notes_txt:
             extra.append("OBSIDIAN NOTES THE RESEARCHER ATTACHED (the researcher's own writing, not literature; cite as [[Note title]]):\n\n"
                          + "\n\n---\n\n".join(notes_txt))
@@ -821,7 +823,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if {"library", "web"} & has:
             labels.insert(0, "Library" + (" + web" if "web" in has else ""))
         if "vault" in has:
-            labels.append("Obsidian vault")
+            labels.append("Vault")
         ws = {"id": ctx_ids[0] if ctx_ids else (cid or "conversation"), "title": " + ".join(labels) or "this conversation",
               "manifest": {"tags": [], "items": items}, "rule": {}, "defaults": {}}
         return {"ws": ws, "scope": scope, "notes": "vault" in has, "notes_only": has <= {"vault", "note", "prompt", "file", "conversation"} and "vault" in has,
@@ -996,31 +998,48 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/vault/search")
     async def vault_search(q: str = ""):
-        vd = vault_dir()
-        if not vd:
-            raise HTTPException(400, "Ibid. doesn't know your vault yet: Settings → Index → Obsidian vault folder.")
-        q = q.strip().lower()
-        out, seen = [], set()
-        mf = Path.home() / ".config/corpus-query/notes.manifest"
-        if mf.exists():
-            paths = list(json.loads(mf.read_text()).keys())
-        else:
-            paths = [str(x.relative_to(vd)) for x in vd.rglob("*.md") if not any(part.startswith(".") for part in x.relative_to(vd).parts)][:5000]
-        for rel in paths:
-            if not q or q in rel.lower():
-                out.append({"path": rel, "title": Path(rel).stem, "why": rel})
-                seen.add(rel)
-            if len(out) >= 25:
-                break
-        if q and len(q) >= 3 and library.notes_dir():
-            try:
-                for h in await asyncio.to_thread(library.notes_search, q, 10):
+        """Notes to attach: titles that match, then notes whose text matches, from Obsidian itself."""
+        name = settings.get("vault_name") or ""
+        q = q.strip()
+        try:
+            paths = await asyncio.to_thread(vault.files, name)
+            out = [{"path": rel, "title": Path(rel).stem, "why": rel} for rel in paths if not q or q.lower() in rel.lower()][:25]
+            if q and len(q) >= 3:
+                seen = {o["path"] for o in out}
+                for h in await asyncio.to_thread(vault.search, q, name, 15):
                     if h["path"] not in seen:
-                        out.append({"path": h["path"], "title": h["title"], "why": (h["heading"] + ": " if h["heading"] else "") + h["text"][:120]})
+                        out.append({"path": h["path"], "title": h["title"], "why": h["text"][:120] or h["path"]})
                         seen.add(h["path"])
-            except LibraryError:
-                pass
-        return out
+            return out
+        except vault.VaultError as e:
+            raise HTTPException(400, str(e))
+
+    # ---------- the vault, chosen among the ones Obsidian knows ----------
+
+    @app.get("/api/vaults")
+    async def vaults_list():
+        if not vault.cli():
+            return {"cli": False, "vaults": [], "selected": settings.get("vault_name") or ""}
+        try:
+            names = await asyncio.to_thread(vault.vaults)
+        except vault.VaultError as e:
+            return {"cli": True, "vaults": [], "selected": settings.get("vault_name") or "", "error": str(e)}
+        return {"cli": True, "vaults": names, "selected": settings.get("vault_name") or ""}
+
+    @app.post("/api/vaults/select")
+    async def vaults_select(body: dict):
+        name = str(body.get("name", "")).strip()
+        settings.save(vault_name=name)
+        shown = name or "Obsidian's active vault"
+        log("vault.select", f"Vault: {shown}")
+        # The notes index reads files to embed them: point it at the vault Obsidian reports.
+        where = await asyncio.to_thread(vault.path, name)
+        if where:
+            try:
+                await set_index_setting(IndexSetting(key="VAULT_DIR", value=where))
+            except HTTPException as e:
+                log("vault.select", f"The notes index couldn't be pointed at {where}: {e.detail}", level="warn")
+        return {"ok": True, "selected": name, "path": where}
 
     # ---------- memory ----------
 
@@ -1173,11 +1192,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def set_appearance(body: Appearance):
         if body.accent is not None:
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", body.accent):
-                raise HTTPException(400, "Use a colour like #2f6fed.")
+                raise HTTPException(400, "Use a color like #2f6fed.")
             settings.save(accent=body.accent.lower())
         if body.theme is not None:
             if body.theme not in ("light", "dark", "system"):
-                raise HTTPException(400, "The colour mode is light, dark or system.")
+                raise HTTPException(400, "The color mode is light, dark or system.")
             settings.save(theme=body.theme)
         if body.font is not None:
             if body.font not in ("system", "serif", "rounded", "mono"):
@@ -1189,7 +1208,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             settings.save(font_size=body.font_size)
         if body.cite_color is not None:
             if body.cite_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.cite_color):
-                raise HTTPException(400, "Use a colour like #2f6fed, or accent.")
+                raise HTTPException(400, "Use a color like #2f6fed, or accent.")
             settings.save(cite_color=body.cite_color.lower())
         if body.response_font is not None:
             if body.response_font not in ("match", "system", "serif", "rounded", "mono"):
@@ -1201,7 +1220,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             settings.save(transcript_width=body.transcript_width)
         if body.icon_color is not None:
             if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):
-                raise HTTPException(400, "Use a colour like #7a2a24, or accent.")
+                raise HTTPException(400, "Use a color like #7a2a24, or accent.")
             settings.save(icon_color=body.icon_color.lower())
         if body.icon_font is not None:
             if body.icon_font not in ("system", "serif", "rounded", "mono"):

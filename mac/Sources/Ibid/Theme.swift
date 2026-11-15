@@ -52,7 +52,7 @@ struct WebGlyph: View {
     }
 }
 
-/// The Vault: Obsidian's own logo (its shape from Simple Icons, CC0), in the text colour like the other symbols.
+/// The Vault: Obsidian's own logo (its shape from Simple Icons, CC0), in the text color like the other symbols.
 struct VaultGlyph: View {
     var body: some View {
         ObsidianShape().fill(.foreground).frame(width: 15, height: 15).frame(width: 16, height: 16)
@@ -125,7 +125,7 @@ struct ObsidianShape: Shape {
 }
 
 /// macOS draws a list's chosen row in the system accent (blue); that is switched off for every list in a window,
-/// and rows draw their own, in the app's accent colour (see `chosen`).
+/// and rows draw their own, in the app's accent color (see `chosen`).
 @MainActor enum ListHighlight {
     static func off(in view: NSView?) {
         guard let view else { return }
@@ -134,7 +134,7 @@ struct ObsidianShape: Shape {
     }
 }
 extension View {
-    /// The chosen row of a list, in the accent colour.
+    /// The chosen row of a list, in the accent color.
     func chosen(_ on: Bool, _ accent: Color) -> some View {
         listRowBackground(RoundedRectangle(cornerRadius: 6, style: .continuous)
             .fill(on ? accent.opacity(0.3) : Color.clear)
@@ -163,7 +163,7 @@ extension View {
 }
 
 extension Color {
-    /// "#2f6fed" → a colour; nil when the string isn't a 6-digit hex colour.
+    /// "#2f6fed" → a color; nil when the string isn't a 6-digit hex color.
     init?(hex: String) {
         let h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
         guard h.count == 6, let v = UInt32(h, radix: 16) else { return nil }
@@ -208,7 +208,7 @@ extension View {
     }
 }
 
-/// The app icon, drawn like the bundled one (a rounded tile, two rules, "Ibid."), in any colour and interface font.
+/// The app icon, drawn like the bundled one (a rounded tile, two rules, "Ibid."), in any color and interface font.
 struct AppIconView: View {
     let color: Color
     let font: String

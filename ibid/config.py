@@ -37,13 +37,15 @@ DEFAULTS: dict = {
     # Conversation titles: a short topic (up to three words), revised after every answer.
     "auto_titles": True,
     "title_model": "haiku",
-    # Interface accent colour.
+    # Interface accent color.
     "accent": "#2f6fed",
-    # The app icon: tile colour ("accent" follows the accent colour) and the font of its wordmark.
+    # The app icon: tile color ("accent" follows the accent color) and the font of its wordmark.
     "icon_color": "#7a2a24",
     "icon_font": "serif",
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
     "voice_searches": 40,
+    # The Obsidian vault, by the name Obsidian knows it by (reached through Obsidian's command line); "" = its active vault.
+    "vault_name": "",
 }
 
 

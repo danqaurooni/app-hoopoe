@@ -68,9 +68,9 @@ final class AppModel {
     let fontSize: CGFloat = 13         // the interface's text
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
-    var citeColor: Color? = nil        // Citation colour; nil: the accent
+    var citeColor: Color? = nil        // Citation color; nil: the accent
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
-    var iconColor = "#7a2a24"   // "accent" follows the accent colour
+    var iconColor = "#7a2a24"   // "accent" follows the accent color
     var iconFont = "serif"
     var headerHeight: CGFloat = 28   // the title-bar band the traffic lights sit in (measured)
     /// The conversation header: the traffic-light band plus half again below it, for breathing room.
@@ -767,7 +767,7 @@ final class AppModel {
         Task { await reloadAll(); await loadAppearance(); ctxItems = [:]; colItems = [:] }
     }
 
-    /// Accent colour, colour mode and interface font, as chosen in Settings → Appearance.
+    /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
         let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "cite_color", "icon_color", "icon_font"].contains($0.key) }
@@ -792,7 +792,7 @@ final class AppModel {
     }
 
     var theme = "system"
-    /// Colour mode and Dock icon belong to the application object, which doesn't exist yet while the model is first
+    /// Color mode and Dock icon belong to the application object, which doesn't exist yet while the model is first
     /// made at launch (touching it then crashed 0.10.5); the app delegate calls this again once launching is done.
     func applyToApp() {
         guard let app = NSApp else { return }
@@ -817,7 +817,7 @@ final class AppModel {
         if abs(r - trafficRight) > 0.5 { trafficRight = r }
     }
 
-    /// The Dock icon, redrawn in the colour and font chosen in Settings → Appearance.
+    /// The Dock icon, redrawn in the color and font chosen in Settings → Appearance.
     func applyAppIcon() {
         let color = iconColor == "accent" ? accent : (Color(hex: iconColor) ?? Color(red: 0.478, green: 0.165, blue: 0.141))
         let r = ImageRenderer(content: AppIconView(color: color, font: iconFont))
@@ -825,7 +825,7 @@ final class AppModel {
         if let img = r.nsImage, let app = NSApp { app.applicationIconImage = img }
     }
 
-    /// The text cursor in the accent colour.
+    /// The text cursor in the accent color.
     func tintCaret() {
         DispatchQueue.main.async {
             if let tv = NSApp.keyWindow?.firstResponder as? NSTextView { tv.insertionPointColor = NSColor(self.accent) }
