@@ -1,66 +1,54 @@
 import AppKit
 import SwiftUI
 
-/// Scope, the right pane: Context, and File Attachments when there are any. (Vault, Library and Web are under the question box.)
-/// Instructions and referenced conversations show as chips above the question box.
+/// The right pane: room for what happens around a conversation. An explanation (ELI15 on a selected passage)
+/// is written here as it comes; files attached to the conversation are listed under it.
 struct Inspector: View {
     @Environment(AppModel.self) private var model
-    @Local private var selection: String? = nil
-    @AppStorage("scope.collections") private var collectionsOpen = true
     @AppStorage("scope.files") private var filesOpen = true
 
     var body: some View {
-        let collections = model.env.filter { a in a.type == "collection" || (a.type == "context" && model.contexts.contains { $0.id == a.id }) }
         let files = model.env.filter { $0.type == "file" || $0.type == "note" }
-        List(selection: $selection) {
-            Group {
-                    HeadingRow {
-                HStack {
-                    FoldTitle(title: "Context", open: $collectionsOpen)
-                    Spacer()
-                    Button { model.palette = .collections } label: { Image(systemName: "plus").frame(width: 18, height: 18).contentShape(Rectangle()) }
-                        .buttonStyle(.borderless).help("Add context")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if let e = model.explanation {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label("ELI15", systemImage: "lightbulb").font(.system(size: 13, weight: .semibold))
+                            if e.running { ProgressView().controlSize(.mini) }
+                            Spacer()
+                            Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(e.text, forType: .string) } label: {
+                                Image(systemName: "doc.on.doc").frame(width: 18, height: 18)
+                            }
+                            .buttonStyle(.borderless).help("Copy the explanation").disabled(e.text.isEmpty)
+                            Button { model.explanation = nil } label: { Image(systemName: "xmark").frame(width: 18, height: 18) }
+                                .buttonStyle(.borderless).help("Close")
+                        }
+                        Text(e.passage)
+                            .font(.callout).italic().foregroundStyle(.secondary).lineLimit(4)
+                            .padding(.leading, 8)
+                            .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.4)).frame(width: 2) }
+                        Text(e.text.isEmpty ? " " : e.text)
+                            .font(.system(size: model.respSize, design: model.respDesign ?? model.fontDesign))
+                            .textSelection(.enabled)
+                            .lineSpacing(3)
+                            .animation(.easeOut(duration: 0.15), value: e.text)
+                    }
+                } else if files.isEmpty {
+                    Text("Select text in the conversation and choose ELI15: the explanation appears here.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                .padding(.trailing, 8)   // keeps + clear of the pane's edge and scroller
-            }
-                if collectionsOpen {
-                    ForEach(collections, id: \.key) { a in ScopeRow(a: a, edit: { edit(a) }).chosen(selection == a.key, model.accent).tag(a.key) }
-                    if collections.isEmpty { Text("None").foregroundStyle(.tertiary) }
+                if !files.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        FoldTitle(title: "File Attachments", open: $filesOpen)
+                        if filesOpen { ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil) } }
+                    }
                 }
             }
-            if !files.isEmpty {
-                Group {
-                    HeadingRow { FoldTitle(title: "File Attachments", open: $filesOpen) }
-                    if filesOpen { ForEach(files, id: \.key) { a in ScopeRow(a: a, edit: nil).chosen(selection == a.key, model.accent).tag(a.key) } }
-                }
-            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
         .background(Surface.pane)
-        // Keyboard: ↑↓ move; Space or ↵ switches a source, edits a collection or opens a note; ⌫ removes from this conversation.
-        .onKeyPress(.space) { act() }
-        .onKeyPress(.return) { act() }
-        .onDeleteCommand {
-            if let s = selection, let a = model.env.first(where: { $0.key == s }) { model.remove(a); selection = nil }
-        }
-    }
-
-    private func edit(_ a: Attachment) {
-        if a.type == "context", let id = a.id { model.palette = .sources(id) }
-        else { model.pendingQuery = "/context: \(a.id ?? "")"; model.palette = .sources(nil) }
-    }
-
-    private func act() -> KeyPress.Result {
-        guard let s = selection else { return .ignored }
-        if s.hasPrefix("scope:") { model.toggle(Attachment(type: String(s.dropFirst(6)))); return .handled }
-        guard let a = model.env.first(where: { $0.key == s }) else { return .ignored }
-        switch a.type {
-        case "context", "collection": edit(a)
-        case "note": model.openNotePath(a.path ?? "", title: a.title ?? "")
-        default: return .ignored
-        }
-        return .handled
     }
 }
 

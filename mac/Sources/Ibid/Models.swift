@@ -300,8 +300,6 @@ struct VaultNote: Decodable, Hashable {
 struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
                      SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
-                     SettingsPane(id: "voices", title: "Voices", symbol: "person.wave.2"),
-                     SettingsPane(id: "skills", title: "Skills", symbol: "sparkles"),
                      SettingsPane(id: "snapshot", title: "Snapshot", symbol: "externaldrive"),
                      SettingsPane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
                      SettingsPane(id: "activity", title: "Activity", symbol: "waveform.path.ecg")]
@@ -406,4 +404,11 @@ struct ItemFile: Equatable {
     let title: String
     let authors: String
     let year: String
+}
+
+/// ELI15 on a passage: what was selected, and the explanation as it is written.
+struct Explanation: Equatable {
+    let passage: String
+    var text: String
+    var running: Bool
 }

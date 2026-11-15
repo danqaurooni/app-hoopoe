@@ -10,7 +10,7 @@ struct ChatView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
-                        ForEach(model.messages) { m in MessageRow(message: m).id(m.id) }
+                        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
                         if model.showsBusy {
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
@@ -60,15 +60,16 @@ struct EmptyChat: View {
 struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: ChatMessage
+    var index = 0   // its place in the conversation: ⌃↑ ⌃↓ move through messages by it
 
     var body: some View {
         if message.role == "user" {
             HStack {
                 Spacer(minLength: 80)
-                Text(message.content)
-                    .font(responseFont)
-                    .fontDesign(model.respDesign ?? model.fontDesign)
-                    .textSelection(.enabled)
+                LinkText(text: AttributedString(message.content), size: model.respSize, design: model.respDesign ?? model.fontDesign,
+                         linkColor: .white, textColor: .white, index: index) { _ in }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: model.transcriptWidth * 0.75, alignment: .leading)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(model.accent, in: RoundedRectangle(cornerRadius: 18))
                     .foregroundStyle(.white)
@@ -80,7 +81,7 @@ struct MessageRow: View {
                 }
                 // AppKit-drawn, so the pointer turns into a hand over citations and note links.
                 LinkText(text: Self.render(message.content), size: model.respSize, design: model.respDesign ?? model.fontDesign,
-                         linkColor: model.citeColor ?? model.accent) { url in
+                         linkColor: model.citeColor ?? model.accent, index: index) { url in
                     if !handle(url) { NSWorkspace.shared.open(url) }
                 }
                 if let run = message.run, !run.sources.isEmpty {
@@ -538,7 +539,7 @@ struct CitePreviewView: View {
     }
 }
 
-/// "Show in Zotero": Zotero's own icon in a pill.
+/// "Show in Zotero": Zotero's red Z and an arrow out, in a pill (option D).
 struct ZoteroButton: View {
     let action: () -> Void
     @Local private var hover = false
@@ -546,11 +547,8 @@ struct ZoteroButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let icon = AppIcons.zotero {
-                    Image(nsImage: icon).resizable().frame(width: 20, height: 20)
-                } else {
-                    Text("Z").font(.system(size: 14, weight: .heavy, design: .serif)).foregroundStyle(Color(red: 0.8, green: 0.16, blue: 0.21))
-                }
+                ZoteroMark().fill(Color(red: 0.8, green: 0.16, blue: 0.21)).frame(width: 14, height: 14)
+                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold))
             }
             .padding(.horizontal, 12)
             .frame(height: 30)
@@ -561,6 +559,27 @@ struct ZoteroButton: View {
         .onHover { hover = $0 }
         .help("Show in Zotero")
         .accessibilityLabel("Show in Zotero")
+    }
+}
+
+/// Zotero's Z (its shape from Simple Icons, CC0).
+struct ZoteroMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 21.231, y: 2.462))
+        p.addLine(to: CGPoint(x: 7.180, y: 20.923))
+        p.addLine(to: CGPoint(x: 21.744, y: 20.923))
+        p.addLine(to: CGPoint(x: 21.744, y: 24.000))
+        p.addLine(to: CGPoint(x: 2.256, y: 24.000))
+        p.addLine(to: CGPoint(x: 2.256, y: 21.538))
+        p.addLine(to: CGPoint(x: 16.308, y: 3.076))
+        p.addLine(to: CGPoint(x: 2.975, y: 3.076))
+        p.addLine(to: CGPoint(x: 2.975, y: 0.000))
+        p.addLine(to: CGPoint(x: 21.231, y: 0.000))
+        p.addLine(to: CGPoint(x: 21.231, y: 2.462))
+        p.closeSubpath()
+        let k = min(rect.width, rect.height) / 24
+        return p.applying(CGAffineTransform(scaleX: k, y: k).concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
     }
 }
 

@@ -23,9 +23,7 @@ struct SettingsWindow: View {
             .background(Surface.pane)
             Divider()
             Group {
-                if tab == "skills" {
-                    SkillsSettings()
-                } else if let url = model.webURL("settings&tab=\(tab)") {
+                if let url = model.webURL("settings&tab=\(tab)") {
                     WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.settingsTab = nil }, onTyping: { model.webTyping = $0 })
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -37,46 +35,6 @@ struct SettingsWindow: View {
         .background(EscCloses { model.settingsTab = nil })
         .onAppear { listFocused = true }
         .onExitCommand { model.settingsTab = nil }
-    }
-}
-
-/// Settings → Skills: every installed skill; new, import, edit, delete.
-struct SkillsSettings: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Skills").font(.title3.weight(.semibold))
-                Spacer()
-                Button("Import…") { model.importSkills() }
-                Button("New…") { model.newSkill() }
-            }
-            Text("Instructions written like a SKILL.md. Use one in a conversation from the sidebar's Skills or the Conversation menu.")
-                .foregroundStyle(.secondary)
-            List {
-                ForEach(model.prompts) { p in
-                    HStack(spacing: 10) {
-                        Image(systemName: "sparkles").foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name)
-                            if !p.summary.isEmpty { Text(p.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
-                        }
-                        Spacer()
-                        Button { model.editSkill(p.id) } label: { Image(systemName: "pencil") }.buttonStyle(.borderless).help("Edit")
-                        Button { model.deleteSkill(p.id) } label: { Image(systemName: "trash") }.buttonStyle(.borderless).help("Delete")
-                    }
-                    .padding(.vertical, 3)
-                }
-                if model.prompts.isEmpty { Text("No skills installed yet.").foregroundStyle(.secondary) }
-            }
-            .listStyle(.inset)
-            .scrollContentBackground(.hidden)
-        }
-        .padding(.horizontal, 28)
-        .padding(.top, 48)
-        .padding(.bottom, 20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
@@ -153,6 +111,7 @@ struct ConfigurePage: View {
         VStack(alignment: .leading, spacing: 16) {
             TabPills(tabs: [("voices", "Voices"), ("contexts", "Contexts"), ("skills", "Skills")],
                      selection: Binding(get: { tab }, set: { model.screen = .configure($0) }))
+            if tab == "voices" { VoiceDraftSetting() }
             ScrollView {
                 LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
                     switch tab {
@@ -297,5 +256,22 @@ struct AllConversationsPage: View {
         .padding(.top, 20)
         .frame(maxWidth: 900, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Configure → Voices: how many library searches a round of drafting a voice's profile may use.
+/// (When a round runs out, Ibid. asks whether to go on.)
+struct VoiceDraftSetting: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Drafting a profile:").foregroundStyle(.secondary)
+            Stepper(value: Binding(get: { model.voiceSearches }, set: { model.setVoiceSearches($0) }), in: 5...500, step: 5) {
+                Text("\(model.voiceSearches) library searches per round").monospacedDigit()
+            }
+            .help("When a round's searches run out before every work is read, Ibid. asks whether to go on.")
+        }
+        .font(.callout)
     }
 }

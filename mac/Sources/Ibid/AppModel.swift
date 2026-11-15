@@ -69,6 +69,8 @@ final class AppModel {
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
     var vaultReady = false             // Obsidian's command line answers and knows a vault
+    var voiceSearches = 40             // library searches per round when drafting a voice's profile
+    var explanation: Explanation? = nil  // ELI15 on a selected passage, shown in the right pane
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
     var vaultProblem = "Connect a vault first: Settings → Index → Vault."
     var citeColor: Color? = nil        // Citation color; nil: the accent
@@ -727,6 +729,37 @@ final class AppModel {
         return (d["kind"] as? String, d["path"] as? String, (d["zotero"] as? String).flatMap(URL.init(string:)))
     }
 
+    func setVoiceSearches(_ n: Int) {
+        voiceSearches = n
+        Task { try? await api?.call("/api/appearance", body: ["voice_searches": n]) }
+    }
+
+    /// Quote: the passage goes into the question box as a quotation, and the box gets the keyboard.
+    func quote(_ text: String) {
+        let q = text.split(separator: "\n", omittingEmptySubsequences: false).map { "> " + $0 }.joined(separator: "\n")
+        draft = (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : draft + "\n\n") + q + "\n\n"
+        focusAsk += 1
+    }
+
+    /// ELI15: the passage explained for a 15-year-old, written into the right pane as it comes.
+    func explain(_ text: String, around: String) {
+        guard let api else { return }
+        explanation = Explanation(passage: text, text: "", running: true)
+        showInspector = true
+        Task {
+            do {
+                for try await ev in api.stream("/api/explain", body: ["text": text, "around": around]) {
+                    switch ev["type"] as? String {
+                    case "text": explanation?.text += ev["text"] as? String ?? ""
+                    case "error": explanation?.text += "\n\n" + (ev["text"] as? String ?? "Something went wrong.")
+                    default: break
+                    }
+                }
+            } catch { explanation?.text += "\n\n\(error.localizedDescription)" }
+            explanation?.running = false
+        }
+    }
+
     func itemInfo(_ key: String, page: String = "") async -> ItemFile {
         guard let api, let d = try? await api.json("/api/items/\(key)/open?page=\(page.urlQuery)") as? [String: Any] else {
             return ItemFile(kind: nil, path: nil, title: key, authors: "", year: "")
@@ -842,6 +875,7 @@ final class AppModel {
         let r = a["response_font"] as? String ?? "match"
         respDesign = r == "match" ? nil : r == "system" ? .default : designs[r]
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
+        if let n = a["voice_searches"] as? Int { voiceSearches = n }
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
         iconColor = a["icon_color"] as? String ?? "#7a2a24"

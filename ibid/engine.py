@@ -627,3 +627,39 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
     rec.update({"depth": "fast", "language": "standard", "scope": "workspace" if run.scope_keys is not None else "library",
                 "duration_s": round(time.time() - started, 1)})
     yield {"type": "done", "answer": answer, "run": rec}
+
+
+ELI15 = ("Explain the passage you are given to a curious, bright 15-year-old. Plain words; define any term you have "
+         "to keep; one concrete example from everyday life; short paragraphs; about 120 to 220 words. Stay faithful "
+         "to what the passage means, including what it doesn't claim. No preamble: start with the explanation.")
+
+
+async def explain_stream(settings, passage: str, around: str = "", skill: str = "") -> AsyncIterator[str]:
+    """ELI15: an explanation of a passage, yielded piece by piece as it is written. `skill` overrides the
+    built-in instructions (the researcher's own skill called ELI15, if there is one)."""
+    if os.environ.get("RC_FAKE_ENGINE") == "1":
+        for w in ("(Test engine) Put simply: " + passage[:200]).split(" "):
+            yield w + " "
+            await asyncio.sleep(0.02)
+        return
+    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
+    try:
+        from claude_agent_sdk import StreamEvent
+    except ImportError:
+        StreamEvent = None
+    prompt = (f"PASSAGE:\n{passage}" + (f"\n\nWHERE IT COMES FROM (for context only):\n{around[:4000]}" if around else ""))
+    options = ClaudeAgentOptions(system_prompt=skill.strip() or ELI15, tools=[], setting_sources=[], max_turns=1,
+                                 include_partial_messages=StreamEvent is not None,
+                                 cli_path=settings.claude_cli, cwd=str(Path(settings["data_dir"]) / "engine"))
+    streamed = False
+    async for m in query(prompt=prompt, options=options):
+        if StreamEvent is not None and isinstance(m, StreamEvent):
+            ev = getattr(m, "event", {}) or {}
+            d = ev.get("delta") or {}
+            if ev.get("type") == "content_block_delta" and d.get("type") == "text_delta" and d.get("text"):
+                streamed = True
+                yield d["text"]
+        elif isinstance(m, AssistantMessage) and not streamed:
+            for b in m.content:
+                if isinstance(b, TextBlock) and b.text:
+                    yield b.text

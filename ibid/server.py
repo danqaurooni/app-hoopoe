@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from . import __version__
 from .config import Settings
-from .engine import DEPTHS, LANGUAGES, LENGTHS, SCOPES, draft_profile, fallback_title, make_title, run_turn
+from .engine import DEPTHS, LANGUAGES, LENGTHS, SCOPES, draft_profile, explain_stream, fallback_title, make_title, run_turn
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import NEEDS_APPROVAL, PROVENANCES, brief, infer_controls
@@ -485,6 +485,26 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(404, str(e))
 
     # ---------- whether each source can be used right now ----------
+
+    @app.post("/api/explain")
+    async def explain(body: dict):
+        """ELI15 on a passage the researcher selected, streamed. The researcher's own skill named ELI15, if any,
+        replaces the built-in instructions."""
+        passage = str(body.get("text", "")).strip()[:6000]
+        if not passage:
+            raise HTTPException(400, "Select some text first.")
+        around = str(body.get("around", ""))[:4000]
+        mine = next((p for p in store.prompts() if p["name"].strip().lower().replace(" ", "") in ("eli15", "eli5")), None)
+
+        async def gen():
+            try:
+                async for piece in explain_stream(settings, passage, around, mine["body"] if mine else ""):
+                    yield _sse({"type": "text", "text": piece})
+                yield _sse({"type": "done"})
+            except Exception as e:
+                yield _sse({"type": "error", "text": f"Couldn't explain it: {e}"})
+        log("explain", f"ELI15 on {len(passage)} characters")
+        return StreamingResponse(gen(), media_type="text/event-stream")
 
     @app.get("/api/sources/status")
     async def sources_status():

@@ -78,6 +78,14 @@ struct IbidCommands: Commands {
             Button("Command Palette…") { model.palette = .commands }.keyboardShortcut("p")
         }
         CommandMenu("Conversation") {
+            // Change these in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts, by their names.
+            Button("Read Earlier Messages") {
+                if !Transcript.shared.move(-1, in: NSApp.keyWindow) { NSSound.beep() }
+            }.keyboardShortcut(.upArrow, modifiers: .control)
+            Button("Read Later Messages") {
+                if !Transcript.shared.move(1, in: NSApp.keyWindow) { model.focusAsk += 1 }
+            }.keyboardShortcut(.downArrow, modifiers: .control)
+            Divider()
             Button("Add Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
             Button("Add Context…") { model.palette = .collections }
             Button("Reference a Conversation…") { model.palette = .environment("others") }
@@ -145,6 +153,7 @@ struct RootView: View {
         .background(WindowReader { model.measureTitleBar($0); ListHighlight.off(in: $0.contentView) })
         .onAppear {
             model.applyToApp()   // color mode and Dock icon, now that the application exists
+            SelectionMenu.shared.model = model
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
                 model.ctrlChanged(e.modifierFlags.contains(.control))
