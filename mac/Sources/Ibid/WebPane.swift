@@ -56,9 +56,35 @@ struct WebPane: NSViewRepresentable {
                 case let s where s.hasPrefix("nav:"):
                     let parts = s.dropFirst(4).split(separator: ":", maxSplits: 1).map(String.init)
                     if parts.count == 2 { model.pageNavigates(parts[0], parts[1]) }
+                case let s where s.hasPrefix("pick:"):
+                    let parts = s.dropFirst(5).split(separator: ":", maxSplits: 1).map(String.init)
+                    if parts.count == 2, let web = message.webView { pick(parts[0], id: parts[1], in: web) }
+                case let s where s.hasPrefix("reveal:"):
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: String(s.dropFirst(7)))])
                 default: model.webChanged()
                 }
             }
+        }
+
+        /// The page asks for a folder or a file: an open panel attached to its own window, so cancelling closes only the
+        /// panel (the window behind stays where it was). The answer goes back to the page's pickDone(id, path or null).
+        @MainActor private func pick(_ kind: String, id: String, in web: WKWebView) {
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = kind == "file"
+            panel.canChooseDirectories = kind != "file"
+            panel.allowsMultipleSelection = false
+            panel.canCreateDirectories = kind != "file"
+            panel.prompt = "Choose"
+            if kind == "file" { panel.message = "Choose a snapshot file (.cqsnap)" }
+            let reply: (NSApplication.ModalResponse) -> Void = { [weak web] r in
+                let path = r == .OK ? panel.url?.path : nil
+                let arg = path.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed) }
+                    .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+                let safeID = id.filter { $0.isLetter || $0.isNumber }
+                web?.evaluateJavaScript("pickDone('\(safeID)', \(arg))")
+            }
+            if let window = web.window { panel.beginSheetModal(for: window, completionHandler: reply) }
+            else { reply(panel.runModal()) }
         }
 
         // Without these, a page's confirm() quietly answers no and prompt() nothing (so "Rename" or "Replace?" did nothing).

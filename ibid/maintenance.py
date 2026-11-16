@@ -42,6 +42,8 @@ class Maintenance:
         self.proc: subprocess.Popen | None = None
         self.lock = threading.Lock()
         self.cancelled = False
+        self.stamping = False       # giving an unversioned index its version (see state)
+        self.stamp_tried = False
 
     # ---------- info ----------
 
@@ -87,7 +89,50 @@ class Maintenance:
         job = self.job
         if job:
             job = {k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-60:]}
-        return {"job": job, "history": self.history(), "snapshot": self.snapshot_info()}
+        info = self.snapshot_info()
+        # An index that works but has no version (it was built before versions, or its last update was interrupted):
+        # give it one now, and Ibid. its own copy to search, instead of waiting for the next update.
+        if (not info.get("error") and not (info.get("index") or {}).get("id") and not info.get("busy")
+                and not self.stamp_tried and not (self.job and not self.job.get("finished"))
+                and (Path.home() / ".config/zotero-mcp/chroma_db").is_dir()):
+            self.stamp_tried = self.stamping = True
+            threading.Thread(target=self._stamp, daemon=True).start()
+        info["stamping"] = self.stamping
+        history = self.history()
+        return {"job": job, "history": history, "snapshot": info, "files": self.snapshot_files(history)}
+
+    def _stamp(self) -> None:
+        try:
+            for step in (["snapshot", "stamp"], ["snapshot", "publish"]):
+                p = subprocess.run([self.cq(), *step], capture_output=True, text=True, timeout=900)
+                out = (p.stdout + p.stderr).strip()
+                self.log("maintenance.stamp", out.splitlines()[-1] if out else " ".join(step),
+                         "info" if p.returncode == 0 else "warn")
+                if p.returncode != 0:
+                    break
+        except Exception as e:
+            self.log("maintenance.stamp", f"Couldn't give the index a version: {e}", "warn")
+        finally:
+            self.stamping = False
+
+    def snapshot_files(self, history: list[dict]) -> dict:
+        """The snapshot files in the folder "Take snapshot" writes to, newest first, and what the last attempt did."""
+        folder = self.settings.get("snapshot_dir") or ""
+        files = []
+        if folder and Path(folder).is_dir():
+            for f in Path(folder).iterdir():
+                if f.name.endswith(".cqsnap") or f.name.endswith(".cqsnap.partial"):
+                    st = f.stat()
+                    files.append({"path": str(f), "name": f.name, "bytes": st.st_size, "modified": st.st_mtime,
+                                  "partial": f.name.endswith(".partial")})
+        files.sort(key=lambda x: -x["modified"])
+        last = next((h for h in history if h.get("kind") == "export"), None)
+        attempt = None
+        if last:
+            st = next((s for s in last.get("stages", []) if s.get("id") == "export"), {})
+            attempt = {"result": last.get("result"), "finished": last.get("finished"), "id": last.get("id"),
+                       "file": (st.get("counts") or {}).get("file"), "detail": st.get("message") or ""}
+        return {"folder": folder, "exists": bool(folder) and Path(folder).is_dir(), "files": files[:10], "last": attempt}
 
     def log_text(self, run_id: str) -> str:
         p = self.dir / "logs" / f"{run_id}.log"

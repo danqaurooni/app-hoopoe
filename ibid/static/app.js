@@ -194,7 +194,7 @@ function registerCommands() {
 }
 document.addEventListener("keydown", e => {
   if (e.isComposing || e.keyCode === 229) return;
-  const c = comboOf(e); if (!c || !/[⌘⌃⌘]/.test(c)) return;   // plain keys type into fields
+  const c = comboOf(e); if (!c || !/[⌘⌃⌥]/.test(c)) return;   // plain keys type into fields
   const target = CMDS.find(x => hk(x.id) === c);
   if (!target || (S.modals.length && S.modals[S.modals.length - 1].id === "palOv")) return;
   e.preventDefault(); e.stopPropagation();
@@ -853,8 +853,8 @@ async function loadIndexStatus() {
 }
 async function pickInto(id, kind) {
   try {
-    const r = await api("/api/pick", {method: "POST", body: JSON.stringify({kind})});
-    if (r.path) { $(id).value = r.path.replace(/\/$/, ""); idxDirty(); }
+    const path = await pickPath(kind, "Folder (full path):");
+    if (path) { $(id).value = path.replace(/\/$/, ""); idxDirty(); }
   } catch (e) { errN(e.message); }
 }
 const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && $("set-" + k).value !== S.idxOrig[k]);
@@ -875,11 +875,12 @@ let maintT;
 async function loadMaintenance() {
   clearTimeout(maintT);
   let d; try { d = await api("/api/maintenance"); } catch (e) { $("snapInfo").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
-  renderSnapInfo(d.snapshot); renderJob(d.job); renderHistory(d.history);
+  renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
   const running = d.job && !d.job.finished;
   ["btnUpdate", "btnExport", "btnImport"].forEach(id => $(id).disabled = running || (d.snapshot && d.snapshot.busy));
   $("btnCancel").style.display = running ? "" : "none";
-  if (S.screen === "settings" && S.settingsTab === "snapshot" && (running || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : 5000);
+  const stamping = d.snapshot && d.snapshot.stamping;
+  if (S.screen === "settings" && S.settingsTab === "snapshot" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
 function renderSnapInfo(s) {
   if (!s || s.error) { $("snapInfo").innerHTML = `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`; return; }
@@ -891,10 +892,38 @@ function renderSnapInfo(s) {
       <div>Obsidian notes</div><div>${i.notes ? `${i.notes.notes ?? "?"} notes, ${i.notes.passages ?? "?"} passages` : "not indexed (Settings → Index)"}</div>
       <div>Embedding · coverage</div><div>${esc(i.embedding_model)} · ${esc(i.coverage)}</div>
       <div>Copy Ibid. searches</div><div>${s.read_copy && s.read_copy.id ? esc(s.read_copy.id) + (s.read_copy.id !== i.id ? ' <span class="err">(older than the index)</span>' : "") : '<span class="err">none yet: searches use the live index</span>'}</div></div>`
-    : `<div class="big">No version yet</div><div class="muted">The index gets a version (and Ibid. its own copy to search) after the next successful update.</div>`) +
+    : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute; then Ibid. searches its own copy.</div>`
+    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update snapshot gives it one.</div>`) +
     (s.busy ? `<div id="jobsBox" style="margin-top:8px;color:var(--warn)">An update or OCR is running (started outside Ibid.).</div>` : "");
   if (s.busy) showJobs();
 }
+/* the .cqsnap files in the folder "Take snapshot" writes to, each with Show in Finder; and how the last attempt went */
+function renderSnapFiles(f) {
+  const box = $("snapFiles"); if (!f) { box.textContent = ""; return; }
+  const reveal = p => `<button class="btn" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("folder", 13)}Show in Finder</button>`;
+  const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+  let html = "";
+  if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Last snapshot: <code>${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
+    : `<div>No snapshot taken yet. <b>Take snapshot</b> asks where to put it the first time.</div>`;
+  else {
+    html = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Folder: <code>${esc(f.folder)}</code></span>${f.exists ? reveal(f.folder) : '<span class="err">(not found: on a drive that isn\'t connected?)</span>'}</div>`;
+    html += f.files.length ? f.files.map(x => `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)">
+        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.path)}">${esc(x.name.replace(/\.partial$/, ""))}</span>
+        <span class="muted">${x.partial ? '<span class="err">unfinished</span> · ' : ""}${mb(x.bytes)} · ${esc(fmtFull(x.modified))}</span>${reveal(x.path)}</div>`).join("")
+      : `<div style="margin-top:6px">No snapshot file in this folder.</div>`;
+  }
+  if (f.last && f.last.result !== "ok") {
+    const why = f.last.detail ? `: ${esc(f.last.detail)}` : "";
+    html += `<div class="err" style="margin-top:8px">The last Take snapshot ${f.last.result === "cancelled" ? "was cancelled" : "didn't finish"} (${esc(fmtFull(f.last.finished))})${why}.</div>`;
+  }
+  box.innerHTML = html;
+}
+/* Finder, from the Mac app (a page can't open it itself) */
+function revealPath(p) { if (!tell("reveal:" + p)) notice(p, {level: "info", force: true}); }
+/* A file or folder chosen in a Mac open panel (shown by the app over this window, so only the panel closes on Cancel). */
+S.picks = {};
+function pickDone(id, path) { const r = S.picks[id]; delete S.picks[id]; if (r) r(path || null); }
+
 /* what exactly is running, for how long, and a way to stop it (a stuck job otherwise looks like a busy index for days) */
 async function showJobs() {
   try {
@@ -995,6 +1024,11 @@ async function cancelJob() {
   try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Cancelling…", {level: "warn"}); } catch (e) { errN(e.message); }
 }
 async function pickPath(kind, ask) {
+  // In the Mac app: its own open panel, attached to this window.
+  const id = Math.random().toString(36).slice(2);
+  const p = new Promise(r => { S.picks[id] = r; });
+  if (tell(`pick:${kind}:${id}`)) return p;
+  delete S.picks[id];
   try { return (await api("/api/pick", {method: "POST", body: JSON.stringify({kind})})).path; }
   catch (e) { if (e.status === 501) return prompt(ask); errN(e.message); return null; }
 }

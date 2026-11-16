@@ -234,28 +234,37 @@ struct ComposerOptions: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 6) {
-            IconButton("plus", help: "Attach a file… (⇧⌘A)") { model.attachFiles() }.optionRing("attach")
-            IconButton("mic", help: "Dictate (⌥⌘D)") { model.dictate() }.optionRing("mic")
-            Menu {
-                Button("Start Dictation") { model.dictate() }
-                Button("Dictation Language and Shortcut…") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
-                }
-            } label: { Image(systemName: "chevron.down").font(.caption2).frame(height: 18) }
-                .plainMenu()
-                .help("Dictation options")
-            Spacer(minLength: 8)
-            VoiceMenu().optionRing("voice")
-            AnswerChip(key: "depth").optionRing("depth")
-            AnswerChip(key: "length").optionRing("length")
-            AnswerChip(key: "language").optionRing("language")
-            ModelMenu()
-            ModelInfo().optionRing("info")
+        // Three groups side by side, never on top of each other: the middle stays centred while the sides have room,
+        // and a chip opening on the right pushes its neighbors along instead of sliding under Vault, Library and Web.
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                IconButton("plus", help: "Attach a file… (⇧⌘A)") { model.attachFiles() }.optionRing("attach")
+                IconButton("mic", help: "Dictate (⌥⌘D)") { model.dictate() }.optionRing("mic")
+                Menu {
+                    Button("Start Dictation") { model.dictate() }
+                    Button("Dictation Language and Shortcut…") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+                    }
+                } label: { Image(systemName: "chevron.down").font(.caption2).frame(height: 18) }
+                    .plainMenu()
+                    .help("Dictation options")
+            }
+            .fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SourceToggles().fixedSize()
+            HStack(spacing: 6) {
+                VoiceMenu().optionRing("voice")
+                AnswerChip(key: "depth").optionRing("depth")
+                AnswerChip(key: "length").optionRing("length")
+                AnswerChip(key: "language").optionRing("language")
+                ModelMenu()
+                ModelInfo().optionRing("info")
+            }
+            .fixedSize()
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 8)
         .foregroundStyle(.secondary)
-        .overlay { SourceToggles() }   // centred under the box, whatever is on either side
     }
 }
 
