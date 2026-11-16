@@ -114,13 +114,25 @@ struct SidebarList: View {
                     .buttonStyle(.plain)
                 }
                 let pinned = model.pinnedItems
+                if pinned.isEmpty && model.draggingConversation {
+                    // While a conversation is dragged and nothing is pinned yet: a place to drop it.
+                    HeadingRow { Text("Drop here to pin").font(.caption).foregroundStyle(.secondary) }
+                        .dropDestination(for: String.self) { ids, _ in ids.first.map { model.dropPinned($0, at: 0) } != nil }
+                        .transition(.opacity)
+                }
                 if !pinned.isEmpty {
                     Group {
                         HeadingRow { FoldTitle(title: "Pinned", open: $model.pinnedOpen) }
                         if model.pinnedOpen {
+                            // Drag to rearrange (the rows part to make room); drop a conversation from Recents
+                            // here to pin it at that place, or drag one down to Recents to unpin it.
                             ForEach(pinned, id: \.self) { id in
-                                if let c = model.conversations.first(where: { $0.id == id }) { ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id) }
+                                if let c = model.conversations.first(where: { $0.id == id }) {
+                                    ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id).draggedAs(id)
+                                }
                             }
+                            .onMove { model.movePinned(from: $0, to: $1) }
+                            .onInsert(of: [.plainText]) { index, items in dropped(items) { model.dropPinned($0, at: index) } }
                         }
                     }
                 }
@@ -128,8 +140,11 @@ struct SidebarList: View {
                     HeadingRow { FoldTitle(title: "Recents", open: $model.recentsOpen) }
                     if model.recentsOpen {
                         ForEach(model.recents, id: \.self) { id in
-                            if let c = model.conversations.first(where: { $0.id == id }) { ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id) }
+                            if let c = model.conversations.first(where: { $0.id == id }) {
+                                ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id).draggedAs(id)
+                            }
                         }
+                        .onInsert(of: [.plainText]) { _, items in dropped(items) { model.dropPinned($0, at: nil) } }
                         if model.recents.isEmpty { Text("No conversations yet.").foregroundStyle(.secondary) }
                         Button { model.go(.allConversations) } label: {
                             HStack(spacing: 6) { Text("View all"); Image(systemName: "chevron.right").font(.caption2) }
@@ -143,10 +158,42 @@ struct SidebarList: View {
             }
         }
         .listStyle(.sidebar)
+        .animation(.snappy, value: model.pinnedItems)
+        .animation(.snappy, value: model.draggingConversation)
         // The archive row waits above the top of the list: pull down past the top to reveal it.
         .onScrollGeometryChange(for: CGFloat.self) { g in g.contentOffset.y + g.contentInsets.top } action: { _, y in
             if y < -28, !model.archiveRowShown { withAnimation(.snappy) { model.archiveRowShown = true } }
             else if y > 60, model.archiveRowShown { withAnimation(.snappy) { model.archiveRowShown = false } }
+        }
+    }
+}
+
+/// The ids carried by rows dropped on a section, one at a time on the main thread.
+@MainActor private func dropped(_ items: [NSItemProvider], _ each: @escaping @MainActor (String) -> Void) {
+    for item in items {
+        _ = item.loadObject(ofClass: NSString.self) { obj, _ in
+            guard let id = obj as? String else { return }
+            DispatchQueue.main.async { MainActor.assumeIsolated { each(id) } }
+        }
+    }
+}
+
+extension View {
+    /// A conversation row that can be dragged: within Pinned to rearrange, between Pinned and Recents to pin or unpin.
+    func draggedAs(_ id: String) -> some View { modifier(DraggedAs(id: id)) }
+}
+
+private struct DraggedAs: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let id: String
+    func body(content: Content) -> some View {
+        content.itemProvider {
+            DispatchQueue.main.async {
+                model.draggingConversation = true
+                // Over when the mouse comes up, wherever it was dropped.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { model.watchDragEnd() }
+            }
+            return NSItemProvider(object: id as NSString)
         }
     }
 }
@@ -257,6 +304,10 @@ struct ConvActions: View {
 
     var body: some View {
         Button(c.pinned ? "Unpin" : "Pin") { model.togglePin(c.id) }
+        if c.pinned, let i = model.pinnedItems.firstIndex(of: c.id) {
+            Button("Move Up (⌥⌘↑)") { model.movePinned(c.id, by: -1) }.disabled(i == 0)
+            Button("Move Down (⌥⌘↓)") { model.movePinned(c.id, by: 1) }.disabled(i == model.pinnedItems.count - 1)
+        }
         Button("Rename…") { model.rename(c.id) }
         Button(c.archived ? "Unarchive" : "Archive") { model.toggleArchive(c.id) }
         if c.id != model.currentID {

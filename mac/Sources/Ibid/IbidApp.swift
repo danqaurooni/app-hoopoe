@@ -215,6 +215,12 @@ struct RootView: View {
                     let dir = [123: "left", 124: "right", 125: "down", 126: "up"][Int(e.keyCode)] ?? ""
                     if model.moveFocus(dir, window: NSApp.keyWindow) { return nil }
                 }
+                // ⌥⌘↑ / ⌥⌘↓ in the sidebar: move the pinned conversation one place up or down.
+                if mods == [.option, .command], e.keyCode == 125 || e.keyCode == 126, model.sidebarFocused, !sheetOpen,
+                   let id = model.sidebarSelection, model.pinnedItems.contains(id) {
+                    model.movePinned(id, by: e.keyCode == 125 ? 1 : -1)
+                    return nil
+                }
                 // ⌃Tab, ⌃⇧Tab: the next or previous row of the sidebar.
                 if e.keyCode == 48, mods == .control || mods == [.control, .shift], !sheetOpen, model.settingsTab == nil {
                     model.cycleSidebar(mods.contains(.shift) ? -1 : 1); return nil

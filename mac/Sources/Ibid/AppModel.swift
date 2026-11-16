@@ -252,9 +252,50 @@ final class AppModel {
         }
         return Array(out.prefix(12))
     }
-    /// The pinned conversations, newest first.
+    /// The pinned conversations, in the order they were dragged into (a newly pinned one goes on top).
     var pinnedItems: [String] {
-        conversations.filter { $0.pinned && !$0.isDeleted && !$0.archived }.sorted { $0.time > $1.time }.map(\.id)
+        let ps = conversations.filter { $0.pinned && !$0.isDeleted && !$0.archived }
+        let fresh = ps.filter { !pinOrder.contains($0.id) }.sorted { $0.time > $1.time }.map(\.id)
+        return fresh + pinOrder.filter { id in ps.contains { $0.id == id } }
+    }
+    /// A conversation is being dragged in the sidebar (Pinned shows a place to drop it, even when empty).
+    var draggingConversation = false
+    func watchDragEnd() {
+        if NSEvent.pressedMouseButtons & 1 == 0 { draggingConversation = false }
+        else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.watchDragEnd() } }
+    }
+    var pinOrder: [String] = UserDefaults.standard.stringArray(forKey: "pinOrder") ?? [] {
+        didSet { UserDefaults.standard.set(pinOrder, forKey: "pinOrder") }
+    }
+    /// Dragged within Pinned.
+    func movePinned(from: IndexSet, to: Int) {
+        var a = pinnedItems
+        a.move(fromOffsets: from, toOffset: to)
+        withAnimation(.snappy) { pinOrder = a }
+    }
+    /// ⌥⌘↑ / ⌥⌘↓, or Move Up / Move Down: one place up or down Pinned.
+    func movePinned(_ id: String, by d: Int) {
+        var a = pinnedItems
+        guard let i = a.firstIndex(of: id), a.indices.contains(i + d) else { return }
+        a.swapAt(i, i + d)
+        withAnimation(.snappy) { pinOrder = a }
+    }
+    /// A conversation dropped on Pinned (at that place), or on Recents (unpinned). Shown at once; saved after.
+    func dropPinned(_ id: String, at index: Int?) {
+        guard let i = conversations.firstIndex(where: { $0.id == id }) else { return }
+        let was = conversations[i].pinned
+        withAnimation(.snappy) {
+            if let index {
+                var a = pinnedItems.filter { $0 != id }
+                a.insert(id, at: max(0, min(index, a.count)))
+                pinOrder = a
+                conversations[i].pinned = true
+            } else {
+                pinOrder.removeAll { $0 == id }
+                conversations[i].pinned = false
+            }
+        }
+        if was != (index != nil) { Task { await patch(id, ["pinned": index != nil]) } }
     }
     /// A project is a context and the conversations that use it.
     func projectConversations(_ wid: String) -> [Conversation] {
