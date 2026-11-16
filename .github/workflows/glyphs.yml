@@ -1,0 +1,15 @@
+name: Render type samples
+on:
+  workflow_dispatch:
+    inputs:
+      fonts:
+        description: Font names, separated by |
+        required: true
+jobs:
+  render:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: IFS='|' read -ra F <<< "${{ inputs.fonts }}"; swift tools/render-text.swift glyphs "${F[@]}"
+      # Printed into the log as base64, so the images can be read without artifact storage.
+      - run: for f in glyphs/*.png; do echo "B64 $(basename "$f") $(base64 -i "$f" | tr -d '\n')"; done
