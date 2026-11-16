@@ -22,6 +22,22 @@ from .library import Library, LibraryError
 
 DEPTHS = ("fast", "standard", "deep")
 LANGUAGES = ("simple", "standard", "technical")
+# The model and effort menu, as in Claude Desktop. "" is Claude Code's own default. Aliases, so new versions arrive
+# without an update here.
+MODELS = ("", "opus", "sonnet", "haiku")
+EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
+
+
+def model_options(settings, model: str = "", effort: str = "") -> dict:
+    """ClaudeAgentOptions arguments for the chosen model and effort. Effort is left out for Haiku (it has none) and
+    on an older Claude library that doesn't know it."""
+    import dataclasses
+    from claude_agent_sdk import ClaudeAgentOptions
+    m = model if model in MODELS and model else (settings["model"] or None)
+    out = {"model": m}
+    if effort in EFFORTS and effort and m != "haiku" and "effort" in {f.name for f in dataclasses.fields(ClaudeAgentOptions)}:
+        out["effort"] = effort
+    return out
 SCOPES = ("workspace", "library", "web")
 LENGTHS = ("sentence", "paragraph", "multi")
 
@@ -408,7 +424,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                    depth: str, language: str, scope: str, length: str = "paragraph",
                    memory_brief: str = "", voice: dict | None = None, notes: bool = False,
                    notes_only: bool = False, extra_system: str = "", readers: dict | None = None,
-                   no_library: bool = False) -> AsyncIterator[dict]:
+                   no_library: bool = False, model: str = "", effort: str = "") -> AsyncIterator[dict]:
     """Yields events: {"type": "status"|"tool"|"text"|"done"|"error", ...}."""
     depth = depth if depth in DEPTHS else "standard"
     language = language if language in LANGUAGES else "standard"
@@ -463,8 +479,8 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
         setting_sources=[],                          # don't load ~/.claude skills, CLAUDE.md or settings
         cwd=str(workdir),
         max_turns=budget["max_turns"],
-        model=settings["model"] or None,
         cli_path=settings.claude_cli,
+        **model_options(settings, model, effort),
     )
     started = time.time()
     text_parts: list[str] = []
@@ -513,7 +529,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     rec["memory_proposals"] = run.memory
     if voice:
         rec["voice"] = {"id": voice["id"], "name": voice["name"], "works": len(run.voice_keys)}
-    rec.update({"depth": depth, "language": language, "scope": scope, "length": length,
+    rec.update({"depth": depth, "language": language, "scope": scope, "length": length, "model": model, "effort": effort,
                 "duration_s": round(time.time() - started, 1)})
     if result is not None:
         rec.update({"num_turns": result.num_turns, "usage": result.usage, "is_error": result.is_error,

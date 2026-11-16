@@ -55,6 +55,9 @@ struct Controls: Codable, Hashable {
     var length = "paragraph"
     var language = "standard"
     var voice = ""
+    // As in Claude Desktop, the last model and effort chosen carry over to new conversations.
+    var model = UserDefaults.standard.string(forKey: "model") ?? ""     // "" = Claude Code's default
+    var effort = UserDefaults.standard.string(forKey: "effort") ?? ""   // "" = the model's default
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -63,8 +66,22 @@ struct Controls: Codable, Hashable {
         length = (try? c.decode(String.self, forKey: .length)) ?? "paragraph"
         language = (try? c.decode(String.self, forKey: .language)) ?? "standard"
         voice = (try? c.decode(String.self, forKey: .voice)) ?? ""
+        if let m = try? c.decode(String.self, forKey: .model) { model = m }
+        if let e = try? c.decode(String.self, forKey: .effort) { effort = e }
     }
-    var dict: [String: Any] { ["depth": depth, "length": length, "language": language, "voice": voice] }
+    var dict: [String: Any] { ["depth": depth, "length": length, "language": language, "voice": voice, "model": model, "effort": effort] }
+
+    struct ModelChoice: Identifiable { let id: String; let name: String; let about: String }
+    static let models = [
+        ModelChoice(id: "", name: "Default", about: "Claude Code's own choice"),
+        ModelChoice(id: "opus", name: "Opus", about: "Most capable, for hard questions"),
+        ModelChoice(id: "sonnet", name: "Sonnet", about: "Smart and quick, for everyday questions"),
+        ModelChoice(id: "haiku", name: "Haiku", about: "Fastest, for quick lookups"),
+    ]
+    static let efforts: [Option] = [
+        Option(id: "", label: "Default"), Option(id: "low", label: "Low"), Option(id: "medium", label: "Medium"),
+        Option(id: "high", label: "High"), Option(id: "xhigh", label: "Extra high"), Option(id: "max", label: "Max"),
+    ]
 
     struct Option: Identifiable { let id: String; let label: String }
     struct Choice: Identifiable { let id: String; let title: String; let symbol: String; let options: [Option] }
@@ -80,12 +97,15 @@ struct Controls: Codable, Hashable {
         choices.first { $0.id == key }?.options.first { $0.id == value }?.label ?? value
     }
     subscript(key: String) -> String {
-        get { key == "depth" ? depth : key == "length" ? length : key == "language" ? language : voice }
+        get { key == "depth" ? depth : key == "length" ? length : key == "language" ? language
+              : key == "model" ? model : key == "effort" ? effort : voice }
         set {
             switch key {
             case "depth": depth = newValue
             case "length": length = newValue
             case "language": language = newValue
+            case "model": model = newValue
+            case "effort": effort = newValue
             default: voice = newValue
             }
         }

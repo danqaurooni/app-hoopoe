@@ -225,6 +225,7 @@ struct Composer: View {
                 AnswerChip(key: "depth")
                 AnswerChip(key: "length")
                 AnswerChip(key: "language")
+                ModelMenu()
             }
             .padding(.horizontal, 8)
             .foregroundStyle(.secondary)
@@ -273,6 +274,47 @@ struct SourceToggles: View {
 }
 
 /// Who answers: Neutral, or a voice. Its own control, apart from the answer settings.
+/// Model and effort, as in Claude Desktop: the model's name at the right of the composer, a menu of models and
+/// effort levels. The choice stays with the conversation and becomes the default for new ones.
+struct ModelMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let c = model.controls
+        let name = Controls.models.first { $0.id == c.model }?.name ?? c.model.capitalized
+        let effort = c.model == "haiku" ? "" : c.effort
+        Menu {
+            Section("Model") {
+                ForEach(Controls.models) { m in
+                    Toggle(isOn: Binding(get: { c.model == m.id }, set: { if $0 { model.setControl("model", m.id) } })) {
+                        Text(m.name)
+                        Text(m.about)
+                    }
+                }
+            }
+            Section("Effort") {
+                ForEach(Controls.efforts) { e in
+                    Toggle(e.label, isOn: Binding(get: { c.effort == e.id }, set: { if $0 { model.setControl("effort", e.id) } }))
+                        .disabled(c.model == "haiku" && !e.id.isEmpty)
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(name)
+                if !effort.isEmpty {
+                    Text(Controls.efforts.first { $0.id == effort }?.label ?? effort).foregroundStyle(.tertiary)
+                }
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .font(.system(size: 12))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Model: \(name)" + (effort.isEmpty ? "" : " · effort: \(effort)") + (c.model == "haiku" ? " (Haiku has no effort setting)" : ""))
+    }
+}
+
 struct VoiceMenu: View {
     @Environment(AppModel.self) private var model
 

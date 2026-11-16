@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from . import __version__
 from .config import Settings
-from .engine import DEPTHS, LANGUAGES, LENGTHS, SCOPES, draft_profile, explain_stream, fallback_title, scratchpad_stream, make_title, run_turn
+from .engine import DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, SCOPES, draft_profile, explain_stream, fallback_title, scratchpad_stream, make_title, run_turn
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import NEEDS_APPROVAL, PROVENANCES, brief, infer_controls
@@ -76,6 +76,8 @@ class Ask(BaseModel):
     length: str = "paragraph"
     voice: str = ""
     notes: bool = False
+    model: str = ""
+    effort: str = ""
 
 
 class VoiceIn(BaseModel):
@@ -209,6 +211,9 @@ def clean_controls(c: dict | None, keep_web: bool = False) -> dict:
         out["voice"] = c["voice"]
     if isinstance(c.get("notes"), bool):
         out["notes"] = c["notes"]
+    for k, allowed in (("model", MODELS), ("effort", EFFORTS)):
+        if c.get(k) in allowed:
+            out[k] = c[k]
     return out
 
 
@@ -736,7 +741,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 or body.length not in LENGTHS):
             raise HTTPException(400, "Unknown depth, language, scope or length.")
         controls = {"depth": body.depth, "language": body.language, "length": body.length, "scope": body.scope,
-                    "voice": body.voice, "notes": body.notes}
+                    "voice": body.voice, "notes": body.notes,
+                    "model": body.model if body.model in MODELS else "", "effort": body.effort if body.effort in EFFORTS else ""}
         changed_voice = False
         vm = re.match(r"^/voice(?::\s*|\s+)(\S+)\s*", q, re.I)
         if vm:  # "/voice deleuze ..." (the old "/voice:deleuze" still works) switches the conversation's voice from this question on
@@ -787,7 +793,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             try:
                 async for ev in run_turn(settings, library, ws, history, q, controls["depth"], controls["language"],
                                          controls["scope"], controls["length"], mem_brief, voice,
-                                         controls.get("notes", False), notes_only):
+                                         controls.get("notes", False), notes_only,
+                                         model=controls.get("model", ""), effort=controls.get("effort", "")):
                     if ev["type"] == "done":
                         usage_cache["t"] = 0   # the answer may have renewed the sign-in: read usage afresh
                         log("ask.done", f"Answered in {round(time.time() - t0)} s ({ev['run'].get('searches', 0)} searches, "

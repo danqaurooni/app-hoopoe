@@ -554,6 +554,7 @@ final class AppModel {
 
     func setControl(_ key: String, _ value: String) {
         controls[key] = value
+        if key == "model" || key == "effort" { UserDefaults.standard.set(value, forKey: key) }
         if let id = currentID { Task { await patch(id, ["controls": controls.dict]) } }
     }
 
