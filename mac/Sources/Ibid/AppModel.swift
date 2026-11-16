@@ -1061,7 +1061,7 @@ final class AppModel {
     }
 
     private func applyAppearance(_ a: [String: Any]) {
-        if let hex = a["accent"] as? String, let c = Color(hex: hex) { accent = c }
+        if let hex = a["accent"] as? String, let c = Color(hex: hex) { accent = c; accentHex = hex }
         theme = a["theme"] as? String ?? "system"
         let designs: [String: Font.Design] = ["serif": .serif, "rounded": .rounded, "mono": .monospaced]
         let sizes: [String: CGFloat] = ["small": 13, "medium": 15, "large": 17]
@@ -1079,6 +1079,7 @@ final class AppModel {
     }
 
     var theme = "system"
+    private var accentHex = ""
     /// Color mode and Dock icon belong to the application object, which doesn't exist yet while the model is first
     /// made at launch (touching it then crashed 0.10.5); the app delegate calls this again once launching is done.
     func applyToApp() {
@@ -1109,7 +1110,17 @@ final class AppModel {
         let color = iconColor == "accent" ? accent : (Color(hex: iconColor) ?? Color(red: 0.478, green: 0.165, blue: 0.141))
         let r = ImageRenderer(content: AppIconView(color: color, font: iconFont))
         r.scale = 1
-        if let img = r.nsImage, let app = NSApp { app.applicationIconImage = img }
+        guard let img = r.nsImage, let app = NSApp else { return }
+        app.applicationIconImage = img
+        // The Dock shows the app's own icon while it launches, before any of this runs: give the app itself the
+        // chosen icon too (as Finder's Get Info → paste would), so the next launch starts in the right color.
+        // Only when it changed, or the app was replaced by an update.
+        let stamp = "\(iconColor)|\(iconFont)|\(iconColor == "accent" ? accentHex : "")"
+        let bundle = Bundle.main.bundlePath
+        guard bundle.hasSuffix(".app") else { return }
+        let has = FileManager.default.fileExists(atPath: bundle + "/Icon\r")
+        if has, UserDefaults.standard.string(forKey: "bundleIcon") == stamp { return }
+        if NSWorkspace.shared.setIcon(img, forFile: bundle, options: []) { UserDefaults.standard.set(stamp, forKey: "bundleIcon") }
     }
 
     /// The text cursor in the accent color.

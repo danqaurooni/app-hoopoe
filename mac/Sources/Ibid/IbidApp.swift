@@ -21,14 +21,18 @@ struct IbidApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        // Run from `swift run` or a bare binary, the app still gets a Dock icon and a menu bar.
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
+    func applicationWillFinishLaunching(_ notification: Notification) {
         // EB Garamond, bundled for the app icon's serif wordmark.
         if let url = Bundle.main.url(forResource: "EBGaramond_500Medium", withExtension: "ttf") {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
+        // The chosen Dock icon and color mode at once (from the copy kept at the last quit), not after the window.
+        MainActor.assumeIsolated { AppModel.live?.applyToApp() }
+    }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Run from `swift run` or a bare binary, the app still gets a Dock icon and a menu bar.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
     }
     // Like other Mac apps: closing the window (⌘W) keeps Ibid. running; the Dock icon brings it back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
