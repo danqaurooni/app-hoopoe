@@ -391,6 +391,11 @@ struct ToggleTile<Icon: View>: View {
 }
 
 extension View {
+    /// A menu shown as its label only (⋯, a voice's name, the model). Plain, so its label keeps the color around it:
+    /// the borderless style draws it dimmed in lists, as if it were disabled.
+    func plainMenu() -> some View {
+        menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+    }
     /// A white field with a hairline border: the question box, a filter, an editor.
     func fieldBox(radius: CGFloat = 10) -> some View {
         background(Surface.field, in: RoundedRectangle(cornerRadius: radius))

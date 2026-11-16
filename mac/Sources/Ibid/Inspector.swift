@@ -42,7 +42,7 @@ struct Inspector: View {
         .onChange(of: focus) { _, f in model.inspectorFocused = f != nil }
     }
 
-    /// A tab's content, scrolling, and able to hold the keyboard (⌃⌥→ from anywhere): ↑↓ scroll it.
+    /// A tab's content, scrolling, and able to hold the keyboard (⌃⌘→ from anywhere): ↑↓ scroll it.
     private func scroll<Content: View>(_ field: Field, @ViewBuilder _ content: () -> Content) -> some View {
         ScrollView {
             content()

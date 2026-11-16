@@ -194,7 +194,7 @@ function registerCommands() {
 }
 document.addEventListener("keydown", e => {
   if (e.isComposing || e.keyCode === 229) return;
-  const c = comboOf(e); if (!c || !/[⌘⌃⌥]/.test(c)) return;   // plain keys type into fields
+  const c = comboOf(e); if (!c || !/[⌘⌃⌘]/.test(c)) return;   // plain keys type into fields
   const target = CMDS.find(x => hk(x.id) === c);
   if (!target || (S.modals.length && S.modals[S.modals.length - 1].id === "palOv")) return;
   e.preventDefault(); e.stopPropagation();
@@ -519,6 +519,10 @@ async function setIcon(change) {
   renderIconChoices();
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); } catch (e) { errN(e.message); }
 }
+$("prefOptions").addEventListener("change", async e => {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({show_options: e.target.checked}), quiet: true}); }
+  catch (x) { errN(x.message); e.target.checked = !e.target.checked; }
+});
 async function setAccent(h) { applyAccent(h); try { await api("/api/appearance", {method: "POST", body: JSON.stringify({accent: h}), quiet: true}); } catch (e) { errN(e.message); } }
 /* =====================================================================
    dates and durations
@@ -1081,6 +1085,7 @@ async function deleteFeedback() {
     const a = await api("/api/appearance", {quiet: true});
     applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices();
+    $("prefOptions").checked = !!a.show_options;
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);
   // Which page: ?embed=settings&tab=<pane> | feedback[&new=1] | voice&id=… | context&id=… | newvoice | newcontext

@@ -69,12 +69,24 @@ final class AppModel {
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
     var vaultReady = false             // Obsidian's command line answers and knows a vault
-    /// Which part of the window has the keyboard: ⌃⌥ and an arrow move between them.
-    enum Region { case sidebar, transcript, composer, inspector }
+    /// Which part of the window has the keyboard: ⌃⌘ and an arrow move between them.
+    /// The five parts of the window the keyboard can be in (⌃⌘ + arrows move between them).
+    enum Region { case sidebar, transcript, composer, options, inspector }
     var composerFocused = false
     var sidebarFocused = false
     var inspectorFocused = false
     var focusInspector = 0
+
+    // The options under the question box (attach, dictate, sources, voice, answer settings, model). Hidden unless
+    // Settings → Appearance says always, the keyboard is in them (⌃⌘↓ from the question box), or the pointer is.
+    var optionsAlways = false
+    var optionsFocused = false { didSet { if optionsFocused { optionsHover = false } } }
+    var optionsHover = false
+    var optionIndex = 0
+    var cheatSheetShown = false        // the ⓘ card, opened from the keyboard
+    var optionsShown: Bool { optionsAlways || optionsFocused || optionsHover }
+    static let optionStops = ["attach", "mic", "vault", "library", "web", "voice", "depth", "length", "language", "model", "effort", "info"]
+    var optionStop: String? { optionsFocused ? Self.optionStops[optionIndex] : nil }
     var voiceSearches = 40             // library searches per round when drafting a voice's profile
     var explanation: Explanation? = nil  // ELI on a selected passage, shown in the right pane
     private var explainTask: Task<Void, Never>?
@@ -317,6 +329,7 @@ final class AppModel {
     /// Esc, anywhere in the main window: one step back toward the conversation — out of the trash or the archive,
     /// then back through the pages you opened. On the conversation itself it does nothing (false).
     func escape() -> Bool {
+        if optionsFocused { leaveOptions(); focusAsk += 1; return true }
         if trashMode { trashMode = false; return true }
         if archiveMode { archiveMode = false; return true }
         if screen != .chat {
@@ -776,23 +789,104 @@ final class AppModel {
         Task { try? await api?.call("/api/appearance", body: ["voice_searches": n]) }
     }
 
-    /// ⌃⌥ + arrow: the part of the window in that direction. Left: the sidebar. Right: the right pane (opened if
-    /// closed). Up from the question box: the conversation, back where you were in it. Down: the question box.
-    /// Within the conversation, ⌃⌥↑ ⌃⌥↓ move between messages; ⌃⌥↓ after the last one goes to the question box.
+    /// ⌃⌘ + arrow: the part of the window in that direction. Left and right go between the left sidebar, the question
+    /// box and the right sidebar (opened if closed). From the question box, up goes to the conversation (back where you
+    /// were in it) and down to the options under the box. In the conversation, ⌃⌘↑ ⌃⌘↓ move between messages, and
+    /// ⌃⌘↓ after the last one returns to the question box.
     func moveFocus(_ dir: String, window: NSWindow?) -> Bool {
-        let here: Region = composerFocused ? .composer : sidebarFocused ? .sidebar : inspectorFocused ? .inspector
-            : (window?.firstResponder is TranscriptTextView ? .transcript : .composer)
+        let here: Region = optionsFocused ? .options : composerFocused ? .composer : sidebarFocused ? .sidebar
+            : inspectorFocused ? .inspector : (window?.firstResponder is TranscriptTextView ? .transcript : .composer)
         switch (here, dir) {
         case (.transcript, "up"): if !Transcript.shared.move(-1, in: window) { NSSound.beep() }
         case (.transcript, "down"): if !Transcript.shared.move(1, in: window) { focusAsk += 1 }
-        case (.composer, "up"), (.sidebar, "right"), (.inspector, "left"):
-            if screen != .chat || messages.isEmpty || !Transcript.shared.enter(window) { focusAsk += 1 }
+        case (.composer, "up"), (.sidebar, "up"), (.inspector, "up"):
+            if screen != .chat || messages.isEmpty || !Transcript.shared.enter(window) { NSSound.beep() }
+        case (.composer, "down"): enterOptions(window)
         case (.sidebar, "down"), (.inspector, "down"): focusAsk += 1
-        case (_, "left"): focusSidebar += 1
-        case (_, "right"): showInspector = true; focusInspector += 1
+        case (.options, "up"): leaveOptions(); focusAsk += 1
+        case (.options, "down"), (.sidebar, "left"), (.inspector, "right"): NSSound.beep()
+        case (.sidebar, "right"), (.inspector, "left"): focusAsk += 1
+        case (_, "left"): leaveOptions(); focusSidebar += 1
+        case (_, "right"): leaveOptions(); showInspector = true; focusInspector += 1
         default: return false
         }
         return true
+    }
+
+    // MARK: - the options under the question box, from the keyboard
+
+    func enterOptions(_ window: NSWindow?) {
+        guard screen == .chat else { NSSound.beep(); return }
+        window?.makeFirstResponder(nil)   // the keys go to the options (see optionKey), not to the question box
+        optionsFocused = true
+    }
+    func leaveOptions() { optionsFocused = false; cheatSheetShown = false }
+
+    /// A key while the options have the keyboard. ← → Tab ⇧Tab: the next or previous option. ↑ ↓: change it (a voice,
+    /// a setting, the model, the effort). Return or Space: do it (attach, dictate, switch a source on or off, open ⓘ).
+    func optionKey(_ e: NSEvent) -> Bool {
+        let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
+        let n = Self.optionStops.count
+        switch (e.keyCode, mods) {
+        case (123, []), (48, .shift): cheatSheetShown = false; optionIndex = (optionIndex + n - 1) % n
+        case (124, []), (48, []): cheatSheetShown = false; optionIndex = (optionIndex + 1) % n
+        case (126, []): changeOption(1)
+        case (125, []): changeOption(-1)
+        case (36, []), (76, []), (49, []): activateOption()
+        default: return false
+        }
+        return true
+    }
+
+    private func changeOption(_ d: Int) {
+        func step(_ ids: [String], _ current: String) -> String {
+            let i = ids.firstIndex(of: current) ?? 0
+            return ids[max(0, min(ids.count - 1, i + d))]
+        }
+        switch optionStop {
+        case "voice": setControl("voice", step([""] + voices.map(\.id), controls.voice))
+        case let k? where ["depth", "length", "language"].contains(k):
+            let ids = Controls.choices.first { $0.id == k }!.options.map(\.id)
+            setControl(k, step(ids, controls[k]))
+        case "model": setControl("model", step(Controls.models.map(\.id), controls.model))
+        case "effort":
+            if controls.model == "haiku" { notify("Haiku has no effort setting.", .warn); return }
+            setControl("effort", step(Controls.efforts.map(\.id), controls.effort))
+        default: NSSound.beep()
+        }
+    }
+
+    private func activateOption() {
+        switch optionStop {
+        case "attach": attachFiles()
+        case "mic": dictate()
+        case let k? where ["vault", "library", "web"].contains(k):
+            let a = k == "vault" ? Attachment.vault : k == "library" ? .library : .web
+            let why = k == "vault" ? (vaultReady ? nil : vaultProblem) : sourceProblems[k]
+            if let why { notify(why, .warn) } else { toggle(a) }
+        case "info": cheatSheetShown.toggle()
+        default: changeOption(1)
+        }
+    }
+
+    /// What the option under the keyboard is and what its keys do, shown under the options.
+    var optionCaption: String {
+        let ch = { (k: String) in Controls.label(k, self.controls[k]) }
+        switch optionStop {
+        case "attach": return "Attach a file · Return"
+        case "mic": return "Dictate · Return"
+        case let k? where ["vault", "library", "web"].contains(k):
+            let a = k == "vault" ? Attachment.vault : k == "library" ? .library : .web
+            return "\(label(a).title): \(has(k) ? "on" : "off") · Return to switch"
+        case "voice": return "Voice: \(voiceName(controls.voice)) · ↑↓ to change"
+        case let k? where ["depth", "length", "language"].contains(k):
+            return "\(Controls.choices.first { $0.id == k }!.title): \(ch(k)) · ↑↓ to change"
+        case "model": return "Model: \(Controls.models.first { $0.id == controls.model }?.name ?? controls.model) · ↑↓ to change"
+        case "effort": return controls.model == "haiku" ? "Effort: Haiku has none"
+            : "Effort: \(Controls.efforts.first { $0.id == controls.effort }?.label ?? "Default") · ↑↓ to change"
+        case "info": return "Which model to use · Return"
+        default: return ""
+        }
     }
 
     /// Quote: the passage goes into the question box as a quotation, and the box gets the keyboard.
@@ -961,7 +1055,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "cite_color", "icon_color", "icon_font"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -976,6 +1070,7 @@ final class AppModel {
         respDesign = r == "match" ? nil : r == "system" ? .default : designs[r]
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
         if let n = a["voice_searches"] as? Int { voiceSearches = n }
+        optionsAlways = a["show_options"] as? Bool ?? false
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
         iconColor = a["icon_color"] as? String ?? "#7a2a24"

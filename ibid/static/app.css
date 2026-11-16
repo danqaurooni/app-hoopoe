@@ -262,3 +262,4 @@ input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 
 /* inside the Mac app, a page shows only once it has opened what it was asked for (no flash of the web app first) */
 body.embed:not(.ready){visibility:hidden}
+label.check{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer}

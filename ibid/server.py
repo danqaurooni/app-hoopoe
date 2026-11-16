@@ -127,6 +127,7 @@ class Appearance(BaseModel):
     transcript_width: str | None = None
     icon_font: str | None = None
     voice_searches: int | None = None
+    show_options: bool | None = None   # the options under the question box: always shown, or only when asked for
 
 
 class DraftRequest(BaseModel):
@@ -1086,7 +1087,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40)}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options"))}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1130,6 +1131,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not 5 <= body.voice_searches <= 500:
                 raise HTTPException(400, "Library searches per round: between 5 and 500.")
             settings.save(voice_searches=body.voice_searches)
+        if body.show_options is not None:
+            settings.save(show_options=body.show_options)
         return {"ok": True}
 
     # ---------- snapshot and maintenance ----------

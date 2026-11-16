@@ -44,6 +44,7 @@ DEFAULTS: dict = {
     "icon_font": "serif",
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
     "voice_searches": 40,
+    "show_options": False,
     # The Obsidian vault, by the name Obsidian knows it by (reached through Obsidian's command line); "" = its active vault.
     "vault_name": "",
 }

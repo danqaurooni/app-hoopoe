@@ -105,15 +105,15 @@ struct IbidCommands: Commands {
         }
         CommandMenu("Conversation") {
             // Change these in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts, by their names.
-            // ⌃⌥ + arrows move between the parts of the window (handled in RootView, so they work everywhere).
+            // ⌃⌘ + arrows move between the parts of the window (handled in RootView, so they work everywhere).
             Button("Go Up: the Conversation, or an Earlier Message") { _ = model.moveFocus("up", window: NSApp.keyWindow) }
-                .keyboardShortcut(.upArrow, modifiers: [.control, .option])
-            Button("Go Down: a Later Message, or the Question Box") { _ = model.moveFocus("down", window: NSApp.keyWindow) }
-                .keyboardShortcut(.downArrow, modifiers: [.control, .option])
-            Button("Go Left: the Sidebar") { _ = model.moveFocus("left", window: NSApp.keyWindow) }
-                .keyboardShortcut(.leftArrow, modifiers: [.control, .option])
-            Button("Go Right: the Right Sidebar") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
-                .keyboardShortcut(.rightArrow, modifiers: [.control, .option])
+                .keyboardShortcut(.upArrow, modifiers: [.control, .command])
+            Button("Go Down: the Question Box's Options, or a Later Message") { _ = model.moveFocus("down", window: NSApp.keyWindow) }
+                .keyboardShortcut(.downArrow, modifiers: [.control, .command])
+            Button("Go Left: the Sidebar, or the Question Box") { _ = model.moveFocus("left", window: NSApp.keyWindow) }
+                .keyboardShortcut(.leftArrow, modifiers: [.control, .command])
+            Button("Go Right: the Right Sidebar, or the Question Box") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
+                .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
             Divider()
             Button("Add Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
             Button("Add Context…") { model.palette = .collections }
@@ -185,11 +185,17 @@ struct RootView: View {
                 model.cmdChanged(e.modifierFlags.contains(.command))
                 return e
             }
-            _ = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in model.tintCaret(); return e }
+            _ = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in
+                model.tintCaret()
+                if model.optionsFocused && !model.optionsHover { model.leaveOptions() }   // a click elsewhere
+                return e
+            }
             _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
                 model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
                 let sheetOpen = model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
+                // The options under the question box, when they have the keyboard: arrows, Tab, Return, Space.
+                if model.optionsFocused, !sheetOpen, !(NSApp.keyWindow is NSPanel), model.optionKey(e) { return nil }
                 // Esc in the main window: a step back toward the conversation. Pages from the server handle it
                 // themselves (they close their own sheets first, then send "close"); the separate windows close.
                 if e.keyCode == 53, mods.isEmpty, !sheetOpen, let w = NSApp.keyWindow, !(w is NSPanel) {
@@ -199,9 +205,9 @@ struct RootView: View {
                     if model.escape() { return nil }
                     return e
                 }
-                // ⌃⌥ + arrow: to the part of the window in that direction (sidebar, conversation, question box, right sidebar).
-                // ⌃ alone is macOS's (Mission Control, desktops); ⌃⌥ + arrows is free in macOS itself.
-                if mods == [.control, .option], [123, 124, 125, 126].contains(e.keyCode), !sheetOpen, !(NSApp.keyWindow is NSPanel) {
+                // ⌃⌘ + arrow: to the part of the window in that direction (the sidebars, the question box, the
+                // conversation, the options under the box). ⌃ alone is macOS's (Mission Control, desktops).
+                if mods == [.control, .command], [123, 124, 125, 126].contains(e.keyCode), !sheetOpen, !(NSApp.keyWindow is NSPanel) {
                     let dir = [123: "left", 124: "right", 125: "down", 126: "up"][Int(e.keyCode)] ?? ""
                     if model.moveFocus(dir, window: NSApp.keyWindow) { return nil }
                 }

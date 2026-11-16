@@ -33,7 +33,7 @@ The first time on a Mac: clone the repository, then `bash install.sh` and `ibid 
 - **Projects**: a project is a context and the conversations that use it.
 - **Configure**: **Voices** (an author's manner, from their works), **Contexts** (named sets of sources: Zotero tags and items picked one by one) and **Skills** (SKILL.md-style instructions), as tiles. Right-click a tile for what else it can do.
 
-**Middle**: the conversation and the question box. Under the box, from the left: attach a file, dictate; in the middle **Vault · Library · Web** (what this conversation may draw on; greyed out with the reason when one can't be reached); on the right the voice, **depth · length · language** (hover a chip to change it), the **model and effort**, and ⓘ on which model to use.
+**Middle**: the conversation and the question box. Under the box (hidden until ⌃⌘↓ or the pointer asks for them, unless Settings → Appearance says always; with the keyboard: ← → or Tab to move, ↑ ↓ to change, Return to do), from the left: attach a file, dictate; in the middle **Vault · Library · Web** (what this conversation may draw on; greyed out with the reason when one can't be reached); on the right the voice, **depth · length · language** (hover a chip to change it), the **model and effort**, and ⓘ on which model to use.
 
 - Depth, length and language are the conversation's defaults. Saying "go deeper", "briefly" or "elaborate" in a question changes that one answer.
 - `/voice deleuze` at the start of a question switches the voice (`/voice neutral` switches back).
@@ -61,7 +61,7 @@ The first time on a Mac: clone the repository, then `bash install.sh` and `ibid 
 | ⌘1 … ⌘9 | Open a conversation (hold ⌘ to see the numbers) |
 | ⌃Tab, ⌃⇧Tab | Next, previous conversation in the sidebar |
 | ⌘[ · ⌘] | Back · Forward |
-| ⌃⌥ + arrows | Move between the sidebar, the conversation, the question box and the right sidebar |
+| ⌃⌘ + arrows | ← → between the left sidebar, the question box and the right sidebar; from the question box ↑ to the conversation, ↓ to the options under it |
 | ⌃1 … ⌃5 | Conversations · Projects · Voices · Contexts · Skills |
 | ⌃⌘S · ⌃⌘I | Show or hide the left · right sidebar |
 | ⇧⌘A · ⌥⌘D | Attach a file · Dictate |

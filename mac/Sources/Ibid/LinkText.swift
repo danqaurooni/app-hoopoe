@@ -10,7 +10,7 @@ struct LinkText: NSViewRepresentable {
     let design: Font.Design
     let linkColor: Color
     var textColor: Color? = nil      // nil: the label color
-    var index = -1                   // the message's place, so ⌃⌥↑ ⌃⌥↓ can find it
+    var index = -1                   // the message's place, so ⌃⌘↑ ⌃⌘↓ can find it
     var maxWidth: CGFloat? = nil     // never wider than this
     var hugs = false                 // as wide as its longest line (a question's bubble), not the whole width
     let onLink: (URL) -> Void
@@ -49,12 +49,17 @@ struct LinkText: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView, context: Context) -> CGSize? {
         var width = max(50, proposal.width ?? 600)
         if let m = maxWidth { width = min(width, m) }
+        if hugs {
+            // A question's bubble: as wide as its longest line. Measured on the text itself (the text view's own
+            // layout reports the whole width it was given). +2 so the narrower box doesn't wrap the last word again.
+            let r = (tv.textStorage ?? build()).boundingRect(with: NSSize(width: width, height: .greatestFiniteMagnitude),
+                                                            options: [.usesLineFragmentOrigin, .usesFontLeading])
+            return CGSize(width: min(width, ceil(r.width) + 2), height: ceil(r.height))
+        }
         guard let container = tv.textContainer, let layout = tv.layoutManager else { return nil }
         container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
         layout.ensureLayout(for: container)
-        let used = layout.usedRect(for: container)
-        // +1 so the narrower box doesn't wrap the longest line again
-        return CGSize(width: hugs ? min(width, ceil(used.width) + 1) : width, height: ceil(used.height))
+        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
     }
 
     private func build() -> NSAttributedString {
@@ -108,7 +113,7 @@ struct LinkText: NSViewRepresentable {
     }
 }
 
-/// The answers' and questions' text views, by their place in the conversation, so ⌃⌥↑ ⌃⌥↓ can move between them.
+/// The answers' and questions' text views, by their place in the conversation, so ⌃⌘↑ ⌃⌘↓ can move between them.
 @MainActor final class Transcript {
     static let shared = Transcript()
     private var views: [Int: WeakView] = [:]
@@ -278,9 +283,6 @@ private struct SelectionActions: View {
             item(0, "doc.on.doc", "Copy")
             item(1, "text.quote", "Quote")
             item(2, "lightbulb", "ELI\(state.age)", ages: true)
-            Text("⇥").font(.system(size: 11)).foregroundStyle(.tertiary).padding(.horizontal, 4)
-                .opacity(state.highlighted == nil ? 1 : 0)
-                .help("Tab: choose with the keyboard (← → to move, ↑ ↓ for the ELI age, Return to do it)")
         }
         .padding(4)
         .fixedSize()
@@ -288,20 +290,28 @@ private struct SelectionActions: View {
     private func item(_ i: Int, _ symbol: String, _ title: String, ages: Bool = false) -> some View {
         let on = state.highlighted == i
         return Button { run(i) } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 Image(systemName: symbol)
-                // room for the widest ("ELI20"), so changing the age never changes the size
-                Text(title).monospacedDigit()
-                    .frame(minWidth: ages ? 40 : nil, alignment: .leading)
+                // As wide as "ELI20" exactly, so changing the age never changes the size.
+                ZStack(alignment: .leading) {
+                    if ages { Text("ELI20").hidden() }
+                    Text(title)
+                }
+                .monospacedDigit()
                 if ages {
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(.secondary)
                         .opacity(on ? 1 : 0)
                 }
             }
             .fixedSize()
-            .font(.system(size: 12)).padding(.horizontal, 8).padding(.vertical, 4)
+            .font(.system(size: 12))
+            .foregroundStyle(.primary)   // full strength: the pop-up's window never has the keyboard, so the
+                                         // standard button style would draw it dimmed, as if disabled
+            .padding(.horizontal, 8).padding(.vertical, 4)
             .background(on ? accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 5))
+            .contentShape(RoundedRectangle(cornerRadius: 5))
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
+        .help("Tab: choose with the keyboard (← → to move, ↑ ↓ for the ELI age, Return to do it)")
     }
 }

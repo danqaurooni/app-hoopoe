@@ -211,7 +211,7 @@ struct ViewMenu: View {
                 .foregroundStyle(filtered ? model.accent : .secondary)
                 .frame(width: 18, height: 18)
         }
-        .menuStyle(.borderlessButton)
+        .plainMenu()
         .menuIndicator(.hidden)
         .frame(width: 18, height: 18)
         .help("Sort and filter")
@@ -237,8 +237,8 @@ struct ConvRow: View {
                 ShortcutBadge(text: "\(n)")
             } else {
                 Menu { ConvActions(c: c) } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18).contentShape(Rectangle()) }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
+                    .plainMenu()
+                    .foregroundStyle(.primary)
                     .frame(width: 18, height: 18)
                     .opacity(hover ? 1 : 0)
                     .help("More")

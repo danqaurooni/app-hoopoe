@@ -60,7 +60,7 @@ struct EmptyChat: View {
 struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: ChatMessage
-    var index = 0   // its place in the conversation: ⌃⌥↑ ⌃⌥↓ move through messages by it
+    var index = 0   // its place in the conversation: ⌃⌘↑ ⌃⌘↓ move through messages by it
 
     var body: some View {
         if message.role == "user" {
@@ -201,36 +201,80 @@ struct Composer: View {
             .fieldBox(radius: 16)
 
             // Under the box: attach and dictate on the left; Vault, Library and Web in the middle; the voice, the
-            // answer settings and the model on the right.
-            HStack(spacing: 6) {
-                IconButton("plus", help: "Attach a file… (⇧⌘A)") { model.attachFiles() }
-                IconButton("mic", help: "Dictate (⌥⌘D)") { model.dictate() }
-                Menu {
-                    Button("Start Dictation") { model.dictate() }
-                    Button("Dictation Language and Shortcut…") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+            // answer settings and the model on the right. Hidden unless asked for (⌃⌘↓, or the pointer under the box)
+            // or Settings → Appearance says always; showing them lifts the box.
+            ZStack(alignment: .top) {
+                Color.clear.frame(height: model.optionsShown ? 0 : 10)   // where the pointer reveals them
+                if model.optionsShown {
+                    VStack(spacing: 4) {
+                        ComposerOptions()
+                        if model.optionsFocused {
+                            Text(model.optionCaption).font(.caption).foregroundStyle(.secondary)
+                                .transition(.opacity)
+                        }
                     }
-                } label: { Image(systemName: "chevron.down").font(.caption2) }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("Dictation options")
-                Spacer(minLength: 8)
-                VoiceMenu()
-                AnswerChip(key: "depth")
-                AnswerChip(key: "length")
-                AnswerChip(key: "language")
-                ModelMenu()
-                ModelInfo()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
-            .padding(.horizontal, 8)
-            .foregroundStyle(.secondary)
-            .overlay { SourceToggles() }   // centred under the box, whatever is on either side
+            .contentShape(Rectangle())
+            .onHover { model.optionsHover = $0 }
         }
+        .animation(.spring(duration: 0.35, bounce: 0.12), value: model.optionsShown)
+        .animation(.easeOut(duration: 0.15), value: model.optionsFocused)
         .onChange(of: model.focusAsk) { focused = true }
-        .onChange(of: focused) { _, f in model.composerFocused = f }
+        .onChange(of: focused) { _, f in model.composerFocused = f; if f { model.leaveOptions() } }
         .onAppear { focused = true }
     }
 
     private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// The row of options under the question box. Each stop has a ring while the keyboard is on it.
+struct ComposerOptions: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 6) {
+            IconButton("plus", help: "Attach a file… (⇧⌘A)") { model.attachFiles() }.optionRing("attach")
+            IconButton("mic", help: "Dictate (⌥⌘D)") { model.dictate() }.optionRing("mic")
+            Menu {
+                Button("Start Dictation") { model.dictate() }
+                Button("Dictation Language and Shortcut…") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+                }
+            } label: { Image(systemName: "chevron.down").font(.caption2).frame(height: 18) }
+                .plainMenu()
+                .help("Dictation options")
+            Spacer(minLength: 8)
+            VoiceMenu().optionRing("voice")
+            AnswerChip(key: "depth").optionRing("depth")
+            AnswerChip(key: "length").optionRing("length")
+            AnswerChip(key: "language").optionRing("language")
+            ModelMenu()
+            ModelInfo().optionRing("info")
+        }
+        .padding(.horizontal, 8)
+        .foregroundStyle(.secondary)
+        .overlay { SourceToggles() }   // centred under the box, whatever is on either side
+    }
+}
+
+extension View {
+    /// The accent ring around an option under the question box while the keyboard is on it.
+    func optionRing(_ id: String) -> some View { modifier(OptionRing(id: id)) }
+}
+
+private struct OptionRing: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let id: String
+    func body(content: Content) -> some View {
+        content.overlay {
+            RoundedRectangle(cornerRadius: 6).strokeBorder(model.accent, lineWidth: 2)
+                .padding(-3)
+                .opacity(model.optionStop == id ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+    }
 }
 
 /// Vault, Library and Web: what this conversation may draw on. Each is only its picture: bright on a light tile when on,
@@ -256,6 +300,7 @@ struct SourceToggles: View {
                 .accessibilityLabel(l.title)
                 .accessibilityValue(on ? "On" : "Off")
                 .accessibilityAddTraits(.isToggle)
+                .optionRing(a.type)
             }
         }
     }
@@ -287,17 +332,17 @@ struct ModelMenu: View {
             }
         } label: {
             HStack(spacing: 3) {
-                Text(name)
-                if !effort.isEmpty {
-                    Text(Controls.efforts.first { $0.id == effort }?.label ?? effort).foregroundStyle(.tertiary)
+                Text(name).optionRing("model")
+                // The effort shows when one is chosen, or while the keyboard is on it.
+                if !effort.isEmpty || model.optionStop == "effort" {
+                    Text(Controls.efforts.first { $0.id == effort }?.label ?? "Default effort").foregroundStyle(.tertiary)
+                        .optionRing("effort")
                 }
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
             }
             .font(.system(size: 12))
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .plainMenu()
         .help("Model: \(name)" + (effort.isEmpty ? "" : " · effort: \(effort)") + (c.model == "haiku" ? " (Haiku has no effort setting)" : ""))
     }
 }
@@ -321,7 +366,8 @@ struct ModelInfo: View {
                 shown = false
             }
         }
-        .popover(isPresented: Binding(get: { shown }, set: { shown = $0; if !$0 { pinned = false } }), arrowEdge: .top) {
+        .popover(isPresented: Binding(get: { shown || model.cheatSheetShown },
+                                      set: { shown = $0; if !$0 { pinned = false; model.cheatSheetShown = false } }), arrowEdge: .top) {
             ModelCheatSheet()
         }
     }
@@ -370,9 +416,7 @@ struct VoiceMenu: View {
                 Text(model.voiceName(v)).lineLimit(1)
             }
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .plainMenu()
         .help("Voice: " + model.voiceName(v))
     }
 }
