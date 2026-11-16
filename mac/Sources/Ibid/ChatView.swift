@@ -226,6 +226,7 @@ struct Composer: View {
                 AnswerChip(key: "length")
                 AnswerChip(key: "language")
                 ModelMenu()
+                ModelInfo()
             }
             .padding(.horizontal, 8)
             .foregroundStyle(.secondary)
@@ -312,6 +313,61 @@ struct ModelMenu: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .help("Model: \(name)" + (effort.isEmpty ? "" : " · effort: \(effort)") + (c.model == "haiku" ? " (Haiku has no effort setting)" : ""))
+    }
+}
+
+/// The ⓘ beside the model menu: which model and effort to use, as a card that shows while the pointer is on it
+/// (a click keeps it open until you click elsewhere).
+struct ModelInfo: View {
+    @Environment(AppModel.self) private var model
+    @State private var hovering = false
+    @State private var pinned = false
+    @State private var shown = false
+
+    var body: some View {
+        Button { pinned.toggle(); shown = pinned || hovering } label: {
+            Image(systemName: "info.circle")
+                .foregroundStyle(shown ? model.accent : .secondary)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Which model to use")
+        .onHover { h in
+            hovering = h
+            if h {
+                // a short pause, so passing over it doesn't flash the card
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if hovering { shown = true } }
+            } else if !pinned {
+                shown = false
+            }
+        }
+        .popover(isPresented: Binding(get: { shown }, set: { shown = $0; if !$0 { pinned = false } }), arrowEdge: .top) {
+            ModelCheatSheet()
+        }
+    }
+}
+
+private struct ModelCheatSheet: View {
+    private let lines: [(String, String)] = [
+        ("Opus", "for most questions. Anthropic's “strongest daily driver”."),
+        ("Turn effort up", "before switching models. Medium is Claude Code's default."),
+        ("Fable", "when Opus falls short: long research, hard synthesis, a finished piece of writing. Twice Opus's price."),
+        ("Sonnet, Haiku", "for quick lookups."),
+        ("Max effort", "costs the most; save it for questions that need it."),
+    ]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Which model?").font(.system(size: 12, weight: .semibold))
+            ForEach(lines, id: \.0) { l in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("•").foregroundStyle(.secondary)
+                    (Text(l.0).bold() + Text(" " + l.1))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.system(size: 12))
+        .padding(14)
+        .frame(width: 320, alignment: .leading)
     }
 }
 
