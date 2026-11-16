@@ -513,7 +513,7 @@ struct AnswerChip: View {
 }
 
 /// The pictures on the chips. Depth: one layer, two, three. Length: a line and a half, a paragraph, two paragraphs.
-/// Language: "ab" and "Ab" in a plain face, and a very serif "Ab" for technical.
+/// Language: "ab" and "Ab" in a plain face, and the AB monogram (TechnicalAB) for technical.
 struct AnswerGlyph: View {
     let key: String
     let value: String
@@ -545,12 +545,14 @@ struct AnswerGlyph: View {
             }
             .frame(width: 16, height: 16)
         default:
-            // Simple and Standard in a plain sans; Technical in a high-contrast Didone, for detail.
-            Text(value == "simple" ? "ab" : "Ab")
-                .font(value == "technical"
-                      ? (NSFont(name: "Bodoni 72", size: 14) != nil ? .custom("Bodoni 72", size: 14).weight(.bold) : .system(size: 14, weight: .bold, design: .serif))
-                      : .system(size: 12, weight: .medium))
-                .frame(width: 20, height: 16)
+            // Simple and Standard: "ab" and "Ab" in a plain sans. Technical: the AB monogram with its swash.
+            if value == "technical" {
+                TechnicalAB().fill(style: FillStyle(eoFill: true))
+                    .frame(width: 13 * TechnicalAB.aspect, height: 13)
+            } else {
+                Text(value == "simple" ? "ab" : "Ab").font(.system(size: 12, weight: .medium))
+                    .frame(width: 20, height: 16)
+            }
         }
     }
 }
