@@ -410,10 +410,10 @@ extension View {
 }
 
 extension NSAlert {
-    /// An alert without the app's icon above the question (it says nothing the question doesn't).
+    /// An alert with Ibid.'s icon as chosen in Settings → Appearance (the one in the Dock), not the one it shipped with.
     static func plain() -> NSAlert {
         let a = NSAlert()
-        a.icon = NSImage(size: NSSize(width: 1, height: 1))
+        if let icon = NSApp?.applicationIconImage { a.icon = icon }
         return a
     }
 }
