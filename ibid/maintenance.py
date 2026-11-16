@@ -4,7 +4,7 @@ Stages of an update (specification section 11):
   1. sync     ingest record files that arrived from the other Mac
   2. ocr      corpus-query (only where OCR is on)
   3. index    corpus-query index update, then a new version and read copy
-  4. refresh  re-resolve every workspace's tags; flag memory whose sources left
+  4. refresh  re-resolve every context's tags; flag memory whose sources left
   5. health   Zotero, Ollama, read copy, failed-extraction count, local database
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pathlib import Path
 
 STAGES = [("sync", "Sync records"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
           ("notes", "Index Obsidian notes"),
-          ("refresh", "Refresh workspaces"), ("health", "Health checks")]
+          ("refresh", "Refresh contexts"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
 _EXTRACT = re.compile(r"Extraction complete:\s+(\d+) items to index,\s+(\d+) already up to date")
@@ -279,10 +279,10 @@ class Maintenance:
                 return
             if self.cancelled:
                 return
-            # 4. refresh workspaces
+            # 4. refresh contexts
             self._set("refresh", "running")
             r = refresh_workspaces()
-            self._set("refresh", "done", f"{r['workspaces']} workspace(s); {r['added']} item(s) added, "
+            self._set("refresh", "done", f"{r['workspaces']} context(s); {r['added']} item(s) added, "
                       f"{r['removed']} removed; {r['flagged']} memory entr{'y' if r['flagged'] == 1 else 'ies'} flagged",
                       **r)
             # 5. health

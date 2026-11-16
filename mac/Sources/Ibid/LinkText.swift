@@ -10,7 +10,7 @@ struct LinkText: NSViewRepresentable {
     let design: Font.Design
     let linkColor: Color
     var textColor: Color? = nil      // nil: the label color
-    var index = -1                   // the message's place, so ⌃↑ ⌃↓ can find it
+    var index = -1                   // the message's place, so ⌃⌥↑ ⌃⌥↓ can find it
     var maxWidth: CGFloat? = nil     // never wider than this
     var hugs = false                 // as wide as its longest line (a question's bubble), not the whole width
     let onLink: (URL) -> Void
@@ -108,7 +108,7 @@ struct LinkText: NSViewRepresentable {
     }
 }
 
-/// The answers' and questions' text views, by their place in the conversation, so ⌃↑ ⌃↓ can move between them.
+/// The answers' and questions' text views, by their place in the conversation, so ⌃⌥↑ ⌃⌥↓ can move between them.
 @MainActor final class Transcript {
     static let shared = Transcript()
     private var views: [Int: WeakView] = [:]
@@ -215,7 +215,7 @@ final class TranscriptTextView: NSTextView {
         state.highlighted = nil
         state.age = 15
         actions = [
-            { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(exact, forType: .string); self.close() },
+            { copyText(exact); self.close() },
             { model.quote(passage); self.close() },
             { model.explain(passage, around: around, age: self.state.age); self.close() },
         ]

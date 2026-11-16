@@ -1,4 +1,4 @@
-"""Command line: ibid serve | doctor | ask | rebuild-cache."""
+"""Command line: ibid serve | doctor | ask | update | rebuild-cache."""
 from __future__ import annotations
 
 import argparse
@@ -13,7 +13,6 @@ import subprocess
 import sys
 import time
 import urllib.request
-import webbrowser
 from pathlib import Path
 
 from . import __version__
@@ -117,21 +116,20 @@ async def _engine_test(settings: Settings) -> int:
     return 0
 
 
-def serve(settings: Settings, port: int | None, open_browser: bool) -> None:
+def serve(settings: Settings, port: int | None) -> None:
+    """Ibid.'s local server. The Mac app starts it (and stops it) by itself; run by hand, it shows why it won't start."""
     import uvicorn
     from .server import create_app
     token = secrets.token_urlsafe(24)
     app = create_app(settings, token)
     port = port or settings["port"]
     url = f"http://127.0.0.1:{port}/?t={token}"
-    print(f"Ibid.: {url}\n(Keep this window open; Ctrl-C to stop.)")
+    print(f"Ibid.'s server is running on port {port}. Open the Ibid app; Ctrl-C here stops the server.")
     # The native Mac app finds a running server here (port and key), or starts one.
     info = Path.home() / ".config" / "ibid" / "server.json"
     info.parent.mkdir(parents=True, exist_ok=True)
     info.write_text(json.dumps({"port": port, "token": token, "pid": os.getpid(), "url": url}))
     os.chmod(info, 0o600)
-    if open_browser:
-        webbrowser.open(url)
     try:
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
     finally:
@@ -142,15 +140,16 @@ def serve(settings: Settings, port: int | None, open_browser: bool) -> None:
             pass
 
 
-async def ask(settings: Settings, workspace: str, question: str, depth: str, language: str, scope: str,
+async def ask(settings: Settings, context: str, question: str, depth: str, language: str, scope: str,
               length: str = "paragraph") -> int:
+    """One question from the command line, over a context's sources (or the whole library, or with the web)."""
     from .engine import run_turn
     from .library import Library
     from .records import Store
     store = Store(settings["data_dir"], settings["sync_dir"])
-    ws = next((w for w in store.workspaces() if w["title"].lower() == workspace.lower()), None)
+    ws = next((w for w in store.workspaces() if w["title"].lower() == context.lower()), None)
     if not ws:
-        print(f"No workspace named {workspace!r}. Workspaces: {', '.join(w['title'] for w in store.workspaces()) or 'none'}")
+        print(f"No context named {context!r}. Contexts: {', '.join(w['title'] for w in store.workspaces()) or 'none'}")
         return 1
     lib = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
     async for ev in run_turn(settings, lib, ws, [], question, depth, language, scope, length):
@@ -256,17 +255,17 @@ def update(app: bool = True, server: bool = True) -> int:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="ibid")
     sub = ap.add_subparsers(dest="cmd")
-    s = sub.add_parser("serve", help="start the app (opens the browser)")
+    s = sub.add_parser("serve", help="run Ibid.'s server (the Mac app does this by itself)")
     s.add_argument("--port", type=int)
-    s.add_argument("--no-browser", action="store_true")
+    s.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)   # older Mac apps pass it
     d = sub.add_parser("doctor", help="check the setup")
     d.add_argument("--engine", action="store_true", help="also send one short test request through Claude Code")
-    a = sub.add_parser("ask", help="ask one question from the command line")
-    a.add_argument("workspace")
+    a = sub.add_parser("ask", help="ask one question from the command line, over a context")
+    a.add_argument("context")
     a.add_argument("question")
     a.add_argument("--depth", default="standard", choices=["fast", "standard", "deep"])
     a.add_argument("--language", default="standard", choices=["simple", "standard", "technical"])
-    a.add_argument("--scope", default="workspace", choices=["workspace", "library", "web"])
+    a.add_argument("--scope", default="context", choices=["context", "library", "web"])
     a.add_argument("--length", default="paragraph", choices=["sentence", "paragraph", "multi"])
     sub.add_parser("rebuild-cache", help="rebuild the local database from the synced records")
     u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
@@ -275,12 +274,12 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
     settings = Settings()
     if args.cmd == "serve":
-        serve(settings, args.port, not args.no_browser)
+        serve(settings, args.port)
     elif args.cmd == "doctor":
         return doctor(settings, args.engine)
     elif args.cmd == "ask":
-        return asyncio.run(ask(settings, args.workspace, args.question, args.depth, args.language, args.scope,
-                                 args.length))
+        return asyncio.run(ask(settings, args.context, args.question, args.depth, args.language,
+                               "workspace" if args.scope == "context" else args.scope, args.length))
     elif args.cmd == "update":
         return update(app=not args.server_only, server=not args.app_only)
     elif args.cmd == "rebuild-cache":

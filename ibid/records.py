@@ -224,24 +224,11 @@ class Store:
                 "defaults": json.loads(r["defaults"]), "n_items": len(m.get("items", {})),
                 "created": r["created"], "updated": r["updated"]}
 
-    def conversations(self, wid: str) -> list[dict]:
-        rows = self.db.execute(
-            "SELECT c.id, c.workspace_id, c.title, c.created, c.pinned, c.controls, "
-            "(SELECT MAX(created) FROM messages m WHERE m.conversation_id=c.id) AS last, "
-            "(SELECT content FROM messages m WHERE m.conversation_id=c.id ORDER BY created DESC LIMIT 1) AS preview "
-            "FROM conversations c WHERE workspace_id=? ORDER BY COALESCE(last, created) DESC", (wid,)).fetchall()
-        out = []
-        for r in rows:
-            d = dict(r)
-            d["preview"] = " ".join((d["preview"] or "").split())[:140]
-            d["controls"] = json.loads(d["controls"]) if d["controls"] else None
-            out.append(d)
-        return out
-
-    # ---------- all conversations (organised by conversation, not by workspace) ----------
+    # ---------- conversations ----------
 
     @staticmethod
     def default_context(wid: str) -> list:
+        """What a conversation from before contexts drew on, from the space it was made in."""
         return {"library": [{"type": "library"}], "web": [{"type": "library"}, {"type": "web"}],
                 "notes": [{"type": "vault"}], "": [{"type": "library"}]}.get(wid or "", [{"type": "context", "id": wid}])
 
@@ -292,26 +279,6 @@ class Store:
 
     def delete_prompt(self, pid: str) -> None:
         self.append("prompt.deleted", {"id": pid})
-
-    def search(self, wid: str, q: str) -> list[dict]:
-        """Conversations in a workspace whose title or messages contain the text."""
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        rows = self.db.execute(
-            "SELECT c.id, c.title, c.pinned, "
-            "(SELECT content FROM messages m WHERE m.conversation_id=c.id AND m.content LIKE ? ESCAPE '\\' "
-            " ORDER BY created DESC LIMIT 1) AS hit, "
-            "(SELECT MAX(created) FROM messages m WHERE m.conversation_id=c.id) AS last "
-            "FROM conversations c WHERE c.workspace_id=? AND (c.title LIKE ? ESCAPE '\\' OR EXISTS "
-            "(SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.content LIKE ? ESCAPE '\\')) "
-            "ORDER BY COALESCE(last, c.created) DESC LIMIT 50", (like, wid, like, like)).fetchall()
-        out = []
-        for r in rows:
-            d = dict(r)
-            hit = " ".join((d.pop("hit") or "").split())
-            i = hit.lower().find(q.lower())
-            d["snippet"] = ("…" if i > 40 else "") + hit[max(0, i - 40): i + 100] if hit else ""
-            out.append(d)
-        return out
 
     def conversation(self, cid: str) -> dict | None:
         r = self.db.execute("SELECT * FROM conversations WHERE id=?", (cid,)).fetchone()

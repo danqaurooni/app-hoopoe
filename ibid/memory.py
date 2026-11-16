@@ -1,4 +1,5 @@
-"""Workspace memory: the brief given to each turn, and plain-language corrections to the controls.
+"""Memory (a context's, or one conversation's): the brief given to each turn, and plain-language corrections to the
+answer settings.
 
 Policy (specification 4.2): the engine proposes entries. Interpretations and open questions are used only
 once the researcher approves them (or asked for them to be remembered). Source evidence and the
@@ -43,7 +44,7 @@ def brief(memories: list[dict], question: str, max_chars: int = 2500, max_entrie
             break
         lines.append(line)
         used += len(line)
-    return ("Workspace memory (notes from earlier sessions: a navigation aid, NOT evidence; check passages "
+    return ("Memory (notes from earlier sessions: a navigation aid, NOT evidence; check passages "
             "before quoting or citing pages; the researcher's interpretations are theirs, not the sources'):\n"
             + "\n".join(lines))
 
@@ -57,28 +58,22 @@ _RULES = [  # deliberately narrow: only phrases that are instructions, not topic
     (r"\bmore technical(ly)?\b|\bkeep the technical terms\b", "language", +1),
     (r"\b(be )?(shorter|briefer)\b|\bin (one|a) sentence\b|\btl;?dr\b", "length", -1),
     (r"\bmore detail(s|ed)?\b|\belaborate\b|\bexpand on (that|this|it)\b|\b(a )?longer (answer|explanation)\b|\bwalk me through\b", "length", +1),
-    (r"\b(search|look (in|at)|use) the (whole|entire|full) library\b|\boutside (this|the) workspace\b", "scope", "library"),
-    (r"\bonly (in )?(this|the) workspace\b|\bback to (this|the) workspace\b", "scope", "workspace"),
 ]
 _ORDER = {"depth": ("fast", "standard", "deep"), "language": ("simple", "standard", "technical"),
           "length": ("sentence", "paragraph", "multi")}
-_DEFAULT = re.compile(r"\bfrom now on\b|\bby default\b|\bmake (this|that|it) (the )?default\b", re.I)
 
 
-def infer_controls(question: str, controls: dict) -> tuple[dict, list[str], bool]:
-    """Returns (new controls, changed names, applies to the workspace default)."""
+def infer_controls(question: str, controls: dict) -> tuple[dict, list[str]]:
+    """"Go deeper", "simpler", "in one sentence", "elaborate": the settings for this one answer, and which changed."""
     new, changed = dict(controls), []
     q = question.lower()
     for pattern, name, step in _RULES:
         if name in changed or not re.search(pattern, q):
             continue
-        if isinstance(step, str):
-            value = step
-        else:
-            order = _ORDER[name]
-            i = order.index(new.get(name) or order[1])
-            value = order[max(0, min(2, i + step))]
+        order = _ORDER[name]
+        i = order.index(new.get(name) or order[1])
+        value = order[max(0, min(2, i + step))]
         if value != new.get(name):
             new[name] = value
             changed.append(name)
-    return new, changed, bool(changed) and bool(_DEFAULT.search(question))
+    return new, changed

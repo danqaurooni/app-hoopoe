@@ -26,8 +26,8 @@ extension KeyedDecodingContainer {
     }
 }
 
-/// One thing a conversation draws on: Library, Web, the vault, a collection (Zotero tag), a context,
-/// a persistent instruction, an attachment (file or Obsidian note), or another conversation.
+/// One thing a conversation draws on: Library, Web, the vault, a Zotero tag ("collection"), a context,
+/// a skill ("prompt"), an attachment (file or Obsidian note), or another conversation.
 struct Attachment: Codable, Hashable {
     var type: String
     var id: String? = nil
@@ -74,7 +74,8 @@ struct Controls: Codable, Hashable {
     struct ModelChoice: Identifiable { let id: String; let name: String; let about: String }
     static let models = [
         ModelChoice(id: "", name: "Default", about: "Claude Code's own choice"),
-        ModelChoice(id: "opus", name: "Opus", about: "Most capable, for hard questions"),
+        ModelChoice(id: "fable", name: "Fable", about: "When Opus falls short: long, hard work"),
+        ModelChoice(id: "opus", name: "Opus", about: "Start here for most questions"),
         ModelChoice(id: "sonnet", name: "Sonnet", about: "Smart and quick, for everyday questions"),
         ModelChoice(id: "haiku", name: "Haiku", about: "Fastest, for quick lookups"),
     ]
@@ -248,23 +249,38 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     }
 }
 
+/// A memory note: something an answer established, kept for later ones. Ibid. proposes them; interpretations and open
+/// questions are used only once approved, findings and syntheses while still proposed (marked unreviewed).
 struct MemoryEntry: Decodable, Identifiable, Hashable {
     let id: String
+    var home: String        // the context it belongs to, or the conversation
     var text: String
-    var state: String
-    var provenance: String
+    var state: String       // proposed | approved | archived
+    var provenance: String  // source_evidence | assistant_synthesis | user_interpretation | open_question
     var pinned: Bool
     var flagged: Bool
-    enum CodingKeys: String, CodingKey { case id, text, state, provenance, pinned, flagged }
+    var flagReason: String
+    var evidence: [Evidence]
+    struct Evidence: Decodable, Hashable { var key: String; var page: String? }
+    enum CodingKeys: String, CodingKey { case id, workspace_id, text, state, provenance, pinned, flagged, flag_reason, evidence }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
+        home = (try? c.decode(String.self, forKey: .workspace_id)) ?? ""
         text = (try? c.decode(String.self, forKey: .text)) ?? ""
         state = (try? c.decode(String.self, forKey: .state)) ?? "approved"
         provenance = (try? c.decode(String.self, forKey: .provenance)) ?? ""
         pinned = c.flexBool(.pinned)
         flagged = c.flexBool(.flagged)
+        flagReason = (try? c.decode(String.self, forKey: .flag_reason)) ?? ""
+        evidence = (try? c.decode([Evidence].self, forKey: .evidence)) ?? []
     }
+    var kind: String {
+        ["source_evidence": "Source", "assistant_synthesis": "Synthesis", "user_interpretation": "Your interpretation",
+         "open_question": "Open question"][provenance] ?? "Note"
+    }
+    /// Interpretations and open questions wait for approval before Ibid. uses them.
+    var waits: Bool { state == "proposed" && (provenance == "user_interpretation" || provenance == "open_question") }
 }
 
 struct TagInfo: Decodable, Hashable {
@@ -317,18 +333,11 @@ struct Usage: Decodable, Hashable {
     var error: String?
 }
 
-struct VaultNote: Decodable, Hashable {
-    var path: String
-    var title: String
-    var why: String?
-}
-
 // MARK: - UI state
 
 /// A page of Settings, shown in the Settings window.
 struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
-                     SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
                      SettingsPane(id: "snapshot", title: "Snapshot", symbol: "externaldrive"),
                      SettingsPane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
                      SettingsPane(id: "activity", title: "Activity", symbol: "waveform.path.ecg")]
@@ -346,40 +355,31 @@ enum Screen: Equatable {
     case projects          // every project (a context and its conversations)
     case project(String)   // one project: a context's conversations
     case configure(String) // Voices, Contexts, Skills, as tiles ("voices", "contexts", "skills")
-    case web(String)       // an embedded page of the web app: "voice&id=…", "context&id=…", "newvoice", "newcontext"
+    case web(String)       // a page shown from Ibid.'s server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
 }
 
 enum PaletteKind: Identifiable, Hashable {
-    case conversations, commands, collections
+    case conversations, commands
+    case collections           // contexts and Zotero tags, for this conversation
     case sources(String?)      // a context's id, or nil for this conversation's
-    case environment(String?)  // one section only, or nil for all
+    case reference             // other conversations this one may read
+    case skills                // skills this conversation follows
     var id: String {
         switch self {
         case .conversations: return "conversations"
         case .commands: return "commands"
         case .collections: return "collections"
         case .sources(let w): return "sources:\(w ?? "")"
-        case .environment(let s): return "environment:\(s ?? "")"
+        case .reference: return "reference"
+        case .skills: return "skills"
         }
     }
 }
 
-struct ConvGroup: Identifiable {
-    let id: String
-    let items: [Conversation]
-}
-
+/// How "View all" lists conversations.
 struct ViewOptions: Codable, Equatable {
     var sort = "new"     // new | old
-    var group = ""       // "" | context | voice
     var voice = "*"      // * = all; "" = neutral; else a voice id
-}
-
-struct InstructionDraft: Identifiable {
-    var id = UUID()
-    var existingID: String?
-    var name: String
-    var body: String
 }
 
 struct CitePreview: Identifiable {
@@ -426,16 +426,17 @@ struct PalSpec {
     var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet." : "Nothing matches “\(q)”." }
 }
 
-/// An item as the preview shows it: its file, and who wrote what when.
+/// An item as the preview shows it: its file, the link that opens it in Zotero, and who wrote what when.
 struct ItemFile: Equatable {
     let kind: String?   // "pdf", "epub", or nil (no file on this Mac)
     let path: String?
+    var zotero: URL? = nil
     let title: String
     let authors: String
     let year: String
 }
 
-/// ELI15 on a passage: what was selected, and the explanation as it is written.
+/// ELI on a passage: what was selected, and the explanation as it is written.
 struct Explanation: Equatable {
     let passage: String
     var around = ""          // the message it came from, so another age can be asked for

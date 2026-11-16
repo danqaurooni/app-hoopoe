@@ -81,32 +81,30 @@ struct SidebarList: View {
 
     var body: some View {
         @Bindable var model = model
-        // One selection for the whole list: a conversation's id, "voice:<id>" or "context:<id>". Choosing one opens it.
-        let selection = Binding<String?>(get: { model.sidebarSelection }, set: { if let s = $0, s != model.sidebarSelection { model.openFromSidebar(s) } })
+        // The list's selection is the conversation on screen; choosing another opens it.
+        let selection = Binding<String?>(get: { model.sidebarSelection }, set: { if let s = $0, s != model.sidebarSelection { model.open(s) } })
         let numbered = model.numbered
         List(selection: selection) {
             if model.trashMode {
                 Group {
                     HeadingRow {
-                    HStack {
-                        Button { model.trashMode = false } label: { Label("Trash", systemImage: "chevron.left") }.buttonStyle(.plain)
-                        Spacer()
-                        if !model.trashed.isEmpty { Button("Empty") { if model.confirm("Delete \(model.trashed.count) conversation(s) for good?", "This can't be undone.") { model.emptyTrash() } }.buttonStyle(.link) }
+                        HStack {
+                            Button { model.trashMode = false } label: { Label("Trash", systemImage: "chevron.left") }.buttonStyle(.plain)
+                            Spacer()
+                            if !model.trashed.isEmpty { Button("Empty") { model.emptyTrash() }.buttonStyle(.link) }
+                        }
                     }
-                }
                     ForEach(model.trashed) { c in TrashRow(c: c) }
                     if model.trashed.isEmpty { Text("The trash is empty.").foregroundStyle(.secondary) }
-                
-                    FootRow {
-                    Text("Deleted for good after 30 days.").font(.caption).foregroundStyle(.secondary)
-                }}
+                    FootRow { Text("Deleted for good after 30 days.").font(.caption).foregroundStyle(.secondary) }
+                }
             } else if model.archiveMode {
                 Group {
                     HeadingRow {
-                    Button { model.archiveMode = false } label: { Label("Archived conversations", systemImage: "chevron.left") }.buttonStyle(.plain)
-                }
-                    ForEach(model.visible(nil)) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
-                    if model.visible(nil).isEmpty { Text("Nothing archived.").foregroundStyle(.secondary) }
+                        Button { model.archiveMode = false } label: { Label("Archived conversations", systemImage: "chevron.left") }.buttonStyle(.plain)
+                    }
+                    ForEach(model.visible()) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
+                    if model.visible().isEmpty { Text("Nothing archived.").foregroundStyle(.secondary) }
                 }
             } else {
                 if model.archiveRowShown && model.archivedCount > 0 {
@@ -118,7 +116,7 @@ struct SidebarList: View {
                 let pinned = model.pinnedItems
                 if !pinned.isEmpty {
                     Group {
-                        HeadingRow { SectionHeading(title: "Pinned", open: $model.pinnedOpen, shortcut: nil, newHelp: nil, new: nil) { EmptyView() } }
+                        HeadingRow { FoldTitle(title: "Pinned", open: $model.pinnedOpen) }
                         if model.pinnedOpen {
                             ForEach(pinned, id: \.self) { id in
                                 if let c = model.conversations.first(where: { $0.id == id }) { ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id) }
@@ -127,7 +125,7 @@ struct SidebarList: View {
                     }
                 }
                 Group {
-                    HeadingRow { SectionHeading(title: "Recents", open: $model.recentsOpen, shortcut: nil, newHelp: nil, new: nil) { ViewMenu() } }
+                    HeadingRow { FoldTitle(title: "Recents", open: $model.recentsOpen) }
                     if model.recentsOpen {
                         ForEach(model.recents, id: \.self) { id in
                             if let c = model.conversations.first(where: { $0.id == id }) { ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id) }
@@ -153,39 +151,7 @@ struct SidebarList: View {
     }
 }
 
-/// A section's heading, as in Claude: the name with its fold arrow right after it; on the right, the ⌃ shortcut
-/// (only while ⌃ is held), anything extra (the sort and filter menu), and + for a new one.
-struct SectionHeading<Extra: View>: View {
-    @Environment(AppModel.self) private var model
-    var icon: String? = nil
-    let title: String
-    @Binding var open: Bool
-    let shortcut: String?
-    let newHelp: String?
-    let new: (() -> Void)?
-    @ViewBuilder let extra: () -> Extra
-
-    var body: some View {
-        HStack(spacing: 6) {
-            FoldTitle(icon: icon, title: title, open: $open)
-            Spacer()
-            // While ⌃ is held, the heading's number takes the place of its buttons, at the right.
-            if model.ctrlHeld, let shortcut {
-                ShortcutBadge(text: shortcut)
-            } else {
-                extra()
-                if let new {
-                    Button(action: new) { Image(systemName: "plus").frame(width: 18, height: 18).contentShape(Rectangle()) }
-                        .buttonStyle(.borderless)
-                        .help(newHelp ?? "New")
-                }
-            }
-        }
-        .padding(.trailing, 2)
-    }
-}
-
-/// The number shown at the right of a row or heading while ⌘ (or ⌃) is held.
+/// A row's shortcut, shown at its right while ⌘ is held.
 struct ShortcutBadge: View {
     let text: String
     var body: some View {
@@ -199,13 +165,11 @@ struct ShortcutBadge: View {
 
 /// A heading's name followed by its fold arrow; clicking either folds or opens the section.
 struct FoldTitle: View {
-    var icon: String? = nil
     let title: String
     @Binding var open: Bool
     var body: some View {
         Button { withAnimation(.snappy(duration: 0.18)) { open.toggle() } } label: {
             HStack(spacing: 5) {
-                if let icon { Symbol(icon).font(.system(size: 12)).frame(width: 18) }
                 Text(title).font(.system(size: 13, weight: .semibold))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .bold))
@@ -220,21 +184,7 @@ struct FoldTitle: View {
     }
 }
 
-/// Pinned / Recents (or a group's name) inside Conversations.
-struct SubHeading: View {
-    let text: String
-    var body: some View {
-        Text(text.uppercased())
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.top, 6)
-            .selectionDisabled()
-    }
-}
-
-
-
-
+/// View all: newest or oldest first, one voice or all; and the way to the archive and the trash.
 struct ViewMenu: View {
     @Environment(AppModel.self) private var model
 
@@ -247,12 +197,6 @@ struct ViewMenu: View {
                 Text("Oldest first").tag("old")
             }
             .pickerStyle(.inline)
-            Picker("Group", selection: $model.view.group) {
-                Text("None").tag("")
-                Text("By context").tag("context")
-                Text("By voice").tag("voice")
-            }
-            .pickerStyle(.inline)
             Picker("Show", selection: $model.view.voice) {
                 Text("All voices").tag("*")
                 Text("Neutral only").tag("")
@@ -260,8 +204,8 @@ struct ViewMenu: View {
             }
             .pickerStyle(.inline)
             Divider()
-            Button("Archived Conversations") { model.archiveMode = true }
-            Button("Trash") { model.trashMode = true }
+            Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }
+            Button("Trash") { model.archiveMode = false; model.trashMode = true }
         } label: {
             Image(systemName: "line.3.horizontal.decrease")
                 .foregroundStyle(filtered ? model.accent : .secondary)
@@ -270,7 +214,7 @@ struct ViewMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .frame(width: 18, height: 18)
-        .help("Sort, group and filter")
+        .help("Sort and filter")
     }
 }
 
@@ -292,7 +236,7 @@ struct ConvRow: View {
             if model.cmdHeld, let n = number {
                 ShortcutBadge(text: "\(n)")
             } else {
-                Menu { ConvActions(c: c) } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18) }
+                Menu { ConvActions(c: c) } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18).contentShape(Rectangle()) }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .frame(width: 18, height: 18)
@@ -306,8 +250,7 @@ struct ConvRow: View {
     }
 }
 
-/// A row of Pinned or Recents: a conversation, voice, context or skill, each with its kind's icon.
-
+/// What can be done with a conversation, from its ⋯ and its right-click menu.
 struct ConvActions: View {
     @Environment(AppModel.self) private var model
     let c: Conversation
@@ -317,10 +260,10 @@ struct ConvActions: View {
         Button("Rename…") { model.rename(c.id) }
         Button(c.archived ? "Unarchive" : "Archive") { model.toggleArchive(c.id) }
         if c.id != model.currentID {
-            Button("Add to This Conversation") { model.add(Attachment(type: "conversation", id: c.id)) }
+            Button("Reference in This Conversation") { model.add(Attachment(type: "conversation", id: c.id)) }
         }
         Divider()
-        Button("Delete", role: .destructive) { model.trash(c.id) }
+        Button("Move to Trash", role: .destructive) { model.trash(c.id) }
     }
 }
 
@@ -337,6 +280,7 @@ struct TrashRow: View {
         }
         .contextMenu {
             Button("Restore") { model.restore(c.id) }
+            Divider()
             Button("Delete for Good…", role: .destructive) {
                 if model.confirm("Delete “\(c.title)” for good?", "This can't be undone.") { model.purge(c.id) }
             }

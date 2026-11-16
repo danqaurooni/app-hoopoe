@@ -14,13 +14,7 @@ enum Surface {
     static let field = adaptive(light: (1, 1, 1), dark: (0.173, 0.173, 0.180))               // #FFFFFF / #2C2C2E
 }
 
-/// Other apps' own icons.
-enum AppIcons {
-    @MainActor static let zotero: NSImage? = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "org.zotero.zotero")
-        .map { NSWorkspace.shared.icon(forFile: $0.path) }
-}
-
-/// The icons of the kinds of things in the sidebar (and in Recents and Pinned).
+/// The icons of the kinds of things Ibid. keeps.
 enum KindIcon {
     static let conversation = "bubble.left.and.bubble.right"
     static let voice = "person.wave.2"
@@ -309,28 +303,47 @@ struct AppIconView: View {
 }
 
 /// Tabs as pills, like Settings → Index: each a rounded button, the chosen one bold on a lighter fill.
-/// ←→ move between them when one has the keyboard.
+/// ←→ move between them when one has the keyboard. With `compact`, only the chosen tab shows its name and the
+/// others their icon (for a narrow pane); `badge` puts a count or a dot after a tab.
 struct TabPills: View {
-    let tabs: [(id: String, title: String)]
+    struct Tab: Identifiable {
+        let id: String
+        let title: String
+        var symbol: String? = nil
+        var badge: String? = nil    // a count; "•" for a dot in the accent color
+        var help: String? = nil
+    }
+    let tabs: [Tab]
     @Binding var selection: String
+    var compact = false
+    var accent: Color = .accentColor
     @FocusState private var focused: String?
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(tabs, id: \.id) { t in
+        HStack(spacing: compact ? 6 : 8) {
+            ForEach(tabs) { t in
                 let on = t.id == selection
                 Button { selection = t.id } label: {
-                    Text(t.title)
-                        .font(.system(size: 13, weight: on ? .semibold : .regular))
-                        .padding(.horizontal, 14).padding(.vertical, 6)
-                        .background(Color.primary.opacity(on ? 0.14 : 0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                    HStack(spacing: 5) {
+                        if let symbol = t.symbol { Symbol(symbol) }
+                        if on || !compact || t.symbol == nil { Text(t.title) }
+                        if let b = t.badge {
+                            if b == "•" { if !on { Circle().fill(accent).frame(width: 5, height: 5) } }
+                            else { Text(b).foregroundStyle(.secondary).monospacedDigit() }
+                        }
+                    }
+                    .font(.system(size: compact ? 12 : 13, weight: on ? .semibold : .regular))
+                    .padding(.horizontal, compact ? 10 : 14).padding(.vertical, compact ? 5 : 6)
+                    .background(Color.primary.opacity(on ? 0.14 : 0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
                 .focusable()
                 .focused($focused, equals: t.id)
                 .onKeyPress(.leftArrow) { move(-1) }
                 .onKeyPress(.rightArrow) { move(1) }
+                .help(t.help ?? t.title)
+                .accessibilityLabel(t.title)
                 .accessibilityAddTraits(on ? [.isSelected] : [])
             }
         }
@@ -343,6 +356,58 @@ struct TabPills: View {
         focused = tabs[j].id
         return .handled
     }
+}
+
+/// A small button that is only an icon: the same 18-point square everywhere, so rows of them line up.
+struct IconButton: View {
+    let symbol: String
+    let help: String
+    var tint: Color? = nil
+    let action: () -> Void
+    init(_ symbol: String, help: String, tint: Color? = nil, action: @escaping () -> Void) {
+        self.symbol = symbol; self.help = help; self.tint = tint; self.action = action
+    }
+    var body: some View {
+        Button(action: action) {
+            Symbol(symbol).foregroundStyle(tint ?? .secondary).frame(width: 18, height: 18).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// An icon that is on or off (a pane shown, a source in use): bright on a light tile when on, dimmed when off.
+struct ToggleTile<Icon: View>: View {
+    let on: Bool
+    @ViewBuilder let icon: () -> Icon
+    var body: some View {
+        icon()
+            .foregroundStyle(on ? Color.primary : Color.secondary.opacity(0.6))
+            .frame(width: 28, height: 24)
+            .background(on ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+    }
+}
+
+extension View {
+    /// A white field with a hairline border: the question box, a filter, an editor.
+    func fieldBox(radius: CGFloat = 10) -> some View {
+        background(Surface.field, in: RoundedRectangle(cornerRadius: radius))
+            .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.primary.opacity(0.12)))
+    }
+    /// A page in the middle pane: the same margins everywhere, centred, no wider than `maxWidth`.
+    func page(maxWidth: CGFloat = 900) -> some View {
+        padding(.horizontal, 28).padding(.top, 20)
+            .frame(maxWidth: maxWidth, maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// Puts text on the clipboard.
+@MainActor func copyText(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
 }
 
 /// A heading inside a list, as an ordinary row: lists in a sidebar give real section headings a fold arrow of their

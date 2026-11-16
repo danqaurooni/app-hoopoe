@@ -48,7 +48,7 @@ final class AppModel {
     var screen: Screen = .chat
     var settingsTab: String?          // the Settings window is open on this pane
     var feedbackPage: String?         // the Feedback window is open on this page
-    // The sidebar's three sections, open or folded (kept between launches).
+    // The sidebar's two sections, open or folded (kept between launches).
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
     var recentsOpen = UserDefaults.standard.object(forKey: "side.recents") as? Bool ?? true { didSet { UserDefaults.standard.set(recentsOpen, forKey: "side.recents") } }
     var history: [Nav] = [.conversation(nil)]
@@ -57,12 +57,11 @@ final class AppModel {
     var pendingQuery = ""   // what the next palette opens with
     var palette: PaletteKind?
     var citePreview: CitePreview?
-    var cmdHeld = false
-    var ctrlHeld = false        // shows the ⌃1–⌃3 hints on the sidebar's headings
+    var cmdHeld = false         // ⌘ held for a moment: rows show their shortcut
     var focusAsk = 0
     var focusSidebar = 0
     var columns: NavigationSplitViewVisibility = .all
-    var webTyping = false            // a text field in an embedded page has the keyboard
+    var webTyping = false            // a text field in a page from the server has the keyboard
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
     let fontSize: CGFloat = 13         // the interface's text
@@ -78,7 +77,7 @@ final class AppModel {
     var voiceSearches = 40             // library searches per round when drafting a voice's profile
     var explanation: Explanation? = nil  // ELI on a selected passage, shown in the right pane
     private var explainTask: Task<Void, Never>?
-    var inspectorTab = "eli"             // the right pane: "eli" or "pad"
+    var inspectorTab = "eli"             // the right sidebar: "eli", "pad", "files" or "memory"
     /// Each conversation's scratch pad ("" for a conversation not yet saved). Kept while Ibid. runs, not saved:
     /// quitting with notes in a pad asks first.
     var pads: [String: String] = [:]
@@ -200,64 +199,42 @@ final class AppModel {
 
     // MARK: - conversation list
 
-    func visible(_ pinned: Bool?) -> [Conversation] {
+    /// Every conversation (or, in the archive, every archived one), as "View all" sorts and filters them.
+    func visible() -> [Conversation] {
         var list = conversations.filter { !$0.isDeleted && $0.archived == archiveMode }
         if view.voice != "*" { list = list.filter { ($0.controls?.voice ?? "") == view.voice } }
-        if let pinned, !archiveMode { list = list.filter { $0.pinned == pinned } }
         list.sort { view.sort == "old" ? $0.time < $1.time : $0.time > $1.time }
         return list
     }
     var trashed: [Conversation] { conversations.filter(\.isDeleted).sorted { $0.deleted > $1.deleted } }
     var archivedCount: Int { conversations.filter { $0.archived && !$0.isDeleted }.count }
 
-    func groupName(_ c: Conversation) -> String {
-        if view.group == "voice" { return c.controls?.voice.isEmpty == false ? voiceName(c.controls!.voice) : "Neutral" }
-        let a = c.context.first { $0.type == "context" } ?? c.context.first { $0.type == "collection" } ?? c.context.first
-        return a.map { label($0).title } ?? "No context"
-    }
-    func grouped(_ list: [Conversation]) -> [ConvGroup] {
-        var order: [String] = [], groups: [String: [Conversation]] = [:]
-        for c in list {
-            let g = groupName(c)
-            if groups[g] == nil { order.append(g) }
-            groups[g, default: []].append(c)
-        }
-        return order.map { ConvGroup(id: $0, items: groups[$0] ?? []) }
-    }
     /// The first nine conversations as the list shows them: ⌘1–⌘9.
     var numbered: [String] {
         if trashMode { return [] }
-        if archiveMode { return Array(visible(nil).prefix(9).map(\.id)) }
-        return Array(sidebarOrder.filter { !$0.contains(":") }.prefix(9))
+        if archiveMode { return Array(visible().prefix(9).map(\.id)) }
+        return Array(sidebarOrder.prefix(9))
     }
 
-    /// The most recent conversations that aren't pinned or archived.
-    /// What was opened last, of every kind ("voice:<id>", "context:<id>", "skill:<id>", or a conversation's id), newest first.
-    var recentItems: [String] = UserDefaults.standard.stringArray(forKey: "recentItems") ?? [] {
+    /// The conversations opened last, newest first (their ids).
+    var recentItems: [String] = (UserDefaults.standard.stringArray(forKey: "recentItems") ?? []).filter { !$0.contains(":") } {
         didSet { UserDefaults.standard.set(recentItems, forKey: "recentItems") }
     }
-    func noteRecent(_ item: String) {
-        var r = recentItems.filter { $0 != item }
-        r.insert(item, at: 0)
+    func noteRecent(_ id: String) {
+        var r = recentItems.filter { $0 != id }
+        r.insert(id, at: 0)
         recentItems = Array(r.prefix(40))
-    }
-    func exists(_ item: String) -> Bool {
-        if item.hasPrefix("voice:") { return voices.contains { "voice:" + $0.id == item } }
-        if item.hasPrefix("context:") { return contexts.contains { "context:" + $0.id == item } }
-        if item.hasPrefix("skill:") { return prompts.contains { "skill:" + $0.id == item } }
-        return conversations.contains { $0.id == item && !$0.isDeleted && !$0.archived }
     }
     /// Recents: the conversations opened last (pinned ones are under Pinned); topped up with the newest.
     var recents: [String] {
-        let pinned = Set(pinnedItems)
         let live = conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }
-        var out = recentItems.filter { id in !id.contains(":") && !pinned.contains(id) && live.contains { $0.id == id } }
+        var out = recentItems.filter { id in live.contains { $0.id == id } }
         for c in live.sorted(by: { $0.time > $1.time }) where out.count < 12 {
             if !out.contains(c.id) { out.append(c.id) }
         }
         return Array(out.prefix(12))
     }
-    /// Everything pinned: conversations, then voices and contexts in the order they were pinned.
+    /// The pinned conversations, newest first.
     var pinnedItems: [String] {
         conversations.filter { $0.pinned && !$0.isDeleted && !$0.archived }.sorted { $0.time > $1.time }.map(\.id)
     }
@@ -284,7 +261,7 @@ final class AppModel {
         let order = sidebarOrder
         guard !order.isEmpty else { return }
         let i = sidebarSelection.flatMap { order.firstIndex(of: $0) } ?? (d > 0 ? -1 : order.count)
-        openFromSidebar(order[(i + d + order.count) % order.count])
+        open(order[(i + d + order.count) % order.count])
     }
     func openNumbered(_ n: Int) { let ids = numbered; if n >= 1, n <= ids.count { open(ids[n - 1]) } }
 
@@ -361,34 +338,32 @@ final class AppModel {
 
     /// Voices, Contexts, a voice, a context: in the middle pane.
     func go(_ s: Screen) { remember(.page(s)); screen = s }
-    /// What the sidebar shows as chosen: the conversation, voice or context on screen.
-    var sidebarSelection: String? {
-        switch screen {
-        case .chat: return currentID
-        case .web(let e) where e.hasPrefix("voice&id="): return "voice:" + e.dropFirst(9)
-        case .web(let e) where e.hasPrefix("context&id="): return "context:" + e.dropFirst(11)
-        case .skill(let id?): return "skill:" + id
-        default: return nil
-        }
-    }
-    func openFromSidebar(_ s: String) {
-        if s.hasPrefix("voice:") { openVoice(String(s.dropFirst(6))) }
-        else if s.hasPrefix("context:") { openContext(String(s.dropFirst(8))) }
-        else if s.hasPrefix("skill:") { editSkill(String(s.dropFirst(6))) }
-        else { open(s) }
+    /// What the sidebar shows as chosen: the conversation on screen.
+    var sidebarSelection: String? { screen == .chat ? currentID : nil }
+    /// A page that takes another's place in the history (the new voice's page, instead of the sheet that made it).
+    func replacePage(_ s: Screen) {
+        if history.indices.contains(historyIndex), case .page = history[historyIndex] { history[historyIndex] = .page(s) } else { remember(.page(s)) }
+        screen = s
     }
     func editSkill(_ id: String) {
         guard prompts.contains(where: { $0.id == id }) else { return }
-        noteRecent("skill:" + id)
-        go(.skill(id))
+        if case .skill(nil) = screen { replacePage(.skill(id)) } else { go(.skill(id)) }
     }
     func newSkill() { go(.skill(nil)) }
     func deleteSkill(_ id: String) {
         guard let p = prompts.first(where: { $0.id == id }), confirm("Delete the skill “\(p.name)”?", "Conversations that use it stop using it.") else { return }
         deleteInstruction(id)
+        if screen == .skill(id) { leavePage(to: .configure("skills")) }
+    }
+    /// The page on screen is gone (its skill or voice was deleted): back to the list it belongs to.
+    func leavePage(to list: Screen) {
+        history.removeAll { $0 == .page(screen) }
+        historyIndex = min(historyIndex, history.count - 1)
+        if history.isEmpty { history = [.conversation(nil)]; historyIndex = 0 }
+        go(list)
     }
 
-    /// ⌃1 ⌃2 ⌃3: open that section of the sidebar and give the list the keyboard.
+    /// ⌃1–⌃5 (the Go menu): the conversations in the sidebar, Projects, or a tab of Configure.
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
@@ -397,14 +372,46 @@ final class AppModel {
         default: focusSidebar += 1
         }
     }
-    func openVoice(_ id: String) { noteRecent("voice:" + id); go(.web("voice&id=\(id)")) }
-    func openContext(_ id: String) { noteRecent("context:" + id); go(.web("context&id=\(id)")) }
+    func openVoice(_ id: String) { go(.web("voice&id=\(id)")) }
+    func openContext(_ id: String) { go(.web("context&id=\(id)")) }
     func newVoice() { go(.web("newvoice")) }
     func newContext() { go(.web("newcontext")) }
-    /// Esc on an embedded page: back to the list it came from.
+    /// Esc on a page from the server: back to where you were.
     func closePage() {
         guard case .web = screen else { return }
         if canGoBack { goBack() } else { newConversation() }
+    }
+    /// A page from the server asks to show something else: the voice or context it just made (in its own place in the
+    /// history), or one of a context's conversations.
+    func pageNavigates(_ kind: String, _ id: String) {
+        Task {
+            await reloadAll()
+            switch kind {
+            case "voice": replacePage(.web("voice&id=\(id)"))
+            case "context": replacePage(.web("context&id=\(id)"))
+            case "conversation": open(id)
+            default: break
+            }
+        }
+    }
+    /// "Talk with this voice" on a voice's page: the voice goes to the conversation you were in, and you with it.
+    func talk(withVoice id: String) {
+        Task {
+            await loadVoices()
+            if let cid = currentID { open(cid) } else { screen = .chat; remember(.conversation(nil)) }
+            setControl("voice", id)
+            notify("Voice → \(voiceName(id)) for this conversation")
+            focusAsk += 1
+        }
+    }
+    func deleteVoice(_ id: String) {
+        guard let v = voices.first(where: { $0.id == id }), confirm("Delete the voice “\(v.name)”?", "Conversations keep their answers.") else { return }
+        Task {
+            do { try await api?.call("/api/voices/\(id)", method: "DELETE") } catch { fail(error) }
+            if controls.voice == id { controls.voice = "" }
+            await loadVoices()
+            if screen == .web("voice&id=\(id)") { leavePage(to: .configure("voices")) }
+        }
     }
     func showSettings(_ tab: String = "appearance") { settingsTab = tab }
     func showFeedback(new: Bool) {
@@ -459,6 +466,7 @@ final class AppModel {
         }
     }
     func emptyTrash() {
+        guard !trashed.isEmpty, confirm("Delete \(trashed.count == 1 ? "1 conversation" : "\(trashed.count) conversations") for good?", "This can't be undone.") else { return }
         Task {
             guard let api else { return }
             do {
@@ -601,9 +609,8 @@ final class AppModel {
         default: return (a.type, "", "square.stack.3d.up")
         }
     }
-    var envSummary: String { env.isEmpty ? "Nothing attached" : env.map { label($0).title }.joined(separator: " · ") }
 
-    // MARK: - files, instructions, skills
+    // MARK: - files and skills
 
     func attachFiles() {
         let panel = NSOpenPanel()
@@ -649,26 +656,24 @@ final class AppModel {
                     name = String(text[r]).replacingOccurrences(of: #"^#\s+"#, with: "", options: .regularExpression)
                 }
                 if name.isEmpty || name.lowercased() == "skill" { name = url.deletingPathExtension().lastPathComponent }
-                await saveInstruction(InstructionDraft(existingID: nil, name: name, body: text))
+                await saveSkill(nil, name: name, body: text)
             }
+            go(.configure("skills"))
         }
     }
 
-    func saveInstruction(_ d: InstructionDraft) async {
-        guard let api else { return }
+    /// Saves a skill (a new one when `id` is nil) and returns its id. A conversation uses a skill once it is added to it
+    /// (Conversation → Add a Skill…).
+    @discardableResult
+    func saveSkill(_ id: String?, name: String, body: String) async -> String? {
+        guard let api else { return nil }
         do {
-            let body: [String: Any] = ["name": d.name, "body": d.body]
-            if let id = d.existingID {
-                try await api.call("/api/prompts/\(id)", method: "PUT", body: body)
-                notify("“\(d.name)” saved.", .ok)
-            } else {
-                let r = try await api.call("/api/prompts", body: body)
-                await loadPrompts()
-                if let id = r["id"] as? String { add(Attachment(type: "prompt", id: id)) }
-                notify("Skill “\(d.name)” added to this conversation.", .ok)
-            }
+            let fields: [String: Any] = ["name": name, "body": body]
+            let r = try await api.call(id.map { "/api/prompts/\($0)" } ?? "/api/prompts", method: id == nil ? "POST" : "PUT", body: fields)
             await loadPrompts()
-        } catch { fail(error) }
+            notify(id == nil ? "Skill “\(name)” saved. Add it to a conversation from Conversation → Add a Skill…" : "“\(name)” saved.", .ok)
+            return id ?? r["id"] as? String
+        } catch { fail(error); return nil }
     }
 
     func deleteInstruction(_ id: String) {
@@ -694,7 +699,7 @@ final class AppModel {
     /// Back to what the context's tags bring in: every item added or removed by hand is dropped.
     func restoreContext(_ wid: String) {
         let title = contexts.first { $0.id == wid }?.title ?? "this context"
-        guard confirm("Restore “\(title)”?", "Items you added by hand are dropped and items you removed come back.") else { return }
+        guard confirm("Restore “\(title)”?", "Items you added by hand are dropped and items you removed come back.", action: "Restore") else { return }
         Task { await changeSources(wid, ["restore": true]) }
     }
 
@@ -747,12 +752,6 @@ final class AppModel {
             }
         }
         return order.compactMap { seen[$0] }
-    }
-
-    /// An item's file (PDF or EPUB) and the Zotero link that opens it in Zotero's reader, at the page for a PDF.
-    func itemFile(_ key: String, page: String = "") async -> (kind: String?, path: String?, zotero: URL?) {
-        guard let api, let d = try? await api.json("/api/items/\(key)/open?page=\(page.urlQuery)") as? [String: Any] else { return (nil, nil, nil) }
-        return (d["kind"] as? String, d["path"] as? String, (d["zotero"] as? String).flatMap(URL.init(string:)))
     }
 
     func setVoiceSearches(_ n: Int) {
@@ -847,17 +846,19 @@ final class AppModel {
         }
     }
 
+    /// An item's file (PDF or EPUB), the link that opens it in Zotero's reader (at the page, for a PDF), and its title.
     func itemInfo(_ key: String, page: String = "") async -> ItemFile {
         guard let api, let d = try? await api.json("/api/items/\(key)/open?page=\(page.urlQuery)") as? [String: Any] else {
             return ItemFile(kind: nil, path: nil, title: key, authors: "", year: "")
         }
-        return ItemFile(kind: d["kind"] as? String, path: d["path"] as? String, title: d["title"] as? String ?? "",
-                        authors: d["authors"] as? String ?? "", year: (d["year"] as? String) ?? (d["year"] as? Int).map(String.init) ?? "")
+        return ItemFile(kind: d["kind"] as? String, path: d["path"] as? String, zotero: (d["zotero"] as? String).flatMap(URL.init(string:)),
+                        title: d["title"] as? String ?? "", authors: d["authors"] as? String ?? "",
+                        year: (d["year"] as? String) ?? (d["year"] as? Int).map(String.init) ?? "")
     }
 
     func openPDF(_ key: String, page: String = "") {
         Task {
-            let f = await itemFile(key, page: page)
+            let f = await itemInfo(key, page: page)
             if let p = f.path { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
             else { notify("This item has no PDF or EPUB on this Mac.", .warn) }
         }
@@ -865,31 +866,26 @@ final class AppModel {
     /// Opens the item in Zotero's reader, at the cited page when there is one (a PDF); else selects it in Zotero.
     func showInZotero(_ key: String, page: String = "") {
         Task {
-            let f = await itemFile(key, page: page)
+            let f = await itemInfo(key, page: page)
             if let url = f.zotero ?? URL(string: "zotero://select/library/items/\(key)") { NSWorkspace.shared.open(url) }
         }
     }
-    func pageImageURL(_ key: String, _ page: String) -> URL? {
-        guard let api else { return nil }
-        return URL(string: "/api/items/\(key)/page/\(page).png?t=\(api.token.urlQuery)", relativeTo: api.base)?.absoluteURL
-    }
-    func openNotePath(_ path: String, title: String) {
+    /// Opens a note in Obsidian, by its path in the vault.
+    func openNotePath(_ path: String) {
         var c = URLComponents(string: "obsidian://open")!
         c.queryItems = [URLQueryItem(name: "vault", value: vaultName),
                         URLQueryItem(name: "file", value: path.replacingOccurrences(of: #"\.md$"#, with: "", options: .regularExpression))]
         if let url = c.url { NSWorkspace.shared.open(url) }
     }
+    /// A [[Note title]] in an answer: the note this conversation used or has attached under that title.
     func openNote(_ title: String) {
         let path = messages.compactMap { $0.run?.notes.first { $0.title == title }?.path }.first
             ?? env.first { $0.type == "note" && ($0.title == title) }?.path
         guard let path else { notify("“\(title)” isn't among the notes this conversation used.", .warn); return }
-        var c = URLComponents(string: "obsidian://open")!
-        c.queryItems = [URLQueryItem(name: "vault", value: vaultName),
-                        URLQueryItem(name: "file", value: path.replacingOccurrences(of: #"\.md$"#, with: "", options: .regularExpression))]
-        if let url = c.url { NSWorkspace.shared.open(url) }
+        openNotePath(path)
     }
 
-    // MARK: - memory
+    // MARK: - memory (this conversation's notes, and those of the contexts it uses)
 
     func loadMemory() async {
         guard let api, let id = currentID else { memory = []; return }
@@ -908,13 +904,13 @@ final class AppModel {
         }
     }
 
-    // MARK: - embedded pages
+    // MARK: - pages from the server (Settings, Feedback, a voice, a context)
 
     func webURL(_ embed: String) -> URL? {
         guard let api else { return nil }
         return URL(string: "/?t=\(api.token.urlQuery)&embed=\(embed)", relativeTo: api.base)?.absoluteURL
     }
-    /// The embedded web page changed something: refresh what the native views show.
+    /// A page from the server changed something: refresh what the app shows.
     func webChanged() {
         Task { await reloadAll(); await loadAppearance(); await loadVaultState(); ctxItems = [:]; colItems = [:] }
     }
@@ -1011,16 +1007,8 @@ final class AppModel {
         }
     }
 
-    /// The conversations in the order the list shows them.
-    var listedConversations: [String] {
-        if trashMode { return trashed.map(\.id) }
-        let pinned = archiveMode ? [] : visible(true)
-        let rest = archiveMode ? visible(nil) : visible(false)
-        return (pinned + (view.group.isEmpty ? rest : grouped(rest).flatMap(\.items))).map(\.id)
-    }
-
     /// ↑↓ when no list or text field has the keyboard: move through what the window shows —
-    /// the Settings panes, the voices or contexts beside the one open, or the conversations.
+    /// the Settings panes, the voices or contexts beside the one open, or the sidebar's conversations.
     func moveWithArrows(_ d: Int) {
         func step(_ ids: [String], _ current: String?, _ go: (String) -> Void) {
             guard !ids.isEmpty else { return }
@@ -1029,20 +1017,13 @@ final class AppModel {
         }
         if let t = settingsTab { step(settingsPanes.map(\.id), t) { settingsTab = $0 }; return }
         switch screen {
-        case .chat: step(listedConversations, currentID) { open($0) }
+        case .chat: step(archiveMode ? visible().map(\.id) : sidebarOrder, currentID) { open($0) }
         case .web(let e) where e.hasPrefix("voice&id="): step(voices.map(\.id), String(e.dropFirst(9))) { openVoice($0) }
         case .web(let e) where e.hasPrefix("context&id="): step(contexts.map(\.id), String(e.dropFirst(11))) { openContext($0) }
         default: break
         }
     }
 
-    func ctrlChanged(_ down: Bool) {
-        if !down { ctrlHeld = false; return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            if NSEvent.modifierFlags.contains(.control) { ctrlHeld = true }
-        }
-    }
     func cmdChanged(_ down: Bool) {
         if !down { cmdHeld = false; return }
         Task {
@@ -1065,10 +1046,11 @@ final class AppModel {
         let t = field.stringValue.trimmingCharacters(in: .whitespaces)
         return t.isEmpty ? nil : t
     }
-    func confirm(_ message: String, _ info: String = "") -> Bool {
+    /// A yes-or-no question before something that can't be undone; `action` names the button that goes ahead.
+    func confirm(_ message: String, _ info: String = "", action: String = "Delete") -> Bool {
         let alert = NSAlert()
         alert.messageText = message; alert.informativeText = info
-        alert.addButton(withTitle: "Delete"); alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: action); alert.addButton(withTitle: "Cancel")
         alert.buttons.first?.hasDestructiveAction = true
         return alert.runModal() == .alertFirstButtonReturn
     }

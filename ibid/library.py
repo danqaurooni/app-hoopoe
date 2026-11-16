@@ -50,23 +50,6 @@ def item_summary(it: dict) -> dict:
             "year": _year(data.get("date"))}
 
 
-def _write_png(path: Path, buf: bytes, w: int, h: int, stride: int, ch: int) -> None:
-    """Minimal PNG writer (RGB or RGBA rows), so page previews need no imaging library."""
-    import struct
-    import zlib
-    rows = b"".join(b"\x00" + buf[y * stride: y * stride + w * ch] for y in range(h))
-
-    def chunk(t: bytes, d: bytes) -> bytes:
-        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-    ctype = {3: 2, 4: 6}.get(ch)
-    if ctype is None:
-        raise ValueError(f"unexpected {ch} channels")
-    tmp = path.with_suffix(".tmp")
-    tmp.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, ctype, 0, 0, 0))
-                    + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
-    os.replace(tmp, path)
-
-
 class Library:
     def __init__(self, zotero_cli: str, zotero_mcp_config: str):
         self.zotero_cli = zotero_cli
@@ -287,7 +270,7 @@ class Library:
         return out
 
     def resolve(self, rule: dict) -> dict:
-        """A workspace's items: those with any of its tags, plus items added one by one, minus items removed."""
+        """A context's items: those with any of its tags, plus items added one by one, minus items removed."""
         include = [k for k in rule.get("include", []) if k]
         exclude = set(rule.get("exclude", []))
         m = self.resolve_tags(rule.get("tags", [])) if rule.get("tags") else {"tags": [], "unmatched_tags": [], "items": {}}
@@ -454,40 +437,8 @@ class Library:
             return None
         return None
 
-    def render_page(self, key: str, page: int, cache_dir: Path, width: int = 900) -> Path | None:
-        """PNG of one PDF page (1-based), cached by file and page."""
-        att = self.pdf_attachment(key)
-        if not att:
-            return None
-        pdf = Path(att[1])
-        stamp = int(pdf.stat().st_mtime)
-        out = cache_dir / f"{key}_{page}_{width}_{stamp}.png"
-        if out.exists():
-            return out
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        try:
-            import pypdfium2 as pdfium
-            doc = pdfium.PdfDocument(str(pdf))
-            n = len(doc)
-            if not 1 <= page <= n:
-                return None
-            pg = doc[page - 1]
-            bm = pg.render(scale=width / pg.get_width(), rev_byteorder=True)
-            _write_png(out, bytes(bm.buffer), bm.width, bm.height, bm.stride, bm.n_channels)
-            doc.close()
-            return out
-        except ImportError:
-            pass
-        tmp = cache_dir / f".render-{key}-{page}"
-        p = subprocess.run(["pdftoppm", "-f", str(page), "-l", str(page), "-png", "-singlefile",
-                            "-scale-to-x", str(width), "-scale-to-y", "-1", str(pdf), str(tmp)], capture_output=True)
-        if p.returncode == 0 and Path(str(tmp) + ".png").exists():
-            os.replace(str(tmp) + ".png", out)
-            return out
-        return None
-
     def resolve_tags(self, patterns: Iterable[str]) -> dict:
-        """Items carrying any of the tags. Returns a workspace manifest."""
+        """Items carrying any of the tags. Returns a context's manifest."""
         tags = self.expand_tags(patterns)
         items: dict[str, dict] = {}
         empty = []

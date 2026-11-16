@@ -52,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let title = model.conversations.first { $0.id == k }?.title ?? "New conversation"
                     return "# \(title)\n\n" + (model.pads[k] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 }.joined(separator: "\n\n")
-                NSPasteboard.general.clearContents(); NSPasteboard.general.setString(all, forType: .string)
+                copyText(all)
                 return .terminateNow
             default: return .terminateCancel
             }
@@ -84,7 +84,7 @@ struct IbidCommands: Commands {
         }
         SidebarCommands()
         CommandGroup(after: .sidebar) {
-            Button(model.showInspector ? "Hide Scope" : "Show Scope") { model.showInspector.toggle() }
+            Button(model.showInspector ? "Hide Right Sidebar" : "Show Right Sidebar") { model.showInspector.toggle() }
                 .keyboardShortcut("i", modifiers: [.command, .control])
         }
         CommandMenu("Go") {
@@ -112,13 +112,13 @@ struct IbidCommands: Commands {
                 .keyboardShortcut(.downArrow, modifiers: [.control, .option])
             Button("Go Left: the Sidebar") { _ = model.moveFocus("left", window: NSApp.keyWindow) }
                 .keyboardShortcut(.leftArrow, modifiers: [.control, .option])
-            Button("Go Right: the Right Pane") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
+            Button("Go Right: the Right Sidebar") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
                 .keyboardShortcut(.rightArrow, modifiers: [.control, .option])
             Divider()
             Button("Add Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
             Button("Add Context…") { model.palette = .collections }
-            Button("Reference a Conversation…") { model.palette = .environment("others") }
-            Button("Add a Skill…") { model.palette = .environment("instructions") }
+            Button("Reference a Conversation…") { model.palette = .reference }
+            Button("Add a Skill…") { model.palette = .skills }
             Button("Attach a File…") { model.attachFiles() }.keyboardShortcut("a", modifiers: [.command, .shift])
             Divider()
             Button("New Skill…") { model.newSkill() }
@@ -138,14 +138,12 @@ struct IbidCommands: Commands {
     }
 }
 
-let newInstructionTemplate = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- "
-
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
-        // Left: the sidebar, full height. Right of it: one header across the middle and Scope, then the two side by side.
+        // Left: the sidebar, full height. Right of it: one header across the middle and the right sidebar, then the two side by side.
         // The status bar runs under everything, the window's full width.
         VStack(spacing: 0) {
             NavigationSplitView(columnVisibility: $model.columns) {
@@ -159,7 +157,7 @@ struct RootView: View {
             StatusBar()
         }
         .overlay(alignment: .topTrailing) { NoticesView().padding(.top, model.mainHeaderHeight + 8).padding(.trailing, 12) }
-        // Palettes, editors, Settings and Feedback: movable windows over this one (see Panels).
+        // Palettes, the citation preview, Settings and Feedback: movable windows over this one (see Panels).
         .onChange(of: model.palette) { _, k in
             if let k { Panels.shared.show("palette", model: model, onClose: { model.palette = nil }) { PaletteView(kind: k) } }
             else { Panels.shared.close("palette") }
@@ -185,7 +183,6 @@ struct RootView: View {
             SelectionMenu.shared.model = model
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
-                model.ctrlChanged(e.modifierFlags.contains(.control))
                 return e
             }
             _ = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in model.tintCaret(); return e }
@@ -193,7 +190,7 @@ struct RootView: View {
                 model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
                 let sheetOpen = model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
-                // Esc in the main window: a step back toward the conversation. Pages from the web app handle it
+                // Esc in the main window: a step back toward the conversation. Pages from the server handle it
                 // themselves (they close their own sheets first, then send "close"); the separate windows close.
                 if e.keyCode == 53, mods.isEmpty, !sheetOpen, let w = NSApp.keyWindow, !(w is NSPanel) {
                     let fr = w.firstResponder
@@ -202,7 +199,7 @@ struct RootView: View {
                     if model.escape() { return nil }
                     return e
                 }
-                // ⌃⌥ + arrow: to the part of the window in that direction (sidebar, conversation, question box, right pane).
+                // ⌃⌥ + arrow: to the part of the window in that direction (sidebar, conversation, question box, right sidebar).
                 // ⌃ alone is macOS's (Mission Control, desktops); ⌃⌥ + arrows is free in macOS itself.
                 if mods == [.control, .option], [123, 124, 125, 126].contains(e.keyCode), !sheetOpen, !(NSApp.keyWindow is NSPanel) {
                     let dir = [123: "left", 124: "right", 125: "down", 126: "up"][Int(e.keyCode)] ?? ""
@@ -234,10 +231,10 @@ struct RootView: View {
     }
 }
 
-/// The middle and Scope under one opaque header.
+/// The middle and the right sidebar under one opaque header.
 struct MainView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("scopeWidth") private var scopeWidth = 300.0
+    @AppStorage("scopeWidth") private var sideWidth = 300.0   // (the key is from when this pane was called Scope)
     @Local private var dragStart: Double? = nil
 
     var body: some View {
@@ -251,19 +248,19 @@ struct MainView: View {
                 if model.showInspector {
                     Divider()
                         .overlay {
-                            // Drag the divider to resize Scope.
+                            // Drag the divider to resize the right sidebar.
                             Color.clear.frame(width: 8).contentShape(Rectangle())
                                 .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
                                 .gesture(DragGesture()
                                     .onChanged { g in
-                                        let start = dragStart ?? scopeWidth
+                                        let start = dragStart ?? sideWidth
                                         dragStart = start
-                                        scopeWidth = min(480, max(240, start - g.translation.width))
+                                        sideWidth = min(480, max(240, start - g.translation.width))
                                     }
                                     .onEnded { _ in dragStart = nil })
                         }
                     Inspector()
-                        .frame(width: scopeWidth)
+                        .frame(width: sideWidth)
                         .transition(.move(edge: .trailing))
                 }
             }
@@ -289,8 +286,7 @@ struct MainView: View {
             ConfigurePage(tab: tab)
         case .web(let embed):
             if let url = model.webURL(embed) {
-                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.closePage() }, onTyping: { model.webTyping = $0 },
-                        onSettings: { model.showSettings($0) })
+                WebPane(url: url, model: model, onClose: { model.closePage() })
             } else {
                 ProgressView()
             }
@@ -315,7 +311,8 @@ struct WindowControls: View {
     }
 }
 
-/// One opaque header across the middle and Scope, level with the traffic lights: the title, and the globe for Scope.
+/// One opaque header across the middle and the right sidebar, level with the traffic lights: the title, and the
+/// right sidebar's toggle.
 struct PaneHeader: View {
     @Environment(AppModel.self) private var model
 
@@ -327,16 +324,11 @@ struct PaneHeader: View {
             }
             Text(model.screenTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
-            // On: bright, on a light tile. Off: dimmed.
             Button { model.showInspector.toggle() } label: {
-                Image(systemName: "sidebar.right")
-                    .foregroundStyle(model.showInspector ? Color.primary : Color.secondary)
-                    .frame(width: 28, height: 24)
-                    .background(model.showInspector ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
+                ToggleTile(on: model.showInspector) { Image(systemName: "sidebar.right") }
             }
             .buttonStyle(.plain)
-            .help(model.showInspector ? "Hide Scope (⌃⌘I)" : "Show Scope (⌃⌘I)")
+            .help(model.showInspector ? "Hide the right sidebar (⌃⌘I)" : "Show the right sidebar (⌃⌘I)")
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)

@@ -118,14 +118,5 @@ def search(query: str, vault: str = "", limit: int = 20) -> list[dict]:
     return unique[:limit]
 
 
-def files(vault: str = "") -> list[str]:
-    """Every Markdown note in the vault, by path."""
-    return [l.strip() for l in _run(["files", "ext=md"], vault).splitlines() if l.strip()]
-
-
 def read(path: str, vault: str = "") -> str:
     return _run(["read", f"path={path}"], vault)
-
-
-def open_note(path: str, vault: str = "") -> None:
-    _run(["open", f"path={path}"], vault, timeout=10)

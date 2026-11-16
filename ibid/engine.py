@@ -10,36 +10,38 @@ Depth sets a search budget the tools enforce, and the engine's turn limit.
 from __future__ import annotations
 
 import asyncio
-import json
+import dataclasses
 import os
 import re
 import time
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import AsyncIterator
 
 from . import vault
 from .library import Library, LibraryError
 
 DEPTHS = ("fast", "standard", "deep")
 LANGUAGES = ("simple", "standard", "technical")
-# The model and effort menu, as in Claude Desktop. "" is Claude Code's own default. Aliases, so new versions arrive
-# without an update here.
-MODELS = ("", "opus", "sonnet", "haiku")
+SCOPES = ("workspace", "library", "web")   # "workspace": only the items of the conversation's contexts and Zotero tags
+LENGTHS = ("sentence", "paragraph", "multi")
+# The model and effort menu, as in Claude Desktop. "" is Claude Code's own default.
+MODELS = ("", "fable", "opus", "sonnet", "haiku")
 EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
+# What Claude Code is asked for under each name. Opus, Sonnet and Haiku are Claude Code's own aliases (they follow new
+# versions); Fable goes by its full name, which `"model_ids": {"fable": "…"}` in settings.json can change.
+MODEL_IDS = {"fable": "claude-fable-5-2"}
 
 
 def model_options(settings, model: str = "", effort: str = "") -> dict:
     """ClaudeAgentOptions arguments for the chosen model and effort. Effort is left out for Haiku (it has none) and
     on an older Claude library that doesn't know it."""
-    import dataclasses
     from claude_agent_sdk import ClaudeAgentOptions
     m = model if model in MODELS and model else (settings["model"] or None)
+    m = {**MODEL_IDS, **(settings.get("model_ids") or {})}.get(m, m)
     out = {"model": m}
     if effort in EFFORTS and effort and m != "haiku" and "effort" in {f.name for f in dataclasses.fields(ClaudeAgentOptions)}:
         out["effort"] = effort
     return out
-SCOPES = ("workspace", "library", "web")
-LENGTHS = ("sentence", "paragraph", "multi")
 
 LENGTH_TEXT = {
     "sentence": "Answer in one or two sentences. No headings, no lists. Cite inline.",
@@ -83,10 +85,9 @@ PROFILE OF {voice['name'].upper()} (the researcher's working description; a guid
 def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int | None, length: str = "paragraph",
                   memory_brief: str = "", voice: dict | None = None) -> str:
     if scope == "workspace":
-        scope_text = (f"Evidence scope: only the {n_scope} items of the workspace \"{ws['title']}\" "
-                      f"(tags: {', '.join(ws['manifest'].get('tags', [])) or 'none'}). The tools return nothing else.")
+        scope_text = (f"Evidence scope: only the {n_scope} items of {ws['title']}. The tools return nothing else.")
     elif scope == "library":
-        scope_text = "Evidence scope: the researcher's whole Zotero library, preferring the workspace's items where relevant."
+        scope_text = "Evidence scope: the researcher's whole Zotero library."
     else:
         scope_text = ("Evidence scope: the whole Zotero library, plus the web, which the researcher has allowed for this "
                       "turn. Use the library first; label every web source as such, with its URL.")
@@ -257,7 +258,7 @@ class ResearchRun:
             return self._text("No passages found in scope for this query.")
         parts = []
         for h in hits:
-            known = self.items.get(h["key"], {})  # workspace manifest fills gaps when Zotero gives no details
+            known = self.items.get(h["key"], {})  # the context's own record fills gaps when Zotero gives no details
             h = {**h, **{k: known[k] for k in ("title", "authors", "year") if known.get(k) and not h.get(k)}}
             self._source(h["key"], h["page"], h["snippet"] or h["text"][:300], h)
             head = f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" + (f" — p. {h['page']}" if h["page"] else "")
@@ -375,7 +376,7 @@ TOOL_SPECS = [
      {"item_key": str, "start_page": int}),
     ("item_metadata", "Bibliographic record and abstract of one item.", {"item_key": str}),
     ("list_scope", "List the items in the current scope (author, year, title). Optional 'filter' text.", {}),
-    ("propose_memory", "Propose a workspace memory entry. provenance: source_evidence | assistant_synthesis | "
+    ("propose_memory", "Propose a memory entry. provenance: source_evidence | assistant_synthesis | "
      "user_interpretation | open_question. text: one or two sentences. evidence: item keys with pages, e.g. "
      "'9RN2J48L p. 3; EFAFL2VK p. 78' (empty if none). researcher_asked: true if the researcher asked you to remember it.",
      {"provenance": str, "text": str, "evidence": str, "researcher_asked": bool}),
@@ -402,7 +403,7 @@ def build_tools(run: ResearchRun):
     if run.no_library:  # nothing from Zotero attached: no library tools
         specs = [t for t in specs if t[0] not in ("search_library", "search_exact", "find_in_item", "read_pages",
                                                   "item_metadata", "list_scope")]
-    if run.notes_only:  # the Notes area: only the researcher's notes (and memory)
+    if run.notes_only:  # only the vault is on: the researcher's notes (and memory), nothing from Zotero
         specs = [t for t in specs if t[0] in ("search_notes", "read_note", "propose_memory")]
     for name, desc, schema in specs:
         tools.append(tool(name, desc, schema)(getattr(run, name)))
@@ -464,8 +465,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
             yield ev
         return
 
-    from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock,
-                                  ToolUseBlock, query)
+    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock, query
 
     workdir = Path(settings["data_dir"]) / "engine"
     workdir.mkdir(parents=True, exist_ok=True)
@@ -600,7 +600,7 @@ Works:
                                  allowed_tools=["mcp__library__*"], setting_sources=[], max_turns=searches * 2 + 20,
                                  model=settings["model"] or None, cli_path=settings.claude_cli,
                                  cwd=str(Path(settings["data_dir"]) / "engine"))
-    result, last = None, ""
+    result = None
     prompt = f"Write the profile of {name}."
     if previous.strip():
         prompt = (f"Here is the profile of {name} as far as it got before the searches ran out. Read the works it lists as not "
@@ -608,7 +608,7 @@ Works:
     async for m in query(prompt=prompt, options=options):
         if isinstance(m, ResultMessage):
             result = m
-    text = (result.result if result is not None and result.result else last).strip()
+    text = (result.result if result is not None and result.result else "").strip()
     return text, run.searches >= run.search_budget, run.searches
 
 

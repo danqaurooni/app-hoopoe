@@ -2,15 +2,16 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// One page of the web app (Settings, Feedback, a voice, a context) inside the native window.
+/// One page from Ibid.'s server (a Settings pane, Feedback, a voice, a context) inside a window of the app.
+/// The page talks to the app in short messages: "close" (Esc with nothing open, or nothing left to show),
+/// "typing"/"idle" (a text field has the keyboard), "settings:<pane>", "nav:<voice|context|conversation>:<id>",
+/// "usevoice:<id>"; anything else means it changed something, so the app's lists refresh.
 struct WebPane: NSViewRepresentable {
     let url: URL
-    let onChange: () -> Void
+    let model: AppModel
     var onClose: () -> Void = {}
-    var onTyping: (Bool) -> Void = { _ in }
-    var onSettings: (String) -> Void = { _ in }   // the page asked for Settings: open the app's Settings window
 
-    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange, onClose: onClose, onTyping: onTyping, onSettings: onSettings) }
+    func makeCoordinator() -> Coordinator { Coordinator(model: model, onClose: onClose) }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -25,6 +26,7 @@ struct WebPane: NSViewRepresentable {
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
+        context.coordinator.onClose = onClose
         if context.coordinator.loaded != url {
             context.coordinator.loaded = url
             view.load(URLRequest(url: url))
@@ -33,25 +35,29 @@ struct WebPane: NSViewRepresentable {
 
     static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
         view.configuration.userContentController.removeScriptMessageHandler(forName: "ibid")
+        MainActor.assumeIsolated { coordinator.model.webTyping = false }
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
-        let onChange: () -> Void
-        let onClose: () -> Void
-        let onTyping: (Bool) -> Void
-        let onSettings: (String) -> Void
+        let model: AppModel
+        var onClose: () -> Void
         var loaded: URL?
-        init(onChange: @escaping () -> Void, onClose: @escaping () -> Void, onTyping: @escaping (Bool) -> Void, onSettings: @escaping (String) -> Void) {
-            self.onChange = onChange; self.onClose = onClose; self.onTyping = onTyping; self.onSettings = onSettings
-        }
+        init(model: AppModel, onClose: @escaping () -> Void) { self.model = model; self.onClose = onClose }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            switch message.body as? String {
-            case "close": onClose()
-            case "typing": onTyping(true)
-            case "idle": onTyping(false)
-            case let s? where s.hasPrefix("settings:"): onSettings(String(s.dropFirst(9)))
-            default: onChange()
+            let text = message.body as? String ?? ""
+            MainActor.assumeIsolated {
+                switch text {
+                case "close": onClose()
+                case "typing": model.webTyping = true
+                case "idle": model.webTyping = false
+                case let s where s.hasPrefix("settings:"): model.showSettings(String(s.dropFirst(9)))
+                case let s where s.hasPrefix("usevoice:"): model.talk(withVoice: String(s.dropFirst(9)))
+                case let s where s.hasPrefix("nav:"):
+                    let parts = s.dropFirst(4).split(separator: ":", maxSplits: 1).map(String.init)
+                    if parts.count == 2 { model.pageNavigates(parts[0], parts[1]) }
+                default: model.webChanged()
+                }
             }
         }
 

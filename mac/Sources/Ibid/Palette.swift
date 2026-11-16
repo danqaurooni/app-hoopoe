@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// One search-and-act sheet for conversations, commands, sources, what a conversation carries, and collections.
+/// One search-and-act window for conversations, commands, sources, contexts and Zotero tags, referenced conversations
+/// and skills.
 /// ↑↓ move, ↵ acts, ⇧↑↓ or ⌘-click select several, ⌘K shows what can be done, Esc clears the selection or closes.
 /// In a membership list (sources of a context) the boxes show what is in it: Space checks or unchecks, ⌫ unchecks.
 struct PaletteView: View {
@@ -255,7 +256,8 @@ extension AppModel {
         case .commands: return commandsSpec()
         case .collections: return collectionsSpec()
         case .sources(let wid): return sourcesSpec(wid)
-        case .environment(let only): return environmentSpec(only)
+        case .reference: return attachSpec("conversation")
+        case .skills: return attachSpec("prompt")
         }
     }
 
@@ -279,9 +281,9 @@ extension AppModel {
             PalAction(label: c.archived ? "Unarchive" : "Archive", symbol: "archivebox") { self.toggleArchive(c.id); return .keep },
         ]
         if c.id != currentID {
-            actions.append(PalAction(label: "Add to This Conversation", symbol: "square.stack.3d.up") { self.add(Attachment(type: "conversation", id: c.id)); return .keep })
+            actions.append(PalAction(label: "Reference in This Conversation", symbol: "square.stack.3d.up") { self.add(Attachment(type: "conversation", id: c.id)); return .keep })
         }
-        actions.append(PalAction(label: "Delete", symbol: "trash") { self.trash(c.id); return .keep })
+        actions.append(PalAction(label: "Move to Trash", symbol: "trash") { self.trash(c.id); return .keep })
         return PalItem(id: c.id, section: section, symbol: c.archived ? "archivebox" : c.pinned ? "pin" : "bubble.left", title: c.title,
                        sub: c.snippet ?? env(c), accessory: Self.when(c.time), actions: actions)
     }
@@ -332,22 +334,27 @@ extension AppModel {
             ("Find in conversations", "magnifyingglass", { self.switchPalette(.conversations) }),
             ("Sources: search, add, remove, open", "books.vertical", { self.switchPalette(.sources(nil)) }),
             ("Context: add or remove", "tag", { self.switchPalette(.collections) }),
-            ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.environment("others")) }),
-            ("Add a skill…", "sparkles", { self.switchPalette(.environment("instructions")) }),
+            ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.reference) }),
+            ("Add a skill…", "sparkles", { self.switchPalette(.skills) }),
             ("Attach a file…", "doc", { self.attachFiles(); return .close }),
             ("New skill…", "sparkles", { self.newSkill(); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Dictate", "mic", { self.dictate(); return .close }),
-            ("Show Scope", "sidebar.right", { self.showInspector = true; return .close }),
+            ("Show the right sidebar", "sidebar.right", { self.showInspector = true; return .close }),
+            ("Scratch pad", "square.and.pencil", { self.showInspector = true; self.inspectorTab = "pad"; self.focusInspector += 1; return .close }),
+            ("Memory", "brain", { self.showInspector = true; self.inspectorTab = "memory"; return .close }),
+            ("All conversations", "list.bullet", { self.go(.allConversations); return .close }),
+            ("Projects", "folder", { self.focusSection("projects"); return .close }),
             ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
             ("Show contexts", KindIcon.context, { self.focusSection("contexts"); return .close }),
+            ("Show skills", KindIcon.skill, { self.focusSection("skills"); return .close }),
             ("New voice", "person.wave.2", { self.newVoice(); return .close }),
             ("New context…", "folder.badge.plus", { self.newContext(); return .close }),
             ("Show archived conversations", "archivebox", { self.screen = .chat; self.trashMode = false; self.archiveMode = true; return .close }),
             ("Show the trash", "trash", { self.archiveMode = false; self.trashMode = true; return .close }),
-            ("Empty the trash", "trash", { if self.confirm("Empty the trash?", "This can't be undone.") { self.emptyTrash() }; return .close }),
+            ("Empty the trash", "trash", { self.emptyTrash(); return .close }),
             ("Settings", "gearshape", { self.showSettings(); return .close }),
-            ("Hotkeys (web app)", "keyboard", { self.showSettings("hotkeys"); return .close }),
+            ("Index settings", "slider.horizontal.3", { self.showSettings("index"); return .close }),
             ("Activity log", "waveform.path.ecg", { self.showSettings("activity"); return .close }),
             ("Snapshot", "externaldrive", { self.showSettings("snapshot"); return .close }),
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
@@ -368,42 +375,22 @@ extension AppModel {
         })
     }
 
-    func environmentSpec(_ only: String?) -> PalSpec {
-        let titles = ["scope": "Scope", "contexts": "Other contexts", "instructions": "Skills", "attachments": "Attachments", "others": "Other conversations"]
-        return PalSpec(placeholder: only.map { "Add \(titles[$0]?.lowercased() ?? $0)" } ?? "Add to this conversation: scope, context, skills, attachments, conversations",
+    /// What this conversation may also read or follow: other conversations ("conversation") or skills ("prompt").
+    /// ↵ or a click adds or removes one.
+    func attachSpec(_ type: String) -> PalSpec {
+        let skills = type == "prompt"
+        return PalSpec(placeholder: skills ? "Add a skill to this conversation" : "Reference another conversation",
                        scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
-            var out: [PalItem] = []
-            func want(_ s: String) -> Bool { only == nil || only == s }
-            @MainActor func toggleItem(_ a: Attachment, section: String, sub: String? = nil, extra: [PalAction] = []) -> PalItem {
+            @MainActor func toggleItem(_ a: Attachment, sub: String? = nil, extra: [PalAction] = []) -> PalItem {
                 let l = self.label(a), on = self.has(a)
-                return PalItem(id: section + a.key, section: section, symbol: l.symbol, title: l.title, sub: sub ?? l.sub, checked: on,
+                return PalItem(id: a.key, section: skills ? "Skills" : "Conversations", symbol: l.symbol, title: l.title, sub: sub ?? l.sub, checked: on,
                                actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep }] + extra)
             }
-            if want("scope") {
-                out += [Attachment.library, .web, .vault].filter { q.isEmpty || self.matches(q, self.label($0).title) }.map { toggleItem($0, section: "Scope") }
-                if q.isEmpty || self.matches(q, "collections tags") {
-                    let n = self.env.filter { $0.type == "collection" }.count
-                    out.append(PalItem(id: "scope:collections", section: "Scope", symbol: "tag", title: "Context…", sub: "Zotero tags and saved contexts: pick one or several",
-                                       accessory: n > 0 ? "\(n) added" : "", actions: [PalAction(label: "Choose context", symbol: "tag") { self.switchPalette(.collections) }]))
+            if skills {
+                var out = self.prompts.filter { q.isEmpty || self.matches(q, $0.name, $0.body) }.map { p in
+                    toggleItem(Attachment(type: "prompt", id: p.id), extra: [PalAction(label: "Edit…", symbol: "pencil") { self.editSkill(p.id); return .close }])
                 }
-            }
-            if want("contexts") {
-                out += self.contexts.filter { q.isEmpty || self.matches(q, $0.title, $0.tags.joined(separator: " ")) }.map { w in
-                    toggleItem(Attachment(type: "context", id: w.id), section: "Other contexts",
-                               extra: [PalAction(label: "Edit its sources", symbol: "books.vertical") { self.switchPalette(.sources(w.id)) },
-                                       PalAction(label: "Rename…", symbol: "pencil") { self.renameContext(w.id); return .keep }])
-                }
-                if q.isEmpty || self.matches(q, "new context") {
-                    out.append(PalItem(id: "ctx:new", section: "Other contexts", symbol: "plus", title: "New context…", sub: "A named set of sources, with its own memory",
-                                       actions: [PalAction(label: "Create", symbol: "plus") { self.newContext(); return .close }]))
-                }
-            }
-            if want("instructions") {
-                out += self.prompts.filter { q.isEmpty || self.matches(q, $0.name, $0.body) }.map { p in
-                    toggleItem(Attachment(type: "prompt", id: p.id), section: "Skills",
-                               extra: [PalAction(label: "Edit…", symbol: "pencil") { self.editSkill(p.id); return .close }])
-                }
-                if q.isEmpty || self.matches(q, "new persistent instruction") {
+                if q.isEmpty || self.matches(q, "new skill") {
                     out.append(PalItem(id: "pr:new", section: "Skills", symbol: "plus", title: "New skill…", sub: "Written like a SKILL.md",
                                        actions: [PalAction(label: "Write", symbol: "pencil") { self.newSkill(); return .close }]))
                 }
@@ -411,28 +398,13 @@ extension AppModel {
                     out.append(PalItem(id: "pr:import", section: "Skills", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a Claude skill's SKILL.md",
                                        actions: [PalAction(label: "Choose a file", symbol: "square.and.arrow.down") { self.importSkills(); return .close }]))
                 }
+                return out
             }
-            if want("attachments") {
-                if q.isEmpty || self.matches(q, "attach a file") {
-                    out.append(PalItem(id: "att:file", section: "Attachments", symbol: "doc", title: "Attach a file…", sub: "Any text or Markdown file, or a PDF (or drop it on the conversation)",
-                                       actions: [PalAction(label: "Choose", symbol: "plus") { self.attachFiles(); return .close }]))
-                }
-                if q.count >= 2, let api = self.api {
-                    do {
-                        let notes = try await api.get("/api/vault/search?q=\(q.urlQuery)", as: [VaultNote].self)
-                        out += notes.map { n in toggleItem(Attachment(type: "note", path: n.path, title: n.title), section: "Attachments", sub: "Obsidian note · " + (n.why ?? n.path)) }
-                    } catch {
-                        out.append(PalItem(id: "att:noteerr", section: "Attachments", symbol: "note.text", title: "Obsidian notes", sub: error.localizedDescription, actions: []))
-                    }
-                }
-            }
-            if want("others") {
-                let others = self.conversations.filter { $0.id != self.currentID && !$0.isDeleted && (q.isEmpty || self.matches(q, $0.title)) }
-                out += others.prefix(q.isEmpty ? 6 : 12).map { c in
-                    toggleItem(Attachment(type: "conversation", id: c.id), section: "Other conversations", sub: Self.when(c.time))
-                }
-            }
-            return out
+            // Referenced ones first, then the most recent.
+            let others = self.conversations.filter { $0.id != self.currentID && !$0.isDeleted && (q.isEmpty || self.matches(q, $0.title)) }
+            let on = others.filter { self.has(Attachment(type: "conversation", id: $0.id)) }
+            let rest = others.filter { c in !on.contains { $0.id == c.id } }.prefix(q.isEmpty ? 12 : 30)
+            return (on + rest).map { c in toggleItem(Attachment(type: "conversation", id: c.id), sub: Self.when(c.time)) }
         })
     }
 
@@ -558,7 +530,7 @@ extension AppModel {
             } else if on {
                 await self.addSources(keys)
             } else {
-                self.notify("These come from a Zotero tag in Scope's Context. Remove the tag there, or edit it.", .warn)
+                self.notify("These come from a Zotero tag or a context this conversation uses. Remove that from the conversation (Conversation → Add Context…), or edit the context.", .warn)
             }
         }, empty: { q in q.isEmpty ? "Type to search your library. Narrow it with /author: /year: /title: /context: /type:, e.g. “/author: guattari /year: 1980”." : "No items match “\(q)”." })
     }

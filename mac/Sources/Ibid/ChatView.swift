@@ -60,7 +60,7 @@ struct EmptyChat: View {
 struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: ChatMessage
-    var index = 0   // its place in the conversation: ⌃↑ ⌃↓ move through messages by it
+    var index = 0   // its place in the conversation: ⌃⌥↑ ⌃⌥↓ move through messages by it
 
     var body: some View {
         if message.role == "user" {
@@ -88,9 +88,6 @@ struct MessageRow: View {
             .padding(.trailing, 40)
         }
     }
-
-    /// Settings → General: the response font (or the interface's) at the transcript's text size.
-    private var responseFont: Font { .system(size: model.respSize, design: model.respDesign ?? model.fontDesign) }
 
     /// Ibid.'s own links (citations, notes); false for any other, which the system opens.
     private func handle(_ url: URL) -> Bool {
@@ -201,17 +198,13 @@ struct Composer: View {
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Surface.field, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.12)))
+            .fieldBox(radius: 16)
 
-            // Under the box: add and dictate on the left; Vault, Library and Web in the middle; the voice and the
-            // answer settings on the right.
+            // Under the box: attach and dictate on the left; Vault, Library and Web in the middle; the voice, the
+            // answer settings and the model on the right.
             HStack(spacing: 6) {
-                Button { model.attachFiles() } label: { Image(systemName: "plus") }
-                    .buttonStyle(.borderless)
-                    .help("Attach a file… (⇧⌘A)")
-                Button { model.dictate() } label: { Image(systemName: "mic") }
-                    .buttonStyle(.borderless).help("Dictate (⌥⌘D)")
+                IconButton("plus", help: "Attach a file… (⇧⌘A)") { model.attachFiles() }
+                IconButton("mic", help: "Dictate (⌥⌘D)") { model.dictate() }
                 Menu {
                     Button("Start Dictation") { model.dictate() }
                     Button("Dictation Language and Shortcut…") {
@@ -254,13 +247,7 @@ struct SourceToggles: View {
                 let on = model.has(a.type) && !off
                 let l = model.label(a)
                 Button { model.toggle(a) } label: {
-                    Group {
-                        if a.type == "vault" { VaultGlyph() } else { Symbol(l.symbol) }
-                    }
-                    .foregroundStyle(on ? Color.primary : Color.secondary.opacity(0.45))
-                    .frame(width: 30, height: 24)
-                    .background(on ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
+                    ToggleTile(on: on) { if a.type == "vault" { VaultGlyph() } else { Symbol(l.symbol) } }
                 }
                 .buttonStyle(.plain)
                 .disabled(off)
@@ -274,7 +261,6 @@ struct SourceToggles: View {
     }
 }
 
-/// Who answers: Neutral, or a voice. Its own control, apart from the answer settings.
 /// Model and effort, as in Claude Desktop: the model's name at the right of the composer, a menu of models and
 /// effort levels. The choice stays with the conversation and becomes the default for new ones.
 struct ModelMenu: View {
@@ -320,17 +306,12 @@ struct ModelMenu: View {
 /// (a click keeps it open until you click elsewhere).
 struct ModelInfo: View {
     @Environment(AppModel.self) private var model
-    @State private var hovering = false
-    @State private var pinned = false
-    @State private var shown = false
+    @Local private var hovering = false
+    @Local private var pinned = false
+    @Local private var shown = false
 
     var body: some View {
-        Button { pinned.toggle(); shown = pinned || hovering } label: {
-            Image(systemName: "info.circle")
-                .foregroundStyle(shown ? model.accent : .secondary)
-        }
-        .buttonStyle(.borderless)
-        .accessibilityLabel("Which model to use")
+        IconButton("info.circle", help: "Which model to use", tint: shown ? model.accent : nil) { pinned.toggle(); shown = pinned || hovering }
         .onHover { h in
             hovering = h
             if h {
@@ -348,7 +329,7 @@ struct ModelInfo: View {
 
 private struct ModelCheatSheet: View {
     private let lines: [(String, String)] = [
-        ("Opus", "for most questions. Anthropic's “strongest daily driver”."),
+        ("Opus", "for most questions."),
         ("Turn effort up", "before switching models. Medium is Claude Code's default."),
         ("Fable", "when Opus falls short: long research, hard synthesis, a finished piece of writing. Twice Opus's price."),
         ("Sonnet, Haiku", "for quick lookups."),
@@ -371,6 +352,7 @@ private struct ModelCheatSheet: View {
     }
 }
 
+/// Who answers: Neutral, or a voice. Its own control, apart from the answer settings.
 struct VoiceMenu: View {
     @Environment(AppModel.self) private var model
 
@@ -395,7 +377,7 @@ struct VoiceMenu: View {
     }
 }
 
-/// Instructions and referenced conversations, above the question: × removes one. Files are in Scope.
+/// Skills and referenced conversations, above the question: × removes one. Attached files are in the right sidebar.
 struct AttachedChips: View {
     @Environment(AppModel.self) private var model
 
@@ -409,7 +391,7 @@ struct AttachedChips: View {
                         HStack(spacing: 5) {
                             Symbol(l.symbol).foregroundStyle(.secondary)
                             Text(l.title).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
-                            Button { model.remove(a) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
+                            Button { model.remove(a) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).frame(width: 14, height: 14).contentShape(Rectangle()) }
                                 .buttonStyle(.borderless).help("Remove from this conversation")
                         }
                         .font(.caption)
@@ -427,10 +409,8 @@ struct AttachedChips: View {
 
     private func openChip(_ a: Attachment) {
         switch a.type {
-        case "prompt":
-            if let id = a.id { model.editSkill(id) }
+        case "prompt": if let id = a.id { model.editSkill(id) }
         case "conversation": if let id = a.id { model.open(id) }
-        case "note": model.openNotePath(a.path ?? "", title: a.title ?? "")
         default: break
         }
     }
@@ -717,7 +697,9 @@ struct ZoteroMark: Shape {
     }
 }
 
-// MARK: - persistent instructions
+// MARK: - skills
+
+let newSkillTemplate = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- "
 
 /// A skill, in the middle pane: its name and its SKILL.md text. ⌘S saves.
 struct SkillPage: View {
@@ -730,7 +712,7 @@ struct SkillPage: View {
     init(id: String?, prompt: Prompt?) {
         self.id = id
         _name = Local(wrappedValue: prompt?.name ?? "")
-        _text = Local(wrappedValue: prompt?.body ?? newInstructionTemplate)
+        _text = Local(wrappedValue: prompt?.body ?? newSkillTemplate)
     }
 
     var body: some View {
@@ -742,10 +724,9 @@ struct SkillPage: View {
                 .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .padding(10)
-                .background(Surface.field, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
+                .fieldBox()
             HStack {
-                Text("Written like a SKILL.md: Ibid. follows it in every answer of the conversations it's used in.")
+                Text("Written like a SKILL.md: Ibid. follows it in every answer of the conversations it's added to.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if let id { Button("Delete…", role: .destructive) { model.deleteSkill(id) } }
@@ -754,17 +735,15 @@ struct SkillPage: View {
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
-        .padding(24)
-        .frame(maxWidth: 900, maxHeight: .infinity)
-        .frame(maxWidth: .infinity)
+        .padding(.bottom, 20)
+        .page()
     }
 
     private func save() {
-        let d = InstructionDraft(existingID: id, name: name, body: text)
+        let n = name.trimmingCharacters(in: .whitespaces), body = text
         Task {
-            await model.saveInstruction(d)
             // A new skill: show it under its own id, so saving again updates it.
-            if id == nil, let p = model.prompts.last(where: { $0.name == d.name }) { model.editSkill(p.id) }
+            if let new = await model.saveSkill(id, name: n, body: body), id == nil { model.editSkill(new) }
         }
     }
 }

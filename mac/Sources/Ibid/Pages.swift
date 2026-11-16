@@ -24,7 +24,7 @@ struct SettingsWindow: View {
             Divider()
             Group {
                 if let url = model.webURL("settings&tab=\(tab)") {
-                    WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.settingsTab = nil }, onTyping: { model.webTyping = $0 })
+                    WebPane(url: url, model: model, onClose: { model.settingsTab = nil })
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -44,8 +44,7 @@ struct FeedbackWindow: View {
     var body: some View {
         Group {
             if let page = model.feedbackPage, let url = model.webURL(page) {
-                WebPane(url: url, onChange: { model.webChanged() }, onClose: { model.feedbackPage = nil }, onTyping: { model.webTyping = $0 },
-                        onSettings: { model.showSettings($0) })
+                WebPane(url: url, model: model, onClose: { model.feedbackPage = nil })
                     .padding(.top, 28)   // clear of the traffic lights
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -68,7 +67,8 @@ private struct EscCloses: View {
 
 // MARK: - pages opened from the sidebar
 
-/// A clickable tile: an icon, a name, a line under it. Hover lifts it; ↵ or Space opens it when it has the keyboard.
+/// A clickable tile: an icon, a name, a line under it. Hover lifts it; ↵ or Space opens it when it has the keyboard;
+/// right-click for what else can be done with it (open or edit first, Delete last).
 struct Tile<Menu: View>: View {
     @Environment(AppModel.self) private var model
     let symbol: String
@@ -109,7 +109,7 @@ struct ConfigurePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            TabPills(tabs: [("voices", "Voices"), ("contexts", "Contexts"), ("skills", "Skills")],
+            TabPills(tabs: [.init(id: "voices", title: "Voices"), .init(id: "contexts", title: "Contexts"), .init(id: "skills", title: "Skills")],
                      selection: Binding(get: { tab }, set: { model.screen = .configure($0) }))
             if tab == "voices" { VoiceDraftSetting() }
             ScrollView {
@@ -119,8 +119,11 @@ struct ConfigurePage: View {
                         Tile(symbol: "plus", title: "New context", sub: "A named set of sources", dashed: true, open: { model.newContext() }) { EmptyView() }
                         ForEach(model.contexts) { w in
                             Tile(symbol: KindIcon.context, title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources", open: { model.openContext(w.id) }) {
+                                Button("Open") { model.openContext(w.id) }
                                 Button("Edit Sources…") { model.palette = .sources(w.id) }
+                                Button("Use in This Conversation") { model.add(Attachment(type: "context", id: w.id)) }
                                 Button("Rename…") { model.renameContext(w.id) }
+                                if w.nChanged > 0 { Button("Restore to Its Tags…") { model.restoreContext(w.id) } }
                                 Divider()
                                 Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
                             }
@@ -130,7 +133,8 @@ struct ConfigurePage: View {
                              open: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }
                         ForEach(model.prompts) { p in
                             Tile(symbol: KindIcon.skill, title: p.name, sub: p.summary, open: { model.editSkill(p.id) }) {
-                                Button("Edit…") { model.editSkill(p.id) }
+                                Button("Open") { model.editSkill(p.id) }
+                                Button("Use in This Conversation") { model.add(Attachment(type: "prompt", id: p.id)) }
                                 Divider()
                                 Button("Delete…", role: .destructive) { model.deleteSkill(p.id) }
                             }
@@ -139,8 +143,10 @@ struct ConfigurePage: View {
                         Tile(symbol: "plus", title: "New voice", sub: "An author's manner, from their works", dashed: true, open: { model.newVoice() }) { EmptyView() }
                         ForEach(model.voices) { v in
                             Tile(symbol: KindIcon.voice, title: v.name, sub: v.nWorks == 1 ? "1 work" : "\(v.nWorks) works", open: { model.openVoice(v.id) }) {
-                                Button("Use in This Conversation") { model.setControl("voice", v.id) }
                                 Button("Open") { model.openVoice(v.id) }
+                                Button("Use in This Conversation") { model.talk(withVoice: v.id) }
+                                Divider()
+                                Button("Delete…", role: .destructive) { model.deleteVoice(v.id) }
                             }
                         }
                     }
@@ -148,10 +154,7 @@ struct ConfigurePage: View {
                 .padding(.bottom, 24)
             }
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 20)
-        .frame(maxWidth: 1100, maxHeight: .infinity, alignment: .top)
-        .frame(maxWidth: .infinity)
+        .page(maxWidth: 1100)
     }
 }
 
@@ -160,27 +163,28 @@ struct ProjectsPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("A project is a context and the conversations that draw on it.").foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("A project is a context and the conversations that draw on it.").foregroundStyle(.secondary)
+            ScrollView {
                 LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
                     Tile(symbol: "plus", title: "New project", sub: "Starts with a new context", dashed: true, open: { model.newContext() }) { EmptyView() }
                     ForEach(model.contexts) { w in
                         let n = model.projectConversations(w.id).count
-                        Tile(symbol: "folder", title: w.title, sub: "\(n == 1 ? "1 conversation" : "\(n) conversations") · \(w.nItems) sources",
+                        Tile(symbol: "folder", title: w.title, sub: "\(n == 1 ? "1 conversation" : "\(n) conversations") · \(w.nItems == 1 ? "1 source" : "\(w.nItems) sources")",
                              open: { model.go(.project(w.id)) }) {
+                            Button("Open") { model.go(.project(w.id)) }
                             Button("New Conversation Here") { model.newConversation(inProject: w.id) }
                             Button("Edit Sources…") { model.palette = .sources(w.id) }
                             Button("Rename…") { model.renameContext(w.id) }
+                            Divider()
+                            Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
                         }
                     }
                 }
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 20)
-            .frame(maxWidth: 1100, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
+        .page(maxWidth: 1100)
     }
 }
 
@@ -211,10 +215,7 @@ struct ProjectPage: View {
             .scrollContentBackground(.hidden)
             .onKeyPress(.return) { if let s = selection { model.open(s); return .handled }; return .ignored }
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 20)
-        .frame(maxWidth: 900, maxHeight: .infinity, alignment: .top)
-        .frame(maxWidth: .infinity)
+        .page()
     }
 }
 
@@ -227,7 +228,7 @@ struct AllConversationsPage: View {
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let all = model.visible(nil).filter { q.isEmpty || $0.title.lowercased().contains(q) }
+        let all = model.visible().filter { q.isEmpty || $0.title.lowercased().contains(q) }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -236,8 +237,7 @@ struct AllConversationsPage: View {
                 ViewMenu()
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(Surface.field, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.1)))
+            .fieldBox()
             Text(all.count == 1 ? "1 conversation" : "\(all.count) conversations").font(.caption).foregroundStyle(.secondary)
             // Click (or ↵) opens a conversation; ↑↓ move.
             List(selection: $selection) {
@@ -252,10 +252,7 @@ struct AllConversationsPage: View {
             .focused($listFocused)
             .onKeyPress(.return) { if let s = selection { model.open(s); return .handled }; return .ignored }
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 20)
-        .frame(maxWidth: 900, maxHeight: .infinity, alignment: .top)
-        .frame(maxWidth: .infinity)
+        .page()
     }
 }
 

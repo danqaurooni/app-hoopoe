@@ -1,4 +1,4 @@
-"""Local HTTP API and the web interface (127.0.0.1 only, with a per-launch token)."""
+"""Local HTTP API for the Mac app, and the pages it embeds (127.0.0.1 only, with a per-launch key)."""
 from __future__ import annotations
 
 import asyncio
@@ -9,7 +9,6 @@ import signal
 import platform
 import re
 import secrets
-import socket
 import subprocess
 import time
 import traceback
@@ -17,21 +16,21 @@ from collections import deque
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import __version__
 from .config import Settings
-from .engine import DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, SCOPES, draft_profile, explain_stream, fallback_title, scratchpad_stream, make_title, run_turn
+from .engine import (DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, draft_profile, explain_stream, fallback_title, make_title,
+                     run_turn, scratchpad_stream)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
-from .memory import NEEDS_APPROVAL, PROVENANCES, brief, infer_controls
+from .memory import PROVENANCES, brief, infer_controls
 from . import vault
 from .records import DEVICE, Store
 
 STATIC = Path(__file__).parent / "static"
-STANDARD = {"depth": "standard", "language": "standard", "length": "paragraph", "scope": "workspace"}
 
 INDEX_KEYS = {
     # key: (label, kind, options, needs_rebuild)
@@ -65,19 +64,6 @@ class Sources(BaseModel):
     add: list[str] = []
     remove: list[str] = []
     restore: bool = False   # drop every item added or removed by hand: back to what the tags bring in
-
-
-class Ask(BaseModel):
-    question: str
-    conversation_id: str | None = None
-    depth: str = "standard"
-    language: str = "standard"
-    scope: str = "workspace"
-    length: str = "paragraph"
-    voice: str = ""
-    notes: bool = False
-    model: str = ""
-    effort: str = ""
 
 
 class VoiceIn(BaseModel):
@@ -115,6 +101,8 @@ class AskConv(BaseModel):
     language: str = "standard"
     length: str = "paragraph"
     voice: str = ""
+    model: str = ""
+    effort: str = ""
 
 
 class PromptIn(BaseModel):
@@ -128,16 +116,11 @@ class FileIn(BaseModel):
     base64: str = ""
 
 
-class Controls(BaseModel):
-    controls: dict
-
-
 class Appearance(BaseModel):
     accent: str | None = None
     font: str | None = None
     theme: str | None = None
     font_size: str | None = None
-    notices: str | None = None
     icon_color: str | None = None
     response_font: str | None = None
     cite_color: str | None = None
@@ -153,12 +136,6 @@ class DraftRequest(BaseModel):
 class IndexSetting(BaseModel):
     key: str
     value: str
-
-
-class MemoryIn(BaseModel):
-    provenance: str
-    text: str
-    evidence: str = ""
 
 
 class MemoryUpdate(BaseModel):
@@ -189,31 +166,19 @@ class FeedbackPick(BaseModel):
     logs: bool = True
 
 
-class UiPref(BaseModel):
-    key: str
-    value: dict | list | str
-
-
 class Feedback(BaseModel):
     text: str
     client_log: list = []
     view: dict = {}
 
 
-def clean_controls(c: dict | None, keep_web: bool = False) -> dict:
+def clean_controls(c: dict | None) -> dict:
+    """A conversation's saved answer settings: only known keys with known values."""
     c = c or {}
-    out = {"depth": c.get("depth") if c.get("depth") in DEPTHS else None,
-           "language": c.get("language") if c.get("language") in LANGUAGES else None,
-           "length": c.get("length") if c.get("length") in LENGTHS else None,
-           "scope": c.get("scope") if c.get("scope") in SCOPES and (keep_web or c.get("scope") != "web") else None}
-    out = {k: v for k, v in out.items() if v}
+    out = {k: c[k] for k, allowed in (("depth", DEPTHS), ("language", LANGUAGES), ("length", LENGTHS),
+                                      ("model", MODELS), ("effort", EFFORTS)) if c.get(k) in allowed}
     if isinstance(c.get("voice"), str):
         out["voice"] = c["voice"]
-    if isinstance(c.get("notes"), bool):
-        out["notes"] = c["notes"]
-    for k, allowed in (("model", MODELS), ("effort", EFFORTS)):
-        if c.get(k) in allowed:
-            out[k] = c[k]
     return out
 
 
@@ -249,24 +214,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             pass
 
     maint = Maintenance(settings, store, library, log)
-
-    def get_ws(wid: str) -> dict:
-        """A workspace, or a built-in space for conversations outside any workspace: "library" or "web"."""
-        if wid in ("library", "web", "notes"):
-            return {"id": wid, "title": {"library": "Library", "web": "Web", "notes": "Notes"}[wid], "rule": {}, "virtual": True,
-                    "manifest": {"tags": [], "items": {}},
-                    "defaults": {"controls": settings.get(f"{wid}_defaults") or {}}}
-        return store.workspace(wid) or _404()
     app = FastAPI(title="Ibid.", docs_url=None, redoc_url=None)
     app.state.token, app.state.store, app.state.library, app.state.settings = token, store, library, settings
     log("server.start", f"Ibid. {__version__} started on {DEVICE}", version=__version__, device=DEVICE)
 
     @app.middleware("http")
     async def check_token(request: Request, call_next):
-        given = request.headers.get("x-rc-token") or (
-            request.query_params.get("t") if request.url.path.endswith(".png") else None)  # <img> can't send headers
-        if request.url.path.startswith("/api/") and given != token:
-            return JSONResponse({"detail": "Missing or wrong token. Open the address the app printed."}, status_code=401)
+        if request.url.path.startswith("/api/") and request.headers.get("x-rc-token") != token:
+            return JSONResponse({"detail": "Missing or wrong key. Quit Ibid. and open it again."}, status_code=401)
         t0 = time.time()
         try:
             resp = await call_next(request)
@@ -282,7 +237,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     @app.get("/")
-    async def page():
+    async def page(embed: str = ""):
+        """The pages the Mac app shows inside its windows (Settings, Feedback, a voice, a context)."""
+        if not embed:
+            return HTMLResponse("<!doctype html><meta charset=utf-8><title>Ibid.</title><body style='font:15px -apple-system,sans-serif;"
+                                "margin:15vh auto;max-width:28em;line-height:1.5'><h1>Ibid.</h1><p>Ibid. runs in its Mac app. "
+                                "Open <b>Ibid</b> from Applications (this address is only its engine room).</p>")
         html = (STATIC / "index.html").read_text(encoding="utf-8").replace("{{V}}", __version__)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
@@ -301,7 +261,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "maintenance": job["title"] if job and not job.get("finished") else None,
                 "engine": "test" if os.environ.get("RC_FAKE_ENGINE") == "1" else (settings.claude_cli or "claude not found")}
 
-    # ---------- tags and workspaces ----------
+    # ---------- Zotero tags and contexts (stored as "workspaces", their name before 0.9) ----------
 
     @app.get("/api/tags")
     async def tags(pattern: str = "*"):
@@ -353,7 +313,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             lost = [e["key"] for e in mem["evidence"] if e["key"] in gone]
             if lost and not mem["flagged"]:
                 store.update_memory(mem["id"], flagged=True,
-                                    flag_reason=f"source {', '.join(lost)} is no longer in this workspace")
+                                    flag_reason=f"source {', '.join(lost)} is no longer in this context")
                 flagged += 1
         return {"n_items": len(new), "added": len(new - old), "removed": len(gone), "flagged": flagged}
 
@@ -369,14 +329,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             for k in ("added", "removed", "flagged"):
                 tot[k] += r[k]
         return tot
-
-    @app.post("/api/workspaces/{wid}/refresh")
-    async def refresh(wid: str):
-        ws = store.workspace(wid) or _404()
-        try:
-            return await asyncio.to_thread(refresh_one, ws)
-        except LibraryError as e:
-            raise HTTPException(502, str(e))
 
     @app.put("/api/workspaces/{wid}/sources")
     async def ws_sources(wid: str, body: Sources):
@@ -413,8 +365,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/library/search")
     async def library_search(q: str = "", within: str = ""):
-        """Zotero search with /author: /year: /title: /collection: /type:. `within` = a context's id: only its items.
-        /collection: names a Zotero tag (any case) or a context by its name."""
+        """Zotero search with /author: /year: /title: /context: /type:. `within` = a context's id: only its items.
+        /context: names a Zotero tag (any case) or a context by its name."""
         free, filters = library.parse_query(q.strip())
         if within:
             w = store.workspace(within) or _404()
@@ -440,15 +392,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except LibraryError as e:
             raise HTTPException(502, str(e))
 
-    page_cache = Path(settings["data_dir"]) / "page-cache"
-
-    @app.get("/api/items/{key}/pdf")
-    async def item_pdf(key: str):
-        if not re.fullmatch(r"[A-Z0-9]{8}", key):
-            _404()
-        att = await asyncio.to_thread(library.pdf_attachment, key)
-        return {"attachment": att[0] if att else None}
-
     @app.get("/api/items/{key}/open")
     async def item_open(key: str, page: str = ""):
         """How to open an item: its file (PDF or EPUB) and the Zotero link that opens it in Zotero's reader,
@@ -458,12 +401,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         att = await asyncio.to_thread(library.attachment, key)
         info = {"title": "", "authors": "", "year": ""}
         try:
-            from .library import item_summary
-            got = await asyncio.to_thread(library._local_items, [key])
-            if got:
-                info = item_summary(got[0][1])
-        except Exception:
-            pass
+            info.update((await asyncio.to_thread(library.items_meta, [key])).get(key, {}))
+        except LibraryError:
+            pass   # Zotero isn't running: the file can still be shown, without its title
         if not att:
             return {"kind": None, "path": None, "zotero": f"zotero://select/library/items/{key}", **info}
         n = page if page.isdigit() else ""
@@ -489,7 +429,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except LibraryError as e:
             raise HTTPException(404, str(e))
 
-    # ---------- whether each source can be used right now ----------
+    # ---------- ELI and the scratch pad: one answer with no tools, streamed ----------
 
     @app.post("/api/explain")
     async def explain(body: dict):
@@ -539,6 +479,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         log("scratchpad", "Scratch pad: " + instruction[:80])
         return StreamingResponse(gen(), media_type="text/event-stream")
 
+    # ---------- whether each source can be used right now ----------
+
     @app.get("/api/sources/status")
     async def sources_status():
         """Library: Zotero answering on this Mac. Web: an internet connection. Vault: Obsidian's command line."""
@@ -558,24 +500,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 out["web"] = {"ok": False, "why": "No internet connection."}
             return out
         return await asyncio.to_thread(check)
-
-    @app.get("/api/items/{key}/page/{page}.png")
-    async def item_page(key: str, page: int):
-        if not re.fullmatch(r"[A-Z0-9]{8}", key) or page < 1:
-            _404()
-        out = await asyncio.to_thread(library.render_page, key, page, page_cache)
-        if not out:
-            raise HTTPException(404, "No PDF page to show.")
-        return FileResponse(out, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
-
-    @app.patch("/api/workspaces/{wid}/defaults")
-    async def ws_defaults(wid: str, body: Controls):
-        ws = get_ws(wid)
-        if ws.get("virtual"):
-            settings.save(**{f"{wid}_defaults": clean_controls(body.controls)})
-            return {"ok": True}
-        store.update_workspace(wid, defaults={**ws["defaults"], "controls": clean_controls(body.controls)})
-        return {"ok": True}
 
     @app.patch("/api/workspaces/{wid}")
     async def rename_workspace(wid: str, body: Rename):
@@ -600,11 +524,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "excluded": [{"key": k, **v} for k, v in m.get("excluded", {}).items()]}
 
     # ---------- conversations ----------
-
-    @app.get("/api/workspaces/{wid}/conversations")
-    async def conversations(wid: str):
-        store.ingest()
-        return store.conversations(wid)
 
     @app.patch("/api/conversations/{cid}")
     async def update_conv(cid: str, body: ConvUpdate):
@@ -721,119 +640,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             usage_cache["v"] = v
         return usage_cache["v"]
 
-    @app.get("/api/workspaces/{wid}/search")
-    async def search(wid: str, q: str = ""):
-        get_ws(wid)
-        return store.search(wid, q.strip()) if q.strip() else []
-
     @app.get("/api/conversations/{cid}/messages")
     async def messages(cid: str):
         store.ingest()
         return store.messages(cid)
-
-    @app.post("/api/workspaces/{wid}/ask")
-    async def ask(wid: str, body: Ask):
-        ws = get_ws(wid)
-        q = body.question.strip()
-        if not q:
-            raise HTTPException(400, "Empty question.")
-        if (body.depth not in DEPTHS or body.language not in LANGUAGES or body.scope not in SCOPES
-                or body.length not in LENGTHS):
-            raise HTTPException(400, "Unknown depth, language, scope or length.")
-        controls = {"depth": body.depth, "language": body.language, "length": body.length, "scope": body.scope,
-                    "voice": body.voice, "notes": body.notes,
-                    "model": body.model if body.model in MODELS else "", "effort": body.effort if body.effort in EFFORTS else ""}
-        changed_voice = False
-        vm = re.match(r"^/voice(?::\s*|\s+)(\S+)\s*", q, re.I)
-        if vm:  # "/voice deleuze ..." (the old "/voice:deleuze" still works) switches the conversation's voice from this question on
-            slug = vm.group(1).lower()
-            if slug in ("neutral", "none", "off"):
-                controls["voice"] = ""
-            else:
-                v = store.voice(slug)
-                if not v:
-                    raise HTTPException(400, f"No voice “{slug}”. Voices: {', '.join(x['slug'] for x in store.voices()) or 'none yet'}.")
-                controls["voice"] = v["id"]
-            q = q[vm.end():].strip()
-            changed_voice = True
-            if not q:
-                raise HTTPException(400, "Add a question after the voice.")
-        voice = store.voice(controls["voice"]) if controls.get("voice") else None
-        if controls.get("voice") and not voice:
-            controls["voice"] = ""
-        controls, changed, as_default = infer_controls(q, controls)
-        if changed_voice:
-            changed.append("voice")
-        notes_only = wid == "notes"
-        if notes_only:
-            controls["notes"] = True  # the Notes area: your notes only
-        if wid == "web":
-            controls["scope"] = "web"  # the Web area: every question may use the web
-        elif ws.get("virtual") and controls["scope"] == "workspace":
-            controls["scope"] = "library"  # outside a workspace, the whole library is the narrowest scope
-        cid = body.conversation_id
-        if not cid or not store.conversation(cid):
-            cid = store.create_conversation(wid, fallback_title(q))["id"]
-        store.update_conversation(cid, controls=clean_controls(controls, keep_web=wid == "web"))
-        if as_default and ws.get("virtual"):
-            settings.save(**{f"{wid}_defaults": clean_controls(controls)})
-        elif as_default:
-            store.update_workspace(wid, defaults={**ws["defaults"], "controls": clean_controls(controls)})
-        history = store.messages(cid)
-        store.add_message(cid, "user", q, dict(controls))
-        mem_brief = brief(store.memories(wid, include_archived=False), q)
-        log("ask.start", conversation=cid, controls=controls, changed=changed, brief_chars=len(mem_brief))
-
-        async def stream():
-            t0 = time.time()
-            yield _sse({"type": "conversation", "id": cid})
-            if changed:
-                yield _sse({"type": "controls", "controls": controls, "changed": changed, "default": as_default})
-            saved = False
-            try:
-                async for ev in run_turn(settings, library, ws, history, q, controls["depth"], controls["language"],
-                                         controls["scope"], controls["length"], mem_brief, voice,
-                                         controls.get("notes", False), notes_only,
-                                         model=controls.get("model", ""), effort=controls.get("effort", "")):
-                    if ev["type"] == "done":
-                        usage_cache["t"] = 0   # the answer may have renewed the sign-in: read usage afresh
-                        log("ask.done", f"Answered in {round(time.time() - t0)} s ({ev['run'].get('searches', 0)} searches, "
-                            f"{len(ev['run'].get('sources', []))} sources)" + ("" if ev["answer"] else " — no answer"),
-                            "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1), chars=len(ev["answer"] or ""),
-                            searches=ev["run"].get("searches"), stop=ev["run"].get("stop"))
-                        if ev["answer"]:
-                            mid = store.add_message(cid, "assistant", ev["answer"], ev["run"])["id"]
-                            ev["message_id"] = mid
-                            saved = True
-                            entries = []
-                            for p in ev["run"].get("memory_proposals", []):
-                                approved = p["researcher_asked"] or False
-                                entries.append(store.add_memory(
-                                    wid, p["provenance"], p["text"], kind=p["kind"],
-                                    state="approved" if approved else "proposed", evidence=p["evidence"],
-                                    origin={"conversation_id": cid, "message_id": mid}))
-                            if entries:
-                                ev["memory"] = entries
-                    else:
-                        log("ask.event", type=ev["type"], step=ev.get("kind"), text=(ev.get("text") or "")[:200])
-                    yield _sse(ev)
-            except Exception as e:  # keep the question; report the failure
-                log("ask.exception", f"The question failed: {type(e).__name__}: {e}", "error", error=f"{type(e).__name__}: {e}", trace=traceback.format_exc()[-2000:])
-                yield _sse({"type": "error", "text": f"{type(e).__name__}: {e}"})
-            if not saved:
-                yield _sse({"type": "status", "text": "No answer was saved for this question."})
-                return
-            try:  # revise the topic after every answer
-                title = await make_title(settings, store.messages(cid))
-                conv = store.conversation(cid)
-                if title and conv and title != conv["title"]:
-                    store.update_conversation(cid, title=title)
-                    yield _sse({"type": "title", "id": cid, "text": title})
-            except Exception as e:
-                log("title.error", f"Couldn't update the conversation's topic: {e}", "warn", error=f"{type(e).__name__}: {e}")
-
-        return StreamingResponse(stream(), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     # =====================================================================
     # conversations with a Context: what each conversation may draw on
@@ -874,14 +684,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         q = next((m["content"] for m in msgs if m["role"] == "user"), "")
         a = next((m["content"] for m in reversed(msgs) if m["role"] == "assistant"), "")
         return f"- “{c['title']}” (id {cid}, {len(msgs)} messages). First question: {q[:300]} … Latest answer: {a[:500]}"
-
-    def vault_dir() -> Path | None:
-        n = library.notes_info()
-        v = n.get("vault") if n else ""
-        if not v:
-            conf = Path.home() / ".config/corpus-query/index.conf"
-            v = _read_shell_conf(conf, ["VAULT_DIR"]).get("VAULT_DIR", "") if conf.exists() else ""
-        return Path(v) if v and Path(v).is_dir() else None
 
     def build_context(ctx: list, cid: str | None, question: str) -> dict:
         """Turns a conversation's attachments into what the engine gets: scope, items, text, tools."""
@@ -990,10 +792,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.depth not in DEPTHS or body.language not in LANGUAGES or body.length not in LENGTHS:
             raise HTTPException(400, "Unknown depth, language or length.")
         cid = body.conversation_id if body.conversation_id and store.conversation(body.conversation_id) else None
-        controls = {"depth": body.depth, "language": body.language, "length": body.length, "voice": body.voice, "scope": "library"}
-        changed_voice = False
+        controls = {"depth": body.depth, "language": body.language, "length": body.length, "voice": body.voice,
+                    "model": body.model if body.model in MODELS else "", "effort": body.effort if body.effort in EFFORTS else ""}
+        changed = []
         vm = re.match(r"^/voice(?::\s*|\s+)(\S+)\s*", q, re.I)
-        if vm:
+        if vm:  # "/voice deleuze …" (the old "/voice:deleuze" still works): the conversation's voice from this question on
             slug = vm.group(1).lower()
             if slug in ("neutral", "none", "off"):
                 controls["voice"] = ""
@@ -1003,20 +806,20 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     raise HTTPException(400, f"No voice “{slug}”. Voices: {', '.join(x['slug'] for x in store.voices()) or 'none yet'}.")
                 controls["voice"] = v["id"]
             q = q[vm.end():].strip()
-            changed_voice = True
+            changed = ["voice"]
             if not q:
                 raise HTTPException(400, "Add a question after the voice.")
         voice = store.voice(controls["voice"]) if controls.get("voice") else None
+        if controls.get("voice") and not voice:
+            controls["voice"] = ""   # a deleted voice
         # The conversation's settings are defaults: "elaborate", "briefly" and the like change this answer only.
         saved_controls = dict(controls)
-        controls, once, _ = infer_controls(q, controls)
-        once = [c for c in once if c != "scope"]
-        changed = ["voice"] if changed_voice else []
+        controls, once = infer_controls(q, controls)
         if not cid:
             cid = store.create_conversation("", fallback_title(q))["id"]
             store.update_conversation(cid, context=clean_context(body.context) or [{"type": "library"}])
         ctx = clean_context(store.conversation(cid)["context"])
-        store.update_conversation(cid, controls=clean_controls({k: v for k, v in saved_controls.items() if k != "scope"}))
+        store.update_conversation(cid, controls=clean_controls(saved_controls))
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
         history = store.messages(cid)
         store.add_message(cid, "user", q, {**controls, "context": ctx})
@@ -1033,12 +836,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             try:
                 async for ev in run_turn(settings, library, bc["ws"], history, q, controls["depth"], controls["language"],
                                          bc["scope"], controls["length"], bc["brief"], voice, bc["notes"], bc["notes_only"],
-                                         bc["extra"], bc["readers"], bc["no_library"]):
+                                         bc["extra"], bc["readers"], bc["no_library"],
+                                         model=controls["model"], effort=controls["effort"]):
                     if ev["type"] == "done":
                         usage_cache["t"] = 0   # the answer may have renewed the sign-in: read usage afresh
                         log("ask.done", f"Answered in {round(time.time() - t0)} s ({ev['run'].get('searches', 0)} searches, "
                             f"{len(ev['run'].get('sources', []))} sources)" + ("" if ev["answer"] else " — no answer"),
-                            "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1))
+                            "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1),
+                            chars=len(ev["answer"] or ""), searches=ev["run"].get("searches"), stop=ev["run"].get("stop"))
                         if ev["answer"]:
                             mid = store.add_message(cid, "assistant", ev["answer"], ev["run"])["id"]
                             ev["message_id"] = mid
@@ -1122,26 +927,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         log("file.add", f"Attached file “{body.name}” ({len(text):,} characters)", file=fid)
         return {"type": "file", "id": fid, "name": body.name, "chars": len(text)}
 
-    # ---------- Obsidian notes, attached one by one ----------
-
-    @app.get("/api/vault/search")
-    async def vault_search(q: str = ""):
-        """Notes to attach: titles that match, then notes whose text matches, from Obsidian itself."""
-        name = settings.get("vault_name") or ""
-        q = q.strip()
-        try:
-            paths = await asyncio.to_thread(vault.files, name)
-            out = [{"path": rel, "title": Path(rel).stem, "why": rel} for rel in paths if not q or q.lower() in rel.lower()][:25]
-            if q and len(q) >= 3:
-                seen = {o["path"] for o in out}
-                for h in await asyncio.to_thread(vault.search, q, name, 15):
-                    if h["path"] not in seen:
-                        out.append({"path": h["path"], "title": h["title"], "why": h["text"][:120] or h["path"]})
-                        seen.add(h["path"])
-            return out
-        except vault.VaultError as e:
-            raise HTTPException(400, str(e))
-
     # ---------- the vault, chosen among the ones Obsidian knows ----------
 
     @app.get("/api/vaults")
@@ -1172,22 +957,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # ---------- memory ----------
 
     @app.get("/api/workspaces/{wid}/memory")
-    async def memory_list(wid: str):
-        get_ws(wid)
-        store.ingest()
+    async def context_memory(wid: str):
+        """A context's memory, as its page lists it. (A conversation's is /api/conversations/{cid}/memory.)"""
+        store.workspace(wid) or _404()
         return store.memories(wid)
-
-    @app.post("/api/workspaces/{wid}/memory")
-    async def memory_add(wid: str, body: MemoryIn):
-        get_ws(wid)
-        if body.provenance not in PROVENANCES or not body.text.strip():
-            raise HTTPException(400, "Choose a kind and write the entry.")
-        evidence = [{"key": k, "page": p or None, "access": "manual"}
-                    for k, p in re.findall(r"\[?([A-Z0-9]{8})\]?(?:\s*p+\.?\s*([\w–-]+))?", body.evidence)]
-        return store.add_memory(wid, body.provenance, " ".join(body.text.split()), state="approved",
-                                evidence=evidence, kind={"source_evidence": "source",
-                                                         "assistant_synthesis": "concept"}.get(body.provenance,
-                                                                                                "conversation"))
 
     @app.patch("/api/memory/{mid}")
     async def memory_update(mid: str, body: MemoryUpdate):
@@ -1313,8 +1086,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "notices": {"right": "top-right", "left": "top-left"}.get(settings.get("notices"), settings.get("notices")) or "top-right", "library_defaults": settings.get("library_defaults") or {},
-                "web_defaults": settings.get("web_defaults") or {}}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40)}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1358,10 +1130,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not 5 <= body.voice_searches <= 500:
                 raise HTTPException(400, "Library searches per round: between 5 and 500.")
             settings.save(voice_searches=body.voice_searches)
-        if body.notices is not None:
-            if body.notices not in ("top-left", "top-center", "top-right", "middle-center"):
-                raise HTTPException(400, "Notices go top-left, top-center, top-right or middle-center.")
-            settings.save(notices=body.notices)
         return {"ok": True}
 
     # ---------- snapshot and maintenance ----------
@@ -1408,7 +1176,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/index/jobs/stop")
     async def index_job_stop(body: dict):
-        pid = int(body.get("pid", 0))
+        try:
+            pid = int(body.get("pid", 0))
+        except (TypeError, ValueError):
+            pid = 0
         if pid not in {j["pid"] for j in await asyncio.to_thread(library.running_jobs)}:
             raise HTTPException(400, "That process isn't an index update or OCR.")
         try:
@@ -1495,8 +1266,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         cerr = [e for e in body.client_log if isinstance(e, dict) and e.get("level") == "error"][-5:]
         slow = [e for e in report["server_log"] if e["kind"] == "http" and e.get("ms", 0) > 3000][-5:]
         md = [f"## {report['time']} · {DEVICE} · v{__version__}", "", body.text.strip(), "",
-              f"- Screen: {body.view.get('screen', '?')}; workspace: {body.view.get('workspace', '—')}; "
-              f"conversation: {body.view.get('conversation', '—')}; busy: {body.view.get('busy')}",
+              f"- Screen: {body.view.get('screen', '?')}",
               f"- Engine: {st['engine']}; index update running: {st['update_running']}; read copy: {st['read_copy']}; "
               f"maintenance: {st['maintenance'] or 'none'}"]
         for label, rows in (("Server errors", errors), ("Client errors", cerr), ("Slow requests (>3 s)", slow)):
@@ -1560,19 +1330,20 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         log("feedback.delete", f"Deleted {n} report(s)")
         return {"deleted": n}
 
-    # ---------- interface preferences (hotkeys, layout, notices) ----------
+    # ---------- small preferences of the embedded pages ----------
 
-    UI_KEYS = {"pins": list, "hotkeys": dict, "layout": dict, "notices_mode": str, "notices": str, "snapshot_dir": str, "convview": dict, "dictlang": str}
+    UI_KEYS = {"snapshot_dir": str}   # where "Take snapshot" writes
 
     @app.get("/api/ui")
     async def ui_prefs():
         return {k: settings.get(k) for k in UI_KEYS}
 
     @app.post("/api/ui")
-    async def ui_set(body: UiPref):
-        if body.key not in UI_KEYS or not isinstance(body.value, UI_KEYS[body.key]):
+    async def ui_set(body: dict):
+        key, value = body.get("key"), body.get("value")
+        if key not in UI_KEYS or not isinstance(value, UI_KEYS[key]):
             raise HTTPException(400, "Unknown preference.")
-        settings.save(**{body.key: body.value})
+        settings.save(**{key: value})
         return {"ok": True}
 
     # ---------- index settings (corpus-query is the source of truth) ----------
