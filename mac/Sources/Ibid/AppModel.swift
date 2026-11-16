@@ -243,20 +243,43 @@ final class AppModel {
         r.insert(id, at: 0)
         recentItems = Array(r.prefix(40))
     }
-    /// Recents: the conversations opened last (pinned ones are under Pinned); topped up with the newest.
-    var recents: [String] {
-        let live = conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }
-        var out = recentItems.filter { id in live.contains { $0.id == id } }
-        for c in live.sorted(by: { $0.time > $1.time }) where out.count < 12 {
-            if !out.contains(c.id) { out.append(c.id) }
-        }
-        return Array(out.prefix(12))
+    /// Recents: the conversations with the latest activity, newest first (pinned ones are under Pinned). Opening one
+    /// doesn't move it; a new question in it does. As many as fit the sidebar's height; View all when there are more.
+    var recentsAll: [String] {
+        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }.sorted { $0.time > $1.time }.map(\.id)
     }
-    /// The pinned conversations, in the order they were dragged into (a newly pinned one goes on top).
+    var recents: [String] {
+        let all = recentsAll
+        let pins = pinnedItems.count
+        let used = 1 + (pins > 0 ? 1 + (pinnedOpen ? pins : 0) : 0) + (archiveRowShown && archivedCount > 0 ? 1 : 0)
+        let fit = max(3, Int((sidebarHeight - 16) / max(sidebarRowHeight, 20)) - used)
+        return all.count <= fit ? all : Array(all.prefix(fit - 1))   // the last place goes to View all
+    }
+    var recentsOverflow: Bool { recentsAll.count > recents.count }
+    /// Measured by the sidebar's list: its height, and a row's.
+    var sidebarHeight: CGFloat = 600
+    var sidebarRowHeight: CGFloat = 28
+
+    /// The pinned conversations and projects ("project:<id>"), in the order they were dragged into (a newly pinned
+    /// one goes on top).
     var pinnedItems: [String] {
         let ps = conversations.filter { $0.pinned && !$0.isDeleted && !$0.archived }
+        let projects = pinnedProjects.filter { id in contexts.contains { "project:" + $0.id == id } }
         let fresh = ps.filter { !pinOrder.contains($0.id) }.sorted { $0.time > $1.time }.map(\.id)
-        return fresh + pinOrder.filter { id in ps.contains { $0.id == id } }
+            + projects.filter { !pinOrder.contains($0) }
+        return fresh + pinOrder.filter { id in projects.contains(id) || ps.contains { $0.id == id } }
+    }
+    /// Pinned projects, kept on this Mac ("project:<context id>").
+    var pinnedProjects: [String] = UserDefaults.standard.stringArray(forKey: "pinnedProjects") ?? [] {
+        didSet { UserDefaults.standard.set(pinnedProjects, forKey: "pinnedProjects") }
+    }
+    func isPinned(project wid: String) -> Bool { pinnedProjects.contains("project:" + wid) }
+    func togglePin(project wid: String) {
+        let id = "project:" + wid
+        withAnimation(.snappy) {
+            if pinnedProjects.contains(id) { pinnedProjects.removeAll { $0 == id }; pinOrder.removeAll { $0 == id } }
+            else { pinnedProjects.insert(id, at: 0) }
+        }
     }
     /// A conversation is being dragged in the sidebar (Pinned shows a place to drop it, even when empty).
     var draggingConversation = false
@@ -282,6 +305,17 @@ final class AppModel {
     }
     /// A conversation dropped on Pinned (at that place), or on Recents (unpinned). Shown at once; saved after.
     func dropPinned(_ id: String, at index: Int?) {
+        if id.hasPrefix("project:") {
+            withAnimation(.snappy) {
+                if let index {
+                    if !pinnedProjects.contains(id) { pinnedProjects.append(id) }
+                    var a = pinnedItems.filter { $0 != id }
+                    a.insert(id, at: max(0, min(index, a.count)))
+                    pinOrder = a
+                } else { pinnedProjects.removeAll { $0 == id }; pinOrder.removeAll { $0 == id } }
+            }
+            return
+        }
         guard let i = conversations.firstIndex(where: { $0.id == id }) else { return }
         let was = conversations[i].pinned
         withAnimation(.snappy) {
@@ -329,6 +363,7 @@ final class AppModel {
     // MARK: - opening and making conversations
 
     func open(_ id: String, record: Bool = true) {
+        if id.hasPrefix("project:") { go(.project(String(id.dropFirst(8)))); return }
         guard let c = conversations.first(where: { $0.id == id }) else { return }
         if record { remember(.conversation(id)) }
         noteRecent(id)
@@ -410,7 +445,10 @@ final class AppModel {
     /// Voices, Contexts, a voice, a context: in the middle pane.
     func go(_ s: Screen) { remember(.page(s)); screen = s }
     /// What the sidebar shows as chosen: the conversation on screen.
-    var sidebarSelection: String? { screen == .chat ? currentID : nil }
+    var sidebarSelection: String? {
+        if case .project(let w) = screen { return "project:" + w }
+        return screen == .chat ? currentID : nil
+    }
     /// A page that takes another's place in the history (the new voice's page, instead of the sheet that made it).
     func replacePage(_ s: Screen) {
         if history.indices.contains(historyIndex), case .page = history[historyIndex] { history[historyIndex] = .page(s) } else { remember(.page(s)) }

@@ -176,6 +176,7 @@ struct ProjectsPage: View {
                              open: { model.go(.project(w.id)) }) {
                             Button("Open") { model.go(.project(w.id)) }
                             Button("New Conversation Here") { model.newConversation(inProject: w.id) }
+                            Button(model.isPinned(project: w.id) ? "Unpin from the Sidebar" : "Pin to the Sidebar") { model.togglePin(project: w.id) }
                             Button("Edit Sources…") { model.palette = .sources(w.id) }
                             Button("Rename…") { model.renameContext(w.id) }
                             Divider()
@@ -203,6 +204,10 @@ struct ProjectPage: View {
                 Button { model.newConversation(inProject: id) } label: { Label("New conversation", systemImage: "plus") }
                 Button { model.openContext(id) } label: { Label { Text("Sources and setup") } icon: { Symbol(KindIcon.context) } }
                 Spacer()
+                Button { model.togglePin(project: id) } label: {
+                    Label(model.isPinned(project: id) ? "Unpin" : "Pin", systemImage: model.isPinned(project: id) ? "pin.slash" : "pin")
+                }
+                .help(model.isPinned(project: id) ? "Take this project off the sidebar" : "Keep this project under Pinned in the sidebar")
             }
             // Click (or ↵) opens a conversation; ↑↓ move.
             List(selection: $selection) {
