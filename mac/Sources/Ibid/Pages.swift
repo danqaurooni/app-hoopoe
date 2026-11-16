@@ -11,13 +11,14 @@ struct SettingsWindow: View {
         let tab = model.settingsTab ?? "appearance"
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Settings").font(.headline).padding(.horizontal, 16).padding(.top, 44).padding(.bottom, 8)
+                // As in System Settings: no title, the list starts just under the traffic lights.
                 List(selection: Binding<String?>(get: { model.settingsTab }, set: { if let t = $0 { model.settingsTab = t } })) {
                     ForEach(settingsPanes) { p in Label(p.title, systemImage: p.symbol).chosen(model.settingsTab == p.id, model.accent).tag(p.id) }
                 }
                 .listStyle(.sidebar)
                 .scrollContentBackground(.hidden)
                 .focused($listFocused)
+                .padding(.top, 34)
             }
             .frame(width: 200)
             .background(Surface.pane)
@@ -31,6 +32,7 @@ struct SettingsWindow: View {
             }
             .background(Surface.middle)
         }
+        .ignoresSafeArea()   // the page and its scroll bar run to the top edge, under the (transparent) title bar
         .frame(width: 900, height: 620)
         .background(EscCloses { model.settingsTab = nil })
         .onAppear { listFocused = true }
