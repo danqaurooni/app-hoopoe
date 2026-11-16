@@ -113,7 +113,7 @@ struct Inspector: View {
                 Spacer()
                 IconButton("doc.on.doc", help: "Copy the scratch pad") { copyText(text.wrappedValue) }.disabled(empty)
                 IconButton("trash", help: "Clear the scratch pad") {
-                    if model.confirm("Clear this scratch pad?", "Its notes can't be brought back.", action: "Clear") { model.pads[key] = nil }
+                    if model.confirm("Clear this scratch pad?", "Its notes can't be brought back.") { model.pads[key] = nil }
                 }
                 .disabled(empty || busy)
             }

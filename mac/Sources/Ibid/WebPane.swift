@@ -64,21 +64,22 @@ struct WebPane: NSViewRepresentable {
         // Without these, a page's confirm() quietly answers no and prompt() nothing (so "Rename" or "Replace?" did nothing).
         func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping () -> Void) {
-            let a = NSAlert(); a.messageText = message; a.addButton(withTitle: "OK"); a.runModal()
+            let a = NSAlert.plain(); a.messageText = message; a.addButton(withTitle: "OK"); a.runModal()
             completionHandler()
         }
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping (Bool) -> Void) {
+            // The page's question: a short title, then the detail after a blank line. Answered Yes or No.
             let parts = message.components(separatedBy: "\n\n")
-            let a = NSAlert()
+            let a = NSAlert.plain()
             a.messageText = parts[0]
             a.informativeText = parts.dropFirst().joined(separator: "\n\n")
-            a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
+            a.addButton(withTitle: "Yes"); a.addButton(withTitle: "No")
             completionHandler(a.runModal() == .alertFirstButtonReturn)
         }
         func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping (String?) -> Void) {
-            let a = NSAlert(); a.messageText = prompt
+            let a = NSAlert.plain(); a.messageText = prompt
             let field = NSTextField(string: defaultText ?? ""); field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
             a.accessoryView = field
             a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")

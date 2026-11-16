@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let model = AppModel.live else { return .terminateNow }
             let keys = model.padsWithNotes
             guard !keys.isEmpty else { return .terminateNow }
-            let alert = NSAlert()
+            let alert = NSAlert.plain()
             alert.messageText = keys.count == 1 ? "Quit with notes in a scratch pad?" : "Quit with notes in \(keys.count) scratch pads?"
             alert.informativeText = "Scratch pads aren't saved: their notes will be lost when Ibid. quits."
             alert.addButton(withTitle: "Quit")

@@ -409,6 +409,15 @@ extension View {
     }
 }
 
+extension NSAlert {
+    /// An alert without the app's icon above the question (it says nothing the question doesn't).
+    static func plain() -> NSAlert {
+        let a = NSAlert()
+        a.icon = NSImage(size: NSSize(width: 1, height: 1))
+        return a
+    }
+}
+
 /// Puts text on the clipboard.
 @MainActor func copyText(_ text: String) {
     NSPasteboard.general.clearContents()

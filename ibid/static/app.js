@@ -737,13 +737,13 @@ async function voiceWork(key, include) {
 }
 async function saveVoice() { if (await patchVoice({name: $("vName").value, slug: $("vSlug").value, profile: $("vProfile").value, notes: $("vNotes").value})) ok("Voice saved.", true); }
 async function draftVoice() {
-  if ($("vProfile").value.trim() && !confirm("Replace the current profile with a new draft from the texts? (Copy it first if you want to keep it.)")) return;
+  if ($("vProfile").value.trim() && !confirm("Replace the profile with a new draft?\n\nThe new draft is written from the texts. Copy the current profile first if you want to keep it.")) return;
   const b = $("vDraft"); b.disabled = true;
   try {
     // A round stops when its searches (Configure → Voices) run out; then ask whether to go on from the draft so far.
     let r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({})});
     $("vProfile").value = r.profile; await patchVoice({profile: r.profile});
-    while (r.exhausted && confirm(`The ${r.searches} library searches for this round ran out before every work was read. The draft so far is saved.\n\nGo on with another round?`)) {
+    while (r.exhausted && confirm(`Go on with another round?\n\nThe ${r.searches} library searches for this round ran out before every work was read. The draft so far is saved.`)) {
       r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({previous: r.profile})});
       $("vProfile").value = r.profile; await patchVoice({profile: r.profile});
     }
@@ -753,7 +753,7 @@ async function draftVoice() {
   b.disabled = false;
 }
 async function deleteVoice() {
-  const v = S.voiceEdit; if (!v || !confirm(`Delete the voice “${v.name}”? Conversations keep their answers.`)) return;
+  const v = S.voiceEdit; if (!v || !confirm(`Delete the voice “${v.name}”?\n\nConversations keep their answers.`)) return;
   try { await api(`/api/voices/${v.id}`, {method: "DELETE", quiet: true}); ok(`Voice “${v.name}” deleted.`, true); showNothing(); } catch (e) { errN(e.message); }
 }
 /* "Talk with this voice": the Mac app gives the voice to the conversation and goes there. */
@@ -861,7 +861,7 @@ const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) 
 function idxDirty() { const n = idxChanged().length; $("idxSave").disabled = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
 async function saveIndexSettings() {
   const keys = idxChanged(); if (!keys.length) return;
-  if (keys.some(k => S.idxRb[k]) && !confirm("Some of these only affect existing passages after a full rebuild of the index, which takes many hours. Save anyway?")) return;
+  if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nSome of these only affect existing passages after a full rebuild of the index, which takes many hours.")) return;
   for (const key of keys) {
     const value = $("set-" + key).value;
     try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; }
@@ -991,7 +991,7 @@ async function watchJob() {
   watching = false;
 }
 async function cancelJob() {
-  if (!confirm("Cancel the running task? An interrupted index update resumes where it stopped next time.")) return;
+  if (!confirm("Stop the running task?\n\nAn interrupted index update resumes where it stopped next time.")) return;
   try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Cancelling…", {level: "warn"}); } catch (e) { errN(e.message); }
 }
 async function pickPath(kind, ask) {
@@ -1019,8 +1019,8 @@ async function importSnap() {
   const sn = info.snapshot, cur = info.current || {};
   const what = `Snapshot ${sn.id}\nmade ${fmtFull(sn.created)} on ${sn.host}\n${sn.items ?? "?"} items, ${sn.passages ?? "?"} passages, ${Math.round((sn.size_kb || 0) / 1024)} MB\n\nThis Mac: ${cur.id || "no versioned index"}${cur.created ? " (" + fmtFull(cur.created) + ")" : ""}`;
   let force = false;
-  if (info.relation === "older") { if (!confirm(`⚠️ This snapshot is OLDER than this Mac's index.\n\n${what}\n\nInstalling it replaces the newer index (kept for rollback). Install anyway?`)) return; force = true; }
-  else if (info.relation === "same") { if (!confirm(`This Mac already has this version.\n\n${what}\n\nReinstall it?`)) return; force = true; }
+  if (info.relation === "older") { if (!confirm(`Install an older snapshot?\n\nThis snapshot is older than this Mac's index.\n\n${what}\n\nInstalling it replaces the newer index, which is kept for rollback.`)) return; force = true; }
+  else if (info.relation === "same") { if (!confirm(`Reinstall this snapshot?\n\nThis Mac already has this version.\n\n${what}`)) return; force = true; }
   else if (!confirm(`Install this snapshot?\n\n${what}\n\nThis Mac's current index is kept for rollback.`)) return;
   try { await api("/api/snapshot/import", {method: "POST", body: JSON.stringify({path: file, force}), quiet: true}); watchJob(); if (S.settingsTab === "snapshot") loadMaintenance();
     } catch (e) { errN(e.message); }
@@ -1070,7 +1070,7 @@ async function exportFeedback() {
     notice(`${r.entries} report${r.entries === 1 ? "" : "s"} exported: ${r.zip}`, {level: "ok", important: true}); } catch (e) { errN(e.message); }
 }
 async function deleteFeedback() {
-  const ids = fbChosen(); if (!ids.length || !confirm(`Delete ${ids.length} report${ids.length === 1 ? "" : "s"} and their logs?`)) return;
+  const ids = fbChosen(); if (!ids.length || !confirm(`Delete ${ids.length} report${ids.length === 1 ? "" : "s"}?\n\nTheir logs are deleted with them.`)) return;
   try { const r = await api("/api/feedback/delete", {method: "POST", body: JSON.stringify({ids})}); ok(`${r.deleted} report(s) deleted.`, true); loadFeedback(); } catch (e) { errN(e.message); }
 }
 

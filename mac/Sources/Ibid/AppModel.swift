@@ -729,7 +729,7 @@ final class AppModel {
     /// Back to what the context's tags bring in: every item added or removed by hand is dropped.
     func restoreContext(_ wid: String) {
         let title = contexts.first { $0.id == wid }?.title ?? "this context"
-        guard confirm("Restore “\(title)”?", "Items you added by hand are dropped and items you removed come back.", action: "Restore") else { return }
+        guard confirm("Restore “\(title)”?", "Items you added by hand are dropped and items you removed come back.") else { return }
         Task { await changeSources(wid, ["restore": true]) }
     }
 
@@ -1147,7 +1147,7 @@ final class AppModel {
     // MARK: - small dialogs
 
     func ask(_ message: String, value: String) -> String? {
-        let alert = NSAlert()
+        let alert = NSAlert.plain()
         alert.messageText = message
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         field.stringValue = value
@@ -1158,11 +1158,11 @@ final class AppModel {
         let t = field.stringValue.trimmingCharacters(in: .whitespaces)
         return t.isEmpty ? nil : t
     }
-    /// A yes-or-no question before something that can't be undone; `action` names the button that goes ahead.
-    func confirm(_ message: String, _ info: String = "", action: String = "Delete") -> Bool {
-        let alert = NSAlert()
+    /// A yes-or-no question before something that can't be undone: the question, then what follows from it.
+    func confirm(_ message: String, _ info: String = "") -> Bool {
+        let alert = NSAlert.plain()
         alert.messageText = message; alert.informativeText = info
-        alert.addButton(withTitle: action); alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Yes"); alert.addButton(withTitle: "No")
         alert.buttons.first?.hasDestructiveAction = true
         return alert.runModal() == .alertFirstButtonReturn
     }
