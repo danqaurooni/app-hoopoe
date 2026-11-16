@@ -1,47 +1,42 @@
 # Ibid. for macOS
 
-A native window for Ibid. It runs on the same local server as the web app, so your conversations, contexts, voices, memory and index are shared: use either, or both at once.
+The app itself: a SwiftUI window over Ibid.'s local server. What it does is in the README one folder up.
 
-## Build and install
+## Build
 
-You need macOS 15 or later and Xcode (or just the Command Line Tools: `xcode-select --install`). Ibid. itself must already be installed (`bash install.sh` in the folder above).
+Normally GitHub builds it: a push that changes `mac/` runs `.github/workflows/mac-app.yml`, which publishes `Ibid-<version>.dmg` as a release, and `ibid update` installs that.
+
+To build on your own Mac (macOS 15 or later, with Xcode or just the Command Line Tools: `xcode-select --install`):
 
 ```
-cd ~/Downloads/ibid/mac
-bash build-app.sh --install
+bash mac/build-app.sh --install
 ```
 
-That compiles the app, gives it Ibid.'s icon and copies it to /Applications. The first build takes a minute or two. If it fails, copy the lines that contain `error:` and paste them to Claude.
+That compiles the app, gives it its icon and copies it to /Applications. To work on it in Xcode: open `Package.swift`, choose the Ibid scheme and press ⌘R.
 
-To work on it in Xcode instead: open `Package.swift`, choose the Ibid scheme and press ⌘R.
+The version is in `Info.plist` (and, for the server, in `pyproject.toml` and `ibid/__init__.py`): keep the three the same.
 
 ## How it starts
 
-When the app opens, it looks for a running Ibid. server (`ibid serve` writes its address to `~/.config/ibid/server.json`). If none is running, it starts one in the background and stops it when you quit. The server's output goes to `~/Library/Logs/Ibid-server.log`.
+When the app opens, it looks for a running server (`ibid serve` writes its port and key to `~/.config/ibid/server.json`). If none is running, it starts one in the background and stops it when you quit. The server's output goes to `~/Library/Logs/Ibid-server.log`. If the server can't be started, the status line at the bottom left says why; click it to try again.
 
-## What's native and what isn't
+## What is where
 
-Native: the conversation list (Pinned, Recents, archive, trash, ⌘1–⌘9), the conversation and question box, the Environment and Sources panes, the palettes (⌘O, ⌘P, ⌘R, ⌘E, Collections) with multi-select, persistent instructions, attachments, dictation, and the status bar with your Claude usage.
-
-Shown from the web app inside the window: Settings (appearance, hotkeys, snapshot, index, activity), Feedback, the voice editor and the context pages. Hotkeys set in Settings apply to the web app; the native app's shortcuts are in its menus.
-
-## Shortcuts
-
-| | |
+| File | |
 |---|---|
-| ⌘N | New conversation |
-| ⌘O | Search conversations |
-| ⌘P | Command palette |
-| ⌘R | Sources: search, add, remove, open |
-| ⌘E | Add to the environment |
-| ⌘1 … ⌘9 | Open a conversation (hold ⌘ to see the numbers) |
-| ⌃Tab | Previous conversation |
-| ⌥⌘1 / ⌥⌘2 | Environment / Sources |
-| ⌃⌘R | Show or hide the right pane |
-| ⇧⌘A | Attach a file |
-| ⌥⌘D | Dictate |
-| ⌘⌫ | Move this conversation to the trash |
+| `IbidApp.swift` | The app, its menus and shortcuts, the window's layout, the key handling that isn't a menu item |
+| `AppModel.swift` | Everything the window shows and every action (one observable object, on the main thread) |
+| `Models.swift` | What the server sends, and the interface's own small types |
+| `Sidebar.swift` | The left sidebar: conversations, trash, archive |
+| `ChatView.swift` | The conversation, the question box and its controls, the citation preview, the skill editor |
+| `LinkText.swift` | Answers as selectable text with links; the Copy · Quote · ELI pop-up |
+| `Inspector.swift` | The right sidebar: ELI, Scratch Pad, Attachments, Memory |
+| `Pages.swift` | Settings and Feedback windows; Configure, Projects, View all |
+| `Palette.swift` | The search-and-act windows (conversations, commands, sources, contexts, skills) |
+| `Theme.swift` | Colors and the shared pieces: `TabPills`, `IconButton`, `ToggleTile`, `.fieldBox()`, `.page()`, `Tile`'s surfaces, the movable panels |
+| `WebPane.swift` | A page from the server inside a window (Settings, Feedback, a voice, a context) and its messages to the app |
+| `API.swift`, `Server.swift` | Talking to the server; finding or starting it |
 
-In a palette: ↑↓ move, ↵ acts, right-click for the other actions, ⇧↑↓ or ⌘-click select several, Esc clears the selection or closes.
+`@Local` is used instead of `@State`: in recent SDKs `@State` is a macro whose plugin ships only with full Xcode, so builds with just the Command Line Tools fail on it.
 
 Dictation uses macOS Dictation. Its language and shortcut are in System Settings → Keyboard → Dictation (the arrow beside the microphone opens it).

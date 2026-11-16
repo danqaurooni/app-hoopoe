@@ -273,10 +273,11 @@ struct TrashRow: View {
 
     var body: some View {
         let days = max(0, 30 - Int((Date().timeIntervalSince1970 - c.deleted) / 86400))
-        HStack {
+        HStack(spacing: 6) {
             Text(c.title).lineLimit(1)
             Spacer()
             Text("\(days) d").font(.caption).foregroundStyle(.secondary).help("Days until it's deleted for good")
+            IconButton("arrow.uturn.backward", help: "Restore") { model.restore(c.id) }
         }
         .contextMenu {
             Button("Restore") { model.restore(c.id) }

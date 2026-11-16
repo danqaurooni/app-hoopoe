@@ -7,7 +7,7 @@ struct StatusBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { model.showSettings("activity") } label: {
+            Button { if model.api == nil { Task { await model.start() } } else { model.showSettings("activity") } } label: {
                 HStack(spacing: 6) {
                     Circle().fill(model.statusBad ? Color.red : model.statusBusy ? Color.orange : Color.green).frame(width: 7, height: 7)
                     Text(model.statusText).lineLimit(1)
@@ -15,7 +15,7 @@ struct StatusBar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("Activity log\(model.version.isEmpty ? "" : " · Ibid. \(model.version)")")
+            .help(model.api == nil ? "Try to connect again" : "Activity log\(model.version.isEmpty ? "" : " · Ibid. \(model.version)")")
 
             UsageView()
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -25,7 +25,6 @@ struct StatusBar: View {
         .padding(.vertical, 4)
         .background(Surface.pane)
     }
-
 }
 
 struct UsageView: View {

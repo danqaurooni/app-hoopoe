@@ -1,129 +1,101 @@
-# Ibid. — prototype 0.6.1
+# Ibid.
 
-A research assistant over your Zotero library. It answers from your index through your signed-in Claude Code, drawing on whatever context you attach to each conversation, with citations you can check.
+A research assistant over your Zotero library, as a Mac app. It answers from your index through your signed-in Claude Code, drawing on what each conversation is given (the library, the web, your Obsidian vault, contexts, attached files), with citations you can open at the page.
 
-*Formerly Research Companion.* Installing 0.5.2 keeps everything: your settings are copied to `~/.config/ibid/`, and they still point to your existing folders, so conversations, workspaces and memory carry on. The old `research-companion` command keeps working; the new one is `ibid`.
+Two parts, installed together:
 
-Ibid.'s index tool now ships inside Ibid.: the installer installs and updates it. You no longer install it separately.
-
-<!-- old instructions kept for reference -->
-
-```bash
-mv ~/Downloads/corpus-query ~/.local/bin/corpus-query && chmod +x ~/.local/bin/corpus-query
-corpus-query snapshot publish
-```
-
-The second line gives the app its read copy of the index right away (otherwise it appears after the next update).
-
----
+- **The Mac app** (`mac/`, SwiftUI): everything you see.
+- **The server** (`ibid/`, Python): runs on this Mac only (127.0.0.1). The app starts it when it opens and stops it when it quits. It searches the index, talks to Claude Code and keeps your conversations.
 
 ## Before installing
 
-- Your index set up with `corpus-query` (zotero-mcp, Ollama, the index built).
+- The index set up (zotero-mcp, Ollama, the index built). Ibid.'s index tool ships inside Ibid. and is installed with it.
 - Claude Code installed and signed in with your Claude plan: run `claude` once in Terminal.
 - Zotero open, with "Allow other applications on this computer to communicate with Zotero" ticked.
+- For your notes: Obsidian running, with its command line on (Obsidian → Settings → General → Command line interface).
 
-## Install (on each Mac)
-
-```bash
-cd ~/Downloads/ibid && bash install.sh
-ibid doctor --engine     # optional: one short test request (uses a little of your plan)
-```
-
-It creates its own Python environment in `~/.local/share/ibid/`, using the zotero-mcp and ChromaDB your index was built with.
-
-## Run
-
-```bash
-ibid serve
-```
-
-It opens in your browser. Keep the Terminal window open; Ctrl-C stops it.
-
-## Using it
-
-- **Workspaces.** **+** next to Workspaces. Type a name, then tags (suggestions come from your Zotero tags; `*` is a wildcard, as in `*atp*`) and/or individual items (search by title, author or year). The item count and a sample update as you go.
-- **The left pane** has three collapsible groups:
-  - **Workspaces.** Under "No workspace": **Library** (conversations over the whole library) and **Web** (library and web, for every question). Under "Workspaces": yours. Click a space to see its conversations (pinned first) and **+ New conversation**.
-  - **Projects:** coming later.
-  - **Voices.** **+** builds a voice from an author's works: give a name and the author ("Deleuze, Gilles"; several authors separated by `;`), **Find works**, **Create**. Click a voice to edit it like a skill: name, command (`/voice deleuze`), authors, works (leave any out, add others by hand), a Markdown **profile** (concepts, style, moves, periods, speaking rules) that you can **Draft from the texts** and then edit, and private notes.
-- **The right-hand panel** (toggle at the top right) holds the conversation's settings in three groups: **Voice** (Neutral or one of your voices), **Conversation** (Depth, Scope, Length, Language; "Save as default" for the workspace or the Library), and **Sources**. Its other tabs show **Memory** and the sources **Cited** by an answer.
-- **Changing a workspace's sources:** the Sources group of the panel. Add or remove tags; add items one by one; remove any item, even one a tag brings in (it stays out until you put it back, under "Removed by you"). **↻** in the top bar re-reads the tags after you tag or untag items in Zotero. Memory entries that cite a removed item are flagged for review.
-- **Your Obsidian notes.** Tick **Include my Obsidian notes** under Scope to let answers draw on your notes as well. Notes are cited as 📝 links that open the note in Obsidian, listed separately under "Your notes", and always treated as your thinking, never as evidence for what a source says. To set it up: Settings → Index → **Index my Obsidian notes** = yes (and the vault folder, if it isn't found), then Settings → Snapshot → **Update snapshot**. The notes index is included in snapshots.
-- **Voices in conversation.** Pick one in the panel, or start a question with `/voice deleuze` (`/voice neutral` switches back). The voice answers in the first person, in the author's manner, citing the author's own works for its positions (and others' works as theirs); it marks extrapolation, quotes only briefly, and never puts invented words in quotation marks. Its replies are labelled with the voice and the number of works it rests on.
-- **Asking.** Enter sends; Shift-Enter starts a new line. The sliders in the panel are remembered per conversation. You can also say it: "go deeper", "simpler", "in one sentence", "more detail", "search the whole library"; add "from now on" to make it the workspace default. The sliders move to show what changed.
-- **Answers** are typed out (click to show the rest). **Hover over a citation** `[ITEMKEY]` to see the cited page of the PDF (the page named in the text, or the page the passage came from); **Open in Zotero** there opens the PDF at that page. Clicking a citation, or "N sources", opens the sources panel with pages and snippets. Items without a PDF on this Mac show a note instead of a page.
-- **Conversations.** Topics of up to three words, revised after each answer. ⌘N new, ⌘F search; right-click to pin or rename.
-- **Memory** (the panel's Memory tab). The companion proposes entries as you talk: findings with their sources, syntheses, your interpretations, open questions. Interpretations and open questions are used only after you approve them (✓ under the answer or in the panel); saying "remember that …" saves directly. You can edit, pin (always included), archive or delete entries, and add your own. Each question gets a short brief of the most relevant entries, never the whole memory; the brief is a guide, not a source to quote. When a workspace's sources change, entries that cite removed items are flagged for review.
-- **Report a problem** (speech bubble, bottom left): describe what happened; the app attaches its recent logs, timings, errors and screen state. Reports are saved in the `feedback` folder inside your synced folder; **Settings → Feedback → Export all as one document** writes `Feedback.md` there.
-
-## Settings (gear, bottom left)
-
-- **Appearance:** accent color; where notices appear (top left, top center, top right, middle center). When something takes more than a moment (changing a workspace's sources, opening a long conversation, building a voice), a notice says what Ibid. is doing and the window eases out of focus until it's done; clicks wait meanwhile. Other notices confirm what happened (pinned, saved to memory, snapshot stages and results, changes from your other Mac, a lost connection); errors stay longer and are marked red.
-- **Activity** (or click the status line at the bottom left): everything Ibid. has told you and done, newest first; tick *Show technical events* for the full trace. Kept for two weeks in daily files (`logs/` in Ibid.'s data folder) and attached to problem reports.
-- **Snapshot:** this Mac's index version and counts (items, passages, failed extractions, OCR).
-  - **Update snapshot** runs, in order: sync records from the other Mac; OCR (if on here); the index update; a new version and read copy; refresh of every workspace (flagging affected memory); health checks. Each stage shows its status and counts; **Cancel** stops it (an interrupted index update resumes next time). History keeps every run with its log.
-  - **Export…** asks for a folder (Finder) and writes the snapshot file there.
-  - **Import…** asks for a `.cqsnap` file, shows its version against this Mac's, warns if it is older (and lets you go ahead), then installs it.
-  - While any update runs, the app searches the read copy, so it stays responsive.
-- **Index:** corpus-query's settings.
-- **Feedback:** your reports.
-
-`~/.config/ibid/settings.json` also holds folders, the Claude model, port, search budgets per depth, `auto_titles` / `title_model`.
-
-## Two Macs
-
-Conversations, workspaces and memory are small files in the synced folder's `records` (`iCloud Drive/Research Companion` if you installed before 0.3, otherwise `iCloud Drive/Ibid`); in Finder, right-click that folder → **Keep Downloaded**, on both Macs. Don't use both Macs at the same time. For the index: update on the Mac that runs OCR, **Export…** to a folder both Macs see, **Import…** on the other. If the local database ever looks wrong: `ibid rebuild-cache`.
-
-## Known limits
-
-- Semantic search returns one passage per item for each query; the engine searches again or reads pages for more.
-- Each question uses your Claude plan; deep questions use more. Topic titles use a little (Haiku).
-- Corrections in plain language are recognised from a fixed set of phrases; anything else, use the sliders.
-- Policy: Anthropic doesn't allow third-party products to offer Claude plan login; this is a personal tool running your own Claude Code (specification 6.2).
-
-
-## Keyboard and layout (0.6)
-
-- **⌘O** search conversations, spaces, voices and every command (shortcuts shown next to each). **⌘J** the sources palette: search your library, ↵ add or remove the source in this workspace, ⌘↵ open the PDF, ⇧↵ show in Zotero, ⌘K all actions; type `#` for tags.
-- **⌃Tab** recent conversations of this session (hold ⌃, press Tab, release). If your browser takes ⌃Tab, assign another key in Settings → Hotkeys.
-- **Settings → Hotkeys**: change any shortcut (click, press keys; Backspace clears).
-- Modals and palettes keep Tab inside themselves; Esc closes the top one; the window blurs behind them.
-- Drag section and group headers to reorder, click them to fold, drag pane edges to resize; Settings → Appearance swaps the panes or resets the layout.
-- Notices are minimal by default (errors, warnings, results you'd otherwise miss); errors stay until clicked. Verbose mode is in Settings → Appearance.
-- **Take snapshot** (⌘O → "take snapshot", or Settings → Snapshot) writes the index as one file to the folder you chose last time (the first time it asks). A card at the top shows a progress bar and what is happening (measuring, checksumming, writing x of y GB); click it for details. Updates and imports show the same card.
-- Voices are commands now (⌘O → "voice"): new, use, edit, delete.
-
-## How Ibid. is laid out (0.8)
-
-**Left pane**, five tabs: **Conversations** (default), **Voices**, **Contexts**, **Settings**, **Feedback**. **+** makes a new one of whatever the tab shows.
-- Conversations: **Pinned** and **Recents** (click a heading to fold it). **⋯** on a conversation: pin, rename, archive, add to this conversation, delete. The filter icon beside Recents: sort by date, group by context or by voice, show one voice only.
-- Hold **⌘**: numbers appear beside the first nine conversations; **⌘1–⌘9** opens them.
-- **Archive**: scroll up past the top of the list to reveal it.
-- **Trash**: deleted conversations wait 30 days, then go for good. Open it from the trash icon at the bottom left; restore, delete for good, or empty it.
-
-**Right pane**, two tabs:
-- **Environment**: **Scope** (Library, Web, Obsidian vault: switch each on or off), **Persistent instructions** (skill.md-style; import a Claude skill's `.md` with **Import skill…**), **Attachments** (files and single Obsidian notes), **Other conversations**, **Memory**. **+** on a heading adds to that section.
-- **Sources**: **Citations** in this conversation and **Collections**: the collections (Zotero tags) and contexts this conversation draws on, each with its sources.
-
-**Question box**: **+** (attach a file, add to the environment, collections, sources, new or imported instruction), the microphone (dictation; the arrow beside it picks English, Persian or French), and on the right the conversation settings (depth, length, language, voice).
-
-**Bottom bar**: settings, feedback and trash on the left; sync status and the activity log in the middle; on the right, how much of your Claude plan is left this session and this week. Ibid. reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change. The first time, macOS may ask to let Ibid. read the "Claude Code-credentials" keychain item.
-
-**Searching sources** (⌘R): filters narrow the search, alone or together: `/author: guattari`, `/year: 1980` or `/year: 1975-1985`, `/title: plateaus`, `/collection: ATP`, `/type: book`. **⌘-click** or **⇧↑/↓** selects several results (**⇧⌘A** selects all); **↵** then acts on all of them, e.g. removes them from a context. **Esc** clears the selection.
-
-**Collections** are your Zotero tags. Add them to a conversation with **Collections…** (in ⌘E or the **+** menu); pick several at once.
-
-**Hotkeys**: ⌘O search conversations · ⌘P command palette · ⌘R sources · ⌘E add to the environment · ⌥⌘1 Environment · ⌥⌘2 Sources · ⌥⌘N new conversation. All can be changed in Settings → Hotkeys.
-
-## The Mac app
-
-A native SwiftUI version lives in `mac/`. Build and install it with `bash mac/build-app.sh --install` (macOS 15+, Xcode or the Command Line Tools). It uses the same local server as the web app, so everything is shared. See `mac/README.md`.
-
-## Updating
+## Install and update
 
 ```
 ibid update
 ```
 
-Fetches the newest Ibid. from GitHub (`danqaurooni/ibid`), reinstalls the server, and replaces the Mac app in /Applications with the newest release. `--server-only` leaves the app alone. It needs GitHub's `gh` tool, signed in once: `brew install gh && gh auth login`.
+fetches the newest Ibid. from GitHub (`danqaurooni/ibid`), reinstalls the server and replaces the app in /Applications. `--server-only` and `--app-only` do one half. It needs GitHub's `gh`, signed in once: `brew install gh && gh auth login`.
+
+The first time on a Mac: clone the repository, then `bash install.sh` and `ibid update --app-only`.
+
+`ibid doctor` checks the setup (`--engine` also sends one short test request through Claude Code).
+
+## The window
+
+**Left sidebar**: New conversation (⌘N), Search (⌘F or ⌘O), Projects, Configure; then your conversations, **Pinned** and **Recents**, and **View all**. Trash is at the bottom (30 days, then gone for good); the archive is above the top of the list (pull down), or in the Go menu.
+
+- **Projects**: a project is a context and the conversations that use it.
+- **Configure**: **Voices** (an author's manner, from their works), **Contexts** (named sets of sources: Zotero tags and items picked one by one) and **Skills** (SKILL.md-style instructions), as tiles. Right-click a tile for what else it can do.
+
+**Middle**: the conversation and the question box. Under the box, from the left: attach a file, dictate; in the middle **Vault · Library · Web** (what this conversation may draw on; greyed out with the reason when one can't be reached); on the right the voice, **depth · length · language** (hover a chip to change it), the **model and effort**, and ⓘ on which model to use.
+
+- Depth, length and language are the conversation's defaults. Saying "go deeper", "briefly" or "elaborate" in a question changes that one answer.
+- `/voice deleuze` at the start of a question switches the voice (`/voice neutral` switches back).
+- `/scratchpad list what I still need to read` writes into the scratch pad instead of the conversation.
+- A citation opens its source at the page, with a button to open it in Zotero. **Sources (n)** under an answer lists what it drew on.
+- Select text in an answer for **Copy · Quote · ELI15**. From the keyboard: Tab into the pop-up, ← → to choose, ↑ ↓ on ELI to change the age (5, 10, 15, 20), Return.
+
+**Right sidebar** (⌃⌘I), four tabs:
+
+- **ELI**: the selected passage explained; the 5 · 10 · 15 · 20 switch explains it again for another age.
+- **Scratch Pad**: notes for this conversation. Not saved: quitting with notes in a pad asks first.
+- **Attachments**: files and notes attached to this conversation.
+- **Memory**: notes Ibid. keeps from answers for later ones (findings with sources, syntheses, your interpretations, open questions). Interpretations and open questions are used only once you approve them; "remember that …" saves one directly. Approve, pin, edit or delete each. A context has its own memory, shared by the conversations that use it.
+
+**Bottom bar**: sync, index and Claude status on the left (click for the activity log); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Ibid. reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
+
+## Keys
+
+| | |
+|---|---|
+| ⌘N · ⇧⌘N · ⌥⌘N | New conversation · voice · context |
+| ⌘O, ⌘F | Search conversations |
+| ⌘P | Command palette |
+| ⌘R | Sources: search the library, add, remove, open |
+| ⌘1 … ⌘9 | Open a conversation (hold ⌘ to see the numbers) |
+| ⌃Tab, ⌃⇧Tab | Next, previous conversation in the sidebar |
+| ⌘[ · ⌘] | Back · Forward |
+| ⌃⌥ + arrows | Move between the sidebar, the conversation, the question box and the right sidebar |
+| ⌃1 … ⌃5 | Conversations · Projects · Voices · Contexts · Skills |
+| ⌃⌘S · ⌃⌘I | Show or hide the left · right sidebar |
+| ⇧⌘A · ⌥⌘D | Attach a file · Dictate |
+| ⌘⌫ | Move this conversation to the trash |
+| Esc | One step back toward the conversation |
+
+In a palette: ↑↓ move, ↵ acts, Space or a click checks, ⇧↑↓ or ⌘-click select several, ⌘K shows what can be done, Esc clears the selection or closes. In the sources palette, filters narrow the search: `/author: guattari`, `/year: 1980` or `/year: 1975-1985`, `/title: plateaus`, `/context: ATP`, `/type: book`.
+
+To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts, by the menu item's name.
+
+## Settings (⌘,)
+
+- **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
+- **Snapshot**: this Mac's index version and counts. **Update snapshot** runs OCR (if on here), the index update, a new read copy, a refresh of every context, and health checks. **Take snapshot** and **Import…** move the index between Macs.
+- **Index**: what is indexed (library, vault, OCR, schedule) and which Obsidian vault.
+- **Activity**: everything Ibid. has told you and done, kept for two weeks.
+
+Help → Send Feedback saves a report with the app's logs (nothing is sent anywhere); Help → Your Feedback Reports lists and exports them.
+
+`~/.config/ibid/settings.json` also holds folders, the port, search budgets per depth, `auto_titles` / `title_model`, and `model_ids` (what Claude Code is asked for under a model's name, e.g. `{"fable": "claude-fable-5-2"}`).
+
+## Two Macs
+
+Conversations, contexts, voices, skills and memory are small files in the synced folder's `records` (`iCloud Drive/Ibid`); in Finder, right-click that folder → **Keep Downloaded**, on both Macs. Don't use both Macs at the same time. For the index: update on the Mac that runs OCR, take a snapshot to a folder both Macs see, and import it on the other. If the local database ever looks wrong: `ibid rebuild-cache`.
+
+## Known limits
+
+- Semantic search returns one passage per item for each query; the engine searches again or reads pages for more.
+- Each question uses your Claude plan; deeper questions and higher effort use more. Conversation titles use a little (Haiku).
+- Nothing in the Mac app has an automated test: the server and the pages it serves are tested; the app is checked by building it.
+- Anthropic doesn't allow third-party products to offer Claude plan login; this is a personal tool running your own Claude Code.
+
+## Working on it
+
+- Server: `ibid/` (`server.py` the API, `engine.py` a turn with Claude Code and the library tools, `library.py` Zotero and the index, `records.py` the store, `vault.py` Obsidian's command line, `maintenance.py` snapshots). `RC_FAKE_ENGINE=1` answers without Claude.
+- Pages the app shows from the server (Settings, Feedback, a voice, a context): `ibid/static/`, chosen by `/?embed=…`.
+- Mac app: `mac/` (see `mac/README.md`). Pushing a change under `mac/` builds it on GitHub and publishes the disk image as a release.

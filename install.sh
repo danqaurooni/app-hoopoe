@@ -53,4 +53,4 @@ echo "Installed: ibid"
 "$VENV/bin/ibid" doctor || true
 echo
 echo "Next: ibid doctor --engine   (one short test through Claude Code)"
-echo "Then: ibid serve"
+echo "Then: open Ibid from Applications (ibid update installs the Mac app)."

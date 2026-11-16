@@ -14,6 +14,7 @@ final class AppModel {
     var statusText = "Starting Ibid.…"
     var statusBusy = true
     var statusBad = false
+    private var starting = false
     var version = ""
     var vaultName = ""
     var usage: Usage?
@@ -109,12 +110,17 @@ final class AppModel {
 
     // MARK: - start
 
+    /// Finds (or starts) the server and loads everything. If that fails, the status line says why; clicking it tries again.
     func start() async {
+        guard api == nil, !starting else { return }
+        starting = true
+        defer { starting = false }
+        statusText = "Starting Ibid.…"; statusBusy = true; statusBad = false
         do {
             let info = try await ServerManager.shared.connect()
             api = API(base: URL(string: "http://127.0.0.1:\(info.port)")!, token: info.token)
         } catch {
-            statusText = error.localizedDescription; statusBad = true; statusBusy = false
+            statusText = error.localizedDescription + " Click to try again."; statusBad = true; statusBusy = false
             notify(error.localizedDescription, .error)
             return
         }
@@ -330,7 +336,18 @@ final class AppModel {
             else if id == nil { newConversation(record: false) }
             else { history.remove(at: historyIndex); historyIndex = max(0, historyIndex - 1); notify("That conversation is gone.") }
         case .page(let s):
-            screen = s
+            if pageExists(s) { screen = s }
+            else { history.remove(at: historyIndex); historyIndex = max(0, min(historyIndex, history.count - 1)); notify("That page is gone.") }
+        }
+    }
+    /// Whether what a page shows is still there (a voice, context or skill may have been deleted since).
+    private func pageExists(_ s: Screen) -> Bool {
+        switch s {
+        case .web(let e) where e.hasPrefix("voice&id="): return voices.contains { $0.id == e.dropFirst(9) }
+        case .web(let e) where e.hasPrefix("context&id="): return contexts.contains { $0.id == e.dropFirst(11) }
+        case .skill(let id?): return prompts.contains { $0.id == id }
+        case .project(let id): return contexts.contains { $0.id == id }
+        default: return true
         }
     }
 
