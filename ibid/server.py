@@ -29,7 +29,7 @@ from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
 from . import vault
 from .records import DEVICE, Store
-from .rerank import LABEL as RERANK_LABEL, Reranker
+from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, SUGGESTED as RERANK_MODELS, Reranker
 
 STATIC = Path(__file__).parent / "static"
 
@@ -41,7 +41,8 @@ INDEX_KEYS = {
     "PDF_MAX_PAGES": ("Max pages per PDF (custom coverage)", "int", None, True),
     "MAX_CHUNKS": ("Max passages per item (custom coverage)", "int", None, True),
     "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
-    "RERANK": ("Rerank search results with Qwen3-Reranker-4B", "choice", ["yes", "no"], False),
+    "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
+    "RERANK_MODEL": ("Reranking model", "choice+", RERANK_MODELS, False),
     "NOTES_ENABLED": ("Index my vault's notes", "choice", ["yes", "no"], False),
     "VAULT_DIR": ("Vault folder", "path", None, False),
     "NOTES_EXCLUDE": ("Vault folders to skip (comma-separated)", "text", None, False),
@@ -57,8 +58,8 @@ INDEX_KEYS = {
 
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
 # Settings in the Index pane that are Ibid.'s own (kept in its settings, not the index tool's index.conf).
-IBID_INDEX_KEYS = {"RERANK": "rerank"}
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
+IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model"}
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "RERANK_MODEL": RERANK_DEFAULT, "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
                   "COVERAGE": "whole", "SCHEDULE": "manual", "RUN_AT_LOGIN": "yes"}
 
 
@@ -202,7 +203,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     settings = settings or Settings()
     store = Store(settings["data_dir"], settings["sync_dir"])
     library = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
-    library.reranker = Reranker()
+    library.reranker = Reranker(lambda: settings.get("rerank_model") or RERANK_DEFAULT)
     library.rerank_on = lambda: bool(settings.get("rerank"))
     token = token or secrets.token_urlsafe(24)
     events: deque = deque(maxlen=1500)  # the server's side of a feedback report
@@ -273,7 +274,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "notes": library.notes_info(),
                 "maintenance": (maint.summary() or {}).get("doing") if job and not job.get("finished") else None,
                 "job": maint.summary(),
-                "rerank": {"on": bool(settings.get("rerank")), "state": library.reranker.state, "error": library.reranker.error},
+                "rerank": {"on": bool(settings.get("rerank")), "state": library.reranker.state, "error": library.reranker.error,
+                           "model": settings.get("rerank_model") or RERANK_DEFAULT, "ready": library.reranker.ready()},
                 "engine": "test" if os.environ.get("RC_FAKE_ENGINE") == "1" else (settings.claude_cli or "claude not found")}
 
     # ---------- Zotero tags and contexts (stored as "workspaces", their name before 0.9) ----------
@@ -1385,7 +1387,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def index_settings():
         conf = Path.home() / ".config" / "corpus-query" / "index.conf"
         values = await asyncio.to_thread(_read_shell_conf, conf, [k for k in INDEX_KEYS if k not in IBID_INDEX_KEYS]) if conf.exists() else {}
-        values |= {k: "yes" if settings.get(v) else "no" for k, v in IBID_INDEX_KEYS.items()}
+        values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or ""}
         return {"available": conf.exists() and Path(cq()).exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
@@ -1396,14 +1398,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.key not in INDEX_KEYS:
             raise HTTPException(400, "Unknown setting.")
         if body.key in IBID_INDEX_KEYS:
-            on = body.value == "yes"
-            settings.save(**{IBID_INDEX_KEYS[body.key]: on})
-            if body.key == "RERANK":
-                rerank_errors.clear()
-                if on:
-                    library.reranker.warm()   # the first time: downloads the model (about 8 GB)
-                else:
-                    library.reranker.unload()
+            if body.key == "RERANK_MODEL":
+                name = body.value.strip()
+                if name and not re.fullmatch(r"[\w.-]+/[\w.-]+", name):
+                    raise HTTPException(400, "A reranking model is a Hugging Face name, like BAAI/bge-reranker-v2-m3.")
+                settings.save(rerank_model=name or RERANK_DEFAULT)
+            else:
+                settings.save(rerank=body.value == "yes")
+            rerank_errors.clear()
+            if settings.get("rerank"):
+                library.reranker.warm()   # the first time: downloads the model
+            else:
+                library.reranker.unload()
             log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
             return {"ok": True, "output": "", "needs_rebuild": False}
         try:

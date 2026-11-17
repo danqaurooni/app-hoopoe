@@ -795,12 +795,13 @@ async function loadIndexSettings() {
   try {
     const d = await api("/api/index/settings");
     // Tabs: what is indexed, the vault, OCR, and when it runs. Each setting is a card.
-    const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "WHOLE_TEXT", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Search", ["RERANK"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
+    const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "WHOLE_TEXT", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Search", ["RERANK", "RERANK_MODEL"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
                     ["OCR", ["OCR_ENABLED", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR"]], ["Schedule", ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_AT_LOGIN"]]];
     const DESC = {
       PDF_DIR: "Where Zotero keeps the PDFs to index.", EMBED_MODEL: "The Ollama model that turns passages into meaning for search.",
       COVERAGE: "How much of each PDF is indexed.",
-      RERANK: "The index finds 40–100 passages close in meaning to the question; the reranker then reads each beside the question and keeps the ones that best answer it. Better results, a second or two slower. Runs on this Mac and needs about 8 GB of memory while in use. The first time, it downloads the model (about 8 GB).",
+      RERANK: "The index finds 40–100 passages close in meaning to the question; the reranker then reads each beside the question and keeps the ones that best answer it. Better results, a second or two slower. Runs on this Mac; the first time, it downloads the model.",
+      RERANK_MODEL: "Any Hugging Face reranker (cross-encoder) by its name. Qwen3-Reranker-4B: about 8 GB to download and in memory; 0.6B: about 1.2 GB, faster, less sharp; 8B: about 16 GB. BAAI/bge-reranker-v2-m3: about 1.1 GB, many languages.",
       WHOLE_TEXT: "Zotero stops extracting a file's text at its own limit (Settings → Search: 500,000 characters, about 200 pages, unless you changed it). The index uses Zotero's text for EPUBs and PDFs it can't read itself, so long books stopped partway. On: Ibid. reads the whole file instead. Books already cut short are read again at the next update.", PDF_MAX_PAGES: "Longer PDFs are indexed up to this many pages.", MAX_CHUNKS: "The most passages kept per item.",
       NOTES_ENABLED: "Index your notes so answers can find them by meaning, not only by words.",
       VAULT_DIR: "Set from the vault chosen above, as Obsidian reports it. The notes index reads the notes from here.",
@@ -873,8 +874,8 @@ async function rerankState() {
   let r; try { r = (await api("/api/status", {quiet: true})).rerank; } catch (e) { return; }
   if (!r) return;
   const box = $("set-RERANK"), on = box ? box.checked : r.on;
-  const text = !on ? "" : r.state === "loading" ? "⏳ Getting the reranker ready (the first time: downloading about 8 GB)…"
-    : r.state === "ready" ? "✓ Reranker loaded." : r.state === "failed" ? "⚠︎ Couldn't load the reranker: " + r.error + ". Searches use the index's order meanwhile."
+  const text = !on ? "" : r.state === "loading" ? `⏳ Getting ${r.model} ready (the first time: downloading it)…`
+    : r.ready ? `✓ ${r.model} loaded.` : r.state === "failed" ? "⚠︎ Couldn't load the reranker: " + r.error + ". Searches use the index's order meanwhile."
     : "The reranker loads with the first search (or now, while this pane is open).";
   el.textContent = text; el.style.color = r.state === "failed" && on ? "var(--warn)" : "";
   if (on && r.state === "loading" && S.settingsTab === "index") setTimeout(rerankState, 3000);
@@ -902,7 +903,7 @@ async function saveIndexSettings() {
     catch (e) { errN(`${key}: ${e.message}`); break; }
   }
   idxDirty(); ok(`Saved ${keys.length} setting${keys.length > 1 ? "s" : ""}.`, true);
-  if (keys.includes("RERANK")) setTimeout(rerankState, 500);
+  if (keys.includes("RERANK") || keys.includes("RERANK_MODEL")) setTimeout(rerankState, 500);
 }
 
 /* ---------- snapshot and maintenance ---------- */

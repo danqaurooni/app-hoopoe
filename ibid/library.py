@@ -498,7 +498,7 @@ class Library:
             return []
         filters = {"item_key": {"$in": list(keys)}} if keys is not None else None
         rerank = self.reranker is not None and self.rerank_on()
-        if rerank and self.reranker.state != "ready":
+        if rerank and not self.reranker.ready():
             # Never make a question wait for the model to download or load: this search goes in the index's order,
             # the next ones are reranked once it's ready.
             self.reranker.warm()
