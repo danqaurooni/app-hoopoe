@@ -313,7 +313,7 @@ class Library:
         n = n or {}
         vault = n.get("vault") or ""
         return {"notes": n.get("notes"), "passages": n.get("passages"), "vault": vault,
-                "vault_name": os.path.basename(vault.rstrip("/")) if vault else ""}
+                "vault_name": ", ".join(os.path.basename(v.rstrip("/")) for v in vault.split("|") if v)}
 
     def notes_search(self, query: str, limit: int = 8) -> list[dict]:
         path = self.notes_dir()
@@ -335,7 +335,7 @@ class Library:
         res = col.query(query_embeddings=[emb], n_results=limit)
         out = []
         for d, m, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0]):
-            out.append({"path": m.get("path"), "title": m.get("title"), "heading": m.get("heading") or "",
+            out.append({"path": m.get("path"), "vault": m.get("vault") or "", "title": m.get("title"), "heading": m.get("heading") or "",
                         "text": d, "score": round(1 - dist, 3)})
         return out
 

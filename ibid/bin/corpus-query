@@ -1091,8 +1091,8 @@ index_set() {
       apply_index_config >/dev/null && echo "zotero-mcp config updated. Existing passages keep the old settings until: ${CQ_PROG:-corpus-query} index rebuild" ;;
     PDF_DIR)
       [ -d "$PDF_DIR" ] || echo "Warning: folder does not exist: $PDF_DIR" ;;
-    VAULT_DIR)
-      [ -d "$VAULT_DIR" ] || echo "Warning: folder does not exist: $VAULT_DIR" ;;
+    VAULT_DIR)   # one vault, or several joined by |
+      local IFS='|' v; for v in $VAULT_DIR; do [ -d "$v" ] || echo "Warning: folder does not exist: $v"; done ;;
     NOTES_ENABLED)
       [ "$NOTES_ENABLED" = yes ] && echo "Notes are indexed with the next update (or now: ${CQ_PROG:-corpus-query} notes update)." ;;
   esac
@@ -1835,35 +1835,49 @@ def chunks(text):
     flush()
     return out
 
+# Several vaults (VAULT_DIR joined by |): a note is keyed "<vault folder>\t<path in the vault>" in the manifest and
+# carries its vault's name in the index; keys without a tab come from when there was one vault.
+VAULTS = [v for v in vault.split("|") if v]
+def vname(v):
+    return os.path.basename(v.rstrip("/"))
+def split_key(k):
+    return k.split("\t", 1) if "\t" in k else (None, k)
+def drop(k):
+    v, r = split_key(k)
+    col.delete(where={"path": r} if v is None else {"$and": [{"path": r}, {"vault": vname(v)}]})
+
 if cmd == "update":
-    if not os.path.isdir(vault):
-        print(f"Vault not found: {vault}  (corpus-query index set VAULT_DIR /path/to/vault)"); ev("failed", "Vault not found"); sys.exit(1)
+    for v in VAULTS:
+        if not os.path.isdir(v):
+            print(f"Vault not found: {v}  (corpus-query index set VAULT_DIR /path/to/vault)"); ev("failed", "Vault not found"); sys.exit(1)
     old = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {}
     cur = {}
-    for d, dirs, files in os.walk(vault):
-        dirs[:] = [x for x in dirs if not x.startswith(".") and x not in EXCL]
-        for f in files:
-            if f.endswith(".md") and not f.startswith("."):
-                full = os.path.join(d, f)
-                try:
-                    st = os.stat(full)
-                except OSError:
-                    continue
-                if st.st_size <= 2_000_000:
-                    cur[os.path.relpath(full, vault)] = [int(st.st_mtime), st.st_size]
-    changed = [r for r in cur if old.get(r) != cur[r]]
-    removed = [r for r in old if r not in cur]
-    print(f"{time.strftime('%F %T')} Notes: {len(cur)} notes in {vault}; {len(changed)} new or changed, {len(removed)} removed")
+    for v in VAULTS:
+        for d, dirs, files in os.walk(v):
+            dirs[:] = [x for x in dirs if not x.startswith(".") and x not in EXCL]
+            for f in files:
+                if f.endswith(".md") and not f.startswith("."):
+                    full = os.path.join(d, f)
+                    try:
+                        st = os.stat(full)
+                    except OSError:
+                        continue
+                    if st.st_size <= 2_000_000:
+                        cur[f"{v}\t{os.path.relpath(full, v)}"] = [int(st.st_mtime), st.st_size]
+    changed = [k for k in cur if old.get(k) != cur[k]]
+    removed = [k for k in old if k not in cur]
+    print(f"{time.strftime('%F %T')} Notes: {len(cur)} notes in {', '.join(vname(v) for v in VAULTS)}; {len(changed)} new or changed, {len(removed)} removed")
     ev("start", f"{len(changed)} new or changed notes, {len(removed)} removed", notes=len(cur), changed=len(changed), removed=len(removed))
-    for r in removed:
-        col.delete(where={"path": r})
+    for k in removed:
+        drop(k)
     done = passages = 0
-    for r in changed:
+    for k in changed:
+        v, r = split_key(k)
         try:
-            text = open(os.path.join(vault, r), encoding="utf-8", errors="replace").read()
+            text = open(os.path.join(v, r), encoding="utf-8", errors="replace").read()
         except OSError:
             continue
-        col.delete(where={"path": r})
+        drop(k)
         parts = chunks(text)
         title = os.path.splitext(os.path.basename(r))[0]
         if parts:
@@ -1872,11 +1886,11 @@ if cmd == "update":
                 vecs = embed(docs)
             except Exception as e:
                 print(f"  embedding failed ({e}); is Ollama running? Stopping; the rest is retried next time."); ev("failed", f"Embedding failed: {e}")
-                cur = {k: v for k, v in cur.items() if k not in changed[done:]} | {k: old[k] for k in changed[done:] if k in old}
+                cur = {kk: vv for kk, vv in cur.items() if kk not in changed[done:]} | {kk: old[kk] for kk in changed[done:] if kk in old}
                 json.dump(cur, open(manifest_path, "w")); sys.exit(1)
-            key = hashlib.sha1(r.encode()).hexdigest()[:16]
+            key = hashlib.sha1(k.encode()).hexdigest()[:16]
             col.add(ids=[f"{key}:{i}" for i in range(len(parts))], embeddings=vecs, documents=[t for _, t in parts],
-                    metadatas=[{"path": r, "title": title, "heading": h, "chunk": i, "mtime": cur[r][0]} for i, (h, _) in enumerate(parts)])
+                    metadatas=[{"path": r, "vault": vname(v), "title": title, "heading": h, "chunk": i, "mtime": cur[k][0]} for i, (h, _) in enumerate(parts)])
             passages += len(parts)
         done += 1
         if done % 25 == 0:
@@ -1897,7 +1911,9 @@ PY2
 
 notes_update() {
   [ "$NOTES_ENABLED" = yes ] || { echo "Notes indexing is off (${CQ_PROG:-corpus-query} index set NOTES_ENABLED yes)."; cq_event notes skipped "Notes indexing is off"; return 0; }
-  [ -d "$VAULT_DIR" ] || { echo "Vault not found: $VAULT_DIR (${CQ_PROG:-corpus-query} index set VAULT_DIR /path)"; cq_event notes failed "Vault not found"; return 1; }
+  local IFS='|' v; for v in $VAULT_DIR; do
+    [ -d "$v" ] || { echo "Vault not found: $v (${CQ_PROG:-corpus-query} index set VAULT_DIR /path, several joined by |)"; cq_event notes failed "Vault not found"; return 1; }
+  done; unset IFS
   curl -s -o /dev/null http://localhost:11434/api/tags || { echo "Ollama isn't running (brew services start ollama)."; cq_event notes failed "Ollama not running"; return 1; }
   notes_py update
 }

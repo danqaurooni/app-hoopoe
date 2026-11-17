@@ -57,8 +57,9 @@ struct WebPane: NSViewRepresentable {
                     let parts = s.dropFirst(4).split(separator: ":", maxSplits: 1).map(String.init)
                     if parts.count == 2 { model.pageNavigates(parts[0], parts[1]) }
                 case let s where s.hasPrefix("pick:"):
-                    let parts = s.dropFirst(5).split(separator: ":", maxSplits: 1).map(String.init)
-                    if parts.count == 2, let web = message.webView { pick(parts[0], id: parts[1], in: web) }
+                    // "pick:<kind>:<id>" or "pick:<kind>:<id>:<folder to start in>"
+                    let parts = s.dropFirst(5).split(separator: ":", maxSplits: 2).map(String.init)
+                    if parts.count >= 2, let web = message.webView { pick(parts[0], id: parts[1], start: parts.count == 3 ? parts[2] : nil, in: web) }
                 case let s where s.hasPrefix("notify:"):
                     // "notify:<level>:<text>": a page's notice, shown by the main window like the app's own.
                     let parts = s.dropFirst(7).split(separator: ":", maxSplits: 1).map(String.init)
@@ -76,8 +77,9 @@ struct WebPane: NSViewRepresentable {
 
         /// The page asks for a folder or a file: an open panel attached to its own window, so cancelling closes only the
         /// panel (the window behind stays where it was). The answer goes back to the page's pickDone(id, path or null).
-        @MainActor private func pick(_ kind: String, id: String, in web: WKWebView) {
+        @MainActor private func pick(_ kind: String, id: String, start: String?, in web: WKWebView) {
             let panel = NSOpenPanel()
+            if let start, !start.isEmpty { panel.directoryURL = URL(fileURLWithPath: start, isDirectory: true) }
             panel.canChooseFiles = kind == "file"
             panel.canChooseDirectories = kind != "file"
             panel.allowsMultipleSelection = false

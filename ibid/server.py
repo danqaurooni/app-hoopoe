@@ -9,7 +9,9 @@ import signal
 import platform
 import re
 import secrets
+import shutil
 import subprocess
+import sys
 import time
 import traceback
 from collections import deque
@@ -30,6 +32,7 @@ from .memory import PROVENANCES, brief, infer_controls
 from . import vault
 from .records import DEVICE, Store
 from . import models as model_lists
+from . import repeat
 from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, Reranker
 
 STATIC = Path(__file__).parent / "static"
@@ -958,28 +961,46 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/vaults")
     async def vaults_list():
-        if not vault.cli():
-            return {"cli": False, "vaults": [], "selected": settings.get("vault_name") or ""}
+        chosen = settings.get("vaults")
+        if chosen is None:   # before several vaults could be indexed: the one chosen, if its notes were indexed
+            conf = Path.home() / ".config" / "corpus-query" / "index.conf"
+            on = conf.exists() and (await asyncio.to_thread(_read_shell_conf, conf, ["NOTES_ENABLED"])).get("NOTES_ENABLED") == "yes"
+            chosen = [settings.get("vault_name")] if on and settings.get("vault_name") else []
+        base = {"cli": bool(vault.cli()), "chosen": chosen, "selected": settings.get("vault_name") or ""}
+        if not base["cli"]:
+            return {**base, "vaults": []}
         try:
             names = await asyncio.to_thread(vault.vaults)
         except vault.VaultError as e:
-            return {"cli": True, "vaults": [], "selected": settings.get("vault_name") or "", "error": str(e)}
-        return {"cli": True, "vaults": names, "selected": settings.get("vault_name") or ""}
+            return {**base, "vaults": [], "error": str(e)}
+        return {**base, "vaults": names}
 
     @app.post("/api/vaults/select")
     async def vaults_select(body: dict):
-        name = str(body.get("name", "")).strip()
-        settings.save(vault_name=name)
-        shown = name or "Obsidian's active vault"
-        log("vault.select", f"Vault: {shown}")
-        # The notes index reads files to embed them: point it at the vault Obsidian reports.
-        where = await asyncio.to_thread(vault.path, name)
-        if where:
-            try:
-                await set_index_setting(IndexSetting(key="VAULT_DIR", value=where))
-            except HTTPException as e:
-                log("vault.select", f"The notes index couldn't be pointed at {where}: {e.detail}", level="warn")
-        return {"ok": True, "selected": name, "path": where}
+        """The vaults whose notes are indexed (none: notes aren't). The first is also the one Ibid. reads and searches
+        by words through Obsidian. (An older page sends {"name"}: one vault.)"""
+        names = body.get("names")
+        if names is None:
+            names = [str(body.get("name", "")).strip()] if str(body.get("name", "")).strip() else []
+        names = [str(n).strip() for n in names if str(n).strip()]
+        paths = []
+        for n in names:
+            where = await asyncio.to_thread(vault.path, n)
+            if not where:
+                raise HTTPException(400, f"Obsidian didn't say where the vault “{n}” is. Is Obsidian running?")
+            if "|" in where:
+                raise HTTPException(400, f"The vault “{n}” is in a folder whose name has a “|”, which the notes index can't take.")
+            paths.append(where)
+        settings.save(vaults=names, vault_name=names[0] if names else "")
+        try:
+            if paths:
+                await set_index_setting(IndexSetting(key="VAULT_DIR", value="|".join(paths)))
+            await set_index_setting(IndexSetting(key="NOTES_ENABLED", value="yes" if paths else "no"))
+        except HTTPException as e:
+            log("vault.select", f"The notes index couldn't be pointed at the vaults: {e.detail}", level="warn")
+            raise
+        log("vault.select", f"Notes indexed from: {', '.join(names) or 'no vault'}")
+        return {"ok": True, "chosen": names, "paths": paths}
 
     # ---------- memory ----------
 
@@ -1393,6 +1414,63 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
                              for k, (lbl, kind, opts, rb) in INDEX_KEYS.items()]}
+
+    # ---------- Repeat: when the index updates itself ----------
+
+    def _ibid_path() -> str:
+        here = Path(sys.executable).parent / "ibid"
+        return str(here) if here.exists() else (shutil.which("ibid") or str(Path.home() / ".local/bin/ibid"))
+
+    async def _repeat_rule() -> dict:
+        rule = settings.get("repeat")
+        if rule is None:   # the index tool's old schedule, taken over once
+            conf = Path.home() / ".config" / "corpus-query" / "index.conf"
+            old = await asyncio.to_thread(_read_shell_conf, conf, ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_MINUTE", "RUN_AT_LOGIN"]) if conf.exists() else {}
+            rule = repeat.normalize(repeat.from_legacy(old))
+            await _save_repeat(rule, f"Took over the index tool's schedule ({old.get('SCHEDULE', 'manual')}).")
+        return rule
+
+    async def _save_repeat(rule: dict, why: str):
+        settings.save(repeat=rule)
+        repeat.STATE.unlink(missing_ok=True)   # the next time is worked out again
+        msg = await asyncio.to_thread(repeat.install, _ibid_path(), rule["kind"] != "never")
+        try:   # the index tool's own scheduled job would run updates too
+            await set_index_setting(IndexSetting(key="SCHEDULE", value="manual"))
+        except HTTPException:
+            pass
+        log("repeat.set", f"{why} Index {repeat.describe(rule)}. {msg}")
+
+    def _last_update_end():
+        from datetime import datetime
+        for r in maint.history(200):   # newest first
+            if r.get("kind") == "update" and r.get("finished"):
+                return datetime.fromtimestamp(r["finished"])
+        return None
+
+    def _repeat_view(rule: dict) -> dict:
+        from datetime import datetime
+        nxt = repeat.upcoming(rule, datetime.now(), 4, _last_update_end())
+        return {"rule": rule, "text": repeat.describe(rule), "next": [t.timestamp() for t in nxt]}
+
+    @app.get("/api/index/repeat")
+    async def repeat_get():
+        return _repeat_view(await _repeat_rule())
+
+    @app.post("/api/index/repeat")
+    async def repeat_set(body: dict):
+        try:
+            rule = repeat.normalize(body.get("rule"))
+        except repeat.RuleError as e:
+            raise HTTPException(400, str(e))
+        await _save_repeat(rule, "")
+        return _repeat_view(rule)
+
+    @app.post("/api/index/repeat/preview")
+    async def repeat_preview(body: dict):
+        try:
+            return _repeat_view(repeat.normalize(body.get("rule")))
+        except repeat.RuleError as e:
+            return {"error": str(e)}
 
     @app.get("/api/index/models")
     async def index_models(kind: str):

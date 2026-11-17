@@ -41,29 +41,26 @@
       <div class="icons" id="iconColors"></div>
       <div class="icons" id="iconFonts"></div>
     </div>
-    <div class="pane" id="pane-snapshot">
-      <h2>This Mac's index</h2>
-      <div class="card" id="snapInfo">…</div>
-      <div id="jobsBox"></div>
-      <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap">
-        <button class="btn primary" id="btnUpdate" data-cmd="snapshot.update"><i data-i="refresh"></i>Update snapshot</button>
-        <button class="btn" id="btnExport" data-cmd="snapshot.take"><i data-i="export"></i>Take snapshot</button>
-        <button class="btn" data-cmd="snapshot.export" data-tip="Choose where the snapshot file goes"><i data-i="folder"></i>To another folder…</button>
-        <button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>
-        <button class="btn danger" id="btnCancel" onclick="cancelJob()" style="display:none"><i data-i="x"></i>Cancel</button>
-      </div>
-      <div id="job"></div>
-      <h2>Snapshot files</h2><div id="snapFiles" class="muted">…</div>
-      <h2>History</h2><div id="hist" class="muted">…</div>
-      <pre id="runlog" style="display:none;max-height:320px;overflow:auto"></pre>
-    </div>
     <div class="pane" id="pane-index">
-      <p class="muted" style="margin:14px 0 8px">How your library and notes are indexed. Settings marked “rebuild” only affect existing passages after a full rebuild.</p>
+      <!-- the index: its version, Update, Repeat; Details and History open under it -->
+      <div class="card idxcard">
+        <div class="idxhead">
+          <div id="snapInfo" style="flex:1;min-width:0">…</div>
+          <button class="btn primary" id="btnUpdate" data-cmd="snapshot.update"><i data-i="refresh"></i>Update index</button>
+          <button class="btn danger" id="btnCancel" onclick="cancelJob()" hidden><i data-i="x"></i>Cancel</button>
+          <button class="btn ib" id="btnRepeat" onclick="toggleRepeat()" aria-label="Repeat" title="Repeat"><i data-i="repeat"></i></button>
+        </div>
+        <div id="repeatPop" class="rppop" hidden></div>
+        <div id="job"></div>
+        <div id="jobsBox"></div>
+        <div id="idxDetails" hidden><div id="idxDetailsBody"></div>
+          <button class="btn" style="margin-top:8px" onclick="loadIndexStatus()"><i data-i="pulse"></i>Every item's status</button>
+          <span class="muted" style="font-size:12px">Reads the whole index: a few minutes on a large library.</span>
+          <pre id="istatus" style="display:none"></pre></div>
+        <div id="idxHistory" hidden><div id="hist" class="muted">…</div>
+          <pre id="runlog" style="display:none;max-height:320px;overflow:auto"></pre></div>
+      </div>
       <div id="slist"></div>
-      <h2>Detailed status</h2>
-      <button class="btn" onclick="loadIndexStatus()"><i data-i="pulse"></i>Show detailed status</button>
-      <div class="note">Opens the whole index: can take a few minutes on a large library. The app stays usable meanwhile.</div>
-      <pre id="istatus" style="display:none"></pre>
     </div>
     <div class="pane" id="pane-activity">
       <p class="muted" style="margin:14px 0 8px">Everything Ibid. has told you and done, newest first; kept for two weeks. Problem reports include it.</p>

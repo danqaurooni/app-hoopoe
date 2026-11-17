@@ -33,7 +33,7 @@ _DELETED = re.compile(r"Deleted (\d+) items")
 
 
 # What a running task is called while it runs (the status bar, its progress notices): "Updating snapshot".
-DOING = {"update": "Updating snapshot", "export": "Taking snapshot", "import": "Importing snapshot"}
+DOING = {"update": "Updating the index", "export": "Exporting a snapshot", "import": "Importing a snapshot"}
 
 
 class Maintenance:
@@ -383,7 +383,7 @@ class Maintenance:
             problems = self.health()
             self._set("health", "warning" if problems else "done", "; ".join(problems) or "All good",
                       problems=len(problems))
-        return self._start("update", "Update snapshot", STAGES, run)
+        return self._start("update", "Update index", STAGES, run)
 
     def health(self) -> list[str]:
         problems = []
@@ -432,7 +432,7 @@ class Maintenance:
             stop.set()
             if rc != 0 and self._stage("export")["status"] != "failed":
                 self._set("export", "failed", self.job["lines"][-1] if self.job["lines"] else f"exit {rc}")
-        return self._start("export", "Take snapshot", [("export", "Write the snapshot file")], run)
+        return self._start("export", "Export snapshot", [("export", "Write the snapshot file")], run)
 
     def start_import(self, file: str, force: bool) -> dict:
         def run():

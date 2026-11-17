@@ -136,6 +136,7 @@ class ResearchRun:
         self.notes: dict = {}
         self.notes_on = False
         self.vault_name = ""
+        self.vaults: list[str] = []   # the vaults whose notes are included; with several, a note is "Vault:path"
         self.readers: dict = {}  # name -> callable, for attached conversations and files
         self.no_library = False
         self.notes_only = False
@@ -167,19 +168,23 @@ class ResearchRun:
         self.searches += 1
         q = str(args.get("query", "")).strip()
         hits, problems = [], []
+        several = len(self.vaults) > 1
+        pid = lambda v, p: f"{v}:{p}" if several and v else p   # noqa: E731
         if self.library.notes_dir():  # by meaning, from the notes index
             try:
-                hits = await asyncio.to_thread(self.library.notes_search, q, 8)
+                hits = [dict(h, path=pid(h.get("vault") or self.vault_name, h["path"]))
+                        for h in await asyncio.to_thread(self.library.notes_search, q, 8)]
             except LibraryError as e:
                 problems.append(str(e))
-        if vault.cli():  # by words, from Obsidian itself
-            try:
-                have = {h["path"] for h in hits}
-                for h in await asyncio.to_thread(vault.search, q, self.vault_name, 8):
-                    if h["path"] not in have:
-                        hits.append({"path": h["path"], "title": h["title"], "heading": "", "text": h["text"]})
-            except vault.VaultError as e:
-                problems.append(str(e))
+        if vault.cli():  # by words, from Obsidian itself, in each vault
+            have = {h["path"] for h in hits}
+            for v in self.vaults or [self.vault_name]:
+                try:
+                    for h in await asyncio.to_thread(vault.search, q, v, 8):
+                        if pid(v, h["path"]) not in have:
+                            hits.append({"path": pid(v, h["path"]), "title": h["title"], "heading": "", "text": h["text"]})
+                except vault.VaultError as e:
+                    problems.append(str(e))
         if not hits and problems:
             return self._err("; ".join(problems))
         self._note("notes", query=q, results=len(hits))
@@ -197,8 +202,12 @@ class ResearchRun:
         if not self.notes_on:
             return self._err("The researcher's notes are not included in this conversation.")
         path = str(args.get("path", "")).strip()
+        where, rel = self.vault_name, path
+        head, _, tail = path.partition(":")   # "Vault:path/in/vault.md" when notes come from several vaults
+        if tail and head in self.vaults:
+            where, rel = head, tail
         try:
-            body = await asyncio.to_thread(vault.read, path, self.vault_name)
+            body = await asyncio.to_thread(vault.read, rel, where)
         except vault.VaultError as e:
             return self._err(str(e))
         self._note("note", path=path)
@@ -440,6 +449,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
         run.voice_keys = set(run.voice_items)
         run.search_budget += max(2, budget["searches"] // 2)  # room to consult the author's own works
     run.vault_name = settings.get("vault_name") or ""
+    run.vaults = [v for v in (settings.get("vaults") or []) if v]
     run.notes_on = bool(notes and (library.notes_dir() or vault.cli()))
     run.notes_only = notes_only and run.notes_on
     run.readers = readers or {}

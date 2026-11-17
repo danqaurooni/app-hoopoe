@@ -278,6 +278,38 @@ def index_tool(args: list[str]) -> int:
     os.execve(tool, [tool, *args], {**os.environ, "CQ_PROG": "ibid"})
 
 
+def repeat_check(settings: Settings) -> int:
+    """Run by the LaunchAgent every 10 minutes and at login: start an index update if the Repeat rule says one is due."""
+    from . import repeat
+    from datetime import datetime
+    rule = settings.get("repeat") or {"kind": "never"}
+    hist = Path(settings["data_dir"]) / "maintenance" / "history.jsonl"
+    last = None
+    try:
+        for line in hist.read_text(encoding="utf-8").splitlines():
+            r = json.loads(line)
+            if r.get("kind") == "update" and r.get("finished"):
+                last = datetime.fromtimestamp(r["finished"])
+    except (OSError, ValueError):
+        pass
+    running = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|corpus-query index (update|scheduled)"],
+                             capture_output=True).returncode == 0
+
+    def start() -> str:
+        via = repeat.start_via_server()
+        if via:
+            return via
+        tool = settings.tool_path("corpus_query")
+        subprocess.Popen([tool, "index", "scheduled"], env={**os.environ, "CQ_PROG": "ibid", "CQ_ASSUME_YES": "1"},
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return "started by itself (Ibid. isn't running)"
+
+    msg = repeat.check(rule, last, running, start)
+    if msg not in ("never", "not due"):
+        print(f"{datetime.now():%Y-%m-%d %H:%M} {msg}")
+    return 0
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in INDEX_COMMANDS:
@@ -298,6 +330,7 @@ def main(argv=None) -> int:
     a.add_argument("--scope", default="context", choices=["context", "library", "web"])
     a.add_argument("--length", default="paragraph", choices=["sentence", "paragraph", "multi"])
     sub.add_parser("rebuild-cache", help="rebuild the local database from the synced records")
+    sub.add_parser("repeat-check", help=argparse.SUPPRESS)   # run by the Repeat LaunchAgent
     u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
     u.add_argument("--app-only", action="store_true", help="only download and install the Mac app")
@@ -310,6 +343,8 @@ def main(argv=None) -> int:
     elif args.cmd == "ask":
         return asyncio.run(ask(settings, args.context, args.question, args.depth, args.language,
                                "workspace" if args.scope == "context" else args.scope, args.length))
+    elif args.cmd == "repeat-check":
+        return repeat_check(settings)
     elif args.cmd == "update":
         return update(app=not args.server_only, server=not args.app_only)
     elif args.cmd == "rebuild-cache":

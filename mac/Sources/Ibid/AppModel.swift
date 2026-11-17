@@ -576,7 +576,7 @@ final class AppModel {
             if screen == .web("voice&id=\(id)") { leavePage(to: .configure("voices")) }
         }
     }
-    func showSettings(_ tab: String = "appearance") { settingsTab = tab }
+    func showSettings(_ tab: String = "appearance") { settingsTab = tab == "snapshot" ? "index" : tab }   // Snapshots is a tab of Index
     func showFeedback(new: Bool) {
         feedbackPage = new ? "feedback&new=\(UUID().uuidString.prefix(6))" : "feedback"
     }

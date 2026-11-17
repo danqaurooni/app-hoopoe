@@ -39,6 +39,7 @@ const P = {
   monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
   sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/>',
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+  repeat: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
 };
 function icon(name, size = 16) {
   return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.command}</svg>`;
@@ -191,9 +192,8 @@ function registerCommands() {
   cmd("sources.open", "Sources: search, add, remove, open", "books", "⌘R", () => openPalette(sourcesProvider()),
     {when: () => S.pickFor === "sheet" || (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
   cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
-  cmd("snapshot.update", "Update snapshot (OCR, index, notes)", "refresh", "", () => startUpdate());
-  cmd("snapshot.take", "Take snapshot", "export", "", () => takeSnapshot());
-  cmd("snapshot.export", "Take snapshot to another folder…", "export", "", () => exportSnap());
+  cmd("snapshot.update", "Update index (OCR, references, notes)", "refresh", "", () => startUpdate());
+  cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
 }
 document.addEventListener("keydown", e => {
@@ -791,10 +791,10 @@ function showNothing() { showView(null); tell("close"); }
 function showSettings(tab) {
   if (S.embedKind !== "settings" && S.embedKind !== "feedback") { tell("settings:" + (tab || "appearance")); return; }
   showView("settings"); renderSwatches();
+  if (tab === "snapshot") { tab = "index"; S.idxTab = "Snapshots"; }   // Snapshot is a tab of Index now
   const t = S.settingsTab = tab || S.settingsTab || "appearance";
   document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + t));
-  if (t === "index") loadIndexSettings();
-  if (t === "snapshot") loadMaintenance();
+  if (t === "index") { loadIndexSettings(); loadMaintenance(); loadRepeat(); }
   if (t === "feedback") loadFeedback();
   if (t === "activity") loadActivity();
 }
@@ -804,49 +804,46 @@ async function loadIndexSettings() {
   $("slist").innerHTML = `<p class="muted">Reading…</p>`;
   try {
     const d = await api("/api/index/settings");
-    // Tabs: what is indexed, the vault, OCR, and when it runs. Each setting is a card.
-    const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "WHOLE_TEXT", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Search", ["RERANK", "RERANK_MODEL"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
-                    ["OCR", ["OCR_ENABLED", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR"]], ["Schedule", ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_AT_LOGIN"]]];
-    const DESC = {
-      PDF_DIR: "Where Zotero keeps the PDFs to index.", EMBED_MODEL: "The Ollama model that turns passages into meaning for search: those on this Mac first, then Ollama's library (looked up each time this pane opens). Changing it means rebuilding the index.",
-      COVERAGE: "How much of each PDF is indexed.",
-      RERANK: "The index finds 40–100 passages close in meaning to the question; the reranker then reads each beside the question and keeps the ones that best answer it. Better results, a second or two slower. Runs on this Mac; the first time, it downloads the model.",
-      RERANK_MODEL: "Hugging Face's rerankers, most downloaded first (looked up each time this pane opens). The default, Qwen/Qwen3-Reranker-4B, is about 8 GB to download and in memory; its 0.6B sibling is about 1.2 GB, faster and less sharp.",
-      WHOLE_TEXT: "Zotero stops extracting a file's text at its own limit (Settings → Search: 500,000 characters, about 200 pages, unless you changed it). The index uses Zotero's text for EPUBs and PDFs it can't read itself, so long books stopped partway. On: Ibid. reads the whole file instead. Books already cut short are read again at the next update.", PDF_MAX_PAGES: "Longer PDFs are indexed up to this many pages.", MAX_CHUNKS: "The most passages kept per item.",
-      NOTES_ENABLED: "Index your notes so answers can find them by meaning, not only by words.",
-      VAULT_DIR: "Set from the vault chosen above, as Obsidian reports it. The notes index reads the notes from here.",
-      NOTES_EXCLUDE: "Vault folders the notes index skips.",
-      OCR_ENABLED: "Read the text of scanned PDFs.", OCR_LANGS: "The languages OCR reads, e.g. eng+fra+fas.",
-      BACKUP_ENABLED: "Keep a copy of each PDF before OCR changes it.", BACKUP_DIR: "Where those copies go.",
-      SCHEDULE: "How often the index updates itself.", RUN_WEEKDAY: "The day of a weekly update.", RUN_HOUR: "The hour it runs.", RUN_AT_LOGIN: "Also update when you log in.",
+    const by = Object.fromEntries((d.settings || []).map(x => [x.key, x]));
+    const val = k => (by[k] || {}).value ?? "";
+    const rb = k => (by[k] || {}).needs_rebuild ? ' <span class="muted">(rebuild)</span>' : "";
+    // A checkbox; what depends on it sits under it, shown only while it's ticked.
+    const check = (k, label, desc, under = "") => `<label class="check"><input type="checkbox" id="set-${k}" data-yn data-reveals="${under ? "under-" + k : ""}" ${val(k) === "yes" ? "checked" : ""}> ${label}${rb(k)}</label>
+      ${desc ? `<div class="sdesc" style="margin-left:22px">${esc(desc)}</div>` : ""}${under ? `<div class="under" id="under-${k}" ${val(k) === "yes" ? "" : "hidden"}>${under}</div>` : ""}`;
+    const pathField = (k, pick = true) => `<div style="display:flex;gap:6px;min-width:0;align-items:flex-start;margin-top:6px"><textarea class="f path" id="set-${k}" readonly rows="1">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${icon("folder", 14)}Choose…</button>` : ""}</div>`;
+    const text = (k, ph = "") => `<input class="f" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" style="margin-top:6px">`;
+    const model = (k, kind, ph) => `<select class="f" id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}" style="margin-top:6px"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select>
+        <input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden style="margin-top:6px"><div class="sdesc" id="set-${k}-note"></div>`;
+    const TABS = {
+      Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero</label><div class="sdesc">The folder where Zotero keeps your PDFs and EPUBs.</div>${pathField("PDF_DIR")}
+          <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Ibid. reads the whole file instead.")}</div></div>
+        <div class="scard"><label>Notes · Obsidian</label><div class="sdesc">Tick the vaults to index. None ticked: notes aren't indexed. Obsidian must be running, with its command line on (Settings → General).</div>
+          <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
+          <div class="sdesc" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div>`,
+      Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")}</label><div class="sdesc">Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the index.</div>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
+        <div class="scard">${check("RERANK", "<b>Rerank search results</b>", "A second model rereads the 40–100 passages found beside the question and keeps the best. A second or two slower; runs on this Mac.",
+          model("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3") + '<div class="sdesc" id="rerankState"></div>')}</div>
+        <div class="scard">${check("OCR_ENABLED", "<b>Read the text of scanned PDFs (OCR)</b>", "On one Mac only.",
+          `<div class="sdesc" id="ocrCounts">${esc(S.ocrCounts || "")}</div><div class="sdesc">Languages, joined by + (Tesseract's codes)</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>`,
+      Snapshots: `<div class="sdesc" style="margin:0 0 10px">The whole index in one file: a backup, or the index for another Mac.</div>
+        <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button></div>
+        <div id="snapFiles" class="muted">…</div>`,
     };
-    const groupOf = k => (GROUPS.find(g => g[1].includes(k)) || ["Other"])[0];
-    const names = [...GROUPS.map(g => g[0]), ...(d.available && d.settings.some(x => groupOf(x.key) === "Other") ? ["Other"] : [])];
+    const names = Object.keys(TABS);
     S.idxTab = names.includes(S.idxTab) ? S.idxTab : names[0];
-    const yesNo = s => s.kind === "choice" && s.options && s.options.length === 2 && s.options.includes("yes") && s.options.includes("no");
-    const card = s => {
-      // A yes/no setting is a checkbox: the box and its name on one line, the explanation under it.
-      if (yesNo(s)) return `<div class="scard"><label class="check"><input type="checkbox" id="set-${s.key}" data-yn ${s.value === "yes" ? "checked" : ""}> ${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}${s.key === "RERANK" ? '<div class="sdesc" id="rerankState"></div>' : ""}</div>`;
-      // A model: a dropdown filled from Ollama's or Hugging Face's list each time the pane opens, with "Other…" for a
-      // name typed by hand.
-      if (s.kind === "model") return `<div class="scard"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}
-        <select class="f" id="set-${s.key}" data-models="${s.key === "EMBED_MODEL" ? "embed" : "rerank"}" data-cur="${esc(s.value)}"><option value="${esc(s.value)}" selected>${esc(s.value)}</option><option value="" disabled>Looking up the models…</option></select>
-        <input class="f" id="set-${s.key}-other" placeholder="${s.key === "EMBED_MODEL" ? "An Ollama model name, e.g. bge-m3" : "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3"}" hidden style="margin-top:6px">
-        <div class="sdesc" id="set-${s.key}-note"></div></div>`;
-      const input = s.options && s.kind === "choice"
-        ? `<select class="f" id="set-${s.key}">${s.options.map(o => `<option ${o === s.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
-        : `<input class="f" id="set-${s.key}" value="${esc(s.value)}" ${s.options ? `list="opts-${s.key}"` : ""}>${s.options ? `<datalist id="opts-${s.key}">${s.options.map(o => `<option>${o}</option>`).join("")}</datalist>` : ""}`;
-      const pathBox = `<textarea class="f path" id="set-${s.key}" readonly rows="1">${esc(s.value)}</textarea>`;
-      const field = s.key === "VAULT_DIR" ? pathBox
-        : s.kind === "path" ? `<div style="display:flex;gap:6px;min-width:0;align-items:flex-start">${pathBox}<button class="btn" type="button" onclick="pickInto('set-${s.key}', 'folder')">${icon("folder", 14)}Choose…</button></div>` : input;
-      return `<div class="scard"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}${field}</div>`;
-    };
-    const vaultCard = `<div class="scard"><label for="vaultPick">Obsidian vault</label><div class="sdesc">Ibid. reaches your notes through Obsidian's command line, so Obsidian must be running. Turn the command line on in Obsidian: Settings → General → Command line interface.</div><select class="f" id="vaultPick" disabled><option>Asking Obsidian…</option></select></div>`;
     $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` :
       `<div class="itabs" role="tablist">${names.map(n => `<button role="tab" class="itab" aria-selected="${n === S.idxTab}" data-g="${n}">${esc(n)}</button>`).join("")}</div>` +
-      names.map(n => `<div class="igroup" data-g="${n}" ${n === S.idxTab ? "" : "hidden"}>${n === "Vault" ? vaultCard : ""}${d.settings.filter(x => groupOf(x.key) === n).map(card).join("")}</div>`).join("")
-      + `<div style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
-    const showTab = n => { S.idxTab = n; document.querySelectorAll("#slist .itab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === n))); document.querySelectorAll("#slist .igroup").forEach(g => g.hidden = g.dataset.g !== n); fitPaths($("slist")); };
+      names.map(n => `<div class="igroup" data-g="${n}" ${n === S.idxTab ? "" : "hidden"}>${TABS[n]}</div>`).join("")
+      + `<div id="idxSaveRow" style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
+    if (!d.available) return;
+    iconize($("slist"));
+    const showTab = n => {
+      S.idxTab = n;
+      document.querySelectorAll("#slist .itab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === n)));
+      document.querySelectorAll("#slist .igroup").forEach(g => g.hidden = g.dataset.g !== n);
+      $("idxSaveRow").hidden = n === "Snapshots";
+      fitPaths($("slist"));
+    };
     document.querySelectorAll("#slist .itab").forEach(b => {
       b.onclick = () => showTab(b.dataset.g);
       b.onkeydown = e => {  // ←→ move between the tabs
@@ -855,31 +852,37 @@ async function loadIndexSettings() {
         bs[j].focus(); showTab(bs[j].dataset.g); e.preventDefault();
       };
     });
-    if (d.available) loadVaults();
-    S.idxOrig = Object.fromEntries((d.settings || []).map(s => [s.key, s.value ?? ""])); S.idxRb = Object.fromEntries((d.settings || []).map(s => [s.key, s.needs_rebuild]));
+    showTab(S.idxTab);
+    // Ticking a box shows what depends on it.
+    document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { $(c.dataset.reveals).hidden = !c.checked; fitPaths($("slist")); }); });
+    S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
+    S.idxRb = Object.fromEntries((d.settings || []).map(x => [x.key, x.needs_rebuild]));
     $("slist").oninput = $("slist").onchange = idxDirty;
     fitPaths($("slist"));
     document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
-    rerankState();
+    loadVaults(); rerankState();
+    if (S.snapFiles) renderSnapFiles(S.snapFiles);
+    setButtonsBusy();
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
-/* the vault: chosen among those Obsidian knows (through its command line) */
+/* the vaults whose notes are indexed: a box for each vault Obsidian knows; ticking saves at once */
 async function loadVaults() {
-  const sel = $("vaultPick"); if (!sel) return;
-  try {
-    const v = await api("/api/vaults", {quiet: true});
-    if (!v.cli) { sel.innerHTML = `<option>Obsidian's command line is off</option>`; return; }
-    if (v.error) { sel.innerHTML = `<option>${esc(v.error)}</option>`; return; }
-    sel.innerHTML = `<option value="">Obsidian's active vault</option>` + v.vaults.map(n => `<option ${n === v.selected ? "selected" : ""}>${esc(n)}</option>`).join("");
-    sel.disabled = false;
-    sel.onchange = async () => {
-      try {
-        const r = await api("/api/vaults/select", {method: "POST", body: JSON.stringify({name: sel.value})});
-        ok(r.path ? `Vault: ${sel.value || "the active one"} (${r.path}).` : `Vault: ${sel.value || "the active one"}.`, true);
-        if (r.path && $("set-VAULT_DIR")) { $("set-VAULT_DIR").value = r.path; S.idxOrig.VAULT_DIR = r.path; }
-      } catch (e) { errN(e.message); }
-    };
-  } catch (e) { sel.innerHTML = `<option>${esc(e.message)}</option>`; }
+  const box = $("vaultList"); if (!box) return;
+  let v; try { v = await api("/api/vaults", {quiet: true}); } catch (e) { box.textContent = e.message; return; }
+  if (!v.cli) { box.textContent = "Obsidian's command line is off: turn it on in Obsidian, Settings → General → Command line interface."; return; }
+  if (v.error) { box.textContent = v.error; return; }
+  if (!v.vaults.length) { box.textContent = "Obsidian knows no vault."; return; }
+  const chosen = new Set(v.chosen || []);
+  box.classList.remove("muted");
+  box.innerHTML = v.vaults.map((n, i) => `<label class="check" style="margin:4px 0"><input type="checkbox" data-vault="${esc(n)}" ${chosen.has(n) ? "checked" : ""}> ${esc(n)}</label>`).join("");
+  box.onchange = async e => {
+    e.stopPropagation();   // not an unsaved setting: saved now
+    const names = [...box.querySelectorAll("input[data-vault]")].filter(c => c.checked).map(c => c.dataset.vault);
+    try {
+      await api("/api/vaults/select", {method: "POST", body: JSON.stringify({names})});
+      ok(names.length ? `Notes indexed from ${names.join(", ")}: at the next update.` : "Notes won't be indexed.", true);
+    } catch (x) { errN(x.message); loadVaults(); }
+  };
 }
 async function loadIndexStatus() {
   const pre = $("istatus"); pre.style.display = ""; pre.textContent = "Reading the whole index… (the rest of the app keeps working)";
@@ -953,47 +956,64 @@ async function loadMaintenance() {
   let d; try { d = await api("/api/maintenance"); } catch (e) { $("snapInfo").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
   const running = d.job && !d.job.finished;
   S.jobRunning = !!running;
+  S.idxBusy = !!(running || (d.snapshot && d.snapshot.busy));
+  S.snapFiles = d.files;
+  S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.` : "";
+  if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
-  ["btnUpdate", "btnExport", "btnImport"].forEach(id => $(id).disabled = running || (d.snapshot && d.snapshot.busy));
-  $("btnCancel").style.display = running ? "" : "none";
+  setButtonsBusy();
+  $("btnCancel").hidden = !running;
   const stamping = d.snapshot && d.snapshot.stamping;
-  if (S.screen === "settings" && S.settingsTab === "snapshot" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
+  if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
+/* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
+function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
 function renderSnapInfo(s) {
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
   const i = s.index || {};
-  setHTML("snapInfo", (i.id ? `<div class="big">Index of ${verTag(i.id)}</div><div class="muted" style="margin-bottom:8px">Made on ${esc(i.host)}</div>
-    <div class="kv"><div>Items in the index</div><div>${i.items ?? "?"}</div><div>Passages</div><div>${i.passages ?? "?"}</div>
+  const rc = s.read_copy && s.read_copy.id;
+  const links = `<a class="lnk" onclick="toggleIdx('idxDetails')">Details…</a> · <a class="lnk" onclick="toggleIdx('idxHistory')">History…</a>`;
+  const rep = `<span id="repeatText">${esc(S.repeatText || "")}</span>`;
+  setHTML("snapInfo", i.id
+    ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
+       <div class="muted">${i.items ?? "?"} items · ${i.passages ?? "?"} passages · ${rep} · ${links}</div>
+       ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
+    : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
+    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one. · ${links}</div>`);
+  // Details: the index in figures; the whole per-item status on request (it reads the whole index).
+  setHTML("idxDetailsBody", `<div class="kv">
+      <div>Made on</div><div>${esc(i.host || "?")}</div>
       <div>Text extraction failed</div><div>${i.failed ?? "?"} item(s)</div>
-      <div>OCR on this Mac</div><div>${s.ocr.enabled ? `on · ${s.ocr.done} PDFs OCR'd, ${s.ocr.failed} failed` : "off (the other Mac OCRs)"}</div>
-      <div>Obsidian notes</div><div>${i.notes ? `${i.notes.notes ?? "?"} notes, ${i.notes.passages ?? "?"} passages` : "not indexed (Settings → Index)"}</div>
-      <div>Embedding · coverage</div><div>${esc(i.embedding_model)} · ${esc(i.coverage)}</div>
-      <div>Copy Ibid. searches</div><div>${s.read_copy && s.read_copy.id ? (s.read_copy.id === i.id ? "this version" : verTag(s.read_copy.id) + ' <span class="err">(older than the index)</span>') : '<span class="err">none yet: searches use the live index</span>'}</div></div>`
-    : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute; then Ibid. searches its own copy.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update snapshot gives it one.</div>`));
+      <div>OCR on this Mac</div><div>${s.ocr && s.ocr.enabled ? `on · ${s.ocr.done} PDFs read, ${s.ocr.failed} failed` : "off (another Mac does it)"}</div>
+      <div>Obsidian notes</div><div>${i.notes ? `${i.notes.notes ?? "?"} notes, ${i.notes.passages ?? "?"} passages` : "not indexed"}</div>
+      <div>Embedding model</div><div>${esc(i.embedding_model || "?")}</div></div>`);
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
+/* Details… and History… open under the index card (a second click closes them). */
+function toggleIdx(id) { const el = $(id); el.hidden = !el.hidden; }
 /* the .cqsnap files in the folder "Take snapshot" writes to, each with Show in Finder; and how the last attempt went */
 function renderSnapFiles(f) {
-  const box = $("snapFiles"); if (!f) { box.textContent = ""; return; }
+  const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
   const reveal = p => `<button class="btn" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("folder", 13)}Show in Finder</button>`;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
   if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Last snapshot: <code class="path">${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
-    : `<div>No snapshot taken yet. <b>Take snapshot</b> asks where to put it the first time.</div>`;
+    : `<div>No snapshot yet. <b>Export…</b> asks where to put it.</div>`;
   else {
     html = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Folder: <code class="path">${esc(f.folder)}</code></span>${f.exists ? reveal(f.folder) : '<span class="err">(not found: on a drive that isn\'t connected?)</span>'}</div>`;
     html += f.files.length ? f.files.map(x => `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)">
-        <span class="path" style="flex:1;min-width:0">${esc(x.name.replace(/\.partial$/, ""))}</span>
+        <span style="flex:1;min-width:0" title="${esc(x.name)}">${esc(snapName(x.name))}</span>
         <span class="muted">${x.partial ? '<span class="err">unfinished</span> · ' : ""}${mb(x.bytes)} · ${esc(fmtFull(x.modified))}</span>${reveal(x.path)}</div>`).join("")
       : `<div style="margin-top:6px">No snapshot file in this folder.</div>`;
   }
   if (f.last && f.last.result !== "ok") {
     const why = f.last.detail ? `: ${esc(f.last.detail)}` : "";
-    html += `<div class="err" style="margin-top:8px">The last Take snapshot ${f.last.result === "cancelled" ? "was cancelled" : "didn't finish"} (${esc(fmtFull(f.last.finished))})${why}.</div>`;
+    html += `<div class="err" style="margin-top:8px">The last export ${f.last.result === "cancelled" ? "was cancelled" : "didn't finish"} (${esc(fmtFull(f.last.finished))})${why}.</div>`;
   }
   setHTML(box, html);
 }
+/* "ibid-20261116-163332-studio-mac.cqsnap" → "Index of Nov 16, 8:03 PM" */
+function snapName(n) { const m = /(\d{8}-\d{6}[^.]*)/.exec(n); return m ? "Index of " + shortVer(m[1]) : n.replace(/\.partial$/, ""); }
 /* Finder, from the Mac app (a page can't open it itself) */
 function revealPath(p) { if (!tell("reveal:" + p)) notice(p, {level: "info", force: true}); }
 /* A file or folder chosen in a Mac open panel (shown by the app over this window, so only the panel closes on Cancel). */
@@ -1081,7 +1101,7 @@ async function openRunLog(id) {
   } catch (e) { pre.textContent = e.message; }
 }
 async function startUpdate() {
-  try { await api("/api/maintenance/update", {method: "POST", quiet: true}); if (S.settingsTab === "snapshot") loadMaintenance(); watchJob(); }
+  try { await api("/api/maintenance/update", {method: "POST", quiet: true}); if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
 /* While a task runs, the Snapshot pane follows it. Its progress and its milestones (every 10%, each step done) are
@@ -1092,8 +1112,8 @@ async function watchJob() {
   while (true) {
     let d; try { d = await api("/api/maintenance/job", {quiet: true}); } catch (e) { break; }
     const j = d.job; if (!j) break;
-    if (S.screen === "settings" && S.settingsTab === "snapshot") renderJob(j);
-    if (j.finished) { if (S.settingsTab === "snapshot") loadMaintenance(); break; }
+    if (S.screen === "settings" && S.settingsTab === "index") renderJob(j);
+    if (j.finished) { if (S.settingsTab === "index") loadMaintenance(); break; }
     await new Promise(r => setTimeout(r, 1000));
   }
   watching = false;
@@ -1102,26 +1122,21 @@ async function cancelJob() {
   if (!confirm("Stop the running task?\n\nAn interrupted index update resumes where it stopped next time.")) return;
   try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Cancelling…", {level: "warn"}); } catch (e) { errN(e.message); }
 }
-async function pickPath(kind, ask) {
-  // In the Mac app: its own open panel, attached to this window.
+async function pickPath(kind, ask, start = "") {
+  // In the Mac app: its own open panel, attached to this window (starting in `start` when given).
   const id = Math.random().toString(36).slice(2);
   const p = new Promise(r => { S.picks[id] = r; });
-  if (tell(`pick:${kind}:${id}`)) return p;
+  if (tell(`pick:${kind}:${id}` + (start ? ":" + start : ""))) return p;
   delete S.picks[id];
   try { return (await api("/api/pick", {method: "POST", body: JSON.stringify({kind})})).path; }
   catch (e) { if (e.status === 501) return prompt(ask); errN(e.message); return null; }
 }
-async function takeSnapshot() {
-  if (!S.prefs.snapshot_dir) return exportSnap();
-  return exportSnap(S.prefs.snapshot_dir);
-}
-async function exportSnap(dest) {
-  if (!dest) {
-    dest = await pickPath("folder", "Folder to write the snapshot to (full path):"); if (!dest) return;
-    S.prefs.snapshot_dir = dest;
-    api("/api/ui", {method: "POST", body: JSON.stringify({key: "snapshot_dir", value: dest}), quiet: true}).catch(() => {});
-  }
-  try { await api("/api/snapshot/export", {method: "POST", body: JSON.stringify({path: dest}), quiet: true}); watchJob(); if (S.settingsTab === "snapshot") loadMaintenance();
+/* Export…: the folder is asked each time, starting where the last export went. */
+async function exportSnap() {
+  const dest = await pickPath("folder", "Folder to write the snapshot to (full path):", S.prefs.snapshot_dir || ""); if (!dest) return;
+  S.prefs.snapshot_dir = dest;
+  api("/api/ui", {method: "POST", body: JSON.stringify({key: "snapshot_dir", value: dest}), quiet: true}).catch(() => {});
+  try { await api("/api/snapshot/export", {method: "POST", body: JSON.stringify({path: dest}), quiet: true}); watchJob(); if (S.settingsTab === "index") loadMaintenance();
     } catch (e) { errN(e.message); }
 }
 async function importSnap() {
@@ -1135,7 +1150,7 @@ async function importSnap() {
   if (info.relation === "older") { if (!confirm(`Install an older snapshot?\n\nThis snapshot is older than this Mac's index.\n\n${what}\n\nInstalling it replaces the newer index, which is kept for rollback.`)) return; force = true; }
   else if (info.relation === "same") { if (!confirm(`Reinstall this snapshot?\n\nThis Mac already has this version.\n\n${what}`)) return; force = true; }
   else if (!confirm(`Install this snapshot?\n\n${what}\n\nThis Mac's current index is kept for rollback.`)) return;
-  try { await api("/api/snapshot/import", {method: "POST", body: JSON.stringify({path: file, force}), quiet: true}); watchJob(); if (S.settingsTab === "snapshot") loadMaintenance();
+  try { await api("/api/snapshot/import", {method: "POST", body: JSON.stringify({path: file, force}), quiet: true}); watchJob(); if (S.settingsTab === "index") loadMaintenance();
     } catch (e) { errN(e.message); }
 }
 
@@ -1218,3 +1233,107 @@ async function deleteFeedback() {
   S.embedReady = true;   // from here on, a sheet closing over nothing means "go back" in the Mac app
   requestAnimationFrame(() => document.body.classList.add("ready"));
 })();
+
+/* =====================================================================
+   Repeat: when the index updates itself, set like a repeating to-do in Things (the button right of Update index)
+   ===================================================================== */
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const NTHS = [[1, "first"], [2, "second"], [3, "third"], [4, "fourth"], [-1, "last"]];
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({1: "st", 2: "nd", 3: "rd"}[n % 10] || "th"));
+async function loadRepeat() {
+  try { showRepeatView(await api("/api/index/repeat", {quiet: true})); } catch (e) { /* the card says nothing then */ }
+}
+function showRepeatView(v) {
+  if (!v || v.error) return;
+  S.repeat = v.rule; S.repeatText = v.text;
+  if ($("repeatText")) $("repeatText").textContent = v.text;
+  $("btnRepeat").classList.toggle("on", v.rule.kind !== "never");
+  $("btnRepeat").title = "Repeat: " + v.text;
+  if (!$("repeatPop").hidden) renderRepeatNext(v.next, v.rule);
+}
+function toggleRepeat() {
+  const pop = $("repeatPop");
+  pop.hidden = !pop.hidden;
+  if (!pop.hidden) { renderRepeat(S.repeat || {kind: "never"}); pop.querySelector("select").focus(); }
+}
+const opt = (v, label, cur) => `<option value="${v}" ${String(v) === String(cur) ? "selected" : ""}>${label}</option>`;
+/* The editor for one rule: only the fields its kind needs. Every change saves (after a moment) and shows the next dates. */
+function renderRepeat(r) {
+  const k = r.kind || "never", every = r.every || 1, t = r.time || "03:00";
+  const num = `<input class="f num" type="number" min="1" max="999" id="rpEvery" value="${every}">`;
+  const time = `at <input class="f" type="time" id="rpTime" value="${t}">`;
+  let line = "";
+  if (k === "daily") line = `Every ${num} ${every == 1 ? "day" : "days"} ${time}`;
+  if (k === "weekly") {
+    const days = r.days && r.days.length ? r.days : [0];
+    line = `Every ${num} ${every == 1 ? "week" : "weeks"} on ` + days.map((d, i) => `<select class="f rpDay">${WEEKDAYS.map((n, j) => opt(j, n, d)).join("")}</select>${days.length > 1 ? `<button class="btn ib" type="button" data-rmday="${i}" title="Remove this day">−</button>` : ""}`).join(" ")
+      + (days.length < 7 ? ` <button class="btn ib" type="button" id="rpAddDay" title="Add a day">+</button>` : "") + ` ${time}`;
+  }
+  if (k === "monthly") {
+    const on = r.on || {day: 1}, byWeekday = "weekday" in on;
+    const first = byWeekday ? NTHS.map(([n, l]) => opt(n, l, on.nth)).join("")
+      : [...Array(31)].map((_, i) => opt(i + 1, ordinal(i + 1), on.day)).join("") + opt(-1, "last", on.day);
+    line = `Every ${num} ${every == 1 ? "month" : "months"} on the <select class="f" id="rpFirst">${first}</select>
+      <select class="f" id="rpSecond">${opt("day", "day", byWeekday ? "" : "day")}${WEEKDAYS.map((n, j) => opt(j, n, byWeekday ? on.weekday : "")).join("")}</select> ${time}`;
+  }
+  if (k === "after") line = `${num} <select class="f" id="rpUnit">${["hours", "days", "weeks", "months"].map(u => opt(u, every == 1 ? u.slice(0, -1) : u, r.unit || "days")).join("")}</select> after the last update finished`;
+  $("repeatPop").innerHTML = `<div class="rprow"><span style="display:inline-flex">${icon("repeat", 16)}</span><b>Repeat</b>
+      <select class="f" id="rpKind">${[["never", "never"], ["daily", "daily"], ["weekly", "weekly"], ["monthly", "monthly"], ["after", "after completion"]].map(([v, l]) => opt(v, l, k)).join("")}</select></div>
+    ${k === "never" ? `<div class="sdesc">Only when you press Update index.</div>` : `<div class="rpbox"><div class="rpline">${line}</div><div class="rpline" id="rpNext"></div></div>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="rpLogin" ${r.login ? "checked" : ""}> Also when I log in</label>`}
+    <div class="sdesc err" id="rpErr"></div>`;
+  const pop = $("repeatPop");
+  pop.oninput = pop.onchange = e => { e.stopPropagation(); repeatChanged(e.target); };
+  pop.onclick = e => {
+    const rm = e.target.closest("[data-rmday]");
+    if (rm) { const d = readRepeat(); d.days.splice(+rm.dataset.rmday, 1); renderRepeat(d); saveRepeatSoon(d); }
+    if (e.target.closest("#rpAddDay")) { const d = readRepeat(); d.days.push([0, 1, 2, 3, 4, 5, 6].find(x => !d.days.includes(x))); renderRepeat(d); saveRepeatSoon(d); }
+  };
+  pop.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; $("btnRepeat").focus(); } };
+  previewRepeat(r);
+}
+/* the rule as the editor shows it now */
+function readRepeat() {
+  const k = $("rpKind").value, r = {kind: k};
+  if (k === "never") return r;
+  r.every = +($("rpEvery") && $("rpEvery").value) || 1;
+  r.login = !!($("rpLogin") && $("rpLogin").checked);
+  if ($("rpTime")) r.time = $("rpTime").value || "03:00";
+  // (Right after the kind changes, the fields are still the old kind's: what's missing takes its default.)
+  if (k === "weekly") { r.days = [...document.querySelectorAll("#repeatPop .rpDay")].map(x => +x.value); if (!r.days.length) r.days = [0]; }
+  if (k === "monthly") {
+    if ($("rpFirst") && $("rpSecond")) {
+      const a = $("rpFirst").value, b = $("rpSecond").value;
+      r.on = b === "day" ? {day: +a} : {nth: [1, 2, 3, 4, -1].includes(+a) ? +a : 1, weekday: +b};
+    } else r.on = {day: 1};
+  }
+  if (k === "after") r.unit = $("rpUnit") ? $("rpUnit").value : "days";
+  if (S.repeat && S.repeat.anchor) r.anchor = S.repeat.anchor;
+  return r;
+}
+function repeatChanged(target) {
+  let r = readRepeat();
+  // A new kind, or "day" ↔ a weekday in monthly, changes which fields there are: draw the editor again.
+  if (target.id === "rpKind") r = Object.assign({every: 1, time: "03:00", days: [0], login: !!(S.repeat && S.repeat.login)}, r, target.value === "after" ? {unit: "days", every: 1} : {});
+  if (target.id === "rpKind" || target.id === "rpSecond" || target.id === "rpEvery") {
+    const focus = target.id; renderRepeat(r); const el = $(focus); if (el) { el.focus(); if (focus === "rpEvery") el.select(); }
+  }
+  saveRepeatSoon(r);
+}
+let repeatT;
+function saveRepeatSoon(r) {
+  clearTimeout(repeatT);
+  repeatT = setTimeout(async () => {
+    try { const v = await api("/api/index/repeat", {method: "POST", body: JSON.stringify({rule: r}), quiet: true}); $("rpErr") && ($("rpErr").textContent = ""); showRepeatView(v); }
+    catch (e) { if ($("rpErr")) $("rpErr").textContent = e.message; }
+  }, 600);
+}
+async function previewRepeat(r) {
+  if (r.kind === "never") return;
+  try { const v = await api("/api/index/repeat/preview", {method: "POST", body: JSON.stringify({rule: r}), quiet: true}); if (!v.error) renderRepeatNext(v.next, r); } catch (e) {}
+}
+function renderRepeatNext(next, r) {
+  const el = $("rpNext"); if (!el) return;
+  const fmt = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", ...(r.kind === "after" ? {hour: "numeric", minute: "2-digit"} : {})});
+  el.innerHTML = next && next.length ? `Next: <span class="muted">${next.map(fmt).join(", ")}${r.kind === "after" ? "" : ", …"}</span>` : "";
+}
