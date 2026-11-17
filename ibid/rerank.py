@@ -17,7 +17,6 @@ import threading
 import time
 
 DEFAULT_MODEL = "Qwen/Qwen3-Reranker-4B"
-SUGGESTED = ["Qwen/Qwen3-Reranker-4B", "Qwen/Qwen3-Reranker-0.6B", "Qwen/Qwen3-Reranker-8B", "BAAI/bge-reranker-v2-m3"]
 INSTRUCTION = ("Given a research question, retrieve passages from scholarly books and articles that answer it, "
                "argue about it, or give evidence for it")
 MAX_TOKENS = 1024     # a passage is a few hundred tokens; longer inputs only cost time

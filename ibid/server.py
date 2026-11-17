@@ -29,20 +29,21 @@ from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
 from . import vault
 from .records import DEVICE, Store
-from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, SUGGESTED as RERANK_MODELS, Reranker
+from . import models as model_lists
+from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, Reranker
 
 STATIC = Path(__file__).parent / "static"
 
 INDEX_KEYS = {
     # key: (label, kind, options, needs_rebuild)
     "PDF_DIR": ("PDF folder", "path", None, False),
-    "EMBED_MODEL": ("Embedding model", "choice+", ["bge-m3", "nomic-embed-text"], True),
+    "EMBED_MODEL": ("Embedding model", "model", None, True),
     "COVERAGE": ("Coverage", "choice", ["whole", "first20", "custom"], True),
     "PDF_MAX_PAGES": ("Max pages per PDF (custom coverage)", "int", None, True),
     "MAX_CHUNKS": ("Max passages per item (custom coverage)", "int", None, True),
     "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
-    "RERANK_MODEL": ("Reranking model", "choice+", RERANK_MODELS, False),
+    "RERANK_MODEL": ("Reranking model", "model", None, False),
     "NOTES_ENABLED": ("Index my vault's notes", "choice", ["yes", "no"], False),
     "VAULT_DIR": ("Vault folder", "path", None, False),
     "NOTES_EXCLUDE": ("Vault folders to skip (comma-separated)", "text", None, False),
@@ -59,7 +60,7 @@ INDEX_KEYS = {
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
 # Settings in the Index pane that are Ibid.'s own (kept in its settings, not the index tool's index.conf).
 IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model"}
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "RERANK_MODEL": RERANK_DEFAULT, "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "RERANK_MODEL": RERANK_DEFAULT, "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
                   "COVERAGE": "whole", "SCHEDULE": "manual", "RUN_AT_LOGIN": "yes"}
 
 
@@ -1392,6 +1393,17 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
                              for k, (lbl, kind, opts, rb) in INDEX_KEYS.items()]}
+
+    @app.get("/api/index/models")
+    async def index_models(kind: str):
+        """The models to choose from, looked up now: Ollama's (embedding) or Hugging Face's (reranking)."""
+        if kind == "embed":
+            conf = Path.home() / ".config" / "corpus-query" / "index.conf"
+            cur = (await asyncio.to_thread(_read_shell_conf, conf, ["EMBED_MODEL"])).get("EMBED_MODEL", "") if conf.exists() else ""
+            return await asyncio.to_thread(model_lists.embedding_models, cur or "bge-m3")
+        if kind == "rerank":
+            return await asyncio.to_thread(model_lists.reranking_models, settings.get("rerank_model") or RERANK_DEFAULT, RERANK_DEFAULT)
+        raise HTTPException(400, "kind is embed or rerank.")
 
     @app.post("/api/index/settings")
     async def set_index_setting(body: IndexSetting):

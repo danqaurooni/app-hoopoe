@@ -270,6 +270,6 @@ label.check{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:poin
 
 /* A path or command is shown whole: it wraps (anywhere, as paths have no spaces) instead of being cut off */
 code.path,.path{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;font-size:12px;line-height:1.45}
-textarea.f.path{resize:none;overflow:hidden;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+textarea.f.path{resize:none;overflow:hidden;min-height:34px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 /* The running job's log keeps one height, so new lines don't move the page */
 pre.log{height:220px;max-height:none}

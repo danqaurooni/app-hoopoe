@@ -798,10 +798,10 @@ async function loadIndexSettings() {
     const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "WHOLE_TEXT", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Search", ["RERANK", "RERANK_MODEL"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
                     ["OCR", ["OCR_ENABLED", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR"]], ["Schedule", ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_AT_LOGIN"]]];
     const DESC = {
-      PDF_DIR: "Where Zotero keeps the PDFs to index.", EMBED_MODEL: "The Ollama model that turns passages into meaning for search.",
+      PDF_DIR: "Where Zotero keeps the PDFs to index.", EMBED_MODEL: "The Ollama model that turns passages into meaning for search: those on this Mac first, then Ollama's library (looked up each time this pane opens). Changing it means rebuilding the index.",
       COVERAGE: "How much of each PDF is indexed.",
       RERANK: "The index finds 40–100 passages close in meaning to the question; the reranker then reads each beside the question and keeps the ones that best answer it. Better results, a second or two slower. Runs on this Mac; the first time, it downloads the model.",
-      RERANK_MODEL: "Any Hugging Face reranker (cross-encoder) by its name. Qwen3-Reranker-4B: about 8 GB to download and in memory; 0.6B: about 1.2 GB, faster, less sharp; 8B: about 16 GB. BAAI/bge-reranker-v2-m3: about 1.1 GB, many languages.",
+      RERANK_MODEL: "Hugging Face's rerankers, most downloaded first (looked up each time this pane opens). The default, Qwen/Qwen3-Reranker-4B, is about 8 GB to download and in memory; its 0.6B sibling is about 1.2 GB, faster and less sharp.",
       WHOLE_TEXT: "Zotero stops extracting a file's text at its own limit (Settings → Search: 500,000 characters, about 200 pages, unless you changed it). The index uses Zotero's text for EPUBs and PDFs it can't read itself, so long books stopped partway. On: Ibid. reads the whole file instead. Books already cut short are read again at the next update.", PDF_MAX_PAGES: "Longer PDFs are indexed up to this many pages.", MAX_CHUNKS: "The most passages kept per item.",
       NOTES_ENABLED: "Index your notes so answers can find them by meaning, not only by words.",
       VAULT_DIR: "Set from the vault chosen above, as Obsidian reports it. The notes index reads the notes from here.",
@@ -817,6 +817,12 @@ async function loadIndexSettings() {
     const card = s => {
       // A yes/no setting is a checkbox: the box and its name on one line, the explanation under it.
       if (yesNo(s)) return `<div class="scard"><label class="check"><input type="checkbox" id="set-${s.key}" data-yn ${s.value === "yes" ? "checked" : ""}> ${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}${s.key === "RERANK" ? '<div class="sdesc" id="rerankState"></div>' : ""}</div>`;
+      // A model: a dropdown filled from Ollama's or Hugging Face's list each time the pane opens, with "Other…" for a
+      // name typed by hand.
+      if (s.kind === "model") return `<div class="scard"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}
+        <select class="f" id="set-${s.key}" data-models="${s.key === "EMBED_MODEL" ? "embed" : "rerank"}" data-cur="${esc(s.value)}"><option value="${esc(s.value)}" selected>${esc(s.value)}</option><option value="" disabled>Looking up the models…</option></select>
+        <input class="f" id="set-${s.key}-other" placeholder="${s.key === "EMBED_MODEL" ? "An Ollama model name, e.g. bge-m3" : "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3"}" hidden style="margin-top:6px">
+        <div class="sdesc" id="set-${s.key}-note"></div></div>`;
       const input = s.options && s.kind === "choice"
         ? `<select class="f" id="set-${s.key}">${s.options.map(o => `<option ${o === s.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
         : `<input class="f" id="set-${s.key}" value="${esc(s.value)}" ${s.options ? `list="opts-${s.key}"` : ""}>${s.options ? `<datalist id="opts-${s.key}">${s.options.map(o => `<option>${o}</option>`).join("")}</datalist>` : ""}`;
@@ -830,7 +836,7 @@ async function loadIndexSettings() {
       `<div class="itabs" role="tablist">${names.map(n => `<button role="tab" class="itab" aria-selected="${n === S.idxTab}" data-g="${n}">${esc(n)}</button>`).join("")}</div>` +
       names.map(n => `<div class="igroup" data-g="${n}" ${n === S.idxTab ? "" : "hidden"}>${n === "Vault" ? vaultCard : ""}${d.settings.filter(x => groupOf(x.key) === n).map(card).join("")}</div>`).join("")
       + `<div style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
-    const showTab = n => { S.idxTab = n; document.querySelectorAll("#slist .itab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === n))); document.querySelectorAll("#slist .igroup").forEach(g => g.hidden = g.dataset.g !== n); };
+    const showTab = n => { S.idxTab = n; document.querySelectorAll("#slist .itab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === n))); document.querySelectorAll("#slist .igroup").forEach(g => g.hidden = g.dataset.g !== n); fitPaths($("slist")); };
     document.querySelectorAll("#slist .itab").forEach(b => {
       b.onclick = () => showTab(b.dataset.g);
       b.onkeydown = e => {  // ←→ move between the tabs
@@ -843,6 +849,7 @@ async function loadIndexSettings() {
     S.idxOrig = Object.fromEntries((d.settings || []).map(s => [s.key, s.value ?? ""])); S.idxRb = Object.fromEntries((d.settings || []).map(s => [s.key, s.needs_rebuild]));
     $("slist").oninput = $("slist").onchange = idxDirty;
     fitPaths($("slist"));
+    document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
     rerankState();
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -882,8 +889,15 @@ async function rerankState() {
 }
 
 /* Path fields as tall as their path, so the whole of it shows (also when the window is resized). */
-function fitPaths(root) { (root || document).querySelectorAll("textarea.path").forEach(t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }); }
+function fitPaths(root) {
+  (root || document).querySelectorAll("textarea.path").forEach(t => {
+    if (!t.offsetParent) return;   // on a hidden tab it measures 0: fitted when its tab is shown
+    t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px";
+  });
+}
 window.addEventListener("resize", () => fitPaths());
+// The window can open with no size yet, or a pane hidden: fit again whenever the settings list changes size.
+if (window.ResizeObserver && $("slist")) { let w = 0; new ResizeObserver(es => { const nw = es[0].contentRect.width; if (nw !== w) { w = nw; fitPaths($("slist")); } }).observe($("slist")); }
 async function pickInto(id, kind) {
   try {
     const path = await pickPath(kind, "Folder (full path):");
@@ -891,7 +905,23 @@ async function pickInto(id, kind) {
   } catch (e) { errN(e.message); }
 }
 /* A setting's value as the index tool writes it: a checkbox is yes or no. */
-const idxVal = el => el.dataset.yn !== undefined ? (el.checked ? "yes" : "no") : el.value;
+const idxVal = el => el.dataset.yn !== undefined ? (el.checked ? "yes" : "no")
+  : el.dataset.models && el.value === "__other" ? $(el.id + "-other").value.trim() || el.dataset.cur : el.value;
+
+/* Fill a model dropdown from the live list (Ollama's or Hugging Face's), keeping the current choice. */
+async function loadModels(sel) {
+  const note = $(sel.id + "-note"), cur = sel.dataset.cur;
+  let d; try { d = await api("/api/index/models?kind=" + sel.dataset.models, {quiet: true}); }
+  catch (e) { d = {options: [], errors: [e.message]}; }
+  const chosen = sel.value === "__other" ? "__other" : sel.value || cur;
+  sel.innerHTML = d.options.map(o => `<option value="${esc(o.id)}">${esc(o.id)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")
+    + `<option value="__other">Other…</option>`;
+  sel.value = [...sel.options].some(o => o.value === chosen) ? chosen : cur;
+  if (sel.value !== chosen && chosen !== "__other") sel.value = cur;
+  const other = $(sel.id + "-other");
+  sel.onchange = () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); idxDirty(); };
+  note.textContent = d.errors && d.errors.length ? d.errors.join(" · ") + ". The list shows what could be found." : "";
+}
 const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && idxVal($("set-" + k)) !== S.idxOrig[k]);
 function idxDirty() { const n = idxChanged().length; $("idxSave").disabled = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
 async function saveIndexSettings() {
