@@ -795,11 +795,12 @@ async function loadIndexSettings() {
   try {
     const d = await api("/api/index/settings");
     // Tabs: what is indexed, the vault, OCR, and when it runs. Each setting is a card.
-    const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "WHOLE_TEXT", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
+    const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "WHOLE_TEXT", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Search", ["RERANK"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
                     ["OCR", ["OCR_ENABLED", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR"]], ["Schedule", ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_AT_LOGIN"]]];
     const DESC = {
       PDF_DIR: "Where Zotero keeps the PDFs to index.", EMBED_MODEL: "The Ollama model that turns passages into meaning for search.",
       COVERAGE: "How much of each PDF is indexed.",
+      RERANK: "The index finds 40–100 passages close in meaning to the question; the reranker then reads each beside the question and keeps the ones that best answer it. Better results, a second or two slower. Runs on this Mac and needs about 8 GB of memory while in use. The first time, it downloads the model (about 8 GB).",
       WHOLE_TEXT: "Zotero stops extracting a file's text at its own limit (Settings → Search: 500,000 characters, about 200 pages, unless you changed it). The index uses Zotero's text for EPUBs and PDFs it can't read itself, so long books stopped partway. On: Ibid. reads the whole file instead. Books already cut short are read again at the next update.", PDF_MAX_PAGES: "Longer PDFs are indexed up to this many pages.", MAX_CHUNKS: "The most passages kept per item.",
       NOTES_ENABLED: "Index your notes so answers can find them by meaning, not only by words.",
       VAULT_DIR: "Set from the vault chosen above, as Obsidian reports it. The notes index reads the notes from here.",
@@ -814,7 +815,7 @@ async function loadIndexSettings() {
     const yesNo = s => s.kind === "choice" && s.options && s.options.length === 2 && s.options.includes("yes") && s.options.includes("no");
     const card = s => {
       // A yes/no setting is a checkbox: the box and its name on one line, the explanation under it.
-      if (yesNo(s)) return `<div class="scard"><label class="check"><input type="checkbox" id="set-${s.key}" data-yn ${s.value === "yes" ? "checked" : ""}> ${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}</div>`;
+      if (yesNo(s)) return `<div class="scard"><label class="check"><input type="checkbox" id="set-${s.key}" data-yn ${s.value === "yes" ? "checked" : ""}> ${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}${s.key === "RERANK" ? '<div class="sdesc" id="rerankState"></div>' : ""}</div>`;
       const input = s.options && s.kind === "choice"
         ? `<select class="f" id="set-${s.key}">${s.options.map(o => `<option ${o === s.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
         : `<input class="f" id="set-${s.key}" value="${esc(s.value)}" ${s.options ? `list="opts-${s.key}"` : ""}>${s.options ? `<datalist id="opts-${s.key}">${s.options.map(o => `<option>${o}</option>`).join("")}</datalist>` : ""}`;
@@ -841,6 +842,7 @@ async function loadIndexSettings() {
     S.idxOrig = Object.fromEntries((d.settings || []).map(s => [s.key, s.value ?? ""])); S.idxRb = Object.fromEntries((d.settings || []).map(s => [s.key, s.needs_rebuild]));
     $("slist").oninput = $("slist").onchange = idxDirty;
     fitPaths($("slist"));
+    rerankState();
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 /* the vault: chosen among those Obsidian knows (through its command line) */
@@ -865,6 +867,19 @@ async function loadIndexStatus() {
   const pre = $("istatus"); pre.style.display = ""; pre.textContent = "Reading the whole index… (the rest of the app keeps working)";
   try { pre.textContent = (await api("/api/index/status", {quiet: true})).text; } catch (e) { pre.textContent = e.message; }
 }
+/* Under the reranking checkbox: whether the model is downloading, ready, or why it couldn't load. */
+async function rerankState() {
+  const el = $("rerankState"); if (!el) return;
+  let r; try { r = (await api("/api/status", {quiet: true})).rerank; } catch (e) { return; }
+  if (!r) return;
+  const box = $("set-RERANK"), on = box ? box.checked : r.on;
+  const text = !on ? "" : r.state === "loading" ? "⏳ Getting the reranker ready (the first time: downloading about 8 GB)…"
+    : r.state === "ready" ? "✓ Reranker loaded." : r.state === "failed" ? "⚠︎ Couldn't load the reranker: " + r.error + ". Searches use the index's order meanwhile."
+    : "The reranker loads with the first search (or now, while this pane is open).";
+  el.textContent = text; el.style.color = r.state === "failed" && on ? "var(--warn)" : "";
+  if (on && r.state === "loading" && S.settingsTab === "index") setTimeout(rerankState, 3000);
+}
+
 /* Path fields as tall as their path, so the whole of it shows (also when the window is resized). */
 function fitPaths(root) { (root || document).querySelectorAll("textarea.path").forEach(t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }); }
 window.addEventListener("resize", () => fitPaths());
@@ -887,6 +902,7 @@ async function saveIndexSettings() {
     catch (e) { errN(`${key}: ${e.message}`); break; }
   }
   idxDirty(); ok(`Saved ${keys.length} setting${keys.length > 1 ? "s" : ""}.`, true);
+  if (keys.includes("RERANK")) setTimeout(rerankState, 500);
 }
 
 /* ---------- snapshot and maintenance ---------- */

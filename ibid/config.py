@@ -46,6 +46,7 @@ DEFAULTS: dict = {
     "voice_searches": 40,
     "show_options": False,
     "notice_position": "top-right",
+    "rerank": False,          # rerank semantic search results (Settings → Index → Search)
     # The Obsidian vault, by the name Obsidian knows it by (reached through Obsidian's command line); "" = its active vault.
     "vault_name": "",
 }

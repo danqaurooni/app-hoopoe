@@ -58,6 +58,11 @@ class Library:
         self._search = None
         self._read_path = None
         self._pdf_cache: dict = {}
+        # Optional reranking (Settings → Index → Search): rerank_on says whether it's on; reranker does it;
+        # on_rerank_error hears (once per error) why it couldn't, and the search goes on in the index's order.
+        self.rerank_on = lambda: False
+        self.reranker = None
+        self.on_rerank_error = lambda msg: None
 
     # ---------- zotero-cli ----------
 
@@ -492,7 +497,14 @@ class Library:
         if keys is not None and not keys:
             return []
         filters = {"item_key": {"$in": list(keys)}} if keys is not None else None
-        res = self._semantic().search(query=query, limit=limit, filters=filters)
+        rerank = self.reranker is not None and self.rerank_on()
+        if rerank and self.reranker.state != "ready":
+            # Never make a question wait for the model to download or load: this search goes in the index's order,
+            # the next ones are reranked once it's ready.
+            self.reranker.warm()
+            rerank = False
+        # Reranking reads more candidates than it keeps: the index's top 40–100, reordered, cut to the limit.
+        res = self._semantic().search(query=query, limit=min(max(limit * 4, 40), 100) if rerank else limit, filters=filters)
         if res.get("error"):
             raise LibraryError(res["error"])
         out = []
@@ -505,7 +517,16 @@ class Library:
                                                  "authors": "", "year": ""}
             out.append({"key": key, **meta, "page": r.get("page"), "score": round(r.get("similarity_score") or 0, 3),
                         "text": r.get("matched_text") or "", "snippet": r.get("matched_passage") or ""})
-        return out
+        if rerank and len(out) > 1:
+            from .rerank import RerankError
+            try:
+                scores = self.reranker.rerank(query, [o["text"] or o["snippet"] or o["title"] for o in out])
+                for o, sc in zip(out, scores):
+                    o["rerank"] = round(sc, 3)
+                out.sort(key=lambda o: o["rerank"], reverse=True)
+            except RerankError as e:
+                self.on_rerank_error(str(e))
+        return out[:limit]
 
     def exact(self, term: str, limit: int, keys: list[str] | None) -> list[dict]:
         items = self._cli_json("search", term, "--qmode", "everything", "--limit", "100000",
