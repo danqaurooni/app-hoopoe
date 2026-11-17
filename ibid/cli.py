@@ -240,6 +240,13 @@ def update(app: bool = True, server: bool = True) -> int:
             finally:
                 subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"])
             print(f"Mac app: {dmg.stem.replace('Ibid-', '')} installed in /Applications.")
+            # The icon you chose (saved by the app), on the new copy before it opens: the Dock shows it from launch.
+            png = Path.home() / "Library/Application Support/Ibid/AppIcon.png"
+            if png.exists():
+                js = ("ObjC.import('AppKit');"
+                      f"var img = $.NSImage.alloc.initWithContentsOfFile({json.dumps(str(png))});"
+                      "$.NSWorkspace.sharedWorkspace.setIconForFileOptions(img, '/Applications/Ibid.app', 0);")
+                subprocess.run(["osascript", "-l", "JavaScript", "-e", js], capture_output=True)
             # Register the fresh copy with Launch Services first: opening it at once can fail with error -609.
             subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
                             "-f", "/Applications/Ibid.app"], capture_output=True)

@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.16.5, 2026-11-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.16.6, 2026-11-17.)
 
 ## To do
 
@@ -16,7 +16,7 @@ What's still open, newest state on top of each section. Updated with every chang
 4. The AB monogram, retraced at 16× (0.15.5).
 5. Native pickers attached to the Settings window; Cancel closes only the picker (0.15.5).
 6. Settings window with no blank band at the top (0.15.6).
-7. The chosen Dock icon from the first moment of launch (0.15.7).
+7. The chosen Dock icon from the first moment of launch (0.15.7; 0.16.6: also right after an update, from the update after 0.16.6 on).
 8. Sidebar: drag to rearrange Pinned, drag to pin/unpin, pinned projects, Recents by activity, "View all" only on overflow (0.15.8–0.15.9). The cutoff uses a measured row height: may be off by a row.
 9. Whole books past Zotero's character limit, on the real library (0.16.0): shows after the next Update snapshot.
 10. Reranking, optional, in Settings → Index → Search, with the model as a setting (Qwen3-Reranker-4B by default) (0.16.1–0.16.3): first use downloads the model; not yet tried with a real model or on a Mac.
@@ -25,7 +25,7 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Open question
 
-- Merge Settings → Index and Settings → Snapshot into one pane? (asked 2026-11-17)
+- Merge Settings → Index and Snapshot into one pane, top to bottom: settings tabs → index card with Update index → snapshot files (Export…, Import…) → history. Mockup shown 2026-11-17; waiting for a go-ahead.
 
 ## Ideas, not requested yet
 

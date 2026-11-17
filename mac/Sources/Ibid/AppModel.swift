@@ -1254,9 +1254,23 @@ final class AppModel {
         let stamp = "\(iconColor)|\(iconFont)|\(iconColor == "accent" ? accentHex : "")"
         let bundle = Bundle.main.bundlePath
         guard bundle.hasSuffix(".app") else { return }
+        // Kept as a file too, so `ibid update` can put it on the new copy of the app before it first opens: otherwise
+        // every launch after an update starts in the default color.
+        let saved = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Ibid", isDirectory: true)
+        let png = saved.appendingPathComponent("AppIcon.png")
         let has = FileManager.default.fileExists(atPath: bundle + "/Icon\r")
-        if has, UserDefaults.standard.string(forKey: "bundleIcon") == stamp { return }
-        if NSWorkspace.shared.setIcon(img, forFile: bundle, options: []) { UserDefaults.standard.set(stamp, forKey: "bundleIcon") }
+        if has, FileManager.default.fileExists(atPath: png.path), UserDefaults.standard.string(forKey: "bundleIcon") == stamp { return }
+        if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let data = rep.representation(using: .png, properties: [:]) {
+            try? FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
+            try? data.write(to: png, options: .atomic)
+        }
+        if NSWorkspace.shared.setIcon(img, forFile: bundle, options: []) {
+            UserDefaults.standard.set(stamp, forKey: "bundleIcon")
+            NSWorkspace.shared.noteFileSystemChanged(bundle)   // so Finder and the Dock pick it up
+        } else {
+            NSLog("Ibid.: couldn't give the app its chosen icon (macOS refused to change the app)")
+        }
     }
 
     /// The text cursor in the accent color.
