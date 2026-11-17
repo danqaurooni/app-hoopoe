@@ -543,6 +543,16 @@ function fmtTime(ts) {
   return d.toLocaleDateString([], {day: "numeric", month: "short"});
 }
 const fmtFull = ts => new Date(ts * 1000).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+/* An index version ("20261116-163332-studio-mac": made at 16:33:32 UTC on studio-mac) as people read it:
+   when it was made, here, e.g. "Nov 16, 8:03 PM". The full id is in its tooltip. */
+const shortVer = id => {
+  const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(id || "");
+  if (!m) return id || "";
+  const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleString([], {month: "short", day: "numeric", ...(sameYear ? {} : {year: "numeric"}), hour: "numeric", minute: "2-digit"});
+};
+const verTag = id => `<span title="${esc(id)}">${esc(shortVer(id))}</span>`;
 const fmtDur = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
 
 /* =====================================================================
@@ -952,13 +962,13 @@ async function loadMaintenance() {
 function renderSnapInfo(s) {
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
   const i = s.index || {};
-  setHTML("snapInfo", (i.id ? `<div class="big">Version ${esc(i.id)}</div><div class="muted" style="margin-bottom:8px">Made ${fmtFull(i.created)} on ${esc(i.host)}</div>
+  setHTML("snapInfo", (i.id ? `<div class="big">Index of ${verTag(i.id)}</div><div class="muted" style="margin-bottom:8px">Made on ${esc(i.host)}</div>
     <div class="kv"><div>Items in the index</div><div>${i.items ?? "?"}</div><div>Passages</div><div>${i.passages ?? "?"}</div>
       <div>Text extraction failed</div><div>${i.failed ?? "?"} item(s)</div>
       <div>OCR on this Mac</div><div>${s.ocr.enabled ? `on · ${s.ocr.done} PDFs OCR'd, ${s.ocr.failed} failed` : "off (the other Mac OCRs)"}</div>
       <div>Obsidian notes</div><div>${i.notes ? `${i.notes.notes ?? "?"} notes, ${i.notes.passages ?? "?"} passages` : "not indexed (Settings → Index)"}</div>
       <div>Embedding · coverage</div><div>${esc(i.embedding_model)} · ${esc(i.coverage)}</div>
-      <div>Copy Ibid. searches</div><div>${s.read_copy && s.read_copy.id ? esc(s.read_copy.id) + (s.read_copy.id !== i.id ? ' <span class="err">(older than the index)</span>' : "") : '<span class="err">none yet: searches use the live index</span>'}</div></div>`
+      <div>Copy Ibid. searches</div><div>${s.read_copy && s.read_copy.id ? (s.read_copy.id === i.id ? "this version" : verTag(s.read_copy.id) + ' <span class="err">(older than the index)</span>') : '<span class="err">none yet: searches use the live index</span>'}</div></div>`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute; then Ibid. searches its own copy.</div>`
     : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update snapshot gives it one.</div>`));
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
@@ -1120,7 +1130,7 @@ async function importSnap() {
   try { info = await api("/api/snapshot/inspect", {method: "POST", body: JSON.stringify({path: file})}); } catch (e) { return errN(e.message); }
   if (info.error) return errN(info.error);
   const sn = info.snapshot, cur = info.current || {};
-  const what = `Snapshot ${sn.id}\nmade ${fmtFull(sn.created)} on ${sn.host}\n${sn.items ?? "?"} items, ${sn.passages ?? "?"} passages, ${Math.round((sn.size_kb || 0) / 1024)} MB\n\nThis Mac: ${cur.id || "no versioned index"}${cur.created ? " (" + fmtFull(cur.created) + ")" : ""}`;
+  const what = `Snapshot of ${shortVer(sn.id)}, made on ${sn.host}\n${sn.items ?? "?"} items, ${sn.passages ?? "?"} passages, ${Math.round((sn.size_kb || 0) / 1024)} MB\n\nThis Mac: ${cur.id ? "index of " + shortVer(cur.id) : "no versioned index"}`;
   let force = false;
   if (info.relation === "older") { if (!confirm(`Install an older snapshot?\n\nThis snapshot is older than this Mac's index.\n\n${what}\n\nInstalling it replaces the newer index, which is kept for rollback.`)) return; force = true; }
   else if (info.relation === "same") { if (!confirm(`Reinstall this snapshot?\n\nThis Mac already has this version.\n\n${what}`)) return; force = true; }
