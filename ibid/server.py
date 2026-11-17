@@ -271,7 +271,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "index_busy": library.index_busy(), "update_running": library.update_running(),
                 "read_copy": bool(library.read_copy()), "sync_dir": settings["sync_dir"], "version": __version__,
                 "notes": library.notes_info(),
-                "maintenance": job["title"] if job and not job.get("finished") else None,
+                "maintenance": (maint.summary() or {}).get("doing") if job and not job.get("finished") else None,
                 "job": maint.summary(),
                 "rerank": {"on": bool(settings.get("rerank")), "state": library.reranker.state, "error": library.reranker.error},
                 "engine": "test" if os.environ.get("RC_FAKE_ENGINE") == "1" else (settings.claude_cli or "claude not found")}

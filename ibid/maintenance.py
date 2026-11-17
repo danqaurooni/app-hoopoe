@@ -32,6 +32,10 @@ _NOTEXT = re.compile(r"(\d+) item\(s\) (?:have no text-bearing|had attachments t
 _DELETED = re.compile(r"Deleted (\d+) items")
 
 
+# What a running task is called while it runs (the status bar, its progress notices): "Updating snapshot".
+DOING = {"update": "Updating snapshot", "export": "Taking snapshot", "import": "Importing snapshot"}
+
+
 class Maintenance:
     def __init__(self, settings, store, library, log):
         self.settings, self.store, self.library, self.log = settings, store, library, log
@@ -254,7 +258,8 @@ class Maintenance:
         if not job:
             return None
         p = job["progress"]
-        return {"id": job["id"], "kind": job["kind"], "title": job["title"], "finished": job.get("finished"),
+        return {"id": job["id"], "kind": job["kind"], "title": job["title"], "doing": DOING.get(job["kind"], job["title"]),
+                "finished": job.get("finished"),
                 "result": job.get("result"), "started": job["started"], "pct": p.get("pct"), "eta": p.get("eta"),
                 "text": p.get("text", ""),
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}

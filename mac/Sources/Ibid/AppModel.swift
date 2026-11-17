@@ -221,6 +221,7 @@ final class AppModel {
     private func followJob(_ job: [String: Any]?) {
         guard let job, let id = job["id"] as? String else { jobRunning = false; return }
         let title = job["title"] as? String ?? "Task"
+        let doing = job["doing"] as? String ?? title
         let done = job["finished"] as? Double != nil
         let text = job["text"] as? String ?? ""
         let phase = String(text.split(separator: ":").first ?? "")
@@ -243,12 +244,12 @@ final class AppModel {
             return
         }
         for (name, status) in stages where seen.stages[name] != status && ["done", "warning", "failed"].contains(status) {
-            notify("\(title): \(name) \(status == "done" ? "done" : status == "warning" ? "done, with warnings" : "failed")",
+            notify("\(doing): \(name) \(status == "done" ? "done" : status == "warning" ? "done, with warnings" : "failed")",
                    status == "done" ? .info : status == "warning" ? .warn : .error)
         }
         if phase == seen.phase, step > seen.step, step < 10 {
             let eta = (job["eta"] as? Double).map { " · about \(Self.duration($0)) left" } ?? ""
-            notify("\(title): \(phase.isEmpty ? "" : phase.lowercased() + " ")\(step * 10)%\(eta)")
+            notify("\(doing): \(phase.isEmpty ? "" : phase.lowercased() + " ")\(step * 10)%\(eta)")
         }
     }
 

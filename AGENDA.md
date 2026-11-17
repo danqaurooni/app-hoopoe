@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.16.1, 2026-11-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.16.2, 2026-11-17.)
 
 ## To do
 
@@ -19,7 +19,7 @@ What's still open, newest state on top of each section. Updated with every chang
 7. The chosen Dock icon from the first moment of launch (0.15.7).
 8. Sidebar: drag to rearrange Pinned, drag to pin/unpin, pinned projects, Recents by activity, "View all" only on overflow (0.15.8–0.15.9). The cutoff uses a measured row height: may be off by a row.
 9. Whole books past Zotero's character limit, on the real library (0.16.0): shows after the next Update snapshot.
-10. Reranking with Qwen3-Reranker-4B, optional, in Settings → Index → Search (0.16.1): first use downloads about 8 GB; not yet tried with the real model or on a Mac.
+10. Reranking with Qwen3-Reranker-4B, optional, in Settings → Index → Search (0.16.2): first use downloads about 8 GB; not yet tried with the real model or on a Mac.
 11. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Ideas, not requested yet
