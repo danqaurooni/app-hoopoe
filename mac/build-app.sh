@@ -29,7 +29,13 @@ DMG="build/Ibid-$VER.dmg"
 STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/" && ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
-hdiutil create -volname "Ibid. $VER" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null && echo "Disk image: $(cd build && pwd)/Ibid-$VER.dmg"
+# hdiutil sometimes answers "Resource busy" on a busy machine: try up to three times.
+for try in 1 2 3; do
+  hdiutil create -volname "Ibid. $VER" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null && break
+  [ "$try" = 3 ] && { echo "Couldn't make the disk image." >&2; exit 1; }
+  sleep 10
+done
+echo "Disk image: $(cd build && pwd)/Ibid-$VER.dmg"
 rm -rf "$STAGE"
 cp "$DMG" ~/Downloads/ 2>/dev/null && echo "Copied to ~/Downloads/Ibid-$VER.dmg"
 if [ "${1:-}" = "--install" ]; then
