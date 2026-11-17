@@ -232,7 +232,10 @@ struct AttachmentRow: View {
             Symbol(l.symbol).foregroundStyle(.secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(l.title).lineLimit(1)
-                if !l.sub.isEmpty { Text(l.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !l.sub.isEmpty {
+                    Text(l.sub).font(.caption).foregroundStyle(.secondary).lineLimit(4).fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
             }
             Spacer(minLength: 0)
             IconButton("xmark", help: "Remove from this conversation") { model.remove(a) }

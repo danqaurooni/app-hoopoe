@@ -1,5 +1,5 @@
 #!/bin/bash
-CQ_VERSION="2026.11.13"  # bundled with Ibid.; Ibid.'s installer keeps it up to date
+CQ_VERSION="2026.11.17"  # bundled with Ibid.; Ibid.'s installer keeps it up to date
 # corpus-query: archive-first research over a Zotero library.
 #
 # Two modules, set up and tested separately:
@@ -75,7 +75,7 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LEGACY_LABEL="com.$USER.zotero-mcp-update"
 INSTALLED="$HOME/.local/bin/corpus-query"
 
-INDEX_KEYS="PDF_DIR EMBED_MODEL COVERAGE PDF_MAX_PAGES MAX_CHUNKS NOTES_ENABLED VAULT_DIR NOTES_EXCLUDE OCR_ENABLED OCR_LANGS BACKUP_ENABLED BACKUP_DIR SCHEDULE RUN_WEEKDAY RUN_HOUR RUN_MINUTE RUN_AT_LOGIN STATE_DIR LOG_FILE"
+INDEX_KEYS="PDF_DIR EMBED_MODEL COVERAGE PDF_MAX_PAGES MAX_CHUNKS WHOLE_TEXT NOTES_ENABLED VAULT_DIR NOTES_EXCLUDE OCR_ENABLED OCR_LANGS BACKUP_ENABLED BACKUP_DIR SCHEDULE RUN_WEEKDAY RUN_HOUR RUN_MINUTE RUN_AT_LOGIN STATE_DIR LOG_FILE"
 AGENT_KEYS="ROUTE AGENT_DIR SKILL_TARGET RULE_FILE MCP_CLIENT SHARED_CHATS_DIR"
 
 describe() {
@@ -85,6 +85,7 @@ describe() {
     COVERAGE)         echo "How much of each document is indexed: whole, first20 or custom" ;;
     PDF_MAX_PAGES)    echo "Max pages extracted per PDF" ;;
     MAX_CHUNKS)       echo "Max passages indexed per item" ;;
+    WHOLE_TEXT)       echo "Where Zotero's own text of a file stops early (its characters-per-file limit), read the whole file: yes or no" ;;
     OCR_ENABLED)      echo "OCR scanned PDFs before indexing (hidden folders such as plugin trash are skipped): yes or no" ;;
     OCR_LANGS)        echo "OCR languages (Tesseract codes, joined by +)" ;;
     BACKUP_ENABLED)   echo "Keep a copy of each original before OCR changes it: yes or no" ;;
@@ -229,6 +230,7 @@ load_conf() {
   : "${COVERAGE:=whole}"
   : "${PDF_MAX_PAGES:=2000}"
   : "${MAX_CHUNKS:=2000}"
+  : "${WHOLE_TEXT:=yes}"
   : "${NOTES_ENABLED:=no}"
   : "${VAULT_DIR:=$(detect_vault)}"
   : "${NOTES_EXCLUDE:=.obsidian,.trash,Templates,templates}"
@@ -356,7 +358,7 @@ job_install() {
   [ -x "$self" ] || self="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
   launchctl bootout "gui/$(id -u)/$LEGACY_LABEL" 2>/dev/null
   rm -f "$HOME/Library/LaunchAgents/$LEGACY_LABEL.plist"
-  if [ "$SCHEDULE" = manual ]; then job_remove; echo "Schedule is manual: run updates with: corpus-query index scheduled"; return 0; fi
+  if [ "$SCHEDULE" = manual ]; then job_remove; echo "Schedule is manual: run updates with: ${CQ_PROG:-corpus-query} index scheduled"; return 0; fi
   mkdir -p "$(dirname "$PLIST")" "$(dirname "$LOG_FILE")"
   {
     cat <<EOF
@@ -418,9 +420,9 @@ index_ocr() {
     shift
   done
   for c in pdftotext pdfinfo ocrmypdf; do
-    command -v "$c" >/dev/null || { echo "Missing $c. Run: corpus-query index setup"; return 1; }
+    command -v "$c" >/dev/null || { echo "Missing $c. Run: ${CQ_PROG:-corpus-query} index setup"; return 1; }
   done
-  [ -d "$PDF_DIR" ] || { echo "PDF_DIR not found: $PDF_DIR  (corpus-query index set PDF_DIR /path)"; return 1; }
+  [ -d "$PDF_DIR" ] || { echo "PDF_DIR not found: $PDF_DIR  (${CQ_PROG:-corpus-query} index set PDF_DIR /path)"; return 1; }
   take_lock || { cq_event ocr skipped "Another OCR run is active"; return 0; }
 
   local DONE="$STATE_DIR/done.txt" FAILED="$STATE_DIR/failed.txt" HASTEXT="$STATE_DIR/hastext.txt"
@@ -496,7 +498,8 @@ index_update() {
   fi
   echo "$(date '+%F %T') Index update"
   cq_event index start "Index update"
-  zotero-mcp update-db --fulltext; rc=$?
+  if [ "$WHOLE_TEXT" = yes ]; then zmcp_helper reset-partial "$(whole_py)" || echo "$(date '+%F %T') WARNING: couldn't look for books Zotero indexed only in part"; fi
+  zmcp_update --fulltext; rc=$?
   if [ $rc -eq 0 ] && [ $cleared -eq 1 ]; then mv -f "$snap" "$manifest"
   else rm -f "$snap"; [ $rc -ne 0 ] && echo "$(date '+%F %T') Index update failed (exit $rc); changed files will be retried next time"; fi
   rm -f "$changed"
@@ -558,7 +561,166 @@ zmcp_python() {  # the Python interpreter zotero-mcp is installed with
   return 1
 }
 
-zmcp_helper() {  # zmcp_helper reset-files LIST | reset-failed | list-failed | stats
+# Zotero stops extracting a file's text at its own limit ("Maximum characters to index per file", 500,000 by
+# default: about 200 pages). zotero-mcp reads most PDFs itself, whole, but falls back on Zotero's text for what it
+# can't read (EPUBs, PDFs it fails to parse), and then a book stops partway. With WHOLE_TEXT=yes the update runs
+# through whole_text.py, which, wherever Zotero's text stopped early, reads the whole file instead.
+whole_py() {
+  mkdir -p "$CONF_DIR"
+  cat > "$CONF_DIR/whole_text.py" <<'PYW'
+"""Run zotero-mcp so that a file Zotero indexed only in part is read whole (see corpus-query: WHOLE_TEXT).
+
+    python whole_text.py zotero-mcp ARGS...   zotero-mcp, with the whole text where Zotero's stopped early
+    python whole_text.py partial-keys         the items with such a file, one key per line
+"""
+import os, re, subprocess, sys, zipfile
+from html.parser import HTMLParser
+from pathlib import Path
+
+CACHE = Path.home() / ".local" / "share" / "corpus-query" / "whole-text"
+PARTIAL = ("(f.totalChars > 0 AND f.indexedChars < f.totalChars) OR (f.totalPages > 0 AND f.indexedPages < f.totalPages)")
+
+
+class _Text(HTMLParser):
+    BLOCK = {"p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "blockquote", "pre"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.skip = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "head"):
+            self.skip += 1
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "head") and self.skip:
+            self.skip -= 1
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(data)
+
+
+def _html_text(raw: bytes) -> str:
+    t = _Text()
+    t.feed(raw.decode("utf-8", "replace"))
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]+", " ", "".join(t.out))).strip()
+
+
+def epub_text(path: Path) -> str:
+    with zipfile.ZipFile(path) as z:
+        container = z.read("META-INF/container.xml").decode("utf-8", "replace")
+        opf_path = re.search(r'full-path="([^"]+)"', container).group(1)
+        opf = z.read(opf_path).decode("utf-8", "replace")
+        base = opf_path.rsplit("/", 1)[0] + "/" if "/" in opf_path else ""
+        hrefs = {}
+        for tag in re.findall(r"<(?:\w+:)?item\b[^>]*>", opf):
+            i, h = re.search(r'\bid="([^"]+)"', tag), re.search(r'\bhref="([^"]+)"', tag)
+            if i and h:
+                hrefs[i.group(1)] = h.group(1)
+        order = re.findall(r'<(?:\w+:)?itemref\b[^>]*\bidref="([^"]+)"', opf)
+        parts = []
+        for idref in order:
+            href = hrefs.get(idref)
+            if not href:
+                continue
+            try:
+                parts.append(_html_text(z.read(base + href.split("#")[0])))
+            except KeyError:
+                continue
+        return "\n\n".join(p for p in parts if p)
+
+
+def pdf_text(path: Path) -> str:
+    try:
+        import fitz  # PyMuPDF, installed with zotero-mcp's [pdf] extra
+        with fitz.open(path) as doc:
+            return "\n\n".join(page.get_text() for page in doc)
+    except ImportError:
+        p = subprocess.run(["pdftotext", "-enc", "UTF-8", str(path), "-"], capture_output=True, text=True)
+        return p.stdout if p.returncode == 0 else ""
+
+
+def whole_text(path: Path, ctype: str, key: str) -> str | None:
+    st = path.stat()
+    cached = CACHE / f"{key}-{st.st_mtime_ns}-{st.st_size}.txt"
+    if cached.exists():
+        return cached.read_text(encoding="utf-8")
+    kind = (ctype or "").lower()
+    if kind.startswith("application/epub") or path.suffix.lower() == ".epub":
+        text = epub_text(path)
+    elif kind == "application/pdf" or path.suffix.lower() == ".pdf":
+        text = pdf_text(path)
+    else:
+        return None
+    CACHE.mkdir(parents=True, exist_ok=True)
+    for old in CACHE.glob(f"{key}-*.txt"):
+        old.unlink(missing_ok=True)
+    cached.write_text(text, encoding="utf-8")
+    return text
+
+
+def patch():
+    from zotero_mcp import local_db
+    reader_cls = local_db.LocalZoteroReader
+    original = getattr(reader_cls, "_read_zotero_ft_cache", None)
+    if original is None:
+        sys.stderr.write("whole_text: this zotero-mcp has no Zotero-text fallback to extend; running it as is\n")
+        return
+
+    def read(self, attachment_key):
+        text = original(self, attachment_key)
+        try:
+            row = self._get_connection().execute(
+                f"SELECT ia.contentType, ia.path FROM items i JOIN itemAttachments ia ON ia.itemID = i.itemID "
+                f"JOIN fulltextItems f ON f.itemID = i.itemID WHERE i.key = ? AND ({PARTIAL})", (attachment_key,)).fetchone()
+            if row:
+                path = self._resolve_attachment_path(attachment_key, row[1] or "")
+                whole = whole_text(Path(path), row[0], attachment_key) if path and Path(path).exists() else None
+                if whole and len(whole) > len(text or ""):
+                    sys.stderr.write(f"whole_text: {attachment_key}: Zotero's text stopped at {len(text or ''):,} characters; read the whole file ({len(whole):,})\n")
+                    return whole
+        except Exception as e:  # never let this stop the update: Zotero's text is still there
+            sys.stderr.write(f"whole_text: {attachment_key}: {type(e).__name__}: {e}\n")
+        return text
+
+    reader_cls._read_zotero_ft_cache = read
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["partial-keys"]:
+        from zotero_mcp.local_db import LocalZoteroReader
+        with LocalZoteroReader() as reader:
+            rows = reader._get_connection().execute(
+                f"SELECT DISTINCT p.key FROM fulltextItems f JOIN itemAttachments ia ON ia.itemID = f.itemID "
+                f"JOIN items p ON p.itemID = ia.parentItemID WHERE {PARTIAL}").fetchall()
+        print("\n".join(r[0] for r in rows))
+    elif sys.argv[1:2] == ["zotero-mcp"]:
+        patch()
+        from zotero_mcp.cli import main
+        sys.argv = ["zotero-mcp", *sys.argv[2:]]
+        sys.exit(main())
+    else:
+        sys.exit(__doc__)
+PYW
+  echo "$CONF_DIR/whole_text.py"
+}
+
+# zotero-mcp update-db ARGS, through whole_text.py when WHOLE_TEXT=yes (and zotero-mcp's Python can be found).
+zmcp_update() {
+  local py
+  if [ "${WHOLE_TEXT:-yes}" = yes ] && py=$(zmcp_python); then
+    "$py" "$(whole_py)" zotero-mcp update-db "$@"
+  else
+    zotero-mcp update-db "$@"
+  fi
+}
+
+zmcp_helper() {  # zmcp_helper reset-files LIST | reset-failed | reset-partial | list-failed | stats
   local py
   py=$(zmcp_python) || { echo "Can't find zotero-mcp's Python; skipping." >&2; return 1; }
   if pgrep -f "zotero-mcp update-db" >/dev/null; then echo "An index update is running; try again when it finishes." >&2; return 1; fi
@@ -615,6 +777,28 @@ if cmd in ("list-failed", "reset-failed"):
     print(f"  cleared {len(keys)} item(s) marked 'extraction failed'; the update retries them")
     sys.exit(0)
 
+if cmd == "reset-partial":
+    # Items with a file Zotero indexed only in part, re-read once (whole) and remembered, so not again and again.
+    import subprocess
+    done_path = os.path.join(os.path.dirname(cfg_path).replace("zotero-mcp", "corpus-query"), "whole.done")
+    done = set(open(done_path).read().split()) if os.path.exists(done_path) else set()
+    p = subprocess.run([sys.executable, sys.argv[3], "partial-keys"], capture_output=True, text=True)
+    if p.returncode != 0:
+        _fail(RuntimeError(p.stderr.strip()[-300:] or "partial-keys failed"))
+    keys = sorted(set(p.stdout.split()) - done)
+    if keys:
+        reset(keys)
+        try:
+            from zotero_mcp import fulltext_cache
+            fulltext_cache.evict_many(keys, cfg_path)
+        except Exception:
+            pass
+        print(f"  {len(keys)} item(s) that Zotero indexed only in part will be read whole")
+    os.makedirs(os.path.dirname(done_path), exist_ok=True)
+    with open(done_path, "w") as f:
+        f.write("\n".join(sorted(done | set(keys))))
+    sys.exit(0)
+
 if cmd == "reset-files":
     norm = lambda p: unicodedata.normalize("NFC", os.path.realpath(p))
     wanted = {norm(l.strip()) for l in open(sys.argv[3], encoding="utf-8") if l.strip()}
@@ -653,7 +837,7 @@ index_retry_failed() {
   echo "Items whose text extraction failed are retried only when their Zotero record changes."
   echo "This clears the 'failed' mark on all of them, then updates. Those that still have no text are marked again."
   confirm "Retry them now?" y || return 0
-  zmcp_helper reset-failed && zotero-mcp update-db --fulltext
+  zmcp_helper reset-failed && zmcp_update --fulltext
 }
 
 index_list_failed() {
@@ -663,7 +847,7 @@ index_list_failed() {
   echo "$n item(s) marked 'extraction failed':"
   printf '%s\n' "$out" | grep . | awk -F'\t' '{print "  " $1 "  " $2}'
   echo "Usual causes: a scanned PDF with no text layer (OCR fixes it), an attachment that isn't a PDF, or an unreadable or encrypted file."
-  echo "Retry all of them: corpus-query index retry-failed"
+  echo "Retry all of them: ${CQ_PROG:-corpus-query} index retry-failed"
 }
 
 index_scheduled() {
@@ -676,13 +860,13 @@ index_scheduled() {
 index_rebuild() {
   echo "This re-embeds the whole library from scratch. On a large library it takes days."
   confirm "Rebuild now?" n || { echo "Cancelled."; return 0; }
-  caffeinate -i zotero-mcp update-db --fulltext --force-rebuild && snapshot_stamp && snapshot_publish
+  caffeinate -i bash -c "$(declare -f zmcp_python zmcp_update whole_py); WHOLE_TEXT=$WHOLE_TEXT CONF_DIR='$CONF_DIR' zmcp_update --fulltext --force-rebuild" && snapshot_stamp && snapshot_publish
 }
 
 index_status() {
   local n running job idx lock="$STATE_DIR/lock"
   echo "Running:"
-  running=$(pgrep -fl "corpus-query index (scheduled|daily)|update-db|ocrmypdf" | grep -v "^$$ ")
+  running=$(pgrep -fl "${CQ_PROG:-corpus-query} index (scheduled|daily)|update-db|ocrmypdf" | grep -v "^$$ ")
   [ -n "$running" ] && echo "$running" | sed 's/^/  /' || echo "  nothing"
   if [ -f "$lock" ]; then
     kill -0 "$(cat "$lock")" 2>/dev/null && echo "OCR lock: held by running PID $(cat "$lock")" || echo "OCR lock: stale (cleared on next run)"
@@ -696,7 +880,7 @@ index_status() {
   [ -n "$job" ] && echo "$job" | sed 's/^[[:space:]]*/  /' || echo "  job not installed"
   echo "Index:"
   idx=$(zotero-mcp db-status 2>/dev/null | grep -E 'Document count|Embedding model|Last update|Passage chunking')
-  [ -n "$idx" ] && echo "$idx" | sed 's/^/  /' || echo "  not readable (run: corpus-query index test)"
+  [ -n "$idx" ] && echo "$idx" | sed 's/^/  /' || echo "  not readable (run: ${CQ_PROG:-corpus-query} index test)"
   echo "Last log lines ($LOG_FILE):"
   [ -f "$LOG_FILE" ] && tail -n 8 "$LOG_FILE" | sed 's/^/  /' || echo "  no log yet"
 }
@@ -715,7 +899,7 @@ index_test() {
   [ "$OCR_ENABLED" = yes ] && tools="$tools ocrmypdf pdftotext pdfinfo tesseract"
   echo "Tools"
   for c in $tools; do
-    command -v "$c" >/dev/null && ok "$c" || bad "$c missing" "corpus-query index setup"
+    command -v "$c" >/dev/null && ok "$c" || bad "$c missing" "${CQ_PROG:-corpus-query} index setup"
   done
   if [ "$OCR_ENABLED" = yes ] && command -v tesseract >/dev/null; then
     langs=$(tesseract --list-langs 2>/dev/null)
@@ -737,10 +921,10 @@ index_test() {
   if [ -d "$PDF_DIR" ]; then
     n=$(find "$PDF_DIR" -mindepth 1 \( -type d -name '.*' -prune \) -o \( -type f -iname '*.pdf' -print \) | wc -l | tr -d ' ')
     p=$(find "$PDF_DIR" -mindepth 1 \( -type d -name '.*' -prune \) -o \( -name '.*.icloud' -print \) | wc -l | tr -d ' ')
-    [ "$n" -gt 0 ] && ok "PDF_DIR has $n PDFs" || bad "no PDFs in $PDF_DIR" "corpus-query index set PDF_DIR /correct/folder"
+    [ "$n" -gt 0 ] && ok "PDF_DIR has $n PDFs" || bad "no PDFs in $PDF_DIR" "${CQ_PROG:-corpus-query} index set PDF_DIR /correct/folder"
     [ "$p" -eq 0 ] && ok "no iCloud placeholders" || bad "$p PDFs not downloaded" "Finder: right-click $PDF_DIR → Keep Downloaded"
   else
-    bad "PDF_DIR not found: $PDF_DIR" "corpus-query index set PDF_DIR /correct/folder"
+    bad "PDF_DIR not found: $PDF_DIR" "${CQ_PROG:-corpus-query} index set PDF_DIR /correct/folder"
   fi
 
   echo "Index"
@@ -754,23 +938,23 @@ except Exception:
     sys.exit(1)
 PY
   then ok "zotero-mcp config valid (ollama, $EMBED_MODEL, chunking on)"
-  else bad "zotero-mcp config missing, invalid or not matching settings" "corpus-query index setup"; fi
+  else bad "zotero-mcp config missing, invalid or not matching settings" "${CQ_PROG:-corpus-query} index setup"; fi
   count=$(zotero-mcp db-status 2>/dev/null | awk -F': ' '/Document count/{print $2}')
   if [ -n "$count" ] && [ "$count" -gt 0 ] 2>/dev/null; then
     ok "index has $count passages"
     zotero-cli search --mode semantic "test" --limit 1 >/dev/null 2>&1 && ok "semantic search works" || bad "semantic search failed" "zotero-cli search --mode semantic test  (shows the error)"
   else
-    bad "index empty or unreadable" "corpus-query index rebuild"
+    bad "index empty or unreadable" "${CQ_PROG:-corpus-query} index rebuild"
   fi
 
   echo "Schedule: $(schedule_text)"
   if [ "$SCHEDULE" = manual ]; then
-    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && bad "a scheduled job is loaded but schedule is manual" "corpus-query index job remove" || ok "no scheduled job (manual)"
+    launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1 && bad "a scheduled job is loaded but schedule is manual" "${CQ_PROG:-corpus-query} index job remove" || ok "no scheduled job (manual)"
   else
     args=$(launchctl print "gui/$(id -u)/$LABEL" 2>/dev/null | grep -A4 'arguments =')
-    echo "$args" | grep -q 'scheduled' && ok "scheduled job installed" || bad "scheduled job not installed" "corpus-query index job install"
+    echo "$args" | grep -q 'scheduled' && ok "scheduled job installed" || bad "scheduled job not installed" "${CQ_PROG:-corpus-query} index job install"
   fi
-  launchctl print "gui/$(id -u)/$LEGACY_LABEL" >/dev/null 2>&1 && bad "old job $LEGACY_LABEL still loaded" "corpus-query index job install"
+  launchctl print "gui/$(id -u)/$LEGACY_LABEL" >/dev/null 2>&1 && bad "old job $LEGACY_LABEL still loaded" "${CQ_PROG:-corpus-query} index job install"
   if [ -f "$lock" ] && ! kill -0 "$(cat "$lock")" 2>/dev/null; then warn "stale OCR lock (cleared automatically on next run)"; fi
   return 0
 }
@@ -870,7 +1054,7 @@ index_setup() {
   if confirm "Write these settings into $(pretty "$ZMCP_CONF")?" y; then
     r=$(apply_index_config) || { echo "$r"; return 1; }
     echo "Written."
-    [ "$r" = "CHANGED" ] && echo "Index settings changed. Existing passages keep the old settings until: corpus-query index rebuild"
+    [ "$r" = "CHANGED" ] && echo "Index settings changed. Existing passages keep the old settings until: ${CQ_PROG:-corpus-query} index rebuild"
   fi
 
   step "Scheduled job"
@@ -879,7 +1063,7 @@ index_setup() {
   elif confirm "Install the scheduled job ($(schedule_text))?" y; then
     job_install
   else
-    echo "Skipped. Later: corpus-query index job install"
+    echo "Skipped. Later: ${CQ_PROG:-corpus-query} index job install"
   fi
 
   step "Index"
@@ -888,7 +1072,7 @@ index_setup() {
     echo "Index exists ($count passages)."
   else
     echo "No index yet. Building it takes hours to days."
-    confirm "Build it now?" n && caffeinate -i zotero-mcp update-db --fulltext --force-rebuild || echo "Later: corpus-query index rebuild"
+    confirm "Build it now?" n && caffeinate -i bash -c "$(declare -f zmcp_python zmcp_update whole_py); WHOLE_TEXT=$WHOLE_TEXT CONF_DIR='$CONF_DIR' zmcp_update --fulltext --force-rebuild" || echo "Later: ${CQ_PROG:-corpus-query} index rebuild"
   fi
 
   step "Test"
@@ -902,15 +1086,15 @@ index_set() {
       confirm "Reload the scheduled job with the new setting?" y && job_install ;;
     COVERAGE)
       apply_coverage; save_conf "$INDEX_CONF" "$INDEX_KEYS"
-      apply_index_config >/dev/null && echo "zotero-mcp config updated. Existing passages keep the old settings until: corpus-query index rebuild" ;;
+      apply_index_config >/dev/null && echo "zotero-mcp config updated. Existing passages keep the old settings until: ${CQ_PROG:-corpus-query} index rebuild" ;;
     EMBED_MODEL|PDF_MAX_PAGES|MAX_CHUNKS)
-      apply_index_config >/dev/null && echo "zotero-mcp config updated. Existing passages keep the old settings until: corpus-query index rebuild" ;;
+      apply_index_config >/dev/null && echo "zotero-mcp config updated. Existing passages keep the old settings until: ${CQ_PROG:-corpus-query} index rebuild" ;;
     PDF_DIR)
       [ -d "$PDF_DIR" ] || echo "Warning: folder does not exist: $PDF_DIR" ;;
     VAULT_DIR)
       [ -d "$VAULT_DIR" ] || echo "Warning: folder does not exist: $VAULT_DIR" ;;
     NOTES_ENABLED)
-      [ "$NOTES_ENABLED" = yes ] && echo "Notes are indexed with the next update (or now: corpus-query notes update)." ;;
+      [ "$NOTES_ENABLED" = yes ] && echo "Notes are indexed with the next update (or now: ${CQ_PROG:-corpus-query} notes update)." ;;
   esac
   return 0
 }
@@ -930,7 +1114,7 @@ index_main() {
     scheduled|daily) index_scheduled ;;
     rebuild)   index_rebuild ;;
     log)       index_log "$@" ;;
-    job)       case "${1:-}" in install) job_install ;; remove) job_remove ;; *) echo "Usage: corpus-query index job install|remove" ;; esac ;;
+    job)       case "${1:-}" in install) job_install ;; remove) job_remove ;; *) echo "Usage: ${CQ_PROG:-corpus-query} index job install|remove" ;; esac ;;
     *)         usage ;;
   esac
 }
@@ -977,7 +1161,7 @@ PY
 }
 
 configure_claude_desktop() {
-  local zm; zm=$(command -v zotero-mcp) || { echo "zotero-mcp not found. Run: corpus-query index setup"; return 1; }
+  local zm; zm=$(command -v zotero-mcp) || { echo "zotero-mcp not found. Run: ${CQ_PROG:-corpus-query} index setup"; return 1; }
   [ -f "$CLAUDE_DESKTOP_CONF" ] && cp "$CLAUDE_DESKTOP_CONF" "$CLAUDE_DESKTOP_CONF.bak"
   python3 - "$CLAUDE_DESKTOP_CONF" "$zm" <<'PY'
 import json, os, sys
@@ -1034,7 +1218,7 @@ agent_setup() {
       "gemini|Gemini CLI" \
       "auto|Auto-detect every agent set up in the folder"
     if confirm "Install the zotero-cli skill into $(pretty "$AGENT_DIR")?" y; then
-      command -v zotero-mcp >/dev/null || { echo "zotero-mcp not found. Run: corpus-query index setup"; return 1; }
+      command -v zotero-mcp >/dev/null || { echo "zotero-mcp not found. Run: ${CQ_PROG:-corpus-query} index setup"; return 1; }
       if [ "$SKILL_TARGET" = auto ]; then
         (cd "$AGENT_DIR" && zotero-mcp install-skill)
       else
@@ -1120,7 +1304,7 @@ agent_test() {
     else
       bad "AGENT_DIR not found: $AGENT_DIR" "corpus-query agent set AGENT_DIR /path"
     fi
-    zotero-cli search --mode semantic "test" --limit 1 >/dev/null 2>&1 && ok "zotero-cli search works" || bad "zotero-cli search failed" "corpus-query index test"
+    zotero-cli search --mode semantic "test" --limit 1 >/dev/null 2>&1 && ok "zotero-cli search works" || bad "zotero-cli search failed" "${CQ_PROG:-corpus-query} index test"
   fi
 
   if [ "$ROUTE" != skill ]; then
@@ -1377,7 +1561,7 @@ agent_subset() {
   name=$(echo "$name" | tr '[:upper:] _' '[:lower:]--' | sed 's/[^a-z0-9-]//g')
   [ -n "$name" ] || { echo "A skill name is required."; return 1; }
   [ -d "$AGENT_DIR" ] || { echo "AGENT_DIR not found: $(pretty "$AGENT_DIR"). Run: corpus-query agent setup"; return 1; }
-  command -v zotero-cli >/dev/null || { echo "zotero-cli not found. Run: corpus-query index setup"; return 1; }
+  command -v zotero-cli >/dev/null || { echo "zotero-cli not found. Run: ${CQ_PROG:-corpus-query} index setup"; return 1; }
   dir="$root/$name"
 
   case "$mode" in
@@ -1451,14 +1635,14 @@ scope_prepare() {  # scope_prepare "tags" -> sets SCOPE_DIR (filter.json, items.
   local raw; raw=$(normalize_tags "$1")
   [ -n "$raw" ] || { echo "Give tags with --tags \"tag1, tag2\" (wildcards * ? allowed)." >&2; return 1; }
   SCOPE_TAGS=$(subset_expand_tags "$raw") || return 1
-  [ -n "$SCOPE_TAGS" ] || { echo "No tags match: $(echo "$raw" | sed 's/,/, /g'). See: corpus-query tags PATTERN" >&2; return 1; }
+  [ -n "$SCOPE_TAGS" ] || { echo "No tags match: $(echo "$raw" | sed 's/,/, /g'). See: ${CQ_PROG:-corpus-query} tags PATTERN" >&2; return 1; }
   SCOPE_DIR=$(mktemp -d "${TMPDIR:-/tmp}/corpus-query-scope.XXXXXX")
   trap 'rm -rf "$SCOPE_DIR"' EXIT
   SCOPE_COUNT=$(subset_snapshot "$SCOPE_DIR" "$SCOPE_TAGS") || { echo "$SCOPE_COUNT" >&2; return 1; }
   SCOPE_COUNT=$(echo "$SCOPE_COUNT" | tail -1)
 }
 
-cmd_tags() {  # corpus-query tags [PATTERN]
+cmd_tags() {  # ${CQ_PROG:-corpus-query} tags [PATTERN]
   local pat="${1:-*}"
   case "$pat" in *'*'*|*'?'*) ;; *) pat="*$pat*" ;; esac
   zotero-cli --json get tags --limit 1000000 2>/dev/null | python3 -c '
@@ -1476,7 +1660,7 @@ print(f"{len(hits)} tag(s) match {sys.argv[1]}", file=sys.stderr)
 ' "$pat"
 }
 
-cmd_scope() {  # corpus-query scope --tags "…"
+cmd_scope() {  # ${CQ_PROG:-corpus-query} scope --tags "…"
   local tags=""
   while [ $# -gt 0 ]; do case "$1" in --tags) shift; tags="${1:-}" ;; *) tags="$1" ;; esac; shift; done
   scope_prepare "$tags" || return 1
@@ -1485,7 +1669,7 @@ cmd_scope() {  # corpus-query scope --tags "…"
   cat "$SCOPE_DIR/items.md"
 }
 
-cmd_search() {  # corpus-query search "QUERY" --tags "…" [--limit N] [--keyword]
+cmd_search() {  # ${CQ_PROG:-corpus-query} search "QUERY" --tags "…" [--limit N] [--keyword]
   local q="" tags="" limit=10 kw=0
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -1497,7 +1681,7 @@ cmd_search() {  # corpus-query search "QUERY" --tags "…" [--limit N] [--keywor
     esac
     shift
   done
-  [ -n "$q" ] || { echo "Usage: corpus-query search \"QUERY\" --tags \"tag1, tag2\" [--limit N] [--keyword]"; return 1; }
+  [ -n "$q" ] || { echo "Usage: ${CQ_PROG:-corpus-query} search \"QUERY\" --tags \"tag1, tag2\" [--limit N] [--keyword]"; return 1; }
   scope_prepare "$tags" || return 1
   echo "Scope: $SCOPE_COUNT items with any of: $(echo "$SCOPE_TAGS" | sed 's/,/, /g')"
   echo
@@ -1712,8 +1896,8 @@ PY2
 }
 
 notes_update() {
-  [ "$NOTES_ENABLED" = yes ] || { echo "Notes indexing is off (corpus-query index set NOTES_ENABLED yes)."; cq_event notes skipped "Notes indexing is off"; return 0; }
-  [ -d "$VAULT_DIR" ] || { echo "Vault not found: $VAULT_DIR (corpus-query index set VAULT_DIR /path)"; cq_event notes failed "Vault not found"; return 1; }
+  [ "$NOTES_ENABLED" = yes ] || { echo "Notes indexing is off (${CQ_PROG:-corpus-query} index set NOTES_ENABLED yes)."; cq_event notes skipped "Notes indexing is off"; return 0; }
+  [ -d "$VAULT_DIR" ] || { echo "Vault not found: $VAULT_DIR (${CQ_PROG:-corpus-query} index set VAULT_DIR /path)"; cq_event notes failed "Vault not found"; return 1; }
   curl -s -o /dev/null http://localhost:11434/api/tags || { echo "Ollama isn't running (brew services start ollama)."; cq_event notes failed "Ollama not running"; return 1; }
   notes_py update
 }
@@ -1724,7 +1908,7 @@ notes_main() {
     update) notes_update ;;
     status) notes_py status "${1:-}" ;;
     search) [ -n "${1:-}" ] || { echo 'Usage: corpus-query notes search "QUERY"'; return 1; }; notes_py search "$1" ;;
-    *) echo "Usage: corpus-query notes update|status|search \"QUERY\"" ;;
+    *) echo "Usage: ${CQ_PROG:-corpus-query} notes update|status|search \"QUERY\"" ;;
   esac
 }
 
@@ -1835,7 +2019,7 @@ PY2
 
 snapshot_export() {
   local dest="${1:-}" id tmp out sum count bytes
-  [ -n "$dest" ] && [ -d "$dest" ] || { echo "Usage: corpus-query snapshot export FOLDER  (an existing folder)"; return 1; }
+  [ -n "$dest" ] && [ -d "$dest" ] || { echo "Usage: ${CQ_PROG:-corpus-query} snapshot export FOLDER  (an existing folder)"; return 1; }
   if pgrep -f "zotero-mcp update-db|ocrmypdf" >/dev/null; then echo "An index update or OCR is running. Export when it finishes."; return 1; fi
   [ -d "$ZMCP_DIR/chroma_db" ] || { echo "No index found at $(pretty "$ZMCP_DIR/chroma_db")"; return 1; }
   [ -f "$SNAP_META" ] || { echo "Giving the index a version first..."; snapshot_stamp || return 1; }
@@ -1900,11 +2084,11 @@ PY2
 snapshot_import() {
   local file="" force=0 a rel stamp stage sum want host
   for a in "$@"; do case "$a" in --force) force=1 ;; *) file="$a" ;; esac; done
-  [ -f "$file" ] || { echo "Usage: corpus-query snapshot import FILE [--force]"; return 1; }
+  [ -f "$file" ] || { echo "Usage: ${CQ_PROG:-corpus-query} snapshot import FILE [--force]"; return 1; }
   if pgrep -f "zotero-mcp update-db|ocrmypdf" >/dev/null; then echo "An index update or OCR is running. Import when it finishes."; return 1; fi
   rel=$(snapshot_inspect "$file" --json | python3 -c 'import json,sys; print(json.load(sys.stdin).get("relation","bad"))' 2>/dev/null)
   case "$rel" in
-    bad|"") echo "Not a corpus-query snapshot file."; return 1 ;;
+    bad|"") echo "Not a ${CQ_PROG:-corpus-query} snapshot file."; return 1 ;;
     same) [ $force -eq 1 ] || { echo "This Mac already has this version. Use --force to reinstall it."; return 3; } ;;
     older) [ $force -eq 1 ] || { echo "This snapshot is OLDER than this Mac's index. Use --force to install it anyway."; return 3; } ;;
   esac
@@ -1951,7 +2135,7 @@ snapshot_main() {
     import)  snapshot_import "$@" ;;
     publish) snapshot_publish ;;
     stamp)   snapshot_stamp ;;
-    *) echo "Usage: corpus-query snapshot info|export FOLDER|inspect FILE|import FILE [--force]|publish" ;;
+    *) echo "Usage: ${CQ_PROG:-corpus-query} snapshot info|export FOLDER|inspect FILE|import FILE [--force]|publish" ;;
   esac
 }
 
@@ -1960,8 +2144,8 @@ snapshot_main() {
 
 cmd_export() {
   local dest="${1:-}" t a b
-  [ -n "$dest" ] && [ -d "$dest" ] || { echo "Usage: corpus-query export FOLDER  (an existing folder, e.g. /Volumes/DRIVE)"; return 1; }
-  if pgrep -f "update-db|ocrmypdf" >/dev/null; then echo "An index update or OCR is running. Wait for it to finish (corpus-query index status)."; return 1; fi
+  [ -n "$dest" ] && [ -d "$dest" ] || { echo "Usage: ${CQ_PROG:-corpus-query} export FOLDER  (an existing folder, e.g. /Volumes/DRIVE)"; return 1; }
+  if pgrep -f "update-db|ocrmypdf" >/dev/null; then echo "An index update or OCR is running. Wait for it to finish (${CQ_PROG:-corpus-query} index status)."; return 1; fi
   [ -d "$HOME/.config/zotero-mcp/chroma_db" ] || { echo "No index found at ~/.config/zotero-mcp/chroma_db"; return 1; }
   t="$dest/corpus-query-transfer"
   [ -e "$t" ] && { confirm "$(pretty "$t") exists. Replace it?" n || return 1; rm -rf "$t"; }
@@ -1979,7 +2163,7 @@ cmd_export() {
 
 cmd_import() {
   local src="${1:-}" t stamp
-  [ -n "$src" ] || { echo "Usage: corpus-query import FOLDER"; return 1; }
+  [ -n "$src" ] || { echo "Usage: ${CQ_PROG:-corpus-query} import FOLDER"; return 1; }
   t="$src"; [ -d "$src/corpus-query-transfer" ] && t="$src/corpus-query-transfer"
   [ -d "$t/zotero-mcp/chroma_db" ] || { echo "No export found in $src"; return 1; }
   stamp=$(date +%Y%m%d-%H%M%S)
@@ -2004,7 +2188,7 @@ cmd_import() {
   fi
   mkdir -p "$(dirname "$INSTALLED")" && cp "$t/corpus-query" "$INSTALLED" && chmod +x "$INSTALLED"
   echo "Imported. Settings came from the other Mac; check them now (paths can differ):"
-  echo "  corpus-query setup"
+  echo "  ${CQ_PROG:-corpus-query} setup"
 }
 
 # =====================================================================

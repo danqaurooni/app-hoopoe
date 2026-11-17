@@ -56,6 +56,8 @@ function iconize(root = document) {
 
 /* ---------- messages to the Mac app: "close", "typing"/"idle", "settings:<pane>", "nav:<kind>:<id>", "usevoice:<id>";
    anything else means "something changed, refresh your lists" ---------- */
+/* Replace an element's content only when it changed: a poll that redraws the same thing leaves the page still. */
+function setHTML(el, html) { if (typeof el === "string") el = $(el); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
 function tell(msg) { try { window.webkit.messageHandlers.ibid.postMessage(msg); return true; } catch (e) { return false; } }
 
 /* ---------- client log (attached to problem reports) ---------- */
@@ -90,6 +92,8 @@ function notice(text, o = {}) {
       localStorage.setItem("ibid.noticesSeen", JSON.stringify(seen));
     } catch (e) {}
   }
+  // In the Mac app, notices are the app's: shown in its main window's corner (Settings → Appearance), not here.
+  if (!o.busy && tell("notify:" + level + ":" + text)) return null;
   const sticky = level === "error" || o.ms === 0;
   const n = document.createElement("div");
   n.className = "notice" + (level !== "info" ? " " + level : "");
@@ -519,8 +523,12 @@ async function setIcon(change) {
   renderIconChoices();
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); } catch (e) { errN(e.message); }
 }
+$("prefNotices").addEventListener("change", async e => {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({notice_position: e.target.value}), quiet: true}); tell("appearance"); }
+  catch (x) { errN(x.message); }
+});
 $("prefOptions").addEventListener("change", async e => {
-  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({show_options: e.target.checked}), quiet: true}); }
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({show_options: e.target.checked}), quiet: true}); tell("appearance"); }
   catch (x) { errN(x.message); e.target.checked = !e.target.checked; }
 });
 async function setAccent(h) { applyAccent(h); try { await api("/api/appearance", {method: "POST", body: JSON.stringify({accent: h}), quiet: true}); } catch (e) { errN(e.message); } }
@@ -787,11 +795,12 @@ async function loadIndexSettings() {
   try {
     const d = await api("/api/index/settings");
     // Tabs: what is indexed, the vault, OCR, and when it runs. Each setting is a card.
-    const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
+    const GROUPS = [["Library", ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "WHOLE_TEXT", "PDF_MAX_PAGES", "MAX_CHUNKS"]], ["Vault", ["NOTES_ENABLED", "VAULT_DIR", "NOTES_EXCLUDE"]],
                     ["OCR", ["OCR_ENABLED", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR"]], ["Schedule", ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_AT_LOGIN"]]];
     const DESC = {
       PDF_DIR: "Where Zotero keeps the PDFs to index.", EMBED_MODEL: "The Ollama model that turns passages into meaning for search.",
-      COVERAGE: "How much of each PDF is indexed.", PDF_MAX_PAGES: "Longer PDFs are indexed up to this many pages.", MAX_CHUNKS: "The most passages kept per item.",
+      COVERAGE: "How much of each PDF is indexed.",
+      WHOLE_TEXT: "Zotero stops extracting a file's text at its own limit (Settings → Search: 500,000 characters, about 200 pages, unless you changed it). The index uses Zotero's text for EPUBs and PDFs it can't read itself, so long books stopped partway. On: Ibid. reads the whole file instead. Books already cut short are read again at the next update.", PDF_MAX_PAGES: "Longer PDFs are indexed up to this many pages.", MAX_CHUNKS: "The most passages kept per item.",
       NOTES_ENABLED: "Index your notes so answers can find them by meaning, not only by words.",
       VAULT_DIR: "Set from the vault chosen above, as Obsidian reports it. The notes index reads the notes from here.",
       NOTES_EXCLUDE: "Vault folders the notes index skips.",
@@ -802,12 +811,16 @@ async function loadIndexSettings() {
     const groupOf = k => (GROUPS.find(g => g[1].includes(k)) || ["Other"])[0];
     const names = [...GROUPS.map(g => g[0]), ...(d.available && d.settings.some(x => groupOf(x.key) === "Other") ? ["Other"] : [])];
     S.idxTab = names.includes(S.idxTab) ? S.idxTab : names[0];
+    const yesNo = s => s.kind === "choice" && s.options && s.options.length === 2 && s.options.includes("yes") && s.options.includes("no");
     const card = s => {
+      // A yes/no setting is a checkbox: the box and its name on one line, the explanation under it.
+      if (yesNo(s)) return `<div class="scard"><label class="check"><input type="checkbox" id="set-${s.key}" data-yn ${s.value === "yes" ? "checked" : ""}> ${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}</div>`;
       const input = s.options && s.kind === "choice"
         ? `<select class="f" id="set-${s.key}">${s.options.map(o => `<option ${o === s.value ? "selected" : ""}>${o}</option>`).join("")}</select>`
         : `<input class="f" id="set-${s.key}" value="${esc(s.value)}" ${s.options ? `list="opts-${s.key}"` : ""}>${s.options ? `<datalist id="opts-${s.key}">${s.options.map(o => `<option>${o}</option>`).join("")}</datalist>` : ""}`;
-      const field = s.key === "VAULT_DIR" ? input.replace('<input class="f"', '<input class="f" readonly')
-        : s.kind === "path" ? `<div style="display:flex;gap:6px;min-width:0">${input.replace('<input class="f"', '<input class="f" readonly')}<button class="btn" type="button" onclick="pickInto('set-${s.key}', 'folder')">${icon("folder", 14)}Choose…</button></div>` : input;
+      const pathBox = `<textarea class="f path" id="set-${s.key}" readonly rows="1">${esc(s.value)}</textarea>`;
+      const field = s.key === "VAULT_DIR" ? pathBox
+        : s.kind === "path" ? `<div style="display:flex;gap:6px;min-width:0;align-items:flex-start">${pathBox}<button class="btn" type="button" onclick="pickInto('set-${s.key}', 'folder')">${icon("folder", 14)}Choose…</button></div>` : input;
       return `<div class="scard"><label for="set-${s.key}">${esc(s.label)}${s.needs_rebuild ? ' <span class="muted">(rebuild)</span>' : ""}</label>${DESC[s.key] ? `<div class="sdesc">${esc(DESC[s.key])}</div>` : ""}${field}</div>`;
     };
     const vaultCard = `<div class="scard"><label for="vaultPick">Obsidian vault</label><div class="sdesc">Ibid. reaches your notes through Obsidian's command line, so Obsidian must be running. Turn the command line on in Obsidian: Settings → General → Command line interface.</div><select class="f" id="vaultPick" disabled><option>Asking Obsidian…</option></select></div>`;
@@ -827,6 +840,7 @@ async function loadIndexSettings() {
     if (d.available) loadVaults();
     S.idxOrig = Object.fromEntries((d.settings || []).map(s => [s.key, s.value ?? ""])); S.idxRb = Object.fromEntries((d.settings || []).map(s => [s.key, s.needs_rebuild]));
     $("slist").oninput = $("slist").onchange = idxDirty;
+    fitPaths($("slist"));
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 /* the vault: chosen among those Obsidian knows (through its command line) */
@@ -851,19 +865,24 @@ async function loadIndexStatus() {
   const pre = $("istatus"); pre.style.display = ""; pre.textContent = "Reading the whole index… (the rest of the app keeps working)";
   try { pre.textContent = (await api("/api/index/status", {quiet: true})).text; } catch (e) { pre.textContent = e.message; }
 }
+/* Path fields as tall as their path, so the whole of it shows (also when the window is resized). */
+function fitPaths(root) { (root || document).querySelectorAll("textarea.path").forEach(t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }); }
+window.addEventListener("resize", () => fitPaths());
 async function pickInto(id, kind) {
   try {
     const path = await pickPath(kind, "Folder (full path):");
-    if (path) { $(id).value = path.replace(/\/$/, ""); idxDirty(); }
+    if (path) { $(id).value = path.replace(/\/$/, ""); fitPaths($(id).parentNode); idxDirty(); }
   } catch (e) { errN(e.message); }
 }
-const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && $("set-" + k).value !== S.idxOrig[k]);
+/* A setting's value as the index tool writes it: a checkbox is yes or no. */
+const idxVal = el => el.dataset.yn !== undefined ? (el.checked ? "yes" : "no") : el.value;
+const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && idxVal($("set-" + k)) !== S.idxOrig[k]);
 function idxDirty() { const n = idxChanged().length; $("idxSave").disabled = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
 async function saveIndexSettings() {
   const keys = idxChanged(); if (!keys.length) return;
   if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nSome of these only affect existing passages after a full rebuild of the index, which takes many hours.")) return;
   for (const key of keys) {
-    const value = $("set-" + key).value;
+    const value = idxVal($("set-" + key));
     try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; }
     catch (e) { errN(`${key}: ${e.message}`); break; }
   }
@@ -875,17 +894,18 @@ let maintT;
 async function loadMaintenance() {
   clearTimeout(maintT);
   let d; try { d = await api("/api/maintenance"); } catch (e) { $("snapInfo").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
-  renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
   const running = d.job && !d.job.finished;
+  S.jobRunning = !!running;
+  renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
   ["btnUpdate", "btnExport", "btnImport"].forEach(id => $(id).disabled = running || (d.snapshot && d.snapshot.busy));
   $("btnCancel").style.display = running ? "" : "none";
   const stamping = d.snapshot && d.snapshot.stamping;
   if (S.screen === "settings" && S.settingsTab === "snapshot" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
 function renderSnapInfo(s) {
-  if (!s || s.error) { $("snapInfo").innerHTML = `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`; return; }
+  if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
   const i = s.index || {};
-  $("snapInfo").innerHTML = (i.id ? `<div class="big">Version ${esc(i.id)}</div><div class="muted" style="margin-bottom:8px">Made ${fmtFull(i.created)} on ${esc(i.host)}</div>
+  setHTML("snapInfo", (i.id ? `<div class="big">Version ${esc(i.id)}</div><div class="muted" style="margin-bottom:8px">Made ${fmtFull(i.created)} on ${esc(i.host)}</div>
     <div class="kv"><div>Items in the index</div><div>${i.items ?? "?"}</div><div>Passages</div><div>${i.passages ?? "?"}</div>
       <div>Text extraction failed</div><div>${i.failed ?? "?"} item(s)</div>
       <div>OCR on this Mac</div><div>${s.ocr.enabled ? `on · ${s.ocr.done} PDFs OCR'd, ${s.ocr.failed} failed` : "off (the other Mac OCRs)"}</div>
@@ -893,9 +913,8 @@ function renderSnapInfo(s) {
       <div>Embedding · coverage</div><div>${esc(i.embedding_model)} · ${esc(i.coverage)}</div>
       <div>Copy Ibid. searches</div><div>${s.read_copy && s.read_copy.id ? esc(s.read_copy.id) + (s.read_copy.id !== i.id ? ' <span class="err">(older than the index)</span>' : "") : '<span class="err">none yet: searches use the live index</span>'}</div></div>`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute; then Ibid. searches its own copy.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update snapshot gives it one.</div>`) +
-    (s.busy ? `<div id="jobsBox" style="margin-top:8px;color:var(--warn)">An update or OCR is running (started outside Ibid.).</div>` : "");
-  if (s.busy) showJobs();
+    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update snapshot gives it one.</div>`));
+  if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
 /* the .cqsnap files in the folder "Take snapshot" writes to, each with Show in Finder; and how the last attempt went */
 function renderSnapFiles(f) {
@@ -903,12 +922,12 @@ function renderSnapFiles(f) {
   const reveal = p => `<button class="btn" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("folder", 13)}Show in Finder</button>`;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
-  if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Last snapshot: <code>${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
+  if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Last snapshot: <code class="path">${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
     : `<div>No snapshot taken yet. <b>Take snapshot</b> asks where to put it the first time.</div>`;
   else {
-    html = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Folder: <code>${esc(f.folder)}</code></span>${f.exists ? reveal(f.folder) : '<span class="err">(not found: on a drive that isn\'t connected?)</span>'}</div>`;
+    html = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Folder: <code class="path">${esc(f.folder)}</code></span>${f.exists ? reveal(f.folder) : '<span class="err">(not found: on a drive that isn\'t connected?)</span>'}</div>`;
     html += f.files.length ? f.files.map(x => `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)">
-        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x.path)}">${esc(x.name.replace(/\.partial$/, ""))}</span>
+        <span class="path" style="flex:1;min-width:0">${esc(x.name.replace(/\.partial$/, ""))}</span>
         <span class="muted">${x.partial ? '<span class="err">unfinished</span> · ' : ""}${mb(x.bytes)} · ${esc(fmtFull(x.modified))}</span>${reveal(x.path)}</div>`).join("")
       : `<div style="margin-top:6px">No snapshot file in this folder.</div>`;
   }
@@ -916,7 +935,7 @@ function renderSnapFiles(f) {
     const why = f.last.detail ? `: ${esc(f.last.detail)}` : "";
     html += `<div class="err" style="margin-top:8px">The last Take snapshot ${f.last.result === "cancelled" ? "was cancelled" : "didn't finish"} (${esc(fmtFull(f.last.finished))})${why}.</div>`;
   }
-  box.innerHTML = html;
+  setHTML(box, html);
 }
 /* Finder, from the Mac app (a page can't open it itself) */
 function revealPath(p) { if (!tell("reveal:" + p)) notice(p, {level: "info", force: true}); }
@@ -928,11 +947,16 @@ function pickDone(id, path) { const r = S.picks[id]; delete S.picks[id]; if (r) 
 async function showJobs() {
   try {
     const jobs = await api("/api/index/jobs", {quiet: true});
-    if (!$("jobsBox")) return;
-    $("jobsBox").innerHTML = !jobs.length ? "" : `<div>Running on this Mac, started outside Ibid.:</div>` + jobs.map(j =>
-      `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)"><span class="muted" style="min-width:110px">for ${esc(fmtElapsed(j.elapsed))}</span>
-        <code style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(j.command)}">${esc(j.command)}</code>
-        <button class="btn" onclick="stopJob(${j.pid})">Stop</button></div>`).join("");
+    const running = S.jobRunning;
+    // Ibid.'s own update is already shown, with its progress, below: list only what else is running.
+    const others = jobs.filter(j => !(j.origin === "ibid" || (running && j.origin !== "terminal" && j.origin !== "scheduled")));
+    const who = {scheduled: "Ibid.'s scheduled update", terminal: "Started in Terminal"};
+    setHTML("jobsBox", !others.length ? "" : `<div class="card" style="margin-top:10px"><div style="color:var(--warn)">${others.length === 1 ? "Also running on this Mac" : `Also running on this Mac (${others.length})`}</div>` + others.map(j =>
+      `<div style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><div style="flex:1;min-width:0">
+          <div class="muted" style="font-size:12px">${esc(who[j.origin] || "")} · for ${esc(fmtElapsed(j.elapsed))}</div>
+          <code class="path">${esc(j.short || j.command)}</code>
+          <details><summary class="muted" style="cursor:pointer;font-size:12px">Full command</summary><code class="path">${esc(j.command)}</code></details></div>
+        <button class="btn" onclick="stopJob(${j.pid})">Stop</button></div>`).join("") + `</div>`);
   } catch (e) {}
 }
 function fmtElapsed(e) {  // ps etime: [[dd-]hh:]mm:ss
@@ -945,20 +969,48 @@ async function stopJob(pid) {
   try { await api("/api/index/jobs/stop", {method: "POST", body: JSON.stringify({pid})}); ok("Stopped.", true); setTimeout(loadMaintenance, 1500); } catch (e) { errN(e.message); }
 }
 const ST_ICON = {done: "check", failed: "x", warning: "flag", running: "refresh", pending: "history", skipped: "minus", cancelled: "minus"};
+/* The job's card is built once per job; each poll then moves the bar, rewrites what changed, and adds the log's new
+   lines (staying at the bottom only if you were there): no redraw, no jumping scroll bar, the Log stays as you left it. */
 function renderJob(j) {
-  if (!j) { $("job").innerHTML = ""; return; }
+  const box = $("job");
+  if (!j) { setHTML(box, ""); box._job = null; return; }
   const counts = c => Object.entries(c || {}).filter(([k, v]) => v !== null && v !== undefined && k !== "workspaces").map(([k, v]) => `${k.replace(/_/g, " ")} ${esc(v)}`).join(" · ");
-  $("job").innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between"><b>${esc(j.title)}</b>
-      <span class="muted">${j.finished ? `${esc(j.result)} · ${fmtDur(j.finished - j.started)}` : `running · ${fmtDur(Date.now() / 1000 - j.started)}`}</span></div>
-    ${!j.finished ? `<div class="jobbar"><div class="bar ${j.progress && j.progress.pct != null ? "" : "ind"}"><i style="width:${(j.progress && j.progress.pct) || 0}%"></i></div><div class="note">${esc(((j.progress && j.progress.text) || "").replace(/corpus-query/g, "index tool"))}</div></div>` : ""}
-    ${j.stages.map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc(s.message || "")}${counts(s.counts) ? " · " + counts(s.counts) : ""}</span></div>`).join("")}
-    <details ${j.finished ? "" : "open"} style="margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:12px">Log</summary><pre id="jobtail">${esc((j.tail || []).join("\n").replace(/corpus-query/g, "index tool"))}</pre></details></div>`;
-  const pre = $("jobtail"); if (pre) pre.scrollTop = pre.scrollHeight;
+  const clean = t => (t || "").replace(/corpus-query/g, "ibid");
+  if (box._job !== j.id) {
+    box._job = j.id; box._h = null; box._lines = [];
+    box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(j.title)}</b><span class="muted" data-r="state"></span></div>
+      <div class="jobbar" data-r="barbox"><div class="bar"><i data-r="bar"></i></div><div class="note" data-r="text"></div></div>
+      <div data-r="stages"></div>
+      <details ${j.finished ? "" : "open"} style="margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:12px">Log</summary><pre id="jobtail" class="log"></pre></details></div>`;
+  }
+  const r = k => box.querySelector(`[data-r="${k}"]`);
+  const p = j.progress || {}, pct = p.pct;
+  setHTML(r("state"), j.finished ? `${esc(j.result)} · ${fmtDur(j.finished - j.started)}`
+    : `${pct != null ? Math.floor(pct) + "% · " : ""}${p.eta != null ? "about " + fmtDur(p.eta) + " left · " : ""}running ${fmtDur(Date.now() / 1000 - j.started)}`);
+  r("barbox").style.display = j.finished ? "none" : "";
+  r("bar").parentNode.classList.toggle("ind", pct == null);
+  r("bar").style.width = (pct || 0) + "%";
+  setHTML(r("text"), esc(clean(p.text)));
+  setHTML(r("stages"), j.stages.map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc(s.message || "")}${counts(s.counts) ? " · " + counts(s.counts) : ""}</span></div>`).join(""));
+  const pre = $("jobtail"), lines = (j.tail || []).map(clean);
+  if (pre) {
+    const old = box._lines, atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
+    // The tail is a window on the log: find where the new lines start.
+    let k = 0; const last = old[old.length - 1];
+    if (last !== undefined) { const at = lines.lastIndexOf(last); k = at >= 0 ? at + 1 : 0; if (at < 0) pre.textContent = ""; }
+    const add = lines.slice(k);
+    if (add.length) {
+      pre.append((pre.textContent ? "\n" : "") + add.join("\n"));
+      while (pre.textContent.length > 60000) pre.textContent = pre.textContent.slice(-40000);
+      if (atBottom) pre.scrollTop = pre.scrollHeight;
+    }
+    box._lines = lines;
+  }
 }
 function renderHistory(h) {
-  $("hist").innerHTML = h && h.length ? `<table class="t"><tr><th>When</th><th>Task</th><th>Result</th><th>Took</th><th></th></tr>` +
+  setHTML("hist", h && h.length ? `<table class="t"><tr><th>When</th><th>Task</th><th>Result</th><th>Took</th><th></th></tr>` +
     h.map(r => `<tr><td>${fmtFull(r.started)}</td><td>${esc(r.title)}</td><td class="${r.result === "ok" ? "" : r.result === "warnings" ? "muted" : "err"}">${esc(r.result)}</td><td>${r.finished ? fmtDur(r.finished - r.started) : ""}</td>
-      <td><a style="color:var(--accent);cursor:pointer" onclick="openRunLog('${r.id}')">log</a></td></tr>`).join("") + `</table>` : "No runs yet.";
+      <td><a style="color:var(--accent);cursor:pointer" onclick="openRunLog('${r.id}')">log</a></td></tr>`).join("") + `</table>` : "No runs yet.");
 }
 /* a past run's log, shown under the history (a second click on the same run hides it) */
 async function openRunLog(id) {
@@ -975,46 +1027,16 @@ async function startUpdate() {
   try { await api("/api/maintenance/update", {method: "POST", quiet: true}); if (S.settingsTab === "snapshot") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
-/* a progress card that stays while a snapshot task runs: bar + what is happening; click for details */
-let progN = null;
-function progressCard(j) {
-  const p = j.progress || {}, pct = p.pct;
-  if (!progN || !progN.isConnected) {
-    progN = document.createElement("div");
-    progN.className = "notice prog"; progN.setAttribute("role", "status");
-    progN.onclick = () => showSettings("snapshot");
-    $("notices").appendChild(progN);
-  }
-  progN.innerHTML = `<div class="ph">${icon(j.kind === "update" ? "refresh" : j.kind === "import" ? "import" : "export", 14)}<span style="flex:1">${esc(j.title)}</span><span>${pct != null ? Math.round(pct) + "%" : ""}</span></div>
-    <div class="bar ${pct == null ? "ind" : ""}"><i style="width:${pct || 0}%"></i></div><div class="pt" dir="auto">${esc((p.text || "").replace(/corpus-query/g, "index tool"))}</div>`;
-}
+/* While a task runs, the Snapshot pane follows it. Its progress and its milestones (every 10%, each step done) are
+   the Mac app's to announce, in its own window and its status bar. */
 let watching = false;
 async function watchJob() {
   if (watching) return; watching = true;
-  const seen = {};
   while (true) {
-    let d; try { d = await api("/api/maintenance/job"); } catch (e) { break; }
+    let d; try { d = await api("/api/maintenance/job", {quiet: true}); } catch (e) { break; }
     const j = d.job; if (!j) break;
-    if (!j.finished) progressCard(j);
-    for (const st of j.stages) {
-      const key = j.id + st.id;
-      if (seen[key] !== undefined && seen[key] !== st.status && ["done", "failed", "warning"].includes(st.status)) {
-        const msg = `${j.title} · ${st.name}: ${st.status}${st.message ? " — " + st.message : ""}`;
-        notice(msg, {level: st.status === "done" ? "info" : st.status === "warning" ? "warn" : "error"});
-      }
-      seen[key] = st.status;
-    }
-    if (S.screen === "settings" && S.settingsTab === "snapshot") { renderJob(j); }
-    if (j.finished) {
-      if (progN) { dismiss(progN); progN = null; }
-      if (S.jobAnnounced !== j.id) {
-        S.jobAnnounced = j.id;
-        const m = `${j.title} finished${j.result === "ok" ? "" : ": " + j.result} (${fmtDur(j.finished - j.started)}).`;
-        notice(j.result === "ok" ? m : m + " See Settings → Snapshot.", {level: j.result === "ok" ? "ok" : j.result === "failed" ? "error" : "warn", important: true});
-        if (S.settingsTab === "snapshot") loadMaintenance();
-      }
-      break;
-    }
+    if (S.screen === "settings" && S.settingsTab === "snapshot") renderJob(j);
+    if (j.finished) { if (S.settingsTab === "snapshot") loadMaintenance(); break; }
     await new Promise(r => setTimeout(r, 1000));
   }
   watching = false;
@@ -1120,6 +1142,7 @@ async function deleteFeedback() {
     applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices();
     $("prefOptions").checked = !!a.show_options;
+    $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);
   // Which page: ?embed=settings&tab=<pane> | feedback[&new=1] | voice&id=… | context&id=… | newvoice | newcontext

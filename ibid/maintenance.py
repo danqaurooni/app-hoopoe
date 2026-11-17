@@ -43,6 +43,7 @@ class Maintenance:
         self.lock = threading.Lock()
         self.cancelled = False
         self.stamping = False       # giving an unversioned index its version (see state)
+        self._samples: deque = deque()  # (time, %) of the current phase, for the time left
         self.stamp_tried = False
 
     # ---------- info ----------
@@ -149,7 +150,8 @@ class Maintenance:
                         "title": title, "started": time.time(), "finished": None, "result": None,
                         "stages": [{"id": s, "name": n, "status": "pending", "counts": {}, "message": ""}
                                    for s, n in stages],
-                        "lines": deque(maxlen=400), "progress": {"pct": None, "text": "Starting…"}}
+                        "lines": deque(maxlen=400), "progress": {"pct": None, "eta": None, "text": "Starting…"}}
+            self._samples.clear()
         threading.Thread(target=self._wrap, args=(target,), daemon=True).start()
         self.log("maintenance.start", f"{title} started", kind=kind, id=self.job["id"])
         return {"id": self.job["id"]}
@@ -201,7 +203,18 @@ class Maintenance:
     def _progress(self, pct=None, text=None):
         p = self.job["progress"]
         if pct is not None:
-            p["pct"] = max(0.0, min(100.0, round(pct, 1)))
+            pct = max(0.0, min(100.0, round(pct, 1)))
+            # Time left, from the pace over the last ten minutes of this phase (a phase starts over at a lower %).
+            samples = self._samples
+            now = time.time()
+            if p.get("pct") is not None and pct < p["pct"]:
+                samples.clear()
+            samples.append((now, pct))
+            while len(samples) > 2 and now - samples[0][0] > 600:
+                samples.popleft()
+            t0, p0 = samples[0]
+            p["eta"] = (round((100 - pct) * (now - t0) / (pct - p0)) if pct > p0 and now - t0 >= 30 and pct < 100 else None)
+            p["pct"] = pct
         if text:
             p["text"] = text
 
@@ -216,6 +229,36 @@ class Maintenance:
                 self._progress(min(99.0, done / total * 100),
                                f"{verb}: {done / 1e9:.2f} of {total / 1e9:.2f} GB")
 
+    def own_pids(self) -> set[int]:
+        """The running job's process and everything it started (zotero-mcp, ocrmypdf…): Ibid.'s own, not another's."""
+        proc = self.proc
+        if not proc or proc.poll() is not None:
+            return set()
+        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
+        children: dict[int, list[int]] = {}
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                children.setdefault(int(parts[1]), []).append(int(parts[0]))
+        seen, todo = set(), [proc.pid]
+        while todo:
+            pid = todo.pop()
+            if pid not in seen:
+                seen.add(pid)
+                todo.extend(children.get(pid, []))
+        return seen
+
+    def summary(self) -> dict | None:
+        """The running (or last) job in brief, for the app's status bar and its notifications."""
+        job = self.job
+        if not job:
+            return None
+        p = job["progress"]
+        return {"id": job["id"], "kind": job["kind"], "title": job["title"], "finished": job.get("finished"),
+                "result": job.get("result"), "started": job["started"], "pct": p.get("pct"), "eta": p.get("eta"),
+                "text": p.get("text", ""),
+                "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
+
     def job_only(self) -> dict | None:
         job = self.job
         return ({k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-20:]}) if job else None
@@ -224,7 +267,7 @@ class Maintenance:
         self.job["lines"].append(time.strftime("%H:%M:%S ") + text)
 
     def _run_cq(self, args: list[str], on_event, on_line=None) -> int:
-        env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1"}
+        env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "ibid"}
         self.proc = subprocess.Popen([self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, env=env, start_new_session=True)
         buf = ""

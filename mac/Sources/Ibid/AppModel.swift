@@ -142,7 +142,8 @@ final class AppModel {
         watchSources()
         await refreshStatus()
         await loadUsage()
-        Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(20)); await refreshStatus() } }
+        // Every 20 s; every 3 s while a snapshot task runs (its progress is in the status bar).
+        Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(jobRunning ? 3 : 20)); await refreshStatus() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(300)); await loadUsage() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); if !busy { await loadConversations(); await loadContexts() } } }
     }
@@ -192,11 +193,63 @@ final class AppModel {
         let updating = s["update_running"] as? Bool ?? false
         version = s["version"] as? String ?? ""
         vaultName = (s["notes"] as? [String: Any])?["vault_name"] as? String ?? vaultName
+        let job = s["job"] as? [String: Any]
+        followJob(job)
         statusText = [pending > 0 ? "\(pending) change(s) syncing" : "Synced",
-                      maint.map { $0.lowercased() + "…" } ?? (updating ? "index updating" : "index ready"),
+                      maint.map { jobStatus($0, job) } ?? (updating ? "index updating" : "index ready"),
                       engine == "test" ? "test engine" : engine.contains("/") ? "Claude ready" : "no Claude"].joined(separator: " · ")
         statusBusy = maint != nil || updating || pending > 0
         statusBad = engine == "claude not found"
+    }
+
+    /// "Update snapshot: indexing 24 of 804 items · 3% · about 2 h left"
+    private func jobStatus(_ title: String, _ job: [String: Any]?) -> String {
+        var parts = [title]
+        if let text = job?["text"] as? String, !text.isEmpty { parts[0] += ": " + (text.prefix(1).lowercased() + text.dropFirst()).replacingOccurrences(of: ": ", with: " ") }
+        if let pct = job?["pct"] as? Double { parts.append("\(Int(pct))%") }
+        if let eta = job?["eta"] as? Double { parts.append("about \(Self.duration(eta)) left") }
+        return parts.joined(separator: " · ")
+    }
+    static func duration(_ s: Double) -> String {
+        s < 90 ? "\(Int(s)) s" : s < 5400 ? "\(Int((s / 60).rounded())) min"
+            : "\(Int(s / 3600)) h \(Int((s.truncatingRemainder(dividingBy: 3600) / 60).rounded())) min"
+    }
+    var jobRunning = false
+    private var jobSeen: (id: String, phase: String, step: Int, stages: [String: String], done: Bool)?
+    /// Notifications for a long task, spaced out: every 10% of a phase, each step finished, and the end. Not when
+    /// the app first sees a task (it was started earlier, or before the app opened).
+    private func followJob(_ job: [String: Any]?) {
+        guard let job, let id = job["id"] as? String else { jobRunning = false; return }
+        let title = job["title"] as? String ?? "Task"
+        let done = job["finished"] as? Double != nil
+        let text = job["text"] as? String ?? ""
+        let phase = String(text.split(separator: ":").first ?? "")
+        let step = (job["pct"] as? Double).map { Int($0 / 10) } ?? 0
+        var stages: [String: String] = [:]
+        for st in job["stages"] as? [[String: Any]] ?? [] { stages[st["name"] as? String ?? ""] = st["status"] as? String ?? "" }
+        let wasRunning = jobRunning
+        jobRunning = !done
+        if wasRunning != jobRunning {
+            Task { try? await Task.sleep(for: .seconds(1)); await refreshStatus() }   // the faster pace starts at once
+        }
+        defer { jobSeen = (id, phase, step, stages, done) }
+        guard let seen = jobSeen, seen.id == id else { return }
+        if done {
+            if !seen.done {
+                let result = job["result"] as? String ?? ""
+                let took = (job["finished"] as? Double ?? 0) - (job["started"] as? Double ?? 0)
+                notify("\(title) finished\(result == "ok" ? "" : ": " + result) (\(Self.duration(took))).", result == "ok" ? .ok : result == "failed" ? .error : .warn)
+            }
+            return
+        }
+        for (name, status) in stages where seen.stages[name] != status && ["done", "warning", "failed"].contains(status) {
+            notify("\(title): \(name) \(status == "done" ? "done" : status == "warning" ? "done, with warnings" : "failed")",
+                   status == "done" ? .info : status == "warning" ? .warn : .error)
+        }
+        if phase == seen.phase, step > seen.step, step < 10 {
+            let eta = (job["eta"] as? Double).map { " · about \(Self.duration($0)) left" } ?? ""
+            notify("\(title): \(phase.isEmpty ? "" : phase.lowercased() + " ")\(step * 10)%\(eta)")
+        }
     }
 
     func loadUsage(force: Bool = false) async {
@@ -1134,7 +1187,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options", "notice_position"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -1150,6 +1203,7 @@ final class AppModel {
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
         if let n = a["voice_searches"] as? Int { voiceSearches = n }
         optionsAlways = a["show_options"] as? Bool ?? false
+        noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
         iconColor = a["icon_color"] as? String ?? "#7a2a24"
@@ -1158,6 +1212,8 @@ final class AppModel {
     }
 
     var theme = "system"
+    /// Where notifications appear in the main window (Settings → Appearance).
+    var noticePosition = "top-right"
     private var accentHex = ""
     /// Color mode and Dock icon belong to the application object, which doesn't exist yet while the model is first
     /// made at launch (touching it then crashed 0.10.5); the app delegate calls this again once launching is done.

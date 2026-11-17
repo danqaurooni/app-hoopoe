@@ -252,8 +252,31 @@ def update(app: bool = True, server: bool = True) -> int:
     return 0
 
 
+# The index tool's commands, run as Ibid.'s own: `ibid index update`, `ibid snapshot export FOLDER`, `ibid notes status`…
+INDEX_COMMANDS = {
+    "index": "the full-text index: setup, test, status, update, ocr, failed, retry-failed, rebuild, config, set KEY VALUE",
+    "snapshot": "the index as one versioned file: info, export FOLDER, inspect FILE, import FILE, publish",
+    "notes": "the Obsidian notes index: update, status, search QUERY",
+    "search": "search the library: ibid search \"QUERY\" --tags \"t1, t*\" [--limit N] [--keyword]",
+    "scope": "the items some tags cover: ibid scope --tags \"…\"",
+    "tags": "list Zotero tags: ibid tags [PATTERN]",
+}
+
+
+def index_tool(args: list[str]) -> int:
+    tool = Settings().tool_path("corpus_query")
+    if not Path(tool).exists():
+        print("Ibid.'s index tool isn't installed. Run: ibid update --server-only", file=sys.stderr)
+        return 1
+    os.execve(tool, [tool, *args], {**os.environ, "CQ_PROG": "ibid"})
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="ibid")
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] in INDEX_COMMANDS:
+        return index_tool(argv)
+    ap = argparse.ArgumentParser(prog="ibid", epilog="The index:\n" + "\n".join(f"  ibid {k:<9} {v}" for k, v in INDEX_COMMANDS.items()),
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="run Ibid.'s server (the Mac app does this by itself)")
     s.add_argument("--port", type=int)

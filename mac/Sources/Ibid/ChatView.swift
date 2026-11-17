@@ -443,7 +443,7 @@ struct AttachedChips: View {
                         let l = model.label(a)
                         HStack(spacing: 5) {
                             Symbol(l.symbol).foregroundStyle(.secondary)
-                            Text(l.title).lineLimit(1).frame(maxWidth: 180, alignment: .leading)
+                            Text(l.title).lineLimit(1).truncationMode(.middle).frame(maxWidth: 220, alignment: .leading).help(l.sub.isEmpty ? l.title : l.title + "\n" + l.sub)
                             Button { model.remove(a) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).frame(width: 14, height: 14).contentShape(Rectangle()) }
                                 .buttonStyle(.borderless).help("Remove from this conversation")
                         }

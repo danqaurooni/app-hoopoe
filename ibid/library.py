@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import re
 import os
 import subprocess
 import urllib.parse
@@ -527,19 +528,41 @@ class Library:
         return self.read_copy() is None and self.update_running()
 
     @staticmethod
-    def running_jobs() -> list[dict]:
-        """Index updates and OCR running on this Mac, however they were started: pid, how long, the command."""
-        p = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|ocrmypdf"], capture_output=True, text=True)
+    def running_jobs(own: set[int] | None = None) -> list[dict]:
+        """Index updates and OCR running on this Mac: pid, how long, the command (in full and in short), and who
+        started it: "ibid" (Settings → Snapshot), "scheduled" (the scheduled update) or "terminal" (anything else)."""
+        own = own or set()
+        table = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,etime=,args="], capture_output=True, text=True).stdout
+        procs = {}
+        for line in table.splitlines():
+            parts = line.split(None, 3)
+            if len(parts) == 4 and parts[0].isdigit() and parts[1].isdigit():
+                procs[int(parts[0])] = (int(parts[1]), parts[2], parts[3])
         out = []
-        for pid in p.stdout.split():
-            q = subprocess.run(["ps", "-o", "etime=,args=", "-p", pid], capture_output=True, text=True)
-            line = q.stdout.strip()
-            if line:
-                elapsed, _, args = line.partition(" ")
-                out.append({"pid": int(pid), "elapsed": elapsed, "command": args.strip()[:240]})
+        for pid, (ppid, elapsed, args) in procs.items():
+            if not re.search(r"zotero-mcp update-db|ocrmypdf", args) or "pgrep" in args:
+                continue
+            chain, p = [], ppid
+            while p in procs and p > 1 and len(chain) < 12:
+                chain.append(procs[p][2]); p = procs[p][0]
+            origin = ("ibid" if pid in own else
+                      "scheduled" if any("index scheduled" in a or "ibid.update" in a for a in chain) else "terminal")
+            out.append({"pid": pid, "elapsed": elapsed, "command": args[:1000], "short": short_command(args),
+                        "origin": origin})
         return out
 
     @staticmethod
     def update_running() -> bool:
         p = subprocess.run(["pgrep", "-f", "zotero-mcp update-db"], capture_output=True)
         return p.returncode == 0
+
+
+def short_command(args: str) -> str:
+    """"/opt/homebrew/Cellar/python@3.14/…/Python /Users/me/.local/bin/zotero-mcp update-db --fulltext" →
+    "zotero-mcp update-db --fulltext": the program by name, without the interpreter or folders before it."""
+    words = args.split()
+    for i, w in enumerate(words):
+        name = w.rsplit("/", 1)[-1]
+        if name in ("zotero-mcp", "ocrmypdf") or name.startswith("corpus-query"):
+            return " ".join([name, *words[i + 1:]])
+    return " ".join([words[0].rsplit("/", 1)[-1], *words[1:]]) if words else args

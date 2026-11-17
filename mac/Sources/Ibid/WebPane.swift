@@ -59,6 +59,14 @@ struct WebPane: NSViewRepresentable {
                 case let s where s.hasPrefix("pick:"):
                     let parts = s.dropFirst(5).split(separator: ":", maxSplits: 1).map(String.init)
                     if parts.count == 2, let web = message.webView { pick(parts[0], id: parts[1], in: web) }
+                case let s where s.hasPrefix("notify:"):
+                    // "notify:<level>:<text>": a page's notice, shown by the main window like the app's own.
+                    let parts = s.dropFirst(7).split(separator: ":", maxSplits: 1).map(String.init)
+                    if parts.count == 2 {
+                        let level: Notice.Level = ["ok": .ok, "warn": .warn, "error": .error][parts[0]] ?? .info
+                        model.notify(parts[1], level)
+                    }
+                case "appearance": Task { await model.loadAppearance() }
                 case let s where s.hasPrefix("reveal:"):
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: String(s.dropFirst(7)))])
                 default: model.webChanged()

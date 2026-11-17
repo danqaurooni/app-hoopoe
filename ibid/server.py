@@ -39,6 +39,7 @@ INDEX_KEYS = {
     "COVERAGE": ("Coverage", "choice", ["whole", "first20", "custom"], True),
     "PDF_MAX_PAGES": ("Max pages per PDF (custom coverage)", "int", None, True),
     "MAX_CHUNKS": ("Max passages per item (custom coverage)", "int", None, True),
+    "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
     "NOTES_ENABLED": ("Index my vault's notes", "choice", ["yes", "no"], False),
     "VAULT_DIR": ("Vault folder", "path", None, False),
     "NOTES_EXCLUDE": ("Vault folders to skip (comma-separated)", "text", None, False),
@@ -51,6 +52,10 @@ INDEX_KEYS = {
     "RUN_HOUR": ("Run hour (0-23)", "int", None, False),
     "RUN_AT_LOGIN": ("Also run at login", "choice", ["yes", "no"], False),
 }
+
+# What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
+                  "COVERAGE": "whole", "SCHEDULE": "manual", "RUN_AT_LOGIN": "yes"}
 
 
 class NewWorkspace(BaseModel):
@@ -127,6 +132,7 @@ class Appearance(BaseModel):
     transcript_width: str | None = None
     icon_font: str | None = None
     voice_searches: int | None = None
+    notice_position: str | None = None   # where the app shows notifications: top-right, top-left, bottom-right, bottom-left
     show_options: bool | None = None   # the options under the question box: always shown, or only when asked for
 
 
@@ -260,6 +266,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "read_copy": bool(library.read_copy()), "sync_dir": settings["sync_dir"], "version": __version__,
                 "notes": library.notes_info(),
                 "maintenance": job["title"] if job and not job.get("finished") else None,
+                "job": maint.summary(),
                 "engine": "test" if os.environ.get("RC_FAKE_ENGINE") == "1" else (settings.claude_cli or "claude not found")}
 
     # ---------- Zotero tags and contexts (stored as "workspaces", their name before 0.9) ----------
@@ -1087,7 +1094,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options"))}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right"}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1133,6 +1140,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             settings.save(voice_searches=body.voice_searches)
         if body.show_options is not None:
             settings.save(show_options=body.show_options)
+        if body.notice_position is not None:
+            if body.notice_position not in ("top-right", "top-left", "bottom-right", "bottom-left"):
+                raise HTTPException(400, "Notifications: top-right, top-left, bottom-right or bottom-left.")
+            settings.save(notice_position=body.notice_position)
         return {"ok": True}
 
     # ---------- snapshot and maintenance ----------
@@ -1175,7 +1186,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/index/jobs")
     async def index_jobs():
-        return await asyncio.to_thread(library.running_jobs)
+        return await asyncio.to_thread(library.running_jobs, maint.own_pids())
 
     @app.post("/api/index/jobs/stop")
     async def index_job_stop(body: dict):
@@ -1189,7 +1200,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             os.kill(pid, signal.SIGTERM)
         except OSError as e:
             raise HTTPException(400, f"Couldn't stop it: {e}")
-        log("index.stop", f"Stopped process {pid} (an index update or OCR started outside Ibid.)")
+        log("index.stop", f"Stopped process {pid} (an index update or OCR)")
         return {"ok": True}
 
     @app.post("/api/snapshot/export")
@@ -1360,7 +1371,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         values = await asyncio.to_thread(_read_shell_conf, conf, list(INDEX_KEYS)) if conf.exists() else {}
         return {"available": conf.exists() and Path(cq()).exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
-                              "value": values.get(k, "")} for k, (lbl, kind, opts, rb) in INDEX_KEYS.items()]}
+                              "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
+                             for k, (lbl, kind, opts, rb) in INDEX_KEYS.items()]}
 
     @app.post("/api/index/settings")
     async def set_index_setting(body: IndexSetting):
@@ -1368,7 +1380,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, "Unknown setting.")
         try:
             p = await asyncio.to_thread(subprocess.run, [cq(), "index", "set", body.key, body.value], capture_output=True,
-                                        text=True, env={**os.environ, "CQ_ASSUME_YES": "1"}, timeout=120)
+                                        text=True, env={**os.environ, "CQ_ASSUME_YES": "1", "CQ_PROG": "ibid"}, timeout=120)
         except subprocess.TimeoutExpired:
             raise HTTPException(504, "Saving the setting took too long; check Settings → Activity.")
         log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)

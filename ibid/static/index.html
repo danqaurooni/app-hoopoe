@@ -26,6 +26,8 @@
           <select id="prefRespFont"><option value="match">Match interface</option><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospaced</option></select></div>
         <div class="pref"><label for="prefSize">Transcript text size</label>
           <select id="prefSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div>
+        <div class="pref"><label for="prefNotices">Notifications</label>
+          <select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div>
         <div class="pref"><label for="prefWidth">Transcript width</label>
           <select id="prefWidth"><option value="narrow">Narrow</option><option value="wide">Wide</option></select></div>
       </div>
@@ -42,6 +44,7 @@
     <div class="pane" id="pane-snapshot">
       <h2>This Mac's index</h2>
       <div class="card" id="snapInfo">…</div>
+      <div id="jobsBox"></div>
       <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap">
         <button class="btn primary" id="btnUpdate" data-cmd="snapshot.update"><i data-i="refresh"></i>Update snapshot</button>
         <button class="btn" id="btnExport" data-cmd="snapshot.take"><i data-i="export"></i>Take snapshot</button>

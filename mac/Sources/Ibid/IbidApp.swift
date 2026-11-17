@@ -145,6 +145,10 @@ struct IbidCommands: Commands {
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
+    private var noticeAlignment: Alignment {
+        ["top-left": .topLeading, "bottom-left": .bottomLeading, "bottom-right": .bottomTrailing][model.noticePosition] ?? .topTrailing
+    }
+
     var body: some View {
         @Bindable var model = model
         // Left: the sidebar, full height. Right of it: one header across the middle and the right sidebar, then the two side by side.
@@ -160,7 +164,11 @@ struct RootView: View {
             Divider()
             StatusBar()
         }
-        .overlay(alignment: .topTrailing) { NoticesView().padding(.top, model.mainHeaderHeight + 8).padding(.trailing, 12) }
+        .overlay(alignment: noticeAlignment) {
+            NoticesView()
+                .padding(model.noticePosition.hasPrefix("top") ? .top : .bottom, model.noticePosition.hasPrefix("top") ? model.mainHeaderHeight + 8 : 36)
+                .padding(.horizontal, 12)
+        }
         // Palettes, the citation preview, Settings and Feedback: movable windows over this one (see Panels).
         .onChange(of: model.palette) { _, k in
             if let k { Panels.shared.show("palette", model: model, onClose: { model.palette = nil }) { PaletteView(kind: k) } }
@@ -358,7 +366,8 @@ struct NoticesView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 8) {
+        let left = model.noticePosition.hasSuffix("left"), top = model.noticePosition.hasPrefix("top")
+        VStack(alignment: left ? .leading : .trailing, spacing: 8) {
             ForEach(model.notices) { n in
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: n.level == .error ? "exclamationmark.octagon" : n.level == .warn ? "exclamationmark.triangle" : n.level == .ok ? "checkmark.circle" : "info.circle")
@@ -370,7 +379,7 @@ struct NoticesView: View {
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
                 .shadow(radius: 6, y: 2)
                 .onTapGesture { model.notices.removeAll { $0.id == n.id } }
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(.move(edge: top ? .top : .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: model.notices)

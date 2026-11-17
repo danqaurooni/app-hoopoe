@@ -236,7 +236,7 @@ struct PalRow: View {
             Symbol(item.symbol).frame(width: 20).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).lineLimit(1)
-                if !item.sub.isEmpty { Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !item.sub.isEmpty { Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle).help(item.sub) }
             }
             Spacer(minLength: 8)
             if !item.accessory.isEmpty { Text(item.accessory).font(.caption).foregroundStyle(.secondary) }
