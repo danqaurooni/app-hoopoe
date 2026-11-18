@@ -722,7 +722,7 @@ zmcp_update() {
   fi
 }
 
-zmcp_helper() {  # zmcp_helper reset-files LIST | reset-failed | reset-partial | list-failed | stats
+zmcp_helper() {  # zmcp_helper reset-files LIST | reset-failed | reset-partial | list-failed | count-failed | stats
   local py
   py=$(zmcp_python) || { echo "Can't find zotero-mcp's Python; skipping." >&2; return 1; }
   if pgrep -f "zotero-mcp update-db" >/dev/null; then echo "An index update is running; try again when it finishes." >&2; return 1; fi
@@ -760,8 +760,11 @@ def failed_keys():
         keys.add(m.get("parent_item_key") or m.get("item_key") or i.split("#")[0])
     return sorted(keys)
 
-if cmd in ("list-failed", "reset-failed"):
+if cmd in ("list-failed", "reset-failed", "count-failed"):
     keys = failed_keys()
+    if cmd == "count-failed":   # just how many (Ibid.'s index card offers to retry them)
+        print(len(keys))
+        sys.exit(0)
     if cmd == "list-failed":
         info = {}
         try:
@@ -1113,6 +1116,7 @@ index_main() {
     update)    index_update ;;
     retry-failed) index_retry_failed ;;
     failed)    index_list_failed ;;
+    failed-count) zmcp_helper count-failed ;;
     scheduled|daily) index_scheduled ;;
     rebuild)   index_rebuild ;;
     log)       index_log "$@" ;;

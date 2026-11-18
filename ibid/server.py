@@ -1192,6 +1192,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def maintenance_state():
         return await asyncio.to_thread(maint.state)
 
+    @app.get("/api/index/failed")
+    async def index_failed():
+        return {"count": await asyncio.to_thread(maint.failed_count)}
+
     @app.get("/api/maintenance/job")
     async def maintenance_job():
         return {"job": maint.job_only()}

@@ -264,6 +264,15 @@ class Maintenance:
                 "text": p.get("text", ""),
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
 
+    def failed_count(self) -> int | None:
+        """How many items the index has marked "text extraction failed" (skipped until they change), read from the
+        index itself, so it's right whoever ran the last update. None if it couldn't be read."""
+        try:
+            p = subprocess.run([self.cq(), "index", "failed-count"], capture_output=True, text=True, timeout=180)
+            return int(p.stdout.strip().splitlines()[-1]) if p.returncode == 0 and p.stdout.strip() else None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+
     def job_only(self) -> dict | None:
         job = self.job
         return ({k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-20:]}) if job else None

@@ -794,7 +794,7 @@ function showSettings(tab) {
   if (tab === "snapshot") { tab = "index"; S.idxTab = "Snapshots"; }   // Snapshot is a tab of Index now
   const t = S.settingsTab = tab || S.settingsTab || "appearance";
   document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + t));
-  if (t === "index") { loadIndexSettings(); loadMaintenance(); loadRepeat(); }
+  if (t === "index") { S.askedFailed = false; S.failedCount = null; loadIndexSettings(); loadMaintenance(); loadRepeat(); }
   if (t === "feedback") loadFeedback();
   if (t === "activity") loadActivity();
 }
@@ -959,9 +959,19 @@ async function loadMaintenance() {
   S.idxBusy = !!(running || (d.snapshot && d.snapshot.busy));
   S.snapFiles = d.files;
   // From the last finished update: how many items it skipped because their text extraction failed before.
+  // How many items are skipped because their text extraction failed: the last finished update's count at once, then
+  // the index's own count (right even when the update ran outside Ibid. or was cut off), asked once per visit.
   const lastUp = [d.job, ...(d.history || [])].find(h => h && h.kind === "update" && h.finished);
   const ix = lastUp && (lastUp.stages || []).find(st => st.id === "index");
-  S.skippedFailed = (ix && ix.counts && ix.counts.skipped_failed) || 0;
+  if (S.failedCount == null) S.skippedFailed = (ix && ix.counts && ix.counts.skipped_failed) || 0;
+  if (!S.askedFailed && !running) {
+    S.askedFailed = true;
+    api("/api/index/failed", {quiet: true}).then(r => {
+      if (r.count == null) return;
+      S.failedCount = S.skippedFailed = r.count;
+      if (S.lastSnap) renderSnapInfo(S.lastSnap);
+    }).catch(() => {});
+  }
   S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.` : "";
   if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
@@ -973,19 +983,21 @@ async function loadMaintenance() {
 /* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
 function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport", "btnRetry"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
 function renderSnapInfo(s) {
+  S.lastSnap = s;
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
   const i = s.index || {};
   const rc = s.read_copy && s.read_copy.id;
   const links = `<a class="lnk" onclick="toggleIdx('idxDetails')">Details…</a> · <a class="lnk" onclick="toggleIdx('idxHistory')">History…</a>`;
   const rep = `<span id="repeatText">${esc(S.repeatText || "")}</span>`;
+  const retry = S.skippedFailed ? `<div class="retry"><span>${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} gave no text the last time ${S.skippedFailed > 1 ? "they were" : "it was"} read, and ${S.skippedFailed > 1 ? "are" : "is"} skipped until changed in Zotero.</span>
+         <button class="btn" id="btnRetry" onclick="startUpdate(true)" ${S.idxBusy ? "disabled" : ""}>Update and retry ${S.skippedFailed > 1 ? "them" : "it"}</button></div>` : "";
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        <div class="muted">${i.items ?? "?"} items · ${i.passages ?? "?"} passages · ${rep} · ${links}</div>
-       ${S.skippedFailed ? `<div class="retry"><span>${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} gave no text the last time ${S.skippedFailed > 1 ? "they were" : "it was"} read, and ${S.skippedFailed > 1 ? "are" : "is"} skipped until changed in Zotero.</span>
-         <button class="btn" id="btnRetry" onclick="startUpdate(true)" ${S.idxBusy ? "disabled" : ""}>Update and retry ${S.skippedFailed > 1 ? "them" : "it"}</button></div>` : ""}
+       ${retry}
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one. · ${links}</div>`);
+    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one. · ${links}</div>${retry}`);
   // Details: the index in figures; the whole per-item status on request (it reads the whole index).
   setHTML("idxDetailsBody", `<div class="kv">
       <div>Made on</div><div>${esc(i.host || "?")}</div>
@@ -1120,7 +1132,7 @@ async function watchJob() {
     let d; try { d = await api("/api/maintenance/job", {quiet: true}); } catch (e) { break; }
     const j = d.job; if (!j) break;
     if (S.screen === "settings" && S.settingsTab === "index") renderJob(j);
-    if (j.finished) { if (S.settingsTab === "index") loadMaintenance(); break; }
+    if (j.finished) { S.askedFailed = false; S.failedCount = null; if (S.settingsTab === "index") loadMaintenance(); break; }
     await new Promise(r => setTimeout(r, 1000));
   }
   watching = false;
