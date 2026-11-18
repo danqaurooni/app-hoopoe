@@ -959,7 +959,7 @@ async function loadMaintenance() {
   S.idxBusy = !!(running || (d.snapshot && d.snapshot.busy));
   S.snapFiles = d.files;
   // From the last finished update: how many items it skipped because their text extraction failed before.
-  const lastUp = (d.history || []).find(h => h.kind === "update" && h.finished);
+  const lastUp = [d.job, ...(d.history || [])].find(h => h && h.kind === "update" && h.finished);
   const ix = lastUp && (lastUp.stages || []).find(st => st.id === "index");
   S.skippedFailed = (ix && ix.counts && ix.counts.skipped_failed) || 0;
   S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.` : "";
@@ -981,6 +981,8 @@ function renderSnapInfo(s) {
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        <div class="muted">${i.items ?? "?"} items · ${i.passages ?? "?"} passages · ${rep} · ${links}</div>
+       ${S.skippedFailed ? `<div class="retry"><span>${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} gave no text the last time ${S.skippedFailed > 1 ? "they were" : "it was"} read, and ${S.skippedFailed > 1 ? "are" : "is"} skipped until changed in Zotero.</span>
+         <button class="btn" id="btnRetry" onclick="startUpdate(true)" ${S.idxBusy ? "disabled" : ""}>Update and retry ${S.skippedFailed > 1 ? "them" : "it"}</button></div>` : ""}
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
     : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one. · ${links}</div>`);
@@ -991,8 +993,7 @@ function renderSnapInfo(s) {
       <div>OCR on this Mac</div><div>${s.ocr && s.ocr.enabled ? `on · ${s.ocr.done} PDFs read, ${s.ocr.failed} failed` : "off (another Mac does it)"}</div>
       <div>Obsidian notes</div><div>${i.notes ? `${i.notes.notes ?? "?"} notes, ${i.notes.passages ?? "?"} passages` : "not indexed"}</div>
       <div>Embedding model</div><div>${esc(i.embedding_model || "?")}</div></div>
-    ${S.skippedFailed ? `<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} gave no text the last time they were read, and ${S.skippedFailed > 1 ? "are" : "is"} skipped until ${S.skippedFailed > 1 ? "they change" : "it changes"}.</span>
-      <button class="btn" id="btnRetry" onclick="startUpdate(true)" ${S.idxBusy ? "disabled" : ""}>Update and retry ${S.skippedFailed > 1 ? "them" : "it"}</button></div>` : ""}`);
+`);
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
 /* Details… and History… open under the index card (a second click closes them). */

@@ -293,3 +293,4 @@ pre.log{height:220px;max-height:none}
 #idxDetails,#idxHistory{border-top:1px solid var(--line);padding-top:10px}
 [hidden]{display:none !important}
 .idxcard>#job:empty,.idxcard>#jobsBox:empty{display:none}
+.retry{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12.5px}
