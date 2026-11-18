@@ -499,6 +499,8 @@ index_update() {
   echo "$(date '+%F %T') Index update"
   cq_event index start "Index update"
   if [ "$WHOLE_TEXT" = yes ]; then zmcp_helper reset-partial "$(whole_py)" || echo "$(date '+%F %T') WARNING: couldn't look for books Zotero indexed only in part"; fi
+  # Asked for once (Ibid.: "Retry them"): items whose text extraction failed are tried again in this update.
+  if [ "${CQ_RETRY_FAILED:-}" = 1 ]; then zmcp_helper reset-failed || echo "$(date '+%F %T') WARNING: couldn't clear the 'failed' marks"; fi
   zmcp_update --fulltext; rc=$?
   if [ $rc -eq 0 ] && [ $cleared -eq 1 ]; then mv -f "$snap" "$manifest"
   else rm -f "$snap"; [ $rc -ne 0 ] && echo "$(date '+%F %T') Index update failed (exit $rc); changed files will be retried next time"; fi

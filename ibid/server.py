@@ -1197,9 +1197,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return {"job": maint.job_only()}
 
     @app.post("/api/maintenance/update")
-    async def maintenance_update():
+    async def maintenance_update(body: dict | None = None):
         try:
-            return maint.start_update(refresh_all)
+            return maint.start_update(refresh_all, retry_failed=bool((body or {}).get("retry_failed")))
         except RuntimeError as e:
             raise HTTPException(409, str(e))
 

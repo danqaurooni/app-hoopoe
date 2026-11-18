@@ -271,8 +271,8 @@ class Maintenance:
     def _line(self, text: str):
         self.job["lines"].append(time.strftime("%H:%M:%S ") + text)
 
-    def _run_cq(self, args: list[str], on_event, on_line=None) -> int:
-        env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "ibid"}
+    def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None) -> int:
+        env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "ibid", **(extra_env or {})}
         self.proc = subprocess.Popen([self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, env=env, start_new_session=True)
         buf = ""
@@ -316,7 +316,9 @@ class Maintenance:
 
     # ---------- update all ----------
 
-    def start_update(self, refresh_workspaces) -> dict:
+    def start_update(self, refresh_workspaces, retry_failed: bool = False) -> dict:
+        """retry_failed: also try again the items whose text extraction failed before (otherwise they're tried only
+        when their Zotero record or attachments change)."""
         def run():
             # 1. sync
             self._set("sync", "running")
@@ -366,7 +368,7 @@ class Maintenance:
                 elif "PDF(s) changed since the last update" in line:
                     s["counts"]["changed_pdfs"] = int(line.split(" PDF(s)")[0].split()[-1])
 
-            rc = self._run_cq(["index", "scheduled"], on_event, on_line)
+            rc = self._run_cq(["index", "scheduled"], on_event, on_line, {"CQ_RETRY_FAILED": "1"} if retry_failed else None)
             if self._stage("index")["status"] != "done":
                 self._set("index", "failed", f"corpus-query exited with {rc}")
                 return

@@ -958,6 +958,10 @@ async function loadMaintenance() {
   S.jobRunning = !!running;
   S.idxBusy = !!(running || (d.snapshot && d.snapshot.busy));
   S.snapFiles = d.files;
+  // From the last finished update: how many items it skipped because their text extraction failed before.
+  const lastUp = (d.history || []).find(h => h.kind === "update" && h.finished);
+  const ix = lastUp && (lastUp.stages || []).find(st => st.id === "index");
+  S.skippedFailed = (ix && ix.counts && ix.counts.skipped_failed) || 0;
   S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.` : "";
   if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
@@ -967,7 +971,7 @@ async function loadMaintenance() {
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
 /* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
-function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
+function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport", "btnRetry"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
 function renderSnapInfo(s) {
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
   const i = s.index || {};
@@ -986,7 +990,9 @@ function renderSnapInfo(s) {
       <div>Text extraction failed</div><div>${i.failed ?? "?"} item(s)</div>
       <div>OCR on this Mac</div><div>${s.ocr && s.ocr.enabled ? `on · ${s.ocr.done} PDFs read, ${s.ocr.failed} failed` : "off (another Mac does it)"}</div>
       <div>Obsidian notes</div><div>${i.notes ? `${i.notes.notes ?? "?"} notes, ${i.notes.passages ?? "?"} passages` : "not indexed"}</div>
-      <div>Embedding model</div><div>${esc(i.embedding_model || "?")}</div></div>`);
+      <div>Embedding model</div><div>${esc(i.embedding_model || "?")}</div></div>
+    ${S.skippedFailed ? `<div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} gave no text the last time they were read, and ${S.skippedFailed > 1 ? "are" : "is"} skipped until ${S.skippedFailed > 1 ? "they change" : "it changes"}.</span>
+      <button class="btn" id="btnRetry" onclick="startUpdate(true)" ${S.idxBusy ? "disabled" : ""}>Update and retry ${S.skippedFailed > 1 ? "them" : "it"}</button></div>` : ""}`);
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
 /* Details… and History… open under the index card (a second click closes them). */
@@ -1100,8 +1106,8 @@ async function openRunLog(id) {
     pre.scrollIntoView({block: "nearest"});
   } catch (e) { pre.textContent = e.message; }
 }
-async function startUpdate() {
-  try { await api("/api/maintenance/update", {method: "POST", quiet: true}); if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
+async function startUpdate(retryFailed = false) {
+  try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryFailed === true}), quiet: true}); if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
 /* While a task runs, the Snapshot pane follows it. Its progress and its milestones (every 10%, each step done) are
