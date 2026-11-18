@@ -11,6 +11,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import threading
 import sys
 import time
 import traceback
@@ -32,7 +33,7 @@ from .memory import PROVENANCES, brief, infer_controls
 from . import vault
 from .records import DEVICE, Store
 from . import models as model_lists
-from . import repeat
+from . import repeat, zotero_tags
 from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, Reranker
 
 STATIC = Path(__file__).parent / "static"
@@ -46,6 +47,7 @@ INDEX_KEYS = {
     "MAX_CHUNKS": ("Max passages per item (custom coverage)", "int", None, True),
     "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
+    "ZOTERO_TAGS": ("Tag items with no text ibid_notext in Zotero", "choice", ["yes", "no"], False),
     "RERANK_MODEL": ("Reranking model", "model", None, False),
     "NOTES_ENABLED": ("Index my vault's notes", "choice", ["yes", "no"], False),
     "VAULT_DIR": ("Vault folder", "path", None, False),
@@ -62,8 +64,8 @@ INDEX_KEYS = {
 
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
 # Settings in the Index pane that are Ibid.'s own (kept in its settings, not the index tool's index.conf).
-IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model"}
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "RERANK_MODEL": RERANK_DEFAULT, "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
+IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags"}
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
                   "COVERAGE": "whole", "SCHEDULE": "manual", "RUN_AT_LOGIN": "yes"}
 
 
@@ -1192,6 +1194,28 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def maintenance_state():
         return await asyncio.to_thread(maint.state)
 
+    @app.get("/api/zotero/bridge")
+    async def bridge_get():
+        tok, where = zotero_tags.token(settings)
+        return {"set": bool(tok), "from": where}
+
+    @app.post("/api/zotero/bridge")
+    async def bridge_set(body: dict):
+        """Save the Debug Bridge token (empty: forget it), then check it against Zotero."""
+        settings.save(zotero_bridge_token=str(body.get("token", "")).strip())
+        tok, where = zotero_tags.token(settings)
+        if not tok:
+            return {"set": False, "from": ""}
+        try:
+            ok = await asyncio.to_thread(zotero_tags.run, "return JSON.stringify({ok: 1+1})", tok, 10)
+            return {"set": True, "from": where, "works": isinstance(ok, dict) and ok.get("ok") == 2}
+        except zotero_tags.BridgeError as e:
+            return {"set": True, "from": where, "works": False, "error": str(e)}
+
+    @app.post("/api/zotero/tags/sync")
+    async def tags_sync():
+        return await asyncio.to_thread(maint.tag_notext)
+
     @app.get("/api/index/failed")
     async def index_failed():
         return {"count": await asyncio.to_thread(maint.failed_count)}
@@ -1413,7 +1437,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def index_settings():
         conf = Path.home() / ".config" / "corpus-query" / "index.conf"
         values = await asyncio.to_thread(_read_shell_conf, conf, [k for k in INDEX_KEYS if k not in IBID_INDEX_KEYS]) if conf.exists() else {}
-        values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or ""}
+        values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
+                   "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no"}
         return {"available": conf.exists() and Path(cq()).exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
@@ -1492,6 +1517,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.key not in INDEX_KEYS:
             raise HTTPException(400, "Unknown setting.")
         if body.key in IBID_INDEX_KEYS:
+            if body.key == "ZOTERO_TAGS":
+                settings.save(zotero_tags=body.value == "yes")
+                if body.value == "yes":   # tag now, not only at the next update
+                    threading.Thread(target=maint.tag_notext, daemon=True).start()
+                log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
+                return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key == "RERANK_MODEL":
                 name = body.value.strip()
                 if name and not re.fullmatch(r"[\w.-]+/[\w.-]+", name):

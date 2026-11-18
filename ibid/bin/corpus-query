@@ -722,7 +722,7 @@ zmcp_update() {
   fi
 }
 
-zmcp_helper() {  # zmcp_helper reset-files LIST | reset-failed | reset-partial | list-failed | count-failed | stats
+zmcp_helper() {  # zmcp_helper reset-files LIST | reset-failed | reset-partial | list-failed | count-failed | notext-keys | stats
   local py
   py=$(zmcp_python) || { echo "Can't find zotero-mcp's Python; skipping." >&2; return 1; }
   if pgrep -f "zotero-mcp update-db" >/dev/null; then echo "An index update is running; try again when it finishes." >&2; return 1; fi
@@ -759,6 +759,17 @@ def failed_keys():
         m = m or {}
         keys.add(m.get("parent_item_key") or m.get("item_key") or i.split("#")[0])
     return sorted(keys)
+
+if cmd == "notext-keys":
+    # Items the index has no text for: their extraction failed, or they have no PDF/EPUB at all (Ibid. tags them
+    # ibid_notext in Zotero). One key per line.
+    keys = set(failed_keys())
+    res = client.collection.get(where={"has_fulltext": False}, include=["metadatas"])
+    for i, m in zip(res.get("ids") or [], res.get("metadatas") or []):
+        m = m or {}
+        keys.add(m.get("parent_item_key") or m.get("item_key") or i.split("#")[0])
+    print("\n".join(sorted(keys)))
+    sys.exit(0)
 
 if cmd in ("list-failed", "reset-failed", "count-failed"):
     keys = failed_keys()
@@ -1117,6 +1128,7 @@ index_main() {
     retry-failed) index_retry_failed ;;
     failed)    index_list_failed ;;
     failed-count) zmcp_helper count-failed ;;
+    notext-keys) zmcp_helper notext-keys ;;
     scheduled|daily) index_scheduled ;;
     rebuild)   index_rebuild ;;
     log)       index_log "$@" ;;

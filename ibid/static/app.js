@@ -816,7 +816,11 @@ async function loadIndexSettings() {
         <input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden style="margin-top:6px"><div class="sdesc" id="set-${k}-note"></div>`;
     const TABS = {
       Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero</label><div class="sdesc">The folder where Zotero keeps your PDFs and EPUBs.</div>${pathField("PDF_DIR")}
-          <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Ibid. reads the whole file instead.")}</div></div>
+          <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Ibid. reads the whole file instead.")}</div>
+          <div style="margin-top:10px">${check("ZOTERO_TAGS", "Tag items with no text <code>ibid_notext</code> in Zotero", "Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text. Written through Zotero's Debug Bridge plugin; Zotero must be running.",
+            `<div class="sdesc">Debug Bridge token (the one in Zotero's Config Editor, extensions.zotero.debug-bridge.token)</div>
+             <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…"><button class="btn" type="button" onclick="saveBridgeToken()">Save</button></div>
+             <div class="sdesc" id="bridgeState"></div>`)}</div></div>
         <div class="scard"><label>Notes · Obsidian</label><div class="sdesc">Tick the vaults to index. None ticked: notes aren't indexed. Obsidian must be running, with its command line on (Settings → General).</div>
           <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
           <div class="sdesc" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div>`,
@@ -860,10 +864,26 @@ async function loadIndexSettings() {
     $("slist").oninput = $("slist").onchange = idxDirty;
     fitPaths($("slist"));
     document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
-    loadVaults(); rerankState();
+    loadVaults(); rerankState(); bridgeState();
     if (S.snapFiles) renderSnapFiles(S.snapFiles);
     setButtonsBusy();
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+/* The Debug Bridge token: where Ibid. found it, and whether Zotero accepts it. */
+async function bridgeState(check) {
+  const el = $("bridgeState"); if (!el) return;
+  try {
+    const b = check || await api("/api/zotero/bridge", {quiet: true});
+    el.style.color = b.works === false ? "var(--warn)" : "";
+    el.textContent = !b.set ? "No token yet." : b.works === false ? "⚠︎ " + (b.error || "Zotero didn't accept it.")
+      : `Token from ${b.from}${b.works ? ": ✓ Zotero accepts it." : "."}`;
+    $("bridgeToken").placeholder = b.set ? "•••••• (saved; type a new one to replace it)" : "the token";
+  } catch (e) { el.textContent = e.message; }
+}
+async function saveBridgeToken() {
+  const v = $("bridgeToken").value.trim();
+  try { bridgeState(await api("/api/zotero/bridge", {method: "POST", body: JSON.stringify({token: v}), quiet: true})); $("bridgeToken").value = ""; }
+  catch (e) { errN(e.message); }
 }
 /* the vaults whose notes are indexed: a box for each vault Obsidian knows; ticking saves at once */
 async function loadVaults() {

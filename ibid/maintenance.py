@@ -22,7 +22,7 @@ from collections import deque
 from pathlib import Path
 
 STAGES = [("sync", "Sync records"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
-          ("notes", "Index Obsidian notes"),
+          ("notes", "Index Obsidian notes"), ("tags", "Tag items in Zotero"),
           ("refresh", "Refresh contexts"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
@@ -264,6 +264,34 @@ class Maintenance:
                 "text": p.get("text", ""),
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
 
+    def tag_notext(self, stage: bool = False) -> dict:
+        """Put ibid_notext on exactly the items the index has no text for, through Zotero's Debug Bridge.
+        Off unless Settings → Index → Sources says so. With stage, reports as the update's "tags" step."""
+        from . import zotero_tags
+        def say(status, msg, **counts):
+            if stage:
+                self._set("tags", status, msg, **counts)
+            return {"status": status, "message": msg, **counts}
+        if not self.settings.get("zotero_tags"):
+            return say("skipped", "off (Settings → Index → Sources)")
+        tok, _ = zotero_tags.token(self.settings)
+        if not tok:
+            return say("warning", "No Debug Bridge token: add it in Settings → Index → Sources.")
+        if stage:
+            self._set("tags", "running")
+        try:
+            p = subprocess.run([self.cq(), "index", "notext-keys"], capture_output=True, text=True, timeout=300)
+            if p.returncode != 0:
+                return say("warning", "Couldn't list the items without text: " + (p.stderr or p.stdout).strip()[-200:])
+            keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k)]
+            r = zotero_tags.sync_notext(keys, tok)
+        except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
+            self.log("zotero.tags", f"Couldn't tag items in Zotero: {e}", "warn")
+            return say("warning", str(e))
+        msg = f"{r['tagged']} item(s) tagged {zotero_tags.TAG}: {r['added']} added, {r['removed']} removed"
+        self.log("zotero.tags", msg, "info", **r)
+        return say("done", msg, **r)
+
     def failed_count(self) -> int | None:
         """How many items the index has marked "text extraction failed" (skipped until they change), read from the
         index itself, so it's right whoever ran the last update. None if it couldn't be read."""
@@ -383,7 +411,11 @@ class Maintenance:
                 return
             if self.cancelled:
                 return
-            # 4. refresh contexts
+            # 4. ibid_notext on the items the index has no text for (if asked for, in Settings → Index → Sources)
+            self.tag_notext(stage=True)
+            if self.cancelled:
+                return
+            # 5. refresh contexts
             self._set("refresh", "running")
             r = refresh_workspaces()
             self._set("refresh", "done", f"{r['workspaces']} context(s); {r['added']} item(s) added, "

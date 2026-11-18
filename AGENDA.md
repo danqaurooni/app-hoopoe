@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.17.4, 2026-11-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.18.0, 2026-11-17.)
 
 ## To do
 
@@ -23,17 +23,20 @@ What's still open, newest state on top of each section. Updated with every chang
 11. Embedding and reranking models chosen from dropdowns filled live from Ollama and Hugging Face each time Settings → Index opens, plus Other… (0.16.4); path fields sized on hidden tabs (0.16.4). Untested against the live lists.
 12. Settings → Index rebuilt (0.17.0): index card on top (Update index, Repeat, Details…, History…); tabs Sources (References · Zotero, Notes · Obsidian with several vaults), Model (embedding, reranking, OCR), Snapshots (Export…, Import…). Repeat like Things (daily/weekly/monthly/after completion, also at login), run by a LaunchAgent (local.ibid.repeat) that replaces the index tool's own schedule. Not seen on a Mac; several vaults need a notes update to take effect.
 13. The index card has a “Retry the N items that gave no text last time” checkbox used by Update index (0.17.4; counted from the index itself); 657 on the researcher's library as of Nov 18.
-14. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+14. Zotero tag `ibid_notext` (items without text, including those with no file), kept in sync after each update through the Debug Bridge plugin; option in Settings → Index → Sources (0.18.0). Not yet run against the real Zotero.
+15. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
 
 ## Ideas, not requested yet
 
+- More Zotero tags: ibid_ocr, ibid_ocrfailed, ibid_partial, ibid_lang_*, ibid_cited, ibid_memory, ibid_voice (discussed 2026-11-18; only ibid_notext built).
+
 - A way to compare search results with and without reranking on questions already asked.
 
 ## Known limits
 
-15. Pinned projects are kept on this Mac only (pinned conversations sync).
-16. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-17. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+16. Pinned projects are kept on this Mac only (pinned conversations sync).
+17. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+18. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
