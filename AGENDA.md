@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.17.3, 2026-11-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.17.4, 2026-11-17.)
 
 ## To do
 
@@ -22,7 +22,7 @@ What's still open, newest state on top of each section. Updated with every chang
 10. Reranking, optional, in Settings → Index → Search, with the model as a setting (Qwen3-Reranker-4B by default) (0.16.1–0.16.3): first use downloads the model; not yet tried with a real model or on a Mac.
 11. Embedding and reranking models chosen from dropdowns filled live from Ollama and Hugging Face each time Settings → Index opens, plus Other… (0.16.4); path fields sized on hidden tabs (0.16.4). Untested against the live lists.
 12. Settings → Index rebuilt (0.17.0): index card on top (Update index, Repeat, Details…, History…); tabs Sources (References · Zotero, Notes · Obsidian with several vaults), Model (embedding, reranking, OCR), Snapshots (Export…, Import…). Repeat like Things (daily/weekly/monthly/after completion, also at login), run by a LaunchAgent (local.ibid.repeat) that replaces the index tool's own schedule. Not seen on a Mac; several vaults need a notes update to take effect.
-13. The index card offers “Update and retry” for items whose text extraction failed before (0.17.1; on the card from 0.17.2; counted from the index itself from 0.17.3); 657 on the researcher's library as of Nov 18.
+13. The index card has a “Retry the N items that gave no text last time” checkbox used by Update index (0.17.4; counted from the index itself); 657 on the researcher's library as of Nov 18.
 14. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

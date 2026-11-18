@@ -981,7 +981,7 @@ async function loadMaintenance() {
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
 /* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
-function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport", "btnRetry"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
+function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
 function renderSnapInfo(s) {
   S.lastSnap = s;
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
@@ -989,8 +989,10 @@ function renderSnapInfo(s) {
   const rc = s.read_copy && s.read_copy.id;
   const links = `<a class="lnk" onclick="toggleIdx('idxDetails')">Details…</a> · <a class="lnk" onclick="toggleIdx('idxHistory')">History…</a>`;
   const rep = `<span id="repeatText">${esc(S.repeatText || "")}</span>`;
-  const retry = S.skippedFailed ? `<div class="retry"><span>${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} gave no text the last time ${S.skippedFailed > 1 ? "they were" : "it was"} read, and ${S.skippedFailed > 1 ? "are" : "is"} skipped until changed in Zotero.</span>
-         <button class="btn" id="btnRetry" onclick="startUpdate(true)" ${S.idxBusy ? "disabled" : ""}>Update and retry ${S.skippedFailed > 1 ? "them" : "it"}</button></div>` : "";
+  // Items whose text extraction failed are skipped until they change; ticking this makes the next Update index try
+  // them again. (Kept across redraws while the card refreshes.)
+  const retry = S.skippedFailed ? `<label class="check retry"><input type="checkbox" id="retryChk" ${S.retryChecked ? "checked" : ""} onchange="S.retryChecked = this.checked">
+      Retry the ${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} that gave no text last time</label>` : "";
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        <div class="muted">${i.items ?? "?"} items · ${i.passages ?? "?"} passages · ${rep} · ${links}</div>
@@ -1119,8 +1121,10 @@ async function openRunLog(id) {
     pre.scrollIntoView({block: "nearest"});
   } catch (e) { pre.textContent = e.message; }
 }
-async function startUpdate(retryFailed = false) {
-  try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryFailed === true}), quiet: true}); if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
+async function startUpdate() {
+  const retryFailed = !!S.retryChecked && S.skippedFailed > 0;
+  try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryFailed}), quiet: true});
+    S.retryChecked = false; if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
 /* While a task runs, the Snapshot pane follows it. Its progress and its milestones (every 10%, each step done) are
