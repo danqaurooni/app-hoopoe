@@ -35,38 +35,33 @@ from .records import DEVICE, Store
 from . import models as model_lists
 from . import repeat, zotero_tags
 from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, Reranker
+from .words import count
 
 STATIC = Path(__file__).parent / "static"
 
 INDEX_KEYS = {
     # key: (label, kind, options, needs_rebuild)
-    "PDF_DIR": ("PDF folder", "path", None, False),
+    "PDF_DIR": ("Source folder (Zotero)", "path", None, False),
     "EMBED_MODEL": ("Embedding model", "model", None, True),
-    "COVERAGE": ("Coverage", "choice", ["whole", "first20", "custom"], True),
-    "PDF_MAX_PAGES": ("Max pages per PDF (custom coverage)", "int", None, True),
-    "MAX_CHUNKS": ("Max passages per item (custom coverage)", "int", None, True),
     "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
     "ZOTERO_TAGS": ("Tag items with no text ibid_notext in Zotero", "choice", ["yes", "no"], False),
     "RERANK_MODEL": ("Reranking model", "model", None, False),
-    "NOTES_ENABLED": ("Index my vault's notes", "choice", ["yes", "no"], False),
-    "VAULT_DIR": ("Vault folder", "path", None, False),
+    "NOTES_ENABLED": ("Index notes (set by the vaults ticked)", "choice", ["yes", "no"], False),
+    "VAULT_DIR": ("Vault folders (set by the vaults ticked)", "path", None, False),
     "NOTES_EXCLUDE": ("Vault folders to skip (comma-separated)", "text", None, False),
-    "OCR_ENABLED": ("OCR scanned PDFs (one Mac only)", "choice", ["yes", "no"], False),
+    "OCR_ENABLED": ("Read the text of scanned PDFs (OCR)", "choice", ["yes", "no"], False),
     "OCR_LANGS": ("OCR languages (Tesseract codes, joined by +)", "text", None, False),
     "BACKUP_ENABLED": ("Keep originals before OCR", "choice", ["yes", "no"], False),
     "BACKUP_DIR": ("Backup folder", "path", None, False),
-    "SCHEDULE": ("Automatic updates", "choice", ["manual", "daily", "twice-daily", "weekly"], False),
-    "RUN_WEEKDAY": ("Weekly run day (0 = Sunday)", "int", None, False),
-    "RUN_HOUR": ("Run hour (0-23)", "int", None, False),
-    "RUN_AT_LOGIN": ("Also run at login", "choice", ["yes", "no"], False),
+    "SCHEDULE": ("The index tool's own schedule (kept off: Repeat replaces it)", "choice", ["manual", "daily", "twice-daily", "weekly"], False),
 }
 
-# What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
 # Settings in the Index pane that are Ibid.'s own (kept in its settings, not the index tool's index.conf).
 IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags"}
+# What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
 INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
-                  "COVERAGE": "whole", "SCHEDULE": "manual", "RUN_AT_LOGIN": "yes"}
+                  "SCHEDULE": "manual"}
 
 
 class NewWorkspace(BaseModel):
@@ -272,7 +267,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def status():
         new = store.ingest()
         if new:
-            log("sync.ingest", f"{new} change(s) arrived from your other Mac", records=new)
+            log("sync.ingest", f"{count(new, 'change')} arrived from your other Mac", records=new)
         job = maint.job
         return {"records_ingested": new, "pending_downloads": store.pending_downloads,
                 "index_busy": library.index_busy(), "update_running": library.update_running(),
@@ -1212,9 +1207,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except zotero_tags.BridgeError as e:
             return {"set": True, "from": where, "works": False, "error": str(e)}
 
-    @app.post("/api/zotero/tags/sync")
-    async def tags_sync():
-        return await asyncio.to_thread(maint.tag_notext)
 
     @app.get("/api/index/failed")
     async def index_failed():
@@ -1394,7 +1386,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     j = m.with_suffix(".json")
                     if j.exists():
                         zf.write(j, j.name)
-        log("feedback.export", f"Exported {len(mds)} report(s) to {z.name}", reports=len(mds))
+        log("feedback.export", f"Exported {count(len(mds), 'report')} to {z.name}", reports=len(mds))
         if platform.system() == "Darwin":
             subprocess.run(["open", "-R", str(z)])
         return {"zip": str(z), "doc": str(doc), "entries": len(mds)}
@@ -1409,12 +1401,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     if f.exists():
                         f.unlink()
                         n += ext == ".md"
-        log("feedback.delete", f"Deleted {n} report(s)")
+        log("feedback.delete", f"Deleted {count(n, 'report')}")
         return {"deleted": n}
 
     # ---------- small preferences of the embedded pages ----------
 
-    UI_KEYS = {"snapshot_dir": str}   # where "Take snapshot" writes
+    UI_KEYS = {"snapshot_dir": str}   # where Export… last wrote a snapshot
 
     @app.get("/api/ui")
     async def ui_prefs():
@@ -1553,7 +1545,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         try:
             p = await asyncio.to_thread(subprocess.run, [cq(), "index", "status"], capture_output=True, text=True,
                                         timeout=300)
-            return {"text": (p.stdout or p.stderr).replace("corpus-query", "the index tool")}
+            return {"text": (p.stdout or p.stderr).replace("corpus-query", "ibid")}
         except FileNotFoundError:
             return {"text": "Ibid.'s index tool isn't installed. Run Ibid.'s install.sh again."}
         except subprocess.TimeoutExpired:

@@ -200,7 +200,6 @@ def from_legacy(conf: dict) -> dict:
 import json
 import os
 import subprocess
-import time as _time
 import urllib.request
 from pathlib import Path
 

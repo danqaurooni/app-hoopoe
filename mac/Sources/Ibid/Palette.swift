@@ -329,7 +329,7 @@ extension AppModel {
     }
 
     func commandsSpec() -> PalSpec {
-        let cmds: [(String, String, () -> PalResult)] = [
+        var cmds: [(String, String, () -> PalResult)] = [
             ("New conversation", "plus", { self.newConversation(); return .close }),
             ("Find in conversations", "magnifyingglass", { self.switchPalette(.conversations) }),
             ("Sources: search, add, remove, open", "books.vertical", { self.switchPalette(.sources(nil)) }),
@@ -340,7 +340,7 @@ extension AppModel {
             ("New skill…", "sparkles", { self.newSkill(); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Dictate", "mic", { self.dictate(); return .close }),
-            ("Show the right sidebar", "sidebar.right", { self.showInspector = true; return .close }),
+            (showInspector ? "Hide the right sidebar" : "Show the right sidebar", "sidebar.right", { self.showInspector.toggle(); return .close }),
             ("Scratch pad", "square.and.pencil", { self.showInspector = true; self.inspectorTab = "pad"; self.focusInspector += 1; return .close }),
             ("Memory", "brain", { self.showInspector = true; self.inspectorTab = "memory"; return .close }),
             ("All conversations", "list.bullet", { self.go(.allConversations); return .close }),
@@ -348,7 +348,7 @@ extension AppModel {
             ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
             ("Show contexts", KindIcon.context, { self.focusSection("contexts"); return .close }),
             ("Show skills", KindIcon.skill, { self.focusSection("skills"); return .close }),
-            ("New voice", "person.wave.2", { self.newVoice(); return .close }),
+            ("New voice…", "person.wave.2", { self.newVoice(); return .close }),
             ("New context…", "folder.badge.plus", { self.newContext(); return .close }),
             ("Show archived conversations", "archivebox", { self.screen = .chat; self.trashMode = false; self.archiveMode = true; return .close }),
             ("Show the trash", "trash", { self.archiveMode = false; self.trashMode = true; return .close }),
@@ -360,6 +360,15 @@ extension AppModel {
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
             ("Refresh Claude usage", "gauge.with.dots.needle.33percent", { Task { await self.loadUsage(force: true) }; return .close }),
         ]
+        // The conversation on screen, as in the Conversation menu.
+        if let c = current {
+            cmds.insert(contentsOf: [
+                ("Rename this conversation…", "pencil", { self.rename(c.id); return .close }),
+                (c.pinned ? "Unpin this conversation" : "Pin this conversation", "pin", { self.togglePin(c.id); return .close }),
+                (c.archived ? "Unarchive this conversation" : "Archive this conversation", "archivebox", { self.toggleArchive(c.id); return .close }),
+                ("Move this conversation to the trash", "trash", { self.trash(c.id); return .close }),
+            ], at: 1)
+        }
         return PalSpec(placeholder: "Run a command", search: { q in
             var out = cmds.filter { q.isEmpty || self.matches(q, $0.0) }.map { c in
                 PalItem(id: "cmd:" + c.0, section: "Commands", symbol: c.1, title: c.0, actions: [PalAction(label: "Run", symbol: c.1) { c.2() }])

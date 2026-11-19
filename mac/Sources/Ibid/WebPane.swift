@@ -22,6 +22,7 @@ struct WebPane: NSViewRepresentable {
         view.setValue(false, forKey: "drawsBackground")
         view.load(URLRequest(url: url))
         context.coordinator.loaded = url
+        if !url.absoluteString.contains("embed=settings"), !url.absoluteString.contains("embed=feedback") { model.pageWeb = view }
         return view
     }
 

@@ -192,7 +192,7 @@ function registerCommands() {
   cmd("sources.open", "Sources: search, add, remove, open", "books", "⌘R", () => openPalette(sourcesProvider()),
     {when: () => S.pickFor === "sheet" || (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
   cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
-  cmd("snapshot.update", "Update index (OCR, references, notes)", "refresh", "", () => startUpdate());
+  cmd("index.update", "Update index (OCR, references, notes)", "refresh", "", () => startUpdate());
   cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
 }
@@ -561,7 +561,9 @@ const shortVer = id => {
   return d.toLocaleString([], {month: "short", day: "numeric", ...(sameYear ? {} : {year: "numeric"}), hour: "numeric", minute: "2-digit"});
 };
 const verTag = id => `<span title="${esc(id)}">${esc(shortVer(id))}</span>`;
-const fmtDur = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : (s / 3600).toFixed(1) + " h";
+const num = n => n == null ? "?" : Number(n).toLocaleString("en-US");   // 47,213
+// The same form as the app's status bar: "45 s", "12 min", "2 h 5 min".
+const fmtDur = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
 
 /* =====================================================================
    contexts
@@ -837,7 +839,7 @@ function showView(id) {
 }
 /* Nothing left to show on this page (its voice was deleted): the Mac app goes back to where you were. */
 function showNothing() { showView(null); tell("close"); }
-/* A pane of Settings (appearance, snapshot, index, activity), or the Feedback reports ("feedback"). From any other
+/* A pane of Settings (appearance, index, activity), or the Feedback reports ("feedback"). From any other
    page, Settings is the Mac app's own window: ask the app to open it. */
 function showSettings(tab) {
   if (S.embedKind !== "settings" && S.embedKind !== "feedback") { tell("settings:" + (tab || "appearance")); return; }
@@ -873,7 +875,7 @@ async function loadIndexSettings() {
             `<div class="sdesc">Debug Bridge token (the one in Zotero's Config Editor, extensions.zotero.debug-bridge.token)</div>
              <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…"><button class="btn" type="button" onclick="saveBridgeToken()">Save</button></div>
              <div class="sdesc" id="bridgeState"></div>`)}</div></div>
-        <div class="scard"><label>Notes · Obsidian</label><div class="sdesc">Tick the vaults to index. None ticked: notes aren't indexed. Obsidian must be running, with its command line on (Settings → General).</div>
+        <div class="scard"><label>Notes · Obsidian</label><div class="sdesc">Tick the vaults to index. None ticked: notes aren't indexed. Obsidian must be running, with its command line on (in Obsidian: Settings → General → Command line interface).</div>
           <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
           <div class="sdesc" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div>`,
       Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")}</label><div class="sdesc">Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the index.</div>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
@@ -1079,7 +1081,7 @@ function renderSnapInfo(s) {
       Retry the ${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} that gave no text last time</label>` : "";
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
-       <div class="muted">${[i.items != null ? `${i.items} items` : "", i.passages != null ? `${i.passages} passages` : "", rep, links].filter(Boolean).join(" · ")}</div>
+       <div class="muted">${[i.items != null ? `${num(i.items)} items` : "", i.passages != null ? `${num(i.passages)} passages` : "", rep, links].filter(Boolean).join(" · ")}</div>
        ${retry}
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
@@ -1087,16 +1089,16 @@ function renderSnapInfo(s) {
   // Details: the index in figures; the whole per-item status on request (it reads the whole index).
   setHTML("idxDetailsBody", `<div class="kv">
       <div>Made on</div><div>${esc(i.host || "?")}</div>
-      <div>Text extraction failed</div><div>${i.failed ?? "?"} item(s)</div>
-      <div>OCR on this Mac</div><div>${s.ocr && s.ocr.enabled ? `on · ${s.ocr.done} PDFs read, ${s.ocr.failed} failed` : "off (another Mac does it)"}</div>
-      <div>Obsidian notes</div><div>${i.notes ? `${i.notes.notes ?? "?"} notes, ${i.notes.passages ?? "?"} passages` : "not indexed"}</div>
+      <div>Text extraction failed</div><div>${i.failed == null ? "?" : i.failed === 1 ? "1 item" : i.failed + " items"}</div>
+      <div>OCR on this Mac</div><div>${s.ocr && s.ocr.enabled ? `on · ${s.ocr.done} PDFs read, ${s.ocr.failed} failed` : "off"}</div>
+      <div>Obsidian notes</div><div>${i.notes ? `${num(i.notes.notes)} notes, ${num(i.notes.passages)} passages` : "not indexed"}</div>
       <div>Embedding model</div><div>${esc(i.embedding_model || "?")}</div></div>
 `);
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
 /* Details… and History… open under the index card (a second click closes them). */
 function toggleIdx(id) { const el = $(id); el.hidden = !el.hidden; }
-/* the .cqsnap files in the folder "Take snapshot" writes to, each with Show in Finder; and how the last attempt went */
+/* the .cqsnap files in the folder Export… writes to, each with Show in Finder; and how the last attempt went */
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
   const reveal = p => `<button class="btn" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("folder", 13)}Show in Finder</button>`;
@@ -1201,7 +1203,7 @@ async function openRunLog(id) {
   pre.dataset.id = id; pre.style.display = ""; pre.textContent = "Reading the log…";
   try {
     const r = await fetch(`/api/maintenance/log/${id}`, {headers: {"X-RC-Token": TOKEN || ""}});
-    pre.textContent = (await r.text()).replace(/corpus-query/g, "index tool") || "This run left no log.";
+    pre.textContent = (await r.text()).replace(/corpus-query/g, "ibid") || "This run left no log.";
     pre.scrollIntoView({block: "nearest"});
   } catch (e) { pre.textContent = e.message; }
 }
@@ -1211,7 +1213,7 @@ async function startUpdate() {
     S.retryChecked = false; if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
-/* While a task runs, the Snapshot pane follows it. Its progress and its milestones (every 10%, each step done) are
+/* While a task runs, Settings → Index follows it. Its progress and its milestones (every 10%, each step done) are
    the Mac app's to announce, in its own window and its status bar. */
 let watching = false;
 async function watchJob() {
@@ -1271,7 +1273,7 @@ async function loadActivity() {
   try {
     const d = await api(`/api/activity?limit=500&technical=${$("actTech").checked}`);
     $("actlist").innerHTML = d.events.map(e => `<div class="act ${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
-      <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "index tool")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+      <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "ibid")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
   } catch (e) { $("actlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -1306,11 +1308,11 @@ $("fblist").addEventListener("change", fbButtons);
 $("fbAll").addEventListener("change", () => { document.querySelectorAll(".fbsel").forEach(x => x.checked = $("fbAll").checked); fbButtons(); });
 async function exportFeedback() {
   try { const r = await api("/api/feedback/export", {method: "POST", body: JSON.stringify({ids: fbChosen(), logs: $("fbLogs").checked})});
-    notice(`${r.entries} report${r.entries === 1 ? "" : "s"} exported: ${r.zip}`, {level: "ok", important: true}); } catch (e) { errN(e.message); }
+    notice(`${r.entries} report${r.entries === 1 ? "" : "s"} exported: ${r.zip}`, {level: "ok", important: true}); tell("reveal:" + r.zip); } catch (e) { errN(e.message); }
 }
 async function deleteFeedback() {
   const ids = fbChosen(); if (!ids.length || !confirm(`Delete ${ids.length} report${ids.length === 1 ? "" : "s"}?\n\nTheir logs are deleted with them.`)) return;
-  try { const r = await api("/api/feedback/delete", {method: "POST", body: JSON.stringify({ids})}); ok(`${r.deleted} report(s) deleted.`, true); loadFeedback(); } catch (e) { errN(e.message); }
+  try { const r = await api("/api/feedback/delete", {method: "POST", body: JSON.stringify({ids})}); ok(`${r.deleted} report${r.deleted === 1 ? "" : "s"} deleted.`, true); loadFeedback(); } catch (e) { errN(e.message); }
 }
 
 /* =====================================================================

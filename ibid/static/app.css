@@ -193,13 +193,9 @@ table.t th{color:var(--muted);font-weight:600}
 .vform{display:grid;grid-template-columns:120px 1fr;gap:8px 12px;align-items:center;max-width:860px}
 #vProfile{min-height:340px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
 
-/* progress card (snapshot jobs) */
-.notice.prog{flex-direction:column;align-items:stretch;gap:5px;min-width:300px}
-.notice.prog .ph{display:flex;gap:8px;align-items:center;font-weight:600}
-.notice.prog .pt{font-size:12px;opacity:.85}
+/* progress bars (index tasks) */
 .bar{height:5px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden;position:relative}
 .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:3px;transition:width .4s ease}
-.notice .bar i{background:#fff}
 .bar.ind i{width:30%!important;animation:ind 1.2s ease-in-out infinite}
 @keyframes ind{0%{left:-30%}100%{left:100%}}
 .jobbar{margin:8px 0 4px}
@@ -241,7 +237,7 @@ input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 .appicon i{display:block;width:25px;height:1px;background:#f6f3ec}
 .appicon b{font-weight:500;font-size:13px;letter-spacing:.12em;padding-left:.12em;line-height:1}
 
-/* Settings → General, laid out like Claude's: a label on the left, its control on the right, a rule between rows */
+/* Settings → Appearance, laid out like Claude's: a label on the left, its control on the right, a rule between rows */
 .prefs{display:grid;margin-bottom:6px}
 .pref{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
 .pref select{appearance:none;-webkit-appearance:none;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 4px center no-repeat;border:0;color:var(--text);font:inherit;padding:4px 24px 4px 8px;text-align:right;cursor:pointer;border-radius:6px}

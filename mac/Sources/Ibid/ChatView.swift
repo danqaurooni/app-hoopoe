@@ -239,7 +239,7 @@ struct ComposerOptions: View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
                 IconButton("plus", help: "Attach a file… (⇧⌘A)") { model.attachFiles() }.optionRing("attach")
-                IconButton("mic", help: "Dictate (⌥⌘D)") { model.dictate() }.optionRing("mic")
+                IconButton("mic", help: "Dictate (or press your Mac's dictation key in the box)") { model.dictate() }.optionRing("mic")
                 Menu {
                     Button("Start Dictation") { model.dictate() }
                     Button("Dictation Language and Shortcut…") {
@@ -648,6 +648,7 @@ struct CitePreviewView: View {
             }
         }
         .frame(width: 680, height: 820)
+        .background(EscCloses { model.citePreview = nil })
         .task {
             passagePage = Int(cite.page) ?? 1
             info = await model.itemInfo(cite.key, page: cite.page)

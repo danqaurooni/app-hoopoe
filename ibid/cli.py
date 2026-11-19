@@ -60,7 +60,7 @@ def doctor(settings: Settings, engine: bool) -> int:
         p = settings.tool_path(key)
         _ok(f"{key}: {p}") if Path(p).exists() else (bad := bad | _bad(f"{key} not found ({p})", f"set \"{key}\" in {SETTINGS_PATH}"))
     cfg = Path(settings["zotero_mcp_config"])
-    _ok(f"zotero-mcp config: {cfg}") if cfg.exists() else (bad := bad | _bad(f"no zotero-mcp config at {cfg}", "corpus-query index setup"))
+    _ok(f"zotero-mcp config: {cfg}") if cfg.exists() else (bad := bad | _bad(f"no zotero-mcp config at {cfg}", "ibid index setup"))
     try:
         urllib.request.urlopen("http://localhost:11434/api/tags", timeout=3)
         _ok("Ollama running")

@@ -46,7 +46,7 @@ DEFAULTS: dict = {
     "voice_searches": 40,
     "show_options": False,
     "notice_position": "top-right",
-    "rerank": False,          # rerank semantic search results (Settings → Index → Search)
+    "rerank": False,          # rerank semantic search results (Settings → Index → Model)
     "rerank_model": "Qwen/Qwen3-Reranker-4B",   # any Hugging Face cross-encoder, or a Qwen3 reranker
     # The Obsidian vault, by the name Obsidian knows it by (reached through Obsidian's command line); "" = its active vault.
     "vault_name": "",

@@ -75,23 +75,23 @@ struct IbidCommands: Commands {
         SidebarCommands()
         CommandGroup(after: .sidebar) {
             Button(model.showInspector ? "Hide Right Sidebar" : "Show Right Sidebar") { model.showInspector.toggle() }
-                .keyboardShortcut("i", modifiers: [.command, .control])
+                .keyboardShortcut("i", modifiers: [.command, .option])   // the Mac's inspector shortcut
         }
         CommandMenu("Go") {
             Button("Back") { model.goBack() }.keyboardShortcut("[").disabled(!model.canGoBack)
             Button("Forward") { model.goForward() }.keyboardShortcut("]").disabled(!model.canGoForward)
             Divider()
-            Button("Conversations") { model.focusSection("conversations") }.keyboardShortcut("1", modifiers: .control)
+            Button("Conversations") { model.focusSection("conversations") }.keyboardShortcut("1", modifiers: [.command, .option])
             Button("All Conversations") { model.go(.allConversations) }
-            Button("Projects") { model.focusSection("projects") }.keyboardShortcut("2", modifiers: .control)
+            Button("Projects") { model.focusSection("projects") }.keyboardShortcut("2", modifiers: [.command, .option])
             Divider()
-            Button("Voices") { model.focusSection("voices") }.keyboardShortcut("3", modifiers: .control)
-            Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut("4", modifiers: .control)
-            Button("Skills") { model.focusSection("skills") }.keyboardShortcut("5", modifiers: .control)
+            Button("Voices") { model.focusSection("voices") }.keyboardShortcut("3", modifiers: [.command, .option])
+            Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut("4", modifiers: [.command, .option])
+            Button("Skills") { model.focusSection("skills") }.keyboardShortcut("5", modifiers: [.command, .option])
             Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }
             Button("Trash") { model.archiveMode = false; model.trashMode = true }
             Divider()
-            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut("p")
+            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut("p", modifiers: [.command, .shift])
         }
         CommandMenu("Conversation") {
             // Change these in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts, by their names.
@@ -105,7 +105,7 @@ struct IbidCommands: Commands {
             Button("Go Right: the Right Sidebar, or the Question Box") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
                 .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
             Divider()
-            Button("Add Sources…") { model.palette = .sources(nil) }.keyboardShortcut("r")
+            Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut("r")
             Button("Add Context…") { model.palette = .collections }
             Button("Reference a Conversation…") { model.palette = .reference }
             Button("Add a Skill…") { model.palette = .skills }
@@ -113,11 +113,11 @@ struct IbidCommands: Commands {
             Divider()
             Button("New Skill…") { model.newSkill() }
             Button("Import Skill…") { model.importSkills() }
-            Button("Dictate") { model.dictate() }.keyboardShortcut("d", modifiers: [.command, .option])
+            Button("Dictate") { model.dictate() }   // no shortcut of its own: ⌥⌘D hides the Dock; the Mac's dictation key works in the box
             Divider()
-            Button("Pin or Unpin") { if let id = model.currentID { model.togglePin(id) } }.disabled(model.currentID == nil)
+            Button(model.current?.pinned == true ? "Unpin" : "Pin") { if let id = model.currentID { model.togglePin(id) } }.disabled(model.currentID == nil)
             Button("Rename…") { if let id = model.currentID { model.rename(id) } }.disabled(model.currentID == nil)
-            Button("Archive or Unarchive") { if let id = model.currentID { model.toggleArchive(id) } }.disabled(model.currentID == nil)
+            Button(model.current?.archived == true ? "Unarchive" : "Archive") { if let id = model.currentID { model.toggleArchive(id) } }.disabled(model.currentID == nil)
             Button("Move to Trash") { if let id = model.currentID { model.trash(id) } }
                 .keyboardShortcut(.delete, modifiers: .command).disabled(model.currentID == nil)
         }
@@ -205,6 +205,12 @@ struct RootView: View {
                     if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
                     // View all's filter: Esc clears what's typed first.
                     if model.screen == .allConversations, let tv = fr as? NSTextView, tv.isFieldEditor, !tv.string.isEmpty { return e }
+                    // Typing: Esc never leaves the conversation. In the question box with a question half written it
+                    // does nothing; in the scratch pad it goes back to the question box.
+                    if let tv = fr as? NSTextView, tv.isEditable {
+                        if model.inspectorFocused { model.focusAsk += 1; return nil }
+                        if model.composerFocused, !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
+                    }
                     if model.escape() { return nil }
                     return e
                 }
@@ -343,7 +349,7 @@ struct PaneHeader: View {
                 ToggleTile(on: model.showInspector) { Image(systemName: "sidebar.right") }
             }
             .buttonStyle(.plain)
-            .help(model.showInspector ? "Hide the right sidebar (⌃⌘I)" : "Show the right sidebar (⌃⌘I)")
+            .help(model.showInspector ? "Hide the right sidebar (⌥⌘I)" : "Show the right sidebar (⌥⌘I)")
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)

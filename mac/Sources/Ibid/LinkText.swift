@@ -203,7 +203,6 @@ final class TranscriptTextView: NSTextView {
     private var actions: [() -> Void] = []
 
     var isOpen: Bool { popover?.isShown == true }
-    var engaged: Bool { isOpen && state.highlighted != nil }
 
     func show(for tv: NSTextView) {
         guard let model else { return }

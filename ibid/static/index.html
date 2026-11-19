@@ -46,7 +46,7 @@
       <div class="card idxcard">
         <div class="idxhead">
           <div id="snapInfo" style="flex:1;min-width:0">…</div>
-          <button class="btn primary" id="btnUpdate" data-cmd="snapshot.update"><i data-i="refresh"></i>Update index</button>
+          <button class="btn primary" id="btnUpdate" data-cmd="index.update"><i data-i="refresh"></i>Update index</button>
           <button class="btn danger" id="btnCancel" onclick="cancelJob()" hidden><i data-i="x"></i>Cancel</button>
           <button class="btn ib" id="btnRepeat" onclick="toggleRepeat()" aria-label="Repeat" title="Repeat"><i data-i="repeat"></i></button>
         </div>
@@ -66,7 +66,7 @@
       <p class="muted" style="margin:14px 0 8px">Everything Ibid. has told you and done, newest first; kept for two weeks. Problem reports include it.</p>
       <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><button class="btn" onclick="loadActivity()"><i data-i="refresh"></i>Refresh</button>
         <label class="chk"><input type="checkbox" id="actTech"> Show technical events</label>
-        <button class="btn" onclick="api('/api/activity/reveal',{method:'POST'})"><i data-i="folder"></i>Open the log folder</button></div>
+        <button class="btn" onclick="api('/api/activity/reveal',{method:'POST'})"><i data-i="folder"></i>Show in Finder</button></div>
       <div id="actlist"></div>
     </div>
     <div class="pane" id="pane-feedback">
@@ -76,7 +76,7 @@
         <label class="chk"><input type="checkbox" id="fbAll"> Select all</label>
         <label class="chk"><input type="checkbox" id="fbLogs" checked> Include logs</label>
         <button class="btn primary" id="fbExport" onclick="exportFeedback()" disabled><i data-i="export"></i>Export selected</button>
-        <button class="btn danger" id="fbDelete" onclick="deleteFeedback()" disabled><i data-i="trash"></i>Delete selected</button></div>
+        <button class="btn danger" id="fbDelete" onclick="deleteFeedback()" disabled><i data-i="trash"></i>Delete selected…</button></div>
       <div id="fblist"></div>
     </div>
   </section>
@@ -95,7 +95,7 @@
       <label for="vSlug">Command</label><div style="display:flex;align-items:center;gap:6px"><code>/voice</code><input class="f" id="vSlug" style="width:200px"><span class="muted" style="font-size:12px">type it before a question</span></div>
       <label>Authors</label><div class="ac" id="vAuthorsAC"></div>
     </div>
-    <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap"><span class="muted" id="vSaved" style="align-self:center;font-size:12px;min-width:5em">Saved</span><button class="btn" onclick="useVoice()"><i data-i="voice"></i>Talk with this voice</button><span style="flex:1"></span><button class="btn danger" onclick="deleteVoice()"><i data-i="trash"></i>Delete voice</button></div>
+    <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap"><span class="muted" id="vSaved" style="align-self:center;font-size:12px;min-width:5em">Saved</span><button class="btn" onclick="useVoice()"><i data-i="voice"></i>Talk with this voice</button><span style="flex:1"></span><button class="btn danger" onclick="deleteVoice()"><i data-i="trash"></i>Delete voice…</button></div>
     <h2 id="vWorksHead">Works</h2>
     <div class="note" style="margin:-4px 0 8px">Untick a work to leave it out. Add other works with <kbd data-key="sources.open"></kbd>.</div>
     <div class="works" id="vWorks" style="max-width:860px;max-height:none"></div>

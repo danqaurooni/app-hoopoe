@@ -41,10 +41,10 @@ The first time on a Mac: clone the repository, then `bash install.sh` and `ibid 
 - A citation opens its source at the page, with a button to open it in Zotero. **Sources (n)** under an answer lists what it drew on.
 - Select text in an answer for **Copy · Quote · ELI15**. From the keyboard: Tab into the pop-up, ← → to choose, ↑ ↓ on ELI to change the age (5, 10, 15, 20), Return.
 
-**Right sidebar** (⌃⌘I), four tabs:
+**Right sidebar** (⌥⌘I), four tabs:
 
 - **ELI**: the selected passage explained; the 5 · 10 · 15 · 20 switch explains it again for another age.
-- **Scratch Pad**: notes for this conversation. Not saved: quitting with notes in a pad asks first.
+- **Scratch Pad**: notes for this conversation, kept on this Mac as you type.
 - **Attachments**: files and notes attached to this conversation.
 - **Memory**: notes Ibid. keeps from answers for later ones (findings with sources, syntheses, your interpretations, open questions). Interpretations and open questions are used only once you approve them; "remember that …" saves one directly. Approve, pin, edit or delete each. A context has its own memory, shared by the conversations that use it.
 
@@ -56,17 +56,17 @@ The first time on a Mac: clone the repository, then `bash install.sh` and `ibid 
 |---|---|
 | ⌘N · ⇧⌘N · ⌥⌘N | New conversation · voice · context |
 | ⌘O, ⌘F | Search conversations |
-| ⌘P | Command palette |
-| ⌘R | Sources: search the library, add, remove, open |
+| ⇧⌘P | Command palette |
+| ⌘R | Sources: search the library, add, remove, open (on a voice or context page: its own sources) |
 | ⌘1 … ⌘9 | Open a conversation (hold ⌘ to see the numbers) |
 | ⌃Tab, ⌃⇧Tab | Next, previous conversation in the sidebar |
 | ⌘[ · ⌘] | Back · Forward |
 | ⌃⌘ + arrows | ← → between the left sidebar, the question box and the right sidebar; from the question box ↑ to the conversation, ↓ to the options under it |
-| ⌃1 … ⌃5 | Conversations · Projects · Voices · Contexts · Skills |
-| ⌃⌘S · ⌃⌘I | Show or hide the left · right sidebar |
-| ⇧⌘A · ⌥⌘D | Attach a file · Dictate |
-| ⌘⌫ | Move this conversation to the trash |
-| Esc | One step back toward the conversation |
+| ⌥⌘1 … ⌥⌘5 | Conversations · Projects · Voices · Contexts · Skills |
+| ⌃⌘S · ⌥⌘I | Show or hide the left · right sidebar |
+| ⇧⌘A | Attach a file (dictate with your Mac's dictation key, or the microphone under the box) |
+| ⌘⌫ | Move this conversation to the trash (Undo in the note that follows) |
+| Esc | One step back toward the conversation (not while a question is half written; in the scratch pad: back to the question box) |
 
 In a palette: ↑↓ move, ↵ acts, Space or a click checks, ⇧↑↓ or ⌘-click select several, ⌘K shows what can be done, Esc clears the selection or closes. In the sources palette, filters narrow the search: `/author: guattari`, `/year: 1980` or `/year: 1975-1985`, `/title: plateaus`, `/context: ATP`, `/type: book`.
 
@@ -75,8 +75,7 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 ## Settings (⌘,)
 
 - **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
-- **Snapshot**: this Mac's index version and counts. **Update snapshot** runs OCR (if on here), the index update, a new read copy, a refresh of every context, and health checks. **Take snapshot** and **Import…** move the index between Macs.
-- **Index**: what is indexed (library, vault, OCR, schedule) and which Obsidian vault.
+- **Index**: the index card on top: this Mac's index version and counts, **Update index** (OCR if on here, the index update, a new read copy, Zotero tags, a refresh of every context, health checks), **Repeat** (never, daily, weekly, monthly, after completion; also at login), Details and History. Then three tabs: **Sources** (References · Zotero, Notes · Obsidian with the vaults to index), **Model** (embedding model, optional reranking, OCR), **Snapshots** (**Export…** and **Import…** move the index between Macs).
 - **Activity**: everything Ibid. has told you and done, kept for two weeks.
 
 Help → Send Feedback saves a report with the app's logs (nothing is sent anywhere); Help → Your Feedback Reports lists and exports them.
@@ -85,7 +84,7 @@ Help → Send Feedback saves a report with the app's logs (nothing is sent anywh
 
 ## Two Macs
 
-Conversations, contexts, voices, skills and memory are small files in the synced folder's `records` (`iCloud Drive/Ibid`); in Finder, right-click that folder → **Keep Downloaded**, on both Macs. Don't use both Macs at the same time. For the index: update on the Mac that runs OCR, take a snapshot to a folder both Macs see, and import it on the other. If the local database ever looks wrong: `ibid rebuild-cache`.
+Conversations, contexts, voices, skills and memory are small files in the synced folder's `records` (`iCloud Drive/Ibid`); in Finder, right-click that folder → **Keep Downloaded**, on both Macs. Don't use both Macs at the same time. For the index: update on the Mac that runs OCR, export a snapshot to a folder both Macs see, and import it on the other. If the local database ever looks wrong: `ibid rebuild-cache`.
 
 ## Known limits
 
@@ -96,6 +95,6 @@ Conversations, contexts, voices, skills and memory are small files in the synced
 
 ## Working on it
 
-- Server: `ibid/` (`server.py` the API, `engine.py` a turn with Claude Code and the library tools, `library.py` Zotero and the index, `records.py` the store, `vault.py` Obsidian's command line, `maintenance.py` snapshots). `RC_FAKE_ENGINE=1` answers without Claude.
+- Server: `ibid/` (`server.py` the API, `engine.py` a turn with Claude Code and the library tools, `library.py` Zotero and the index, `records.py` the store, `vault.py` Obsidian's command line, `maintenance.py` index updates and snapshots, `repeat.py` Repeat, `rerank.py` reranking, `zotero_tags.py` Zotero tags). `RC_FAKE_ENGINE=1` answers without Claude.
 - Pages the app shows from the server (Settings, Feedback, a voice, a context): `ibid/static/`, chosen by `/?embed=…`.
 - Mac app: `mac/` (see `mac/README.md`). Pushing a change under `mac/` builds it on GitHub and publishes the disk image as a release.

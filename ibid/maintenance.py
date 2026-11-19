@@ -21,6 +21,8 @@ import uuid
 from collections import deque
 from pathlib import Path
 
+from .words import count
+
 STAGES = [("sync", "Sync records"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
           ("notes", "Index Obsidian notes"), ("tags", "Tag items in Zotero"),
           ("refresh", "Refresh contexts"), ("health", "Health checks")]
@@ -121,7 +123,7 @@ class Maintenance:
             self.stamping = False
 
     def snapshot_files(self, history: list[dict]) -> dict:
-        """The snapshot files in the folder "Take snapshot" writes to, newest first, and what the last attempt did."""
+        """The snapshot files in the folder Export… writes to, newest first, and what the last attempt did."""
         folder = self.settings.get("snapshot_dir") or ""
         files = []
         if folder and Path(folder).is_dir():
@@ -288,7 +290,7 @@ class Maintenance:
         except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
             self.log("zotero.tags", f"Couldn't tag items in Zotero: {e}", "warn")
             return say("warning", str(e))
-        msg = f"{r['tagged']} item(s) tagged {zotero_tags.TAG}: {r['added']} added, {r['removed']} removed"
+        msg = f"{count(r['tagged'], 'item')} tagged {zotero_tags.TAG}: {r['added']} added, {r['removed']} removed"
         self.log("zotero.tags", msg, "info", **r)
         return say("done", msg, **r)
 
@@ -360,7 +362,7 @@ class Maintenance:
             # 1. sync
             self._set("sync", "running")
             n = self.store.ingest()
-            self._set("sync", "done", f"{n} new record(s) from the other Mac", new=n)
+            self._set("sync", "done", f"{count(n, 'new record')} from the other Mac", new=n)
             if self.cancelled:
                 return
             # 2 + 3. OCR and index
@@ -407,7 +409,7 @@ class Maintenance:
 
             rc = self._run_cq(["index", "scheduled"], on_event, on_line, {"CQ_RETRY_FAILED": "1"} if retry_failed else None)
             if self._stage("index")["status"] != "done":
-                self._set("index", "failed", f"corpus-query exited with {rc}")
+                self._set("index", "failed", f"the index tool exited with {rc}")
                 return
             if self.cancelled:
                 return
@@ -418,7 +420,7 @@ class Maintenance:
             # 5. refresh contexts
             self._set("refresh", "running")
             r = refresh_workspaces()
-            self._set("refresh", "done", f"{r['workspaces']} context(s); {r['added']} item(s) added, "
+            self._set("refresh", "done", f"{count(r['workspaces'], 'context')}; {count(r['added'], 'item')} added, "
                       f"{r['removed']} removed; {r['flagged']} memory entr{'y' if r['flagged'] == 1 else 'ies'} flagged",
                       **r)
             # 5. health
@@ -437,7 +439,7 @@ class Maintenance:
             except Exception:
                 problems.append(f"{name} not reachable")
         if not self.library.read_copy():
-            problems.append("no read copy of the index (corpus-query snapshot publish)")
+            problems.append("no read copy of the index (ibid snapshot publish)")
         try:
             ok = self.store.db.execute("PRAGMA quick_check").fetchone()[0]
             if ok != "ok":

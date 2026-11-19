@@ -15,7 +15,9 @@ final class AppModel {
     var statusText = "Starting Ibid.…"
     var statusBusy = true
     var statusBad = false
+    var disconnected = false   // the server stopped answering after the app had connected
     private var starting = false
+    private var loopsStarted = false
     var version = ""
     var vaultName = ""
     var usage: Usage?
@@ -52,6 +54,7 @@ final class AppModel {
     /// Changes in the Settings page not yet saved (the page says how many), and the page itself, to save them from here.
     var unsavedSettings = 0
     weak var settingsWeb: WKWebView?
+    @ObservationIgnored weak var pageWeb: WKWebView?   // the voice or context page in the middle pane
     var feedbackPage: String?         // the Feedback window is open on this page
     // The sidebar's two sections, open or folded (kept between launches).
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
@@ -114,10 +117,9 @@ final class AppModel {
     }
     var padBusy: String? = nil           // the pad /scratchpad is writing to
     var padKey: String { currentID ?? "" }
-    var padsWithNotes: [String] { pads.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map(\.key) }
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
-    var vaultProblem = "Connect a vault first: Settings → Index → Vault."
+    var vaultProblem = "Tick a vault first: Settings → Index → Sources."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
     var iconColor = "#7a2a24"   // "accent" follows the accent color
@@ -157,10 +159,14 @@ final class AppModel {
         await reloadAll()
         await loadAppearance()
         await loadVaultState()
-        watchSources()
+        await loadSourceState()
         await refreshStatus()
         await loadUsage()
-        // Every 20 s; every 3 s while a snapshot task runs (its progress is in the status bar).
+        // Every 20 s; every 3 s while an index task runs (its progress is in the status bar). Started once: after a
+        // reconnect the same loops carry on with the new connection.
+        guard !loopsStarted else { return }
+        loopsStarted = true
+        watchSources()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(jobRunning ? 3 : 20)); await refreshStatus() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(300)); await loadUsage() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); if !busy { await loadConversations(); await loadContexts() } } }
@@ -202,9 +208,10 @@ final class AppModel {
     func refreshStatus() async {
         guard let api else { return }
         guard let s = try? await api.json("/api/status") as? [String: Any] else {
-            statusText = "not connected"; statusBad = true; statusBusy = false
+            statusText = "Not connected. Click to reconnect."; statusBad = true; statusBusy = false; disconnected = true
             return
         }
+        disconnected = false
         let engine = s["engine"] as? String ?? ""
         let pending = s["pending_downloads"] as? Int ?? 0
         let maint = s["maintenance"] as? String
@@ -213,14 +220,14 @@ final class AppModel {
         vaultName = (s["notes"] as? [String: Any])?["vault_name"] as? String ?? vaultName
         let job = s["job"] as? [String: Any]
         followJob(job)
-        statusText = [pending > 0 ? "\(pending) change(s) syncing" : "Synced",
-                      maint.map { jobStatus($0, job) } ?? (updating ? "index updating" : "index ready"),
-                      engine == "test" ? "test engine" : engine.contains("/") ? "Claude ready" : "no Claude"].joined(separator: " · ")
+        statusText = [pending > 0 ? (pending == 1 ? "1 change syncing" : "\(pending) changes syncing") : "Synced",
+                      maint.map { jobStatus($0, job) } ?? (updating ? "Index updating" : "Index ready"),
+                      engine == "test" ? "Test engine" : engine.contains("/") ? "Claude ready" : "Claude not found"].joined(separator: " · ")
         statusBusy = maint != nil || updating || pending > 0
         statusBad = engine == "claude not found"
     }
 
-    /// "Update snapshot: indexing 24 of 804 items · 3% · about 2 h left"
+    /// "Updating the index: indexing 24 of 804 items · 3% · about 2 h left"
     private func jobStatus(_ title: String, _ job: [String: Any]?) -> String {
         var parts = [title]
         if let text = job?["text"] as? String, !text.isEmpty { parts[0] += ": " + (text.prefix(1).lowercased() + text.dropFirst()).replacingOccurrences(of: ": ", with: " ") }
@@ -315,14 +322,6 @@ final class AppModel {
     }
 
     /// The conversations opened last, newest first (their ids).
-    var recentItems: [String] = (UserDefaults.standard.stringArray(forKey: "recentItems") ?? []).filter { !$0.contains(":") } {
-        didSet { UserDefaults.standard.set(recentItems, forKey: "recentItems") }
-    }
-    func noteRecent(_ id: String) {
-        var r = recentItems.filter { $0 != id }
-        r.insert(id, at: 0)
-        recentItems = Array(r.prefix(40))
-    }
     /// Recents: the conversations with the latest activity, newest first (pinned ones are under Pinned). Opening one
     /// doesn't move it; a new question in it does. As many as fit the sidebar's height; View all when there are more.
     var recentsAll: [String] {
@@ -446,7 +445,6 @@ final class AppModel {
         if id.hasPrefix("project:") { go(.project(String(id.dropFirst(8)))); return }
         guard let c = conversations.first(where: { $0.id == id }) else { return }
         if record { remember(.conversation(id)) }
-        noteRecent(id)
         currentID = id
         env = c.context
         controls = c.controls ?? Controls()
@@ -555,13 +553,21 @@ final class AppModel {
         go(list)
     }
 
-    /// ⌃1–⌃5 (the Go menu): the conversations in the sidebar, Projects, or a tab of Configure.
+    /// ⌥⌘1–⌥⌘5 (the Go menu): the conversations in the sidebar, Projects, or a tab of Configure.
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
         case "projects": go(.projects)
         case "voices", "contexts", "skills": go(.configure(which))
         default: focusSidebar += 1
+        }
+    }
+    /// Conversation → Add Sources… (⌘R): on a voice or context page, that page's own sources; elsewhere, the conversation's.
+    func addSourcesCommand() {
+        if case .web(let e) = screen, e.hasPrefix("voice&") || e.hasPrefix("context&") || e == "newcontext", let web = pageWeb {
+            web.evaluateJavaScript("run('sources.open')")
+        } else {
+            palette = .sources(nil)
         }
     }
     func openVoice(_ id: String) { go(.web("voice&id=\(id)")) }
@@ -743,8 +749,7 @@ final class AppModel {
                                 currentID = id
                                 // The new conversation's place in the history now has its id.
                                 if history.indices.contains(historyIndex), history[historyIndex] == .conversation(nil) { history[historyIndex] = .conversation(id) }
-                                noteRecent(id)
-                            }
+                                                    }
                             convID = id; busyIn = id
                             await loadConversations()
                         }
@@ -1247,8 +1252,8 @@ final class AppModel {
     func watchSources() {
         Task {
             while true {
-                await loadSourceState()
                 try? await Task.sleep(for: .seconds(30))
+                await loadSourceState()
             }
         }
     }

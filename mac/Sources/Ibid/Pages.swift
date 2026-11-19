@@ -62,7 +62,7 @@ struct FeedbackWindow: View {
 }
 
 /// Esc closes the window it is in (an invisible button holding the Cancel shortcut).
-private struct EscCloses: View {
+struct EscCloses: View {
     let action: () -> Void
     var body: some View {
         Button("", action: action).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)

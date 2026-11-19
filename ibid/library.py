@@ -58,7 +58,7 @@ class Library:
         self._search = None
         self._read_path = None
         self._pdf_cache: dict = {}
-        # Optional reranking (Settings → Index → Search): rerank_on says whether it's on; reranker does it;
+        # Optional reranking (Settings → Index → Model): rerank_on says whether it's on; reranker does it;
         # on_rerank_error hears (once per error) why it couldn't, and the search goes on in the index's order.
         self.rerank_on = lambda: False
         self.reranker = None
@@ -318,7 +318,7 @@ class Library:
     def notes_search(self, query: str, limit: int = 8) -> list[dict]:
         path = self.notes_dir()
         if not path:
-            raise LibraryError("No notes index. Turn it on in Settings → Index (NOTES_ENABLED) and update the snapshot.")
+            raise LibraryError("No notes index yet. Tick a vault in Settings → Index → Sources, then Update index.")
         if getattr(self, "_notes_path", None) != path:
             import chromadb
             self._notes_col = chromadb.PersistentClient(path=path).get_collection("obsidian_notes")
@@ -551,7 +551,7 @@ class Library:
     @staticmethod
     def running_jobs(own: set[int] | None = None) -> list[dict]:
         """Index updates and OCR running on this Mac: pid, how long, the command (in full and in short), and who
-        started it: "ibid" (Settings → Snapshot), "scheduled" (the scheduled update) or "terminal" (anything else)."""
+        started it: "ibid" (Settings → Index), "scheduled" (the scheduled update) or "terminal" (anything else)."""
         own = own or set()
         table = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,etime=,args="], capture_output=True, text=True).stdout
         procs = {}
