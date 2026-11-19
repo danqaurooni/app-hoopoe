@@ -316,6 +316,8 @@ def main(argv=None) -> int:
         return index_tool(argv)
     ap = argparse.ArgumentParser(prog="ibid", epilog="The index:\n" + "\n".join(f"  ibid {k:<9} {v}" for k, v in INDEX_COMMANDS.items()),
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    from . import __version__
+    ap.add_argument("--version", action="version", version=f"Ibid. {__version__}")
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="run Ibid.'s server (the Mac app does this by itself)")
     s.add_argument("--port", type=int)
