@@ -1015,7 +1015,7 @@ function renderSnapInfo(s) {
       Retry the ${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} that gave no text last time</label>` : "";
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
-       <div class="muted">${i.items ?? "?"} items · ${i.passages ?? "?"} passages · ${rep} · ${links}</div>
+       <div class="muted">${[i.items != null ? `${i.items} items` : "", i.passages != null ? `${i.passages} passages` : "", rep, links].filter(Boolean).join(" · ")}</div>
        ${retry}
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
