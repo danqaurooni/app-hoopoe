@@ -182,8 +182,13 @@ def update(app: bool = True, server: bool = True) -> int:
         print("Ibid. updates from its private GitHub repository through GitHub's gh tool. Install it and sign in once:\n"
               "  brew install gh && gh auth login\nthen run  ibid update  again.")
         return 1
-    if subprocess.run([gh, "auth", "status"], capture_output=True).returncode != 0:
-        print("gh isn't signed in to GitHub. Run  gh auth login  once, then  ibid update  again.")
+    st = subprocess.run([gh, "auth", "status"], capture_output=True, text=True)
+    if st.returncode != 0:
+        # gh also fails here when it can't reach GitHub (a network hiccup), not only when signed out: show why.
+        said = (st.stderr or st.stdout).strip()
+        print("gh couldn't confirm your GitHub sign-in. What it said:\n  " + "\n  ".join(said.splitlines()[-6:]) +
+              "\nIf it says you're not logged in or the token is invalid: run  gh auth login.  "
+              "If it couldn't connect: check the connection and run  ibid update  again.")
         return 1
     subprocess.run([gh, "auth", "setup-git"], capture_output=True)  # lets git use gh's sign-in
     before = __version__
