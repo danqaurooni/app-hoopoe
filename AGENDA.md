@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.18.1, 2026-11-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.18.2, 2026-11-17.)
 
 ## To do
 
