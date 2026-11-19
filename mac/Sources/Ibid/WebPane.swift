@@ -68,6 +68,9 @@ struct WebPane: NSViewRepresentable {
                         model.notify(parts[1], level)
                     }
                 case "appearance": Task { await model.loadAppearance() }
+                case let s where s.hasPrefix("dirty:"):   // the Settings page's unsaved changes
+                    model.unsavedSettings = Int(s.dropFirst(6)) ?? 0
+                    model.settingsWeb = message.webView
                 case let s where s.hasPrefix("reveal:"):
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: String(s.dropFirst(7)))])
                 default: model.webChanged()

@@ -244,10 +244,21 @@ struct AppIconView: View {
         override var canBecomeKey: Bool { true }
         override var canBecomeMain: Bool { false }
     }
-    private struct Open { let panel: NSPanel; let onClose: () -> Void; let observer: NSObjectProtocol; let closing: NSObjectProtocol }
+    private struct Open {
+        let panel: NSPanel; let onClose: () -> Void; let observer: NSObjectProtocol; let closing: NSObjectProtocol
+        let guardClose: ((@escaping () -> Void) -> Void)?; let delegate: CloseAsker
+    }
+    /// The red button asks the panel's guard (unsaved changes) before the panel goes.
+    final class CloseAsker: NSObject, NSWindowDelegate {
+        var ask: (() -> Bool)?
+        func windowShouldClose(_ sender: NSWindow) -> Bool { ask?() ?? true }
+    }
     private var open: [String: Open] = [:]
 
-    func show<V: View>(_ id: String, model: AppModel, windowButtons: Bool = false, onClose: @escaping () -> Void, @ViewBuilder content: () -> V) {
+    /// guardClose: called instead of closing at once (a click on the main window, the red button); it calls its
+    /// argument when the panel may close (e.g. after Save / Don't Save), or leaves the panel open.
+    func show<V: View>(_ id: String, model: AppModel, windowButtons: Bool = false, onClose: @escaping () -> Void,
+                       guardClose: ((@escaping () -> Void) -> Void)? = nil, @ViewBuilder content: () -> V) {
         close(id, notify: false)
         guard let parent = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible && $0.contentView != nil && $0.canBecomeMain }) else { return }
         let host = NSHostingController(rootView: content()
@@ -281,16 +292,30 @@ struct AppIconView: View {
         let placed = panel.frame.origin
         DispatchQueue.main.async { if panel.frame.origin == placed { centre() } }
         DispatchQueue.main.async { ListHighlight.off(in: panel.contentView) }
-        // A click on the main window makes it key again: that closes this one.
+        // A click on the main window makes it key again: that closes this one (asking first, if it has a guard).
         let obs = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: parent, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close(id, notify: true) }
+            MainActor.assumeIsolated { self?.request(id) }
         }
+        let asker = CloseAsker()
+        if guardClose != nil {
+            asker.ask = { [weak self] in self?.request(id); return false }   // closed (or not) by request
+        }
+        panel.delegate = asker
         // The red traffic light closes it too.
         let closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.close(id, notify: true) }
         }
-        open[id] = Open(panel: panel, onClose: onClose, observer: obs, closing: closing)
+        open[id] = Open(panel: panel, onClose: onClose, observer: obs, closing: closing, guardClose: guardClose, delegate: asker)
     }
+
+    /// Close, through the panel's guard when it has one.
+    func request(_ id: String) {
+        guard let o = open[id] else { return }
+        if let g = o.guardClose { g { [weak self] in self?.close(id, notify: true) } } else { close(id, notify: true) }
+    }
+
+    /// Bring a panel back to the front with the keyboard (after "Cancel").
+    func focus(_ id: String) { open[id]?.panel.makeKeyAndOrderFront(nil) }
 
     func close(_ id: String, notify: Bool = false) {
         guard let o = open.removeValue(forKey: id) else { return }

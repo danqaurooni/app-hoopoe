@@ -95,7 +95,7 @@
       <label for="vSlug">Command</label><div style="display:flex;align-items:center;gap:6px"><code>/voice</code><input class="f" id="vSlug" style="width:200px"><span class="muted" style="font-size:12px">type it before a question</span></div>
       <label>Authors</label><div class="ac" id="vAuthorsAC"></div>
     </div>
-    <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap"><button class="btn primary" onclick="saveVoice()"><i data-i="check"></i>Save</button><button class="btn" onclick="useVoice()"><i data-i="voice"></i>Talk with this voice</button><span style="flex:1"></span><button class="btn danger" onclick="deleteVoice()"><i data-i="trash"></i>Delete voice</button></div>
+    <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap"><span class="muted" id="vSaved" style="align-self:center;font-size:12px;min-width:5em">Saved</span><button class="btn" onclick="useVoice()"><i data-i="voice"></i>Talk with this voice</button><span style="flex:1"></span><button class="btn danger" onclick="deleteVoice()"><i data-i="trash"></i>Delete voice</button></div>
     <h2 id="vWorksHead">Works</h2>
     <div class="note" style="margin:-4px 0 8px">Untick a work to leave it out. Add other works with <kbd data-key="sources.open"></kbd>.</div>
     <div class="works" id="vWorks" style="max-width:860px;max-height:none"></div>

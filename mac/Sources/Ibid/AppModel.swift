@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
+import WebKit
 
 /// Everything the window shows, and every action, in one place. All of it runs on the main thread;
 /// network calls are awaited.
@@ -48,6 +49,9 @@ final class AppModel {
     var view = ViewOptions()
     var screen: Screen = .chat
     var settingsTab: String?          // the Settings window is open on this pane
+    /// Changes in the Settings page not yet saved (the page says how many), and the page itself, to save them from here.
+    var unsavedSettings = 0
+    weak var settingsWeb: WKWebView?
     var feedbackPage: String?         // the Feedback window is open on this page
     // The sidebar's two sections, open or folded (kept between launches).
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
@@ -576,7 +580,38 @@ final class AppModel {
             if screen == .web("voice&id=\(id)") { leavePage(to: .configure("voices")) }
         }
     }
-    func showSettings(_ tab: String = "appearance") { settingsTab = tab == "snapshot" ? "index" : tab }   // Snapshots is a tab of Index
+    /// Leaving the Settings pane (closing it, or another pane) with unsaved changes asks first, as a Mac document does:
+    /// Save, Don't Save, or Cancel. `go` runs once it's fine to leave; `stay` if you chose to stay.
+    func leaveSettings(then go: @escaping () -> Void, stay: @escaping () -> Void = {}) {
+        guard unsavedSettings > 0, let web = settingsWeb else { go(); return }
+        let n = unsavedSettings
+        let a = NSAlert.plain()
+        a.messageText = n == 1 ? "Save your change to the index settings?" : "Save your \(n) changes to the index settings?"
+        a.informativeText = "If you don't save, \(n == 1 ? "it's" : "they're") lost."
+        a.addButton(withTitle: "Save")
+        a.addButton(withTitle: "Don't Save")
+        a.addButton(withTitle: "Cancel")
+        a.buttons[1].keyEquivalent = "d"; a.buttons[1].keyEquivalentModifierMask = .command
+        switch a.runModal() {
+        case .alertFirstButtonReturn:
+            web.callAsyncJavaScript("await saveIndexSettings(); return idxChanged().length;", arguments: [:], in: nil, in: .page) { [weak self] r in
+                MainActor.assumeIsolated {
+                    if case .success(let left) = r, (left as? Int ?? (left as? NSNumber)?.intValue ?? 1) == 0 {
+                        self?.unsavedSettings = 0; go()
+                    } else { stay() }   // the page says what went wrong
+                }
+            }
+        case .alertSecondButtonReturn:
+            unsavedSettings = 0; go()
+        default:
+            stay()
+        }
+    }
+    func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
+    func showSettings(_ tab: String = "appearance") {   // Snapshots is a tab of Index
+        let t = tab == "snapshot" ? "index" : tab
+        if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
+    }
     func showFeedback(new: Bool) {
         feedbackPage = new ? "feedback&new=\(UUID().uuidString.prefix(6))" : "feedback"
     }
@@ -1288,7 +1323,7 @@ final class AppModel {
             let i = current.flatMap { ids.firstIndex(of: $0) } ?? (d > 0 ? -1 : ids.count)
             go(ids[max(0, min(ids.count - 1, i + d))])
         }
-        if let t = settingsTab { step(settingsPanes.map(\.id), t) { settingsTab = $0 }; return }
+        if let t = settingsTab { step(settingsPanes.map(\.id), t) { id in leaveSettings { self.settingsTab = id } }; return }
         switch screen {
         case .chat: step(archiveMode ? visible().map(\.id) : sidebarOrder, currentID) { open($0) }
         case .web(let e) where e.hasPrefix("voice&id="): step(voices.map(\.id), String(e.dropFirst(9))) { openVoice($0) }

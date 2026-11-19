@@ -40,6 +40,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             guard let model = AppModel.live else { return .terminateNow }
+            // Unsaved index settings: Save, Don't Save or Cancel first. Once saved (or not), quitting starts over,
+            // so the scratch-pad question below still comes.
+            if model.unsavedSettings > 0 {
+                model.leaveSettings(then: { DispatchQueue.main.async { NSApp.terminate(nil) } })
+                return .terminateCancel
+            }
             let keys = model.padsWithNotes
             guard !keys.isEmpty else { return .terminateNow }
             let alert = NSAlert.plain()
@@ -179,7 +185,10 @@ struct RootView: View {
             else { Panels.shared.close("cite") }
         }
         .onChange(of: model.settingsTab != nil) { _, open in
-            if open { Panels.shared.show("settings", model: model, windowButtons: true, onClose: { model.settingsTab = nil }) { SettingsWindow() } }
+            if open {
+                Panels.shared.show("settings", model: model, windowButtons: true, onClose: { model.settingsTab = nil },
+                                   guardClose: { close in model.leaveSettings(then: close, stay: { Panels.shared.focus("settings") }) }) { SettingsWindow() }
+            }
             else { Panels.shared.close("settings") }
         }
         .onChange(of: model.feedbackPage) { _, page in

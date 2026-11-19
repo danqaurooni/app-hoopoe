@@ -12,7 +12,9 @@ struct SettingsWindow: View {
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
                 // As in System Settings: no title, the list starts just under the traffic lights.
-                List(selection: Binding<String?>(get: { model.settingsTab }, set: { if let t = $0 { model.settingsTab = t } })) {
+                List(selection: Binding<String?>(get: { model.settingsTab }, set: { t in
+                    if let t, t != model.settingsTab { model.leaveSettings { model.settingsTab = t } }
+                })) {
                     ForEach(settingsPanes) { p in Label(p.title, systemImage: p.symbol).chosen(model.settingsTab == p.id, model.accent).tag(p.id) }
                 }
                 .listStyle(.sidebar)
@@ -25,7 +27,7 @@ struct SettingsWindow: View {
             Divider()
             Group {
                 if let url = model.webURL("settings&tab=\(tab)") {
-                    WebPane(url: url, model: model, onClose: { model.settingsTab = nil })
+                    WebPane(url: url, model: model, onClose: { model.closeSettings() })
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -34,9 +36,9 @@ struct SettingsWindow: View {
         }
         .ignoresSafeArea()   // the page and its scroll bar run to the top edge, under the (transparent) title bar
         .frame(width: 900, height: 620)
-        .background(EscCloses { model.settingsTab = nil })
+        .background(EscCloses { model.closeSettings() })
         .onAppear { listFocused = true }
-        .onExitCommand { model.settingsTab = nil }
+        .onExitCommand { model.closeSettings() }
     }
 }
 

@@ -732,7 +732,7 @@ async function openVoice(id) {
   let v; try { v = await api(`/api/voices/${id}`); } catch (e) { return errN(e.message); }
   S.voiceEdit = v; showView("voiceView"); clog("view.voice", {id});
   $("vTitle").textContent = v.name; $("vName").value = v.name; $("vSlug").value = v.slug;
-  $("vProfile").value = v.profile || ""; $("vNotes").value = v.notes || "";
+  $("vProfile").value = v.profile || ""; $("vNotes").value = v.notes || ""; $("vSaved").textContent = "Saved";
   vAC = makeAC($("vAuthorsAC"), {placeholder: "Add an author", chipIcon: "user", chips: () => S.voiceEdit.authors, debounce: 200, fetch: creatorFetch,
     add: val => patchVoice({authors: [...S.voiceEdit.authors, val]}), remove: i => patchVoice({authors: S.voiceEdit.authors.filter((x, j) => j !== i)}), free: x => x});
   renderVoiceWorks(); paintKeys($("voiceView"));
@@ -753,7 +753,44 @@ async function voiceWork(key, include) {
   if (include) { exc.delete(key); if (!v.works.some(w => w.key === key)) inc.add(key); } else { inc.delete(key); exc.add(key); }
   await patchVoice({include: [...inc], exclude: [...exc]});
 }
-async function saveVoice() { if (await patchVoice({name: $("vName").value, slug: $("vSlug").value, profile: $("vProfile").value, notes: $("vNotes").value})) ok("Voice saved.", true); }
+/* A voice saves itself as you type (a moment after you stop), when a field loses the keyboard, on ↵ in its name or
+   command, on ⌘S, and when you leave the page: there's no Save button to forget. */
+let voiceT = null;
+const voiceFields = () => ({name: $("vName").value, slug: $("vSlug").value, profile: $("vProfile").value, notes: $("vNotes").value});
+function voiceChanged() {
+  if (!S.voiceEdit) return;
+  $("vSaved").textContent = "Edited"; clearTimeout(voiceT); voiceT = setTimeout(saveVoice, 900);
+}
+async function saveVoice(opts = {}) {
+  clearTimeout(voiceT); voiceT = null;
+  if (!S.voiceEdit) return;
+  const f = voiceFields(), v = S.voiceEdit;
+  if (f.name === v.name && f.slug === v.slug && f.profile === (v.profile || "") && f.notes === (v.notes || "")) { $("vSaved").textContent = "Saved"; return; }
+  if (!f.name.trim()) { $("vSaved").textContent = "Not saved: a voice needs a name"; return; }
+  $("vSaved").textContent = "Saving…";
+  try {
+    S.voiceEdit = await api(`/api/voices/${v.id}`, {method: "PATCH", body: JSON.stringify(f), quiet: true, keepalive: !!opts.leaving});
+    $("vTitle").textContent = S.voiceEdit.name; $("vSaved").textContent = "Saved";
+  } catch (e) { $("vSaved").textContent = "Not saved: " + e.message; }
+}
+["vName", "vSlug", "vProfile", "vNotes"].forEach(id => {
+  $(id).addEventListener("input", voiceChanged);
+  $(id).addEventListener("blur", () => { if (voiceT) saveVoice(); });
+});
+["vName", "vSlug"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveVoice(); e.target.blur(); } }));
+window.addEventListener("pagehide", () => { if (voiceT) saveVoice({leaving: true}); });
+// ⌘S saves what the page has unsaved: a voice, or the index settings.
+document.addEventListener("keydown", e => {
+  if (!(e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s")) return;
+  e.preventDefault();
+  if (S.screen === "voice") saveVoice();
+  else if ($("idxSave") && !$("idxSave").disabled) saveIndexSettings();
+});
+// A click outside the Repeat editor closes it (what it holds is already saved).
+document.addEventListener("mousedown", e => {
+  const pop = $("repeatPop");
+  if (pop && !pop.hidden && !pop.contains(e.target) && !e.target.closest("#btnRepeat")) pop.hidden = true;
+});
 async function draftVoice() {
   if ($("vProfile").value.trim() && !confirm("Replace the profile with a new draft?\n\nThe new draft is written from the texts. Copy the current profile first if you want to keep it.")) return;
   const b = $("vDraft"); b.disabled = true;
@@ -802,6 +839,7 @@ function showSettings(tab) {
 /* ---------- index settings ---------- */
 async function loadIndexSettings() {
   $("slist").innerHTML = `<p class="muted">Reading…</p>`;
+  S.idxOrig = {}; idxDirty();
   try {
     const d = await api("/api/index/settings");
     const by = Object.fromEntries((d.settings || []).map(x => [x.key, x]));
@@ -862,6 +900,14 @@ async function loadIndexSettings() {
     S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
     S.idxRb = Object.fromEntries((d.settings || []).map(x => [x.key, x.needs_rebuild]));
     $("slist").oninput = $("slist").onchange = idxDirty;
+    // ↵ in a field: that field's own action (the token: Save it), else save the changed settings.
+    $("slist").onkeydown = e => {
+      if (e.key !== "Enter" || e.isComposing || e.shiftKey || !e.target.matches("input")) return;
+      e.preventDefault();
+      if (e.target.id === "bridgeToken") return saveBridgeToken();
+      if (e.target.type === "checkbox") { e.target.click(); return; }
+      if (idxChanged().length) saveIndexSettings();
+    };
     fitPaths($("slist"));
     document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
     loadVaults(); rerankState(); bridgeState();
@@ -956,7 +1002,11 @@ async function loadModels(sel) {
   note.textContent = d.errors && d.errors.length ? d.errors.join(" · ") + ". The list shows what could be found." : "";
 }
 const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && idxVal($("set-" + k)) !== S.idxOrig[k]);
-function idxDirty() { const n = idxChanged().length; $("idxSave").disabled = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
+function idxDirty() {
+  const n = $("idxSave") ? idxChanged().length : 0;
+  if ($("idxSave")) { $("idxSave").disabled = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
+  if (n !== S.toldDirty) { S.toldDirty = n; tell("dirty:" + n); }   // the app asks before closing with unsaved changes
+}
 async function saveIndexSettings() {
   const keys = idxChanged(); if (!keys.length) return;
   if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nSome of these only affect existing passages after a full rebuild of the index, which takes many hours.")) return;
@@ -1213,6 +1263,8 @@ async function loadActivity() {
 
 /* ---------- feedback ---------- */
 function openFeedback() { $("fbText").value = ""; openModal("fbSheet"); clog("feedback.open"); }
+// ↵ in the new voice's name creates it (when there's something to create).
+$("nvName").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("nvCreate").disabled) createVoice(); } });
 $("fbText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendFeedback(); } });
 function viewState() {
   return {screen: "the Mac app · " + (S.embedKind || ""), modals: S.modals.map(m => m.id), window: [innerWidth, innerHeight], user_agent: navigator.userAgent};
@@ -1332,7 +1384,15 @@ function renderRepeat(r) {
     if (rm) { const d = readRepeat(); d.days.splice(+rm.dataset.rmday, 1); renderRepeat(d); saveRepeatSoon(d); }
     if (e.target.closest("#rpAddDay")) { const d = readRepeat(); d.days.push([0, 1, 2, 3, 4, 5, 6].find(x => !d.days.includes(x))); renderRepeat(d); saveRepeatSoon(d); }
   };
-  pop.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; $("btnRepeat").focus(); } };
+  pop.onkeydown = e => {
+    if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; $("btnRepeat").focus(); }
+    // ↵ in a field: keep what's there and close (the change is saved at once instead of after a pause)
+    if (e.key === "Enter" && !e.isComposing && e.target.matches("input, select")) {
+      e.preventDefault(); e.stopPropagation(); clearTimeout(repeatT);
+      api("/api/index/repeat", {method: "POST", body: JSON.stringify({rule: readRepeat()}), quiet: true}).then(showRepeatView).catch(x => $("rpErr") && ($("rpErr").textContent = x.message));
+      pop.hidden = true; $("btnRepeat").focus();
+    }
+  };
   previewRepeat(r);
 }
 /* the rule as the editor shows it now */
