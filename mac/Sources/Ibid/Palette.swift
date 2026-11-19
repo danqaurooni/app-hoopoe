@@ -107,7 +107,7 @@ struct PaletteView: View {
             focused = true
             refresh(debounce: false)
         }
-        .onChange(of: query) { keyboardMode = false; refresh(debounce: true) }
+        .onChange(of: query) { keyboardMode = false; index = 0; refresh(debounce: true) }   // a new search starts at its best match
     }
 
     private func selectable(_ it: PalItem) -> Bool { (spec?.many != nil || membership) && !it.selKey.isEmpty }
@@ -356,7 +356,7 @@ extension AppModel {
             ("Settings", "gearshape", { self.showSettings(); return .close }),
             ("Index settings", "slider.horizontal.3", { self.showSettings("index"); return .close }),
             ("Activity log", "waveform.path.ecg", { self.showSettings("activity"); return .close }),
-            ("Snapshots", "externaldrive", { self.showSettings("index"); return .close }),
+            ("Snapshots", "externaldrive", { self.showSettings("snapshot"); return .close }),
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
             ("Refresh Claude usage", "gauge.with.dots.needle.33percent", { Task { await self.loadUsage(force: true) }; return .close }),
         ]

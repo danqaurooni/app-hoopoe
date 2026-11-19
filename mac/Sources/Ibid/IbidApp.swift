@@ -36,40 +36,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // Like other Mac apps: closing the window (⌘W) keeps Ibid. running; the Dock icon brings it back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    /// Scratch pads aren't saved: quitting with notes in one asks first.
+    /// Unsaved index settings ask first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             guard let model = AppModel.live else { return .terminateNow }
-            // Unsaved index settings: Save, Don't Save or Cancel first. Once saved (or not), quitting starts over,
-            // so the scratch-pad question below still comes.
+            // Unsaved index settings: Save, Don't Save or Cancel first. Once saved (or not), quitting starts over.
             if model.unsavedSettings > 0 {
                 model.leaveSettings(then: { DispatchQueue.main.async { NSApp.terminate(nil) } })
                 return .terminateCancel
             }
-            let keys = model.padsWithNotes
-            guard !keys.isEmpty else { return .terminateNow }
-            let alert = NSAlert.plain()
-            alert.messageText = keys.count == 1 ? "Quit with notes in a scratch pad?" : "Quit with notes in \(keys.count) scratch pads?"
-            alert.informativeText = "Scratch pads aren't saved: their notes will be lost when Ibid. quits."
-            alert.addButton(withTitle: "Quit")
-            alert.addButton(withTitle: "Cancel")
-            alert.addButton(withTitle: "Copy Notes and Quit")
-            alert.buttons.first?.hasDestructiveAction = true
-            switch alert.runModal() {
-            case .alertFirstButtonReturn: return .terminateNow
-            case .alertThirdButtonReturn:
-                let all = keys.map { k -> String in
-                    let title = model.conversations.first { $0.id == k }?.title ?? "New conversation"
-                    return "# \(title)\n\n" + (model.pads[k] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                }.joined(separator: "\n\n")
-                copyText(all)
-                return .terminateNow
-            default: return .terminateCancel
-            }
+            return .terminateNow
         }
     }
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { ServerManager.shared.stopIfOurs() }
+        MainActor.assumeIsolated { AppModel.live?.savePads(); ServerManager.shared.stopIfOurs() }
     }
 }
 
@@ -223,6 +203,8 @@ struct RootView: View {
                     let fr = w.firstResponder
                     if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK") { return e }
                     if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
+                    // View all's filter: Esc clears what's typed first.
+                    if model.screen == .allConversations, let tv = fr as? NSTextView, tv.isFieldEditor, !tv.string.isEmpty { return e }
                     if model.escape() { return nil }
                     return e
                 }
@@ -283,7 +265,7 @@ struct MainView: View {
                         .overlay {
                             // Drag the divider to resize the right sidebar.
                             Color.clear.frame(width: 8).contentShape(Rectangle())
-                                .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+                                .pointerStyle(.columnResize)
                                 .gesture(DragGesture()
                                     .onChanged { g in
                                         let start = dragStart ?? sideWidth
@@ -382,12 +364,19 @@ struct NoticesView: View {
                     Image(systemName: n.level == .error ? "exclamationmark.octagon" : n.level == .warn ? "exclamationmark.triangle" : n.level == .ok ? "checkmark.circle" : "info.circle")
                         .foregroundStyle(n.level == .error ? .red : n.level == .warn ? .orange : n.level == .ok ? .green : .secondary)
                     Text(n.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    if let undo = n.undo {
+                        Button("Undo") { undo(); model.notices.removeAll { $0.id == n.id } }
+                            .buttonStyle(.link).font(.callout.weight(.medium))
+                    }
                 }
                 .padding(10)
                 .frame(maxWidth: 360, alignment: .leading)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
                 .shadow(radius: 6, y: 2)
+                .contentShape(RoundedRectangle(cornerRadius: 10))
+                .onHover { model.hoveredNotice = $0 ? n.id : (model.hoveredNotice == n.id ? nil : model.hoveredNotice) }
                 .onTapGesture { model.notices.removeAll { $0.id == n.id } }
+                .help(n.undo != nil ? "" : "Click to dismiss")
                 .transition(.move(edge: top ? .top : .bottom).combined(with: .opacity))
             }
         }

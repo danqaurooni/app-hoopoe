@@ -108,13 +108,9 @@ struct WebPane: NSViewRepresentable {
         }
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping (Bool) -> Void) {
-            // The page's question: a short title, then the detail after a blank line. Answered Yes or No.
+            // The page's question: a short title, then the detail after a blank line; the button names the action.
             let parts = message.components(separatedBy: "\n\n")
-            let a = NSAlert.plain()
-            a.messageText = parts[0]
-            a.informativeText = parts.dropFirst().joined(separator: "\n\n")
-            a.addButton(withTitle: "Yes"); a.addButton(withTitle: "No")
-            completionHandler(a.runModal() == .alertFirstButtonReturn)
+            completionHandler(NSAlert.confirm(parts[0], parts.dropFirst().joined(separator: "\n\n")))
         }
         func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping (String?) -> Void) {

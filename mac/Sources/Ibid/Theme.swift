@@ -441,6 +441,22 @@ extension NSAlert {
         if let icon = NSApp?.applicationIconImage { a.icon = icon }
         return a
     }
+
+    /// A question before an action: the button names the action, taken from the question ("Delete the voice …?" →
+    /// Delete, "Go on with another round?" → Go On), with Cancel beside it, which Esc chooses. True for the action.
+    static func confirm(_ message: String, _ info: String = "") -> Bool {
+        let a = plain()
+        a.messageText = message; a.informativeText = info
+        let words = message.split(separator: " ").map { String($0).trimmingCharacters(in: .punctuationCharacters) }
+        let first = words.first ?? "", second = words.count > 1 ? words[1].lowercased() : ""
+        let verbs: Set = ["Delete", "Remove", "Replace", "Clear", "Restore", "Empty", "Stop", "Install", "Reinstall", "Discard", "Save", "Go", "Quit", "Import", "Export"]
+        var title = verbs.contains(first) ? first : "OK"
+        if (first == "Go" && second == "on") || (first == "Save" && second == "anyway") { title += " " + second.capitalized }
+        a.addButton(withTitle: title)
+        a.addButton(withTitle: "Cancel")   // AppKit gives a button named Cancel the Esc key
+        a.buttons.first?.hasDestructiveAction = ["Delete", "Remove", "Replace", "Clear", "Empty", "Discard"].contains(first)
+        return a.runModal() == .alertFirstButtonReturn
+    }
 }
 
 /// Puts text on the clipboard.

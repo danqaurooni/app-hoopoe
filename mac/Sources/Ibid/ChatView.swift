@@ -756,49 +756,103 @@ struct ZoteroMark: Shape {
 
 let newSkillTemplate = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- "
 
-/// A skill, in the middle pane: its name and its SKILL.md text. ⌘S saves.
+/// A skill, in the middle pane: its name and its SKILL.md text. A skill already made saves itself as you type
+/// (and when you leave the page); a new one is made with Create, ↵ in its name, or ⌘S.
 struct SkillPage: View {
     @Environment(AppModel.self) private var model
     let id: String?
     @Local private var name: String
     @Local private var text: String
+    @Local private var saved: (name: String, text: String)
+    @Local private var saving: Task<Void, Never>? = nil
+    @Local private var status = ""
+    @FocusState private var field: Field?
+    enum Field { case name, body }
 
     /// Made with the skill's text already in hand, so the page appears complete.
     init(id: String?, prompt: Prompt?) {
         self.id = id
-        _name = Local(wrappedValue: prompt?.name ?? "")
-        _text = Local(wrappedValue: prompt?.body ?? newSkillTemplate)
+        let n = prompt?.name ?? "", t = prompt?.body ?? newSkillTemplate
+        _name = Local(wrappedValue: n)
+        _text = Local(wrappedValue: t)
+        _saved = Local(wrappedValue: (n, t))
     }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+    private var changed: Bool { trimmedName != saved.name || text != saved.text }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             TextField("Name, e.g. Close reading", text: $name)
                 .textFieldStyle(.plain)
                 .font(.title2.weight(.semibold))
+                .focused($field, equals: .name)
+                .onSubmit { if id == nil { create() } else { field = .body } }
             TextEditor(text: $text)
                 .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .padding(10)
                 .fieldBox()
+                .focused($field, equals: .body)
             HStack {
                 Text("Written like a SKILL.md: Ibid. follows it in every answer of the conversations it's added to.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                if let id { Button("Delete…", role: .destructive) { model.deleteSkill(id) } }
-                Button("Save") { save() }
-                    .keyboardShortcut("s")
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                if id != nil {
+                    Text(status).font(.caption).foregroundStyle(.secondary).animation(.easeOut(duration: 0.15), value: status)
+                    Button("Delete…", role: .destructive) {
+                        guard let id else { return }
+                        saving?.cancel()
+                        if model.deleteSkill(id) { saved = (trimmedName, text) } else { edited() }   // cancelled: keep saving
+                    }
+                    Button("") { saveNow() }.keyboardShortcut("s").opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                } else {
+                    Button("Create") { create() }
+                        .keyboardShortcut("s")
+                        .disabled(trimmedName.isEmpty)
+                        .help(trimmedName.isEmpty ? "Name the skill first" : "Create the skill (⌘S)")
+                }
             }
         }
         .padding(.bottom, 20)
         .page()
+        .onAppear { field = trimmedName.isEmpty ? .name : .body }
+        .onChange(of: name) { edited() }
+        .onChange(of: text) { edited() }
+        .onDisappear { saveNow() }   // leaving with edits not yet saved (after a delete there are none)
     }
 
-    private func save() {
-        let n = name.trimmingCharacters(in: .whitespaces), body = text
+    private func edited() {
+        guard id != nil else { return }
+        status = changed ? "Edited" : status
+        saving?.cancel()
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            saveNow()
+        }
+    }
+
+    /// Saves the skill as it stands, quietly (a skill with no name keeps its last saved name until it has one).
+    private func saveNow() {
+        saving?.cancel()
+        guard let id, changed, !trimmedName.isEmpty else { return }
+        let n = trimmedName, body = text
+        status = "Saving…"
         Task {
-            // A new skill: show it under its own id, so saving again updates it.
-            if let new = await model.saveSkill(id, name: n, body: body), id == nil { model.editSkill(new) }
+            if await model.saveSkill(id, name: n, body: body, quiet: true) != nil {
+                saved = (n, body)
+                if !changed { status = "Saved" }
+            } else { status = "Not saved" }
+        }
+    }
+
+    private func create() {
+        guard id == nil, !trimmedName.isEmpty else { field = .name; return }
+        let n = trimmedName, body = text
+        Task {
+            // Shown from now on under its own id, so later edits save themselves.
+            if let new = await model.saveSkill(nil, name: n, body: body) { model.editSkill(new) }
         }
     }
 }

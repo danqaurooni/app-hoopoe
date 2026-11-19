@@ -392,6 +392,8 @@ struct Notice: Identifiable, Equatable {
     let id = UUID()
     let text: String
     let level: Level
+    var undo: (() -> Void)? = nil
+    static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
 }
 
 enum PalResult { case keep, close, handled }

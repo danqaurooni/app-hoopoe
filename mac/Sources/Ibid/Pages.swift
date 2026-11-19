@@ -234,6 +234,7 @@ struct AllConversationsPage: View {
     @Local private var query = ""
     @Local private var selection: String? = nil
     @FocusState private var listFocused: Bool
+    @FocusState private var filterFocused: Bool
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -241,8 +242,15 @@ struct AllConversationsPage: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                // Type to filter; ↓ to the list; ↵ opens the chosen conversation, or the first; Esc clears the filter.
                 TextField("Filter by title", text: $query).textFieldStyle(.plain)
-                    .onKeyPress(.downArrow) { listFocused = true; return .handled }
+                    .focused($filterFocused)
+                    .onSubmit { if let id = (all.first { $0.id == selection } ?? all.first)?.id { model.open(id) } }
+                    .onKeyPress(.downArrow) {
+                        if selection == nil || !all.contains(where: { $0.id == selection }) { selection = all.first?.id }
+                        listFocused = true; return .handled
+                    }
+                    .onKeyPress(.escape) { if query.isEmpty { return .ignored }; query = ""; return .handled }
                 ViewMenu()
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -262,6 +270,7 @@ struct AllConversationsPage: View {
             .onKeyPress(.return) { if let s = selection { model.open(s); return .handled }; return .ignored }
         }
         .page()
+        .onAppear { filterFocused = true }
     }
 }
 

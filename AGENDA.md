@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.18.5, 2026-11-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.18.6, 2026-11-19.)
 
 ## To do
 
@@ -25,7 +25,8 @@ What's still open, newest state on top of each section. Updated with every chang
 13. The index card has a “Retry the N items that gave no text last time” checkbox used by Update index (0.17.4; counted from the index itself); 657 on the researcher's library as of Nov 18.
 14. Zotero tag `ibid_notext` (items without text, including those with no file), kept in sync after each update through the Debug Bridge plugin; option in Settings → Index → Sources (0.18.0). Not yet run against the real Zotero.
 15. Smoothness pass (0.18.5): Settings asks Save / Don't Save / Cancel before closing, switching panes or quitting with unsaved index settings; ↵ saves settings fields and the Debug Bridge token, commits Repeat; ⌘S saves; voices save as you type; ↵ in a new voice's name creates it; a click outside Repeat closes it.
-16. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+16. Smoothness pass 2 (0.18.6): scratch pads kept on this Mac (no quit question); Undo on Move to Trash and Archive; notes stay while the pointer is on them; questions name their action (Delete, Clear…) with Cancel, so Esc backs out; skills save themselves as you type (new ones: Create, ↵ or ⌘S); View all's filter takes the keyboard, ↵ opens, Esc clears; palette highlight returns to the top on a new search; command palette's Snapshots opens the Snapshots tab; memory notes edited in a taller box; no duplicate voices, contexts or feedback from a double ↵; plural fixes.
+17. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -38,6 +39,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-17. Pinned projects are kept on this Mac only (pinned conversations sync).
-18. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-19. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+18. Pinned projects are kept on this Mac only (pinned conversations sync).
+19. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+20. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

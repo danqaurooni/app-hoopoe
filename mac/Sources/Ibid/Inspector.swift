@@ -215,7 +215,7 @@ struct MemoryRow: View {
     }
 
     private func edit() {
-        if let t = model.ask("Edit the memory note", value: m.text), t != m.text { model.setMemory(m.id, ["text": t]) }
+        if let t = model.ask("Edit the memory note", value: m.text, lines: 6), t != m.text { model.setMemory(m.id, ["text": t]) }
     }
 }
 

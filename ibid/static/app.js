@@ -239,6 +239,14 @@ function openModal(id, onClose) {
   clearTimeout(tipT); $("tip").style.display = "none";
   setTimeout(() => { const f = ov.querySelector("[autofocus]") || ov.querySelector("input,textarea"); if (f) f.focus(); }, 20);
 }
+/* One at a time: a second ↵ or click while a create or send is still on its way does nothing (no duplicates). The
+   button named, if any, is disabled meanwhile. */
+const RUNNING = new Set();
+async function once(key, btnId, fn) {
+  if (RUNNING.has(key)) return;
+  RUNNING.add(key); const b = btnId && $(btnId), was = b && b.disabled; if (b) b.disabled = true;
+  try { return await fn(); } finally { RUNNING.delete(key); if (b && b.isConnected) b.disabled = was; }
+}
 function closeModal(all = false) {
   do {
     const m = S.modals.pop(); if (!m) return;
@@ -599,7 +607,7 @@ async function wsSources(change, wid) {
   try {
     const r = await api(`/api/workspaces/${wid}/sources`, {method: "PUT", body: JSON.stringify(change)});
     const what = change.tags ? (change.tags.length > before ? `Zotero tag “${change.tags[change.tags.length - 1]}” added` : "Zotero tag removed") : change.add ? (change.add.length > 1 ? `${change.add.length} sources added` : "Source added") : (change.remove.length > 1 ? `${change.remove.length} sources removed` : "Source removed");
-    ok(`${what}. “${w.title}” now has ${r.n_items} sources.`);
+    ok(`${what}. “${w.title}” now has ${r.n_items} source${r.n_items === 1 ? "" : "s"}.`);
     if (r.flagged) notice(`${r.flagged} memory entr${r.flagged === 1 ? "y cites" : "ies cite"} a removed source and ${r.flagged === 1 ? "is" : "are"} flagged for review.`, {level: "warn"});
     await loadContexts(); await ctxItems(wid, true);
     if (S.screen === "ctxview" && S.cxView === wid) openCtxView(wid);
@@ -662,21 +670,23 @@ function renderPicked() {
   $("wsCreate").disabled = !(S.chips.length || S.picked.length);
 }
 function pickForSheet() { S.pickFor = "sheet"; openPalette(sourcesProvider()); }
-let prevT;
+let prevT, prevSeq = 0;
 function previewWs() {
-  renderPicked(); clearTimeout(prevT);
+  renderPicked(); clearTimeout(prevT); const seq = ++prevSeq;
   if (!S.chips.length && !S.picked.length) { $("wprev").textContent = "Add tags or items to see what the context holds."; return; }
   $("wprev").textContent = "Counting items…";
   prevT = setTimeout(async () => {
     try {
       const p = await api("/api/tags/preview", {method: "POST", body: JSON.stringify({title: "x", tags: S.chips, items: S.picked.map(x => x.key)})});
+      if (seq !== prevSeq) return;
       $("wprev").innerHTML = `<b style="color:var(--text)">${p.n_items} item${p.n_items === 1 ? "" : "s"} in total</b>${p.unmatched_tags.length ? `<br><span class="err">No items: ${esc(p.unmatched_tags.join(", "))}</span>` : ""}` +
         p.sample.slice(0, 10).map(s => `<div dir="auto">${esc(s.authors)} (${esc(s.year)}) ${esc(s.title).slice(0, 70)}</div>`).join("") + (p.n_items > 10 ? "<div>…</div>" : "");
-    } catch (e) { $("wprev").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+    } catch (e) { if (seq === prevSeq) $("wprev").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   }, 300);
 }
 $("wtitle").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); wsAC && wsAC.input.focus(); } });
-async function createWs() {
+function createWs() { return once("createWs", "wsCreate", createWsNow); }
+async function createWsNow() {
   if (!$("wtitle").value.trim()) { $("wtitle").focus(); return notice("Give the context a name.", {level: "warn"}); }
   if (!S.chips.length && !S.picked.length) return notice("Add at least one tag or item.", {level: "warn"});
   try {
@@ -705,24 +715,28 @@ function openVoiceSheet() {
     add: v => { if (!NV.authors.includes(v)) NV.authors.push(v); nvPreview(); }, remove: i => { NV.authors.splice(i, 1); nvPreview(); }, free: v => v});
   openModal("voiceSheet");
 }
+let nvSeq = 0;
 async function nvPreview() {
   $("nvCreate").disabled = !NV.authors.length;
+  const seq = ++nvSeq;   // only the latest answer is shown (adding and removing authors quickly)
   if (!NV.authors.length) { $("nvWorks").style.display = "none"; return; }
   $("nvWorksHead").textContent = "Finding works…";
   try {
     const p = await api("/api/voices/preview", {method: "POST", body: JSON.stringify({authors: NV.authors})});
+    if (seq !== nvSeq) return;
     NV.works = p.works;
     $("nvWorksHead").innerHTML = `<b style="color:var(--text)">${p.n_works} work${p.n_works === 1 ? "" : "s"}</b> by ${esc(NV.authors.join("; "))}. Untick any to leave out.`;
     $("nvWorks").style.display = p.n_works ? "" : "none";
     $("nvWorks").innerHTML = p.works.map(w => `<label class="${NV.exclude.has(w.key) ? "out" : ""}"><input type="checkbox" data-k="${w.key}" ${NV.exclude.has(w.key) ? "" : "checked"}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}</span></label>`).join("");
-  } catch (e) { $("nvWorksHead").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  } catch (e) { if (seq === nvSeq) $("nvWorksHead").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
 }
 $("nvWorks").addEventListener("change", e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? NV.exclude.delete(k) : NV.exclude.add(k); e.target.closest("label").classList.toggle("out", !e.target.checked); });
-async function createVoice() {
+function createVoice() { return once("createVoice", "nvCreate", createVoiceNow); }
+async function createVoiceNow() {
   if (!NV.authors.length) return;
   const name = $("nvName").value.trim() || NV.authors[0].split(",")[0];
   try { const v = await api("/api/voices", {method: "POST", body: JSON.stringify({name, authors: NV.authors, exclude: [...NV.exclude]})});
-    ok(`Voice “${v.name}” built from ${v.n_works} works. Draft a profile from the texts, or write one.`, true);
+    ok(`Voice “${v.name}” built from ${v.n_works} work${v.n_works === 1 ? "" : "s"}. Draft a profile from the texts, or write one.`, true);
     S.screen = "leaving"; closeModal();
     if (!tell("nav:voice:" + v.id)) openVoice(v.id); }
   catch (e) { $("nvWorksHead").innerHTML = `<span class="err">${esc(e.message)}</span>`; if (/already/.test(e.message)) $("nvName").focus(); }
@@ -1269,9 +1283,11 @@ $("fbText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaK
 function viewState() {
   return {screen: "the Mac app · " + (S.embedKind || ""), modals: S.modals.map(m => m.id), window: [innerWidth, innerHeight], user_agent: navigator.userAgent};
 }
-async function sendFeedback() {
+function sendFeedback() { return once("sendFeedback", null, sendFeedbackNow); }
+async function sendFeedbackNow() {
   const text = $("fbText").value.trim(); if (!text) return $("fbText").focus();
   try { await api("/api/feedback", {method: "POST", body: JSON.stringify({text, client_log: LOG, view: viewState()})});
+    $("fbText").value = "";
     notice("Saved, with the app's logs. Find it under Help → Your Feedback Reports.", {level: "ok", important: true});
     if (S.settingsTab === "feedback" && S.screen === "settings") { closeModal(); loadFeedback(); }
     else setTimeout(closeModal, 1400);   // a moment to read the notice before the window closes

@@ -95,13 +95,27 @@ final class AppModel {
     var explanation: Explanation? = nil  // ELI on a selected passage, shown in the right pane
     private var explainTask: Task<Void, Never>?
     var inspectorTab = "eli"             // the right sidebar: "eli", "pad", "files" or "memory"
-    /// Each conversation's scratch pad ("" for a conversation not yet saved). Kept while Ibid. runs, not saved:
-    /// quitting with notes in a pad asks first.
-    var pads: [String: String] = [:]
+    /// Each conversation's scratch pad ("" for a conversation not yet saved), kept on this Mac as you type.
+    var pads: [String: String] = (UserDefaults.standard.dictionary(forKey: "scratchpads") as? [String: String]) ?? [:] {
+        didSet { savePadsSoon() }
+    }
+    @ObservationIgnored private var padSave: Task<Void, Never>?
+    private func savePadsSoon() {
+        padSave?.cancel()
+        padSave = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            savePads()
+        }
+    }
+    func savePads() {
+        let keep = pads.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        UserDefaults.standard.set(keep, forKey: "scratchpads")
+    }
     var padBusy: String? = nil           // the pad /scratchpad is writing to
     var padKey: String { currentID ?? "" }
     var padsWithNotes: [String] { pads.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map(\.key) }
-    static weak var live: AppModel?      // for the app delegate (quitting with notes in a scratch pad)
+    static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
     var vaultProblem = "Connect a vault first: Settings → Index → Vault."
     var citeColor: Color? = nil        // Citation color; nil: the accent
@@ -264,13 +278,21 @@ final class AppModel {
 
     // MARK: - notices
 
-    func notify(_ text: String, _ level: Notice.Level = .info) {
-        let n = Notice(text: text, level: level)
+    /// A note in the app's corner. It goes by itself after a few seconds (longer with an Undo; errors stay until
+    /// clicked), and stays while the pointer is on it.
+    func notify(_ text: String, _ level: Notice.Level = .info, undo: (() -> Void)? = nil) {
+        let n = Notice(text: text, level: level, undo: undo)
         notices.append(n)
-        if level != .error {
-            Task { try? await Task.sleep(for: .seconds(level == .warn ? 7 : 4)); notices.removeAll { $0.id == n.id } }
+        if level != .error { expire(n.id, after: undo != nil ? 8 : level == .warn ? 7 : 4) }
+    }
+    func expire(_ id: UUID, after seconds: Double) {
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if hoveredNotice == id { expire(id, after: 2); return }
+            notices.removeAll { $0.id == id }
         }
     }
+    var hoveredNotice: UUID? = nil
     func fail(_ error: Error) { notify(error.localizedDescription, .error) }
 
     // MARK: - conversation list
@@ -517,10 +539,13 @@ final class AppModel {
         if case .skill(nil) = screen { replacePage(.skill(id)) } else { go(.skill(id)) }
     }
     func newSkill() { go(.skill(nil)) }
-    func deleteSkill(_ id: String) {
-        guard let p = prompts.first(where: { $0.id == id }), confirm("Delete the skill “\(p.name)”?", "Conversations that use it stop using it.") else { return }
+    /// True when it was deleted (not cancelled).
+    @discardableResult
+    func deleteSkill(_ id: String) -> Bool {
+        guard let p = prompts.first(where: { $0.id == id }), confirm("Delete the skill “\(p.name)”?", "Conversations that use it stop using it.") else { return false }
         deleteInstruction(id)
         if screen == .skill(id) { leavePage(to: .configure("skills")) }
+        return true
     }
     /// The page on screen is gone (its skill or voice was deleted): back to the list it belongs to.
     func leavePage(to list: Screen) {
@@ -643,23 +668,31 @@ final class AppModel {
     func toggleArchive(_ id: String) {
         Task {
             let c = conversations.first { $0.id == id }
-            await patch(id, ["archived": !(c?.archived ?? false), "pinned": false])
-            notify(c?.archived == true ? "Back in your conversations." : "Archived. Scroll up past the top of the list to see the archive.")
+            let was = c?.archived ?? false, pinned = c?.pinned ?? false
+            await patch(id, ["archived": !was, "pinned": false])
+            notify(was ? "Back in your conversations." : "Archived. Scroll up past the top of the list to see the archive.",
+                   undo: { Task { await self.patch(id, ["archived": was, "pinned": pinned]) } })
         }
     }
     func trash(_ id: String) {
         Task {
-            let title = conversations.first { $0.id == id }?.title ?? "Conversation"
+            let c = conversations.first { $0.id == id }
+            let title = c?.title ?? "Conversation", pinned = c?.pinned ?? false, wasOpen = id == currentID
             await patch(id, ["deleted": true, "pinned": false])
-            if id == currentID { newConversation() }
-            notify("Moved “\(title)” to the trash. It's deleted for good after 30 days.", .ok)
+            if wasOpen { newConversation() }
+            notify("Moved “\(title)” to the trash. It's deleted for good after 30 days.", .ok, undo: {
+                Task {
+                    await self.patch(id, ["deleted": false, "pinned": pinned])
+                    if wasOpen { self.open(id) }
+                }
+            })
         }
     }
     func restore(_ id: String) { Task { await patch(id, ["deleted": false]); notify("Restored.", .ok) } }
     func purge(_ id: String) {
         Task {
             guard let api else { return }
-            do { try await api.call("/api/conversations/\(id)", method: "DELETE") } catch { fail(error) }
+            do { try await api.call("/api/conversations/\(id)", method: "DELETE"); pads[id] = nil } catch { fail(error) }
             await loadConversations()
         }
     }
@@ -796,7 +829,7 @@ final class AppModel {
         case "collection": return (a.id ?? "Collection", "Collection (Zotero tag)", "tag")
         case "context":
             let w = contexts.first { $0.id == a.id }
-            return (w?.title ?? "A deleted context", w.map { "Context · \($0.nItems) sources" } ?? "", KindIcon.context)
+            return (w?.title ?? "A deleted context", w.map { "Context · \($0.nItems == 1 ? "1 source" : "\($0.nItems) sources")" } ?? "", KindIcon.context)
         case "conversation":
             return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Other conversation", "bubble.left.and.bubble.right")
         case "prompt":
@@ -863,13 +896,13 @@ final class AppModel {
     /// Saves a skill (a new one when `id` is nil) and returns its id. A conversation uses a skill once it is added to it
     /// (Conversation → Add a Skill…).
     @discardableResult
-    func saveSkill(_ id: String?, name: String, body: String) async -> String? {
+    func saveSkill(_ id: String?, name: String, body: String, quiet: Bool = false) async -> String? {
         guard let api else { return nil }
         do {
             let fields: [String: Any] = ["name": name, "body": body]
             let r = try await api.call(id.map { "/api/prompts/\($0)" } ?? "/api/prompts", method: id == nil ? "POST" : "PUT", body: fields)
             await loadPrompts()
-            notify(id == nil ? "Skill “\(name)” saved. Add it to a conversation from Conversation → Add a Skill…" : "“\(name)” saved.", .ok)
+            if !quiet { notify(id == nil ? "Skill “\(name)” made. Add it to a conversation from Conversation → Add a Skill…" : "“\(name)” saved.", .ok) }
             return id ?? r["id"] as? String
         } catch { fail(error); return nil }
     }
@@ -1342,10 +1375,12 @@ final class AppModel {
 
     // MARK: - small dialogs
 
-    func ask(_ message: String, value: String) -> String? {
+    /// A name or a line of text. `lines` > 1: a taller box that wraps (↵ still answers OK; ⌥↵ starts a new line).
+    func ask(_ message: String, value: String, lines: Int = 1) -> String? {
         let alert = NSAlert.plain()
         alert.messageText = message
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: lines > 1 ? 380 : 300, height: lines > 1 ? CGFloat(lines) * 17 + 8 : 24))
+        if lines > 1 { field.usesSingleLineMode = false; field.cell?.wraps = true; field.cell?.isScrollable = false; field.lineBreakMode = .byWordWrapping }
         field.stringValue = value
         alert.accessoryView = field
         alert.addButton(withTitle: "OK"); alert.addButton(withTitle: "Cancel")
@@ -1354,12 +1389,7 @@ final class AppModel {
         let t = field.stringValue.trimmingCharacters(in: .whitespaces)
         return t.isEmpty ? nil : t
     }
-    /// A yes-or-no question before something that can't be undone: the question, then what follows from it.
-    func confirm(_ message: String, _ info: String = "") -> Bool {
-        let alert = NSAlert.plain()
-        alert.messageText = message; alert.informativeText = info
-        alert.addButton(withTitle: "Yes"); alert.addButton(withTitle: "No")
-        alert.buttons.first?.hasDestructiveAction = true
-        return alert.runModal() == .alertFirstButtonReturn
-    }
+    /// A question before something that can't be undone: the question, then what follows from it. The button says
+    /// what it does ("Delete", "Clear"); Cancel (or Esc) backs out.
+    func confirm(_ message: String, _ info: String = "") -> Bool { NSAlert.confirm(message, info) }
 }
