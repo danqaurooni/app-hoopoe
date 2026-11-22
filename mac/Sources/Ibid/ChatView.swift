@@ -94,9 +94,10 @@ struct MessageRow: View {
         guard url.scheme == "ibid" else { return false }
         let parts = url.pathComponents.filter { $0 != "/" }
         if url.host == "cite", let key = parts.first {
-            let page = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "page" }?.value ?? ""
-            if page.isEmpty { model.palette = .sources(nil) }
-            else { model.citePreview = CitePreview(key: key, page: page) }
+            let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let page = q.first { $0.name == "page" }?.value ?? "", quote = q.first { $0.name == "q" }?.value ?? ""
+            if page.isEmpty && quote.isEmpty { model.palette = .sources(nil) }
+            else { model.citePreview = CitePreview(key: key, page: page.isEmpty ? "1" : page, quote: quote) }
         } else if url.host == "note", let title = parts.first {
             model.openNote(title)
         }
@@ -105,6 +106,14 @@ struct MessageRow: View {
 
     /// Markdown with Ibid.'s citation forms made clickable: [ABCD1234] (a Zotero item, with the page
     /// named just before it) and [[Note title]] (an Obsidian note).
+    /// "&q=…": the quotation for the preview to highlight (at most 600 characters).
+    static func quoteParam(_ q: String?) -> String {
+        guard let q, !q.isEmpty else { return "" }
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return "&q=" + (String(q.prefix(600)).addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+    }
+
     static func render(_ text: String) -> AttributedString {
         var s = text
         if let rx = try? NSRegularExpression(pattern: #"\[\[([^\]|#]+)(?:#[^\]|]+)?\]\]"#) {
@@ -132,7 +141,7 @@ struct MessageRow: View {
                 let key = keyRx.firstMatch(in: keys as String, range: NSRange(location: 0, length: keys.length)).map { keys.substring(with: $0.range) } ?? ""
                 let cns = cite as NSString
                 let page = pageRx.matches(in: cite, range: NSRange(location: 0, length: cns.length)).last.map { cns.substring(with: $0.range(at: 1)) } ?? ""
-                out += "[(\(cite))](ibid://cite/\(key)?page=\(page))"
+                out += "[(\(cite))](ibid://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns))))"
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)
@@ -149,7 +158,7 @@ struct MessageRow: View {
                 let before = ns.substring(with: NSRange(location: from, length: m.range.location - from))
                 let bns = before as NSString
                 let page = pageRx.matches(in: before, range: NSRange(location: 0, length: bns.length)).last.map { bns.substring(with: $0.range(at: 1)) } ?? ""
-                out += "[(source)](ibid://cite/\(key)?page=\(page))"
+                out += "[(source)](ibid://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns))))"
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)
@@ -686,6 +695,11 @@ struct CitePreviewView: View {
                         .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
+                if !cite.quote.isEmpty, found == false {
+                    Label("Quotation not found in this file", systemImage: "text.badge.xmark")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .help("The answer's words don't appear in this PDF's text (a scanned page without OCR, or a paraphrase): it opens at the cited page.")
+                }
                 ZoteroButton { model.showInZotero(cite.key, page: info?.kind == "pdf" ? currentPDFPage : "\(passagePage)") }
             }
             .padding(.horizontal, 16)
@@ -695,7 +709,7 @@ struct CitePreviewView: View {
             Group {
                 if let info {
                     if info.kind == "pdf", let path = info.path {
-                        PDFPreview(path: path, page: Int(cite.page) ?? 1, current: $pdfPage)
+                        PDFPreview(path: path, page: Int(cite.page) ?? 1, quote: cite.quote, current: $pdfPage, found: $found)
                     } else {
                         epub(info)
                     }
@@ -715,12 +729,13 @@ struct CitePreviewView: View {
     }
 
     @Local private var pdfPage = 0
+    @Local private var found: Bool? = nil   // whether the quotation was found (nil: none to find, or still looking)
     private var currentPDFPage: String { pdfPage > 0 ? "\(pdfPage)" : cite.page }
 
     @ViewBuilder private func epub(_ info: ItemFile) -> some View {
         VStack(spacing: 0) {
             ScrollView {
-                Text(passage ?? (info.kind == nil ? "This item has no PDF or EPUB on this Mac." : "Reading…"))
+                Text(marked(passage ?? (info.kind == nil ? "This item has no PDF or EPUB on this Mac." : "Reading…")))
                     .font(.system(size: model.respSize, design: model.respDesign ?? model.fontDesign))
                     .textSelection(.enabled)
                     .lineSpacing(3)
@@ -747,6 +762,18 @@ struct CitePreviewView: View {
         .onKeyPress(.upArrow) { step(-1); return .handled }
         .onKeyPress(.rightArrow) { step(1); return .handled }
         .onKeyPress(.downArrow) { step(1); return .handled }
+    }
+
+    /// The passage with the quotation highlighted, when it is in it.
+    private func marked(_ text: String) -> AttributedString {
+        var a = AttributedString(text)
+        guard !cite.quote.isEmpty, passage != nil else { return a }
+        for r in QuoteMatch.ranges(of: cite.quote, in: text) {
+            guard let sr = Range(r, in: text), let lo = AttributedString.Index(sr.lowerBound, within: a),
+                  let hi = AttributedString.Index(sr.upperBound, within: a) else { continue }
+            a[lo..<hi].backgroundColor = Color.yellow.opacity(0.45)
+        }
+        return a
     }
 
     private func step(_ d: Int) {

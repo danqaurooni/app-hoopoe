@@ -384,9 +384,10 @@ struct ViewOptions: Codable, Equatable {
 }
 
 struct CitePreview: Identifiable {
-    var id: String { "\(key)#\(page)" }
+    var id: String { "\(key)#\(page)#\(quote.hashValue)" }
     let key: String
     let page: String
+    var quote = ""   // the words the answer quotes from it, highlighted in the preview
 }
 
 struct Notice: Identifiable, Equatable {

@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.3, 2026-11-22.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.4, 2026-11-22.)
 
 ## To do
 
@@ -32,7 +32,8 @@ What's still open, newest state on top of each section. Updated with every chang
 20. Narrow windows (0.19.1): the options under the question box go on two rows (Vault, Library and Web above), then three, instead of overlapping; the conversation never gets narrower than 440 points: the right sidebar shrinks to fit, and opening it in a narrow window widens the window; ELI's ages, a project's buttons (icons only) and Configure → Voices' setting wrap when tight; the citation preview fits a 13-inch screen; the status line shortens in the middle instead of pushing the usage meter off; long error text and paths wrap in Settings. Not seen on a Mac.
 21. Settings → Hotkeys back (0.19.2; removed with the web app in 0.15.0), now native: every menu command's key, changed by clicking and pressing; Esc cancels, ⌫ clears, a taken key moves; reset per row or all. Tooltips and the sidebar's badges follow. ⌃Tab / ⌃⇧Tab now switch between Ibid.'s windows (was: sidebar rows). Not seen on a Mac.
 22. ELI font (0.19.3): Settings → Appearance → ELI font, Noteworthy by default (also Chalkboard, Marker Felt, Bradley Hand, Comic Sans, Rounded, or the responses' fonts); explanations render Markdown (bold, italics, code, lists, headings, links), and the ELI instructions allow it. Not seen on a Mac.
-23. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+23. Quotations highlighted in the citation preview (0.19.4): the words an answer quotes right before a citation (“…”, "…", «…», or a > block quote) go with the link; the preview looks for them on the cited page, then nearby pages, then the whole PDF (or in the EPUB passage), ignoring line breaks, hyphens, ligatures, case and accents, and pieces split by an ellipsis; it opens where they are, highlighted, or says it didn't find them. Paraphrases have nothing to highlight. Not seen on a Mac.
+24. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -49,6 +50,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-24. Pinned projects are kept on this Mac only (pinned conversations sync).
-25. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-26. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+25. Pinned projects are kept on this Mac only (pinned conversations sync).
+26. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+27. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
