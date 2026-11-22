@@ -45,6 +45,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.leaveSettings(then: { DispatchQueue.main.async { NSApp.terminate(nil) } })
                 return .terminateCancel
             }
+            // Settings → Updates → Install it by itself, with the new version downloaded: installed as Ibid. quits.
+            if model.installOnQuit {
+                Task { await model.installUpdate(reopen: false); NSApp.reply(toApplicationShouldTerminate: true) }
+                return .terminateLater
+            }
             return .terminateNow
         }
     }
@@ -120,6 +125,9 @@ struct IbidCommands: Commands {
             Button(model.current?.archived == true ? "Unarchive" : "Archive") { if let id = model.currentID { model.toggleArchive(id) } }.disabled(model.currentID == nil)
             Button("Move to Trash") { if let id = model.currentID { model.trash(id) } }
                 .keyboardShortcut(.delete, modifiers: .command).disabled(model.currentID == nil)
+        }
+        CommandGroup(after: .appInfo) {
+            Button("Check for Updates…") { Task { await model.checkUpdates(manual: true) } }
         }
         CommandGroup(replacing: .help) {
             Button("Send Feedback…") { model.showFeedback(new: true) }
@@ -364,8 +372,8 @@ struct NoticesView: View {
                     Image(systemName: n.level == .error ? "exclamationmark.octagon" : n.level == .warn ? "exclamationmark.triangle" : n.level == .ok ? "checkmark.circle" : "info.circle")
                         .foregroundStyle(n.level == .error ? .red : n.level == .warn ? .orange : n.level == .ok ? .green : .secondary)
                     Text(n.text).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    if let undo = n.undo {
-                        Button("Undo") { undo(); model.notices.removeAll { $0.id == n.id } }
+                    if let a = n.action {
+                        Button(a.label) { a.run(); model.notices.removeAll { $0.id == n.id } }
                             .buttonStyle(.link).font(.callout.weight(.medium))
                     }
                 }
@@ -376,7 +384,7 @@ struct NoticesView: View {
                 .contentShape(RoundedRectangle(cornerRadius: 10))
                 .onHover { model.hoveredNotice = $0 ? n.id : (model.hoveredNotice == n.id ? nil : model.hoveredNotice) }
                 .onTapGesture { model.notices.removeAll { $0.id == n.id } }
-                .help(n.undo != nil ? "" : "Click to dismiss")
+                .help(n.action != nil ? "" : "Click to dismiss")
                 .transition(.move(edge: top ? .top : .bottom).combined(with: .opacity))
             }
         }

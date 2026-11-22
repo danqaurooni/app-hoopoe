@@ -339,6 +339,7 @@ struct Usage: Decodable, Hashable {
 struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
                      SettingsPane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
+                     SettingsPane(id: "updates", title: "Updates", symbol: "arrow.down.circle"),
                      SettingsPane(id: "activity", title: "Activity", symbol: "waveform.path.ecg")]
 
 /// One stop in the back/forward history: a conversation (nil = the new one) or a page.
@@ -392,7 +393,7 @@ struct Notice: Identifiable, Equatable {
     let id = UUID()
     let text: String
     let level: Level
-    var undo: (() -> Void)? = nil
+    var action: (label: String, run: () -> Void)? = nil   // Undo, Update Now…
     static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
 }
 

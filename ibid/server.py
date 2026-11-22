@@ -18,7 +18,7 @@ import traceback
 from collections import deque
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -33,7 +33,7 @@ from .memory import PROVENANCES, brief, infer_controls
 from . import vault
 from .records import DEVICE, Store
 from . import models as model_lists
-from . import repeat, zotero_tags
+from . import repeat, updates, zotero_tags
 from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, Reranker
 from .words import count
 
@@ -1309,6 +1309,56 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 if len(out) >= min(limit, 3000):
                     return {"events": out, "folder": str(log_dir)}
         return {"events": out, "folder": str(log_dir)}
+
+    # ---------- updates (Settings → Updates) ----------
+    def update_prefs() -> dict:
+        mode = settings.get("update_mode") or "ask"
+        return {"mode": mode if mode in updates.MODES else "ask", "check_daily": settings.get("update_check", True) is not False}
+
+    @app.get("/api/update")
+    async def update_check(app_version: str = Query("", alias="app"), force: bool = False):
+        r = await asyncio.to_thread(updates.check, app_version, force)
+        if force and r.get("error"):
+            log("update.check", r["error"], "warn")
+        elif force:
+            log("update.check", latest=r.get("latest"), current=r["current"])   # technical: no message
+        return {**r, **update_prefs()}
+
+    @app.post("/api/update/settings")
+    async def update_settings(body: dict):
+        changes = {}
+        if "mode" in body:
+            if body["mode"] not in updates.MODES:
+                raise HTTPException(400, f"Unknown update mode: {body['mode']}")
+            changes["update_mode"] = body["mode"]
+        if "check_daily" in body:
+            changes["update_check"] = bool(body["check_daily"])
+        if changes:
+            settings.save(**changes)
+        return update_prefs()
+
+    @app.post("/api/update/download")
+    async def update_download(body: dict):
+        v = str(body.get("version") or "")
+        if not re.fullmatch(r"\d+(\.\d+){1,3}", v):
+            raise HTTPException(400, "Which version?")
+        try:
+            p = await asyncio.to_thread(updates.download, v)
+        except (updates.UpdateError, subprocess.TimeoutExpired) as e:
+            msg = str(e) if isinstance(e, updates.UpdateError) else "The download took too long."
+            log("update.download", msg, "error")
+            raise HTTPException(502, msg)
+        log("update.download", f"Downloaded Ibid. {v}", version=v)
+        return {"downloaded": True, "path": str(p)}
+
+    @app.post("/api/update/install")
+    async def update_install(body: dict):
+        if platform.system() != "Darwin":
+            raise HTTPException(400, "Updates install on a Mac only.")
+        v = str(body.get("version") or "") or None
+        updates.install(v, log_dir, reopen=body.get("reopen", True) is not False, background=bool(body.get("background")))
+        log("update.install", f"Updating to Ibid. {v or 'the newest version'}: Ibid. restarts by itself", version=v)
+        return {"started": True}
 
     @app.post("/api/activity/reveal")
     async def activity_reveal():

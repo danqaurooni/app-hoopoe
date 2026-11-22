@@ -62,6 +62,28 @@
       </div>
       <div id="slist"></div>
     </div>
+    <div class="pane" id="pane-updates">
+      <div class="card" style="margin-top:14px">
+        <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
+          <div id="updState" style="flex:1;min-width:220px">…</div>
+          <button class="btn" id="btnUpdCheck" onclick="checkUpdate(true)"><i data-i="refresh"></i>Check now</button>
+          <button class="btn primary" id="btnUpdInstall" onclick="installUpdate()" hidden><i data-i="download"></i>Update now</button>
+        </div>
+        <details id="updNotesBox" hidden style="margin-top:8px"><summary class="lnk">What's new</summary><pre id="updNotes" class="log" style="height:auto;max-height:220px;overflow:auto"></pre></details>
+      </div>
+      <h2>When a new version comes out</h2>
+      <div id="updModes" role="radiogroup" aria-label="When a new version comes out">
+        <label class="check"><input type="radio" name="updMode" value="ask"> Ask me</label>
+        <div class="sdesc" style="margin-left:24px">A note in the corner, with Update Now.</div>
+        <label class="check"><input type="radio" name="updMode" value="download"> Download it, then ask me to restart</label>
+        <div class="sdesc" style="margin-left:22px">The new version is fetched first, so Restart to Update is quick.</div>
+        <label class="check"><input type="radio" name="updMode" value="auto"> Install it by itself</label>
+        <div class="sdesc" style="margin-left:22px">Fetched, then installed when Ibid. has been in the background with nothing running for 10 minutes, or when you quit it.</div>
+      </div>
+      <h2>Checking</h2>
+      <label class="check"><input type="checkbox" id="updDaily"> Check when Ibid. opens and once a day</label>
+      <div class="note" style="margin-top:4px">Ibid. asks its GitHub repository through your signed-in <code>gh</code>, as <code>ibid update</code> does. Ibid. → Check for Updates… (in the menu bar) asks at any time.</div>
+    </div>
     <div class="pane" id="pane-activity">
       <p class="muted" style="margin:14px 0 8px">Everything Ibid. has told you and done, newest first; kept for two weeks. Problem reports include it.</p>
       <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><button class="btn" onclick="loadActivity()"><i data-i="refresh"></i>Refresh</button>

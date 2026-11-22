@@ -76,6 +76,7 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 
 - **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
 - **Index**: the index card on top: this Mac's index version and counts, **Update index** (OCR if on here, the index update, a new read copy, Zotero tags, a refresh of every context, health checks), **Repeat** (never, daily, weekly, monthly, after completion; also at login), Details and History. Then three tabs: **Sources** (References · Zotero, Notes · Obsidian with the vaults to index), **Model** (embedding model, optional reranking, OCR), **Snapshots** (**Export…** and **Import…** move the index between Macs).
+- **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Ibid. → Check for Updates… checks at any time. Each push that changes the Mac app publishes a GitHub release with the disk image, the app as .zip, and the source as .zip and .tar.gz.
 - **Activity**: everything Ibid. has told you and done, kept for two weeks.
 
 Help → Send Feedback saves a report with the app's logs (nothing is sent anywhere); Help → Your Feedback Reports lists and exports them.

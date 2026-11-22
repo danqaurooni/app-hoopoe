@@ -274,7 +274,7 @@ pre.log{height:220px;max-height:none}
 .idxcard{margin:14px 0 16px;display:flex;flex-direction:column;gap:10px}
 .idxhead{display:flex;gap:8px;align-items:center}
 .idxcard .big{font-size:15px;font-weight:600}
-.idxcard .dot.ok{color:#5fb36a}.idxcard .dot.warn{color:var(--warn)}
+.idxcard .dot.ok,#updState .dot.ok{color:#5fb36a}.idxcard .dot.warn,#updState .dot.warn{color:var(--warn)}
 .lnk{color:var(--accent);cursor:pointer}
 .btn.ib{width:30px;height:30px;padding:0;justify-content:center}
 .btn.ib.on{border-color:var(--accent);color:var(--accent)}

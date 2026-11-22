@@ -23,6 +23,7 @@ const P = {
   folder: '<path d="M3 6.5C3 5.7 3.7 5 4.5 5H9l2 2.2h8.5c.8 0 1.5.7 1.5 1.5v8.8c0 .8-.7 1.5-1.5 1.5h-15c-.8 0-1.5-.7-1.5-1.5z"/>',
   voice: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M17 6.5a4 4 0 0 1 0 5M19.5 4a7.5 7.5 0 0 1 0 10"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   pulse: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
   x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -850,7 +851,46 @@ function showSettings(tab) {
   if (t === "index") { S.askedFailed = false; S.failedCount = null; loadIndexSettings(); loadMaintenance(); loadRepeat(); }
   if (t === "feedback") loadFeedback();
   if (t === "activity") loadActivity();
+  if (t === "updates") checkUpdate(false);
 }
+
+/* ---------- updates ---------- */
+async function checkUpdate(force) {
+  $("btnUpdCheck").disabled = true;
+  if (force) setHTML("updState", `<div class="big">Asking GitHub…</div>`);
+  try {
+    const u = S.update = await api(`/api/update?force=${!!force}&app=${encodeURIComponent(S.appVersion || "")}`, {quiet: true});
+    document.querySelectorAll('input[name=updMode]').forEach(r => r.checked = r.value === u.mode);
+    $("updDaily").checked = u.check_daily;
+    const when = `Checked at ${new Date(u.checked * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}.`;
+    setHTML("updState", u.error
+      ? `<div class="big"><span class="dot warn">●</span> Ibid. ${esc(u.current)}</div><div class="err">${esc(u.error)}</div>`
+      : u.newer
+        ? `<div class="big"><span class="dot warn">●</span> Ibid. ${esc(u.latest)} is out</div><div class="muted">You have ${esc(u.current)}${u.downloaded ? "; the new version is downloaded" : ""}. ${when}</div>`
+        : `<div class="big"><span class="dot ok">●</span> Ibid. ${esc(u.current)} is up to date</div><div class="muted">${when}</div>`);
+    $("btnUpdInstall").hidden = !u.newer;
+    $("updNotesBox").hidden = !(u.newer && u.notes);
+    $("updNotes").textContent = u.notes || "";
+  } catch (e) { setHTML("updState", `<div class="err">${esc(e.message)}</div>`); }
+  finally { $("btnUpdCheck").disabled = false; }
+}
+async function installUpdate() {
+  if (!S.update || !S.update.newer) return;
+  await once("installUpdate", "btnUpdInstall", async () => {
+    try {
+      await api("/api/update/install", {method: "POST", body: JSON.stringify({version: S.update.latest})});
+      setHTML("updState", `<div class="big">Updating to Ibid. ${esc(S.update.latest)}…</div><div class="muted">Ibid. closes and opens again by itself in a minute or two.</div>`);
+    } catch (e) { errN(e.message); }
+  });
+}
+$("updModes").addEventListener("change", async e => {
+  try { await api("/api/update/settings", {method: "POST", body: JSON.stringify({mode: e.target.value}), quiet: true}); }
+  catch (x) { errN(x.message); }
+});
+$("updDaily").addEventListener("change", async e => {
+  try { await api("/api/update/settings", {method: "POST", body: JSON.stringify({check_daily: e.target.checked}), quiet: true}); }
+  catch (x) { errN(x.message); e.target.checked = !e.target.checked; }
+});
 
 /* ---------- index settings ---------- */
 async function loadIndexSettings() {
@@ -1332,6 +1372,7 @@ async function deleteFeedback() {
   await Promise.all([loadVoices(), loadContexts()]);
   // Which page: ?embed=settings&tab=<pane> | feedback[&new=1] | voice&id=… | context&id=… | newvoice | newcontext
   const Q = new URLSearchParams(location.search), embed = S.embedKind = Q.get("embed") || "settings", id = Q.get("id");
+  S.appVersion = Q.get("app") || "";   // the Mac app's version, which the app adds to the address
   const typing = () => { const a = document.activeElement; return !!a && a.matches("input:not([type=radio]):not([type=checkbox]), textarea, select, [contenteditable=true]"); };
   addEventListener("focusin", () => tell(typing() ? "typing" : "idle"));
   addEventListener("focusout", () => setTimeout(() => tell(typing() ? "typing" : "idle"), 0));

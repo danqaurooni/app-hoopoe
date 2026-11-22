@@ -53,6 +53,10 @@ final class AppModel {
     var settingsTab: String?          // the Settings window is open on this pane
     /// Changes in the Settings page not yet saved (the page says how many), and the page itself, to save them from here.
     var unsavedSettings = 0
+    // Updates (Updates.swift)
+    @ObservationIgnored var announcedUpdate: String? = nil   // the newest version a note has offered
+    @ObservationIgnored var updateReady: String? = nil       // downloaded, to install by itself (Settings → Updates → Install it by itself)
+    @ObservationIgnored var backgroundSince: Date? = nil
     weak var settingsWeb: WKWebView?
     @ObservationIgnored weak var pageWeb: WKWebView?   // the voice or context page in the middle pane
     var feedbackPage: String?         // the Feedback window is open on this page
@@ -167,6 +171,7 @@ final class AppModel {
         guard !loopsStarted else { return }
         loopsStarted = true
         watchSources()
+        watchUpdates()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(jobRunning ? 3 : 20)); await refreshStatus() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(300)); await loadUsage() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); if !busy { await loadConversations(); await loadContexts() } } }
@@ -288,9 +293,13 @@ final class AppModel {
     /// A note in the app's corner. It goes by itself after a few seconds (longer with an Undo; errors stay until
     /// clicked), and stays while the pointer is on it.
     func notify(_ text: String, _ level: Notice.Level = .info, undo: (() -> Void)? = nil) {
-        let n = Notice(text: text, level: level, undo: undo)
+        notify(text, level, action: undo.map { ("Undo", $0) })
+    }
+    /// `sticky`: stays until clicked or acted on (like an error).
+    func notify(_ text: String, _ level: Notice.Level = .info, action: (label: String, run: () -> Void)?, sticky: Bool = false) {
+        let n = Notice(text: text, level: level, action: action)
         notices.append(n)
-        if level != .error { expire(n.id, after: undo != nil ? 8 : level == .warn ? 7 : 4) }
+        if level != .error, !sticky { expire(n.id, after: action != nil ? 8 : level == .warn ? 7 : 4) }
     }
     func expire(_ id: UUID, after seconds: Double) {
         Task {
@@ -1225,7 +1234,7 @@ final class AppModel {
 
     func webURL(_ embed: String) -> URL? {
         guard let api else { return nil }
-        return URL(string: "/?t=\(api.token.urlQuery)&embed=\(embed)", relativeTo: api.base)?.absoluteURL
+        return URL(string: "/?t=\(api.token.urlQuery)&app=\(Self.appVersion)&embed=\(embed)", relativeTo: api.base)?.absoluteURL
     }
     /// A page from the server changed something: refresh what the app shows.
     func webChanged() {

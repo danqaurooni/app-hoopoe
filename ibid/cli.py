@@ -169,15 +169,18 @@ async def ask(settings: Settings, context: str, question: str, depth: str, langu
     return 0
 
 
-REPO = "danqaurooni/app-ibid"
+from .updates import REPO
 SRC = Path.home() / ".local" / "share" / "ibid" / "src"
 
 
-def update(app: bool = True, server: bool = True) -> int:
-    """Brings Ibid. up to date from GitHub: the server (this command and its code) and the Mac app."""
+def update(app: bool = True, server: bool = True, dmg_path: str | None = None, reopen: bool = True, background: bool = False) -> int:
+    """Brings Ibid. up to date from GitHub: the server (this command and its code) and the Mac app.
+    dmg_path: a disk image already downloaded (Settings → Updates fetches one ahead); reopen: open the app afterwards
+    (in the background with `background`)."""
     import signal
     import tempfile
-    gh = shutil.which("gh") or next((p for p in ("/opt/homebrew/bin/gh", "/usr/local/bin/gh") if os.path.exists(p)), None)
+    from .updates import gh_path
+    gh = gh_path()
     if not gh:
         print("Ibid. updates from its private GitHub repository through GitHub's gh tool. Install it and sign in once:\n"
               "  brew install gh && gh auth login\nthen run  ibid update  again.")
@@ -219,12 +222,17 @@ def update(app: bool = True, server: bool = True) -> int:
     # 2. The Mac app: the newest disk image from the repository's releases, copied into /Applications.
     if app and sys.platform == "darwin":
         with tempfile.TemporaryDirectory() as tmp:
-            # GitHub's API sometimes times out on a slow connection: try a few times before giving up.
+            # A disk image fetched ahead (Settings → Updates), else the newest release's. GitHub's API sometimes
+            # times out on a slow connection: try a few times before giving up.
+            ok = False
+            if dmg_path and Path(dmg_path).exists():
+                shutil.copy(dmg_path, tmp)
+                ok = True
             for attempt in range(1, 5):
-                ok = subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Ibid-*.dmg", "--dir", tmp, "--clobber"]).returncode == 0
                 if ok:
                     break
-                if attempt < 4:
+                ok = subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Ibid-*.dmg", "--dir", tmp, "--clobber"]).returncode == 0
+                if not ok and attempt < 4:
                     print(f"Download failed; trying again ({attempt + 1} of 4)…")
                     time.sleep(5 * attempt)
             if not ok:
@@ -238,6 +246,15 @@ def update(app: bool = True, server: bool = True) -> int:
                 running = subprocess.run(["pgrep", "-x", "Ibid"], capture_output=True).returncode == 0
                 if running:
                     subprocess.run(["osascript", "-e", 'tell application id "local.ibid.app" to quit'], capture_output=True)
+                    # It may ask first (unsaved settings): wait for it to go, and leave it alone if it stays.
+                    for _ in range(60):
+                        if subprocess.run(["pgrep", "-x", "Ibid"], capture_output=True).returncode != 0:
+                            break
+                        time.sleep(1)
+                    else:
+                        print("Ibid. didn't quit (it may be waiting for an answer), so the app wasn't replaced."
+                              + (" The server is updated." if server else "") + " Quit it, then run:  ibid update --app-only")
+                        return 1
                 shutil.rmtree("/Applications/Ibid.app", ignore_errors=True)
                 subprocess.run(["cp", "-R", str(mnt / "Ibid.app"), "/Applications/"], check=True)
                 # Downloaded by gh rather than a browser, it carries no quarantine mark; clear one just in case.
@@ -255,12 +272,13 @@ def update(app: bool = True, server: bool = True) -> int:
             # Register the fresh copy with Launch Services first: opening it at once can fail with error -609.
             subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
                             "-f", "/Applications/Ibid.app"], capture_output=True)
-            for attempt in range(3):
+            for attempt in range(3 if reopen else 0):
                 time.sleep(1 + attempt)
-                if subprocess.run(["open", "/Applications/Ibid.app"], capture_output=True).returncode == 0:
+                if subprocess.run(["open", *(["-g"] if background else []), "/Applications/Ibid.app"], capture_output=True).returncode == 0:
                     break
             else:
-                print("Open Ibid. from /Applications (macOS didn't let it start straight after the install).")
+                if reopen:
+                    print("Open Ibid. from /Applications (macOS didn't let it start straight after the install).")
     return 0
 
 
@@ -341,6 +359,9 @@ def main(argv=None) -> int:
     u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
     u.add_argument("--app-only", action="store_true", help="only download and install the Mac app")
+    u.add_argument("--dmg", help=argparse.SUPPRESS)              # a disk image already downloaded (Settings → Updates)
+    u.add_argument("--no-open", action="store_true", help=argparse.SUPPRESS)      # installed as Ibid. quits
+    u.add_argument("--background", action="store_true", help=argparse.SUPPRESS)   # reopened without taking the screen
     args = ap.parse_args(argv)
     settings = Settings()
     if args.cmd == "serve":
@@ -353,7 +374,8 @@ def main(argv=None) -> int:
     elif args.cmd == "repeat-check":
         return repeat_check(settings)
     elif args.cmd == "update":
-        return update(app=not args.server_only, server=not args.app_only)
+        return update(app=not args.server_only, server=not args.app_only, dmg_path=args.dmg,
+                      reopen=not args.no_open, background=args.background)
     elif args.cmd == "rebuild-cache":
         from .records import Store
         n = Store(settings["data_dir"], settings["sync_dir"]).rebuild()
