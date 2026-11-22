@@ -1,4 +1,4 @@
-# Builds the Mac app on GitHub's Mac machines and publishes a release: Ibid-<version>.dmg, the app zipped, and the source.
+# Builds the Mac app on GitHub's Mac machines and publishes a release: Ibid-<version>.dmg, the app as .tar.gz, and the source as .tar.gz.
 name: Mac app
 
 on:
@@ -29,13 +29,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' mac/Info.plist)
-          # Beside the disk image: the app itself zipped, and the whole source (server and app) as .zip and .tar.gz.
-          ditto -c -k --keepParent mac/build/Ibid.app "mac/build/Ibid-$VER.zip"
-          git archive --format=zip --prefix="ibid-$VER/" -o "mac/build/ibid-$VER-source.zip" HEAD
+          # Beside the disk image: the app itself and the whole source (server and app), each as .tar.gz.
+          tar -czf "mac/build/Ibid-$VER.tar.gz" -C mac/build Ibid.app
           git archive --format=tar.gz --prefix="ibid-$VER/" -o "mac/build/ibid-$VER-source.tar.gz" HEAD
           # Release notes: what changed since the last release (each commit's first line), then how to install.
           PREV=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VER" | head -1)
           { echo "## What's new"; git log --no-merges --format='- %s' ${PREV:+$PREV..}HEAD | head -40; echo;
             echo "Install or update with \`ibid update\`, or drag Ibid. from the disk image onto Applications (the first time, right-click it and choose Open: it isn't notarized). Ibid.'s server is installed with install.sh."; } > notes.md
           gh release delete "v$VER" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "v$VER" "mac/build/Ibid-$VER.dmg" "mac/build/Ibid-$VER.zip" "mac/build/ibid-$VER-source.zip" "mac/build/ibid-$VER-source.tar.gz" --title "Ibid. $VER" --notes-file notes.md
+          gh release create "v$VER" "mac/build/Ibid-$VER.dmg" "mac/build/Ibid-$VER.tar.gz" "mac/build/ibid-$VER-source.tar.gz" --title "Ibid. $VER" --notes-file notes.md

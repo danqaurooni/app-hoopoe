@@ -14,15 +14,35 @@ Two parts, installed together:
 - Zotero open, with "Allow other applications on this computer to communicate with Zotero" ticked.
 - For your notes: Obsidian running, with its command line on (Obsidian → Settings → General → Command line interface).
 
-## Install and update
+## Install
+
+The first time on a Mac:
+
+```
+brew install gh && gh auth login
+gh repo clone danqaurooni/app-ibid ~/.local/share/ibid/src
+bash ~/.local/share/ibid/src/install.sh
+ibid update --app-only
+```
+
+`gh` is GitHub's command-line tool: the repository is private, and Ibid. fetches everything through your sign-in. `install.sh` installs the server and the `ibid` command; `ibid update --app-only` downloads the Mac app from the newest release and puts it in /Applications.
+
+## Update
 
 ```
 ibid update
 ```
 
-fetches the newest Ibid. from GitHub (`danqaurooni/app-ibid`), reinstalls the server and replaces the app in /Applications. `--server-only` and `--app-only` do one half. It needs GitHub's `gh`, signed in once: `brew install gh && gh auth login`.
+fetches the newest Ibid. from GitHub, reinstalls the server and replaces the app in /Applications, then opens it again. `--server-only` and `--app-only` do one half. Ibid. also checks for new versions by itself (Settings → Updates).
 
-The first time on a Mac: clone the repository, then `bash install.sh` and `ibid update --app-only`.
+## Releases
+
+Each push that changes the Mac app makes GitHub build it and publish a release, `v<version>`, on the repository's Releases page, with:
+
+- `Ibid-<version>.dmg`: the disk image `ibid update` installs;
+- `Ibid-<version>.tar.gz`: the app itself;
+- `ibid-<version>-source.tar.gz`: the whole source, server and app;
+- notes listing the changes since the previous release.
 
 `ibid doctor` checks the setup (`--engine` also sends one short test request through Claude Code).
 
@@ -76,7 +96,7 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 
 - **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
 - **Index**: the index card on top: this Mac's index version and counts, **Update index** (OCR if on here, the index update, a new read copy, Zotero tags, a refresh of every context, health checks), **Repeat** (never, daily, weekly, monthly, after completion; also at login), Details and History. Then three tabs: **Sources** (References · Zotero, Notes · Obsidian with the vaults to index), **Model** (embedding model, optional reranking, OCR), **Snapshots** (**Export…** and **Import…** move the index between Macs).
-- **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Ibid. → Check for Updates… checks at any time. Each push that changes the Mac app publishes a GitHub release with the disk image, the app as .zip, and the source as .zip and .tar.gz.
+- **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Ibid. → Check for Updates… checks at any time. Releases: see above.
 - **Activity**: everything Ibid. has told you and done, kept for two weeks.
 
 Help → Send Feedback saves a report with the app's logs (nothing is sent anywhere); Help → Your Feedback Reports lists and exports them.
