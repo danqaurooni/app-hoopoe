@@ -86,6 +86,7 @@ The keys Ibid. starts with. Change any of them in Settings → Hotkeys.
 | ⌃⌘ + arrows | ← → between the left sidebar, the question box and the right sidebar; from the question box ↑ to the conversation, ↓ to the options under it |
 | ⌥⌘1 … ⌥⌘5 | Conversations · Projects · Voices · Contexts · Skills |
 | ⌃⌘S · ⌥⌘I | Show or hide the left · right sidebar |
+| ⌘B · ⌘I · ⌘E · ⇧⌘X · ⌘K | In the question box: Markdown bold · italic · code · strikethrough · link (again to take it off) |
 | ⇧⌘A | Attach a file (dictate with your Mac's dictation key, or the microphone under the box) |
 | ⌘⌫ | Move this conversation to the trash (Undo in the note that follows) |
 | Esc | One step back toward the conversation (not while a question is half written; in the scratch pad: back to the question box) |

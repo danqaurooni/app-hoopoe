@@ -109,6 +109,11 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "rename", group: "Conversation", title: "Rename…", initial: nil),
         .init(id: "archive", group: "Conversation", title: "Archive or Unarchive", initial: nil),
         .init(id: "trash", group: "Conversation", title: "Move to Trash", initial: .cmd("delete")),
+        .init(id: "bold", group: "Format", title: "Bold", initial: .cmd("b")),
+        .init(id: "italic", group: "Format", title: "Italic", initial: .cmd("i")),
+        .init(id: "code", group: "Format", title: "Code", initial: .cmd("e")),
+        .init(id: "strike", group: "Format", title: "Strikethrough", initial: .cmd("x", shift: true)),
+        .init(id: "link", group: "Format", title: "Link", initial: .cmd("k")),
         .init(id: "nextWindow", group: "Window", title: "Next Ibid. Window", initial: Hotkey(key: "tab", control: true)),
         .init(id: "previousWindow", group: "Window", title: "Previous Ibid. Window", initial: Hotkey(key: "tab", shift: true, control: true)),
         .init(id: "checkUpdates", group: "Ibid.", title: "Check for Updates…", initial: nil),
@@ -118,7 +123,7 @@ struct Hotkey: Codable, Equatable, Hashable {
     static let fixed: [(String, String)] = [
         ("⌘,", "Settings"), ("⌃⌘S", "Show or hide the sidebar"), ("⌘1 … ⌘9", "The conversations the sidebar numbers while ⌘ is held"),
         ("⌥⌘↑  ⌥⌘↓", "Move a pinned conversation up or down"), ("Esc", "One step back toward the conversation"),
-        ("⌘K", "Actions on the row chosen in a palette"),
+        ("⌘K", "Actions on the row chosen in a palette (in the question box: Link)"),
     ]
 
     /// Changed keys: the command's id → its key, or nil for "no key".

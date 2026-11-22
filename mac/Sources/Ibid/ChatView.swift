@@ -66,8 +66,11 @@ struct MessageRow: View {
         if message.role == "user" {
             HStack {
                 Spacer(minLength: 80)
-                LinkText(text: AttributedString(message.content), size: model.respSize, design: model.respDesign ?? model.fontDesign,
-                         linkColor: .white, textColor: .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true) { _ in }
+                // The question's Markdown (bold, italics, code, links) shows in its bubble.
+                LinkText(text: Self.render(message.content), size: model.respSize, design: model.respDesign ?? model.fontDesign,
+                         linkColor: .white, textColor: .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true) { url in
+                    if url.scheme != "ibid" { NSWorkspace.shared.open(url) }
+                }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(model.accent, in: RoundedRectangle(cornerRadius: 18))

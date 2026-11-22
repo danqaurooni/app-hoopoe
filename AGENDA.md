@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.4, 2026-11-22.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.5, 2026-11-22.)
 
 ## To do
 
@@ -33,7 +33,8 @@ What's still open, newest state on top of each section. Updated with every chang
 21. Settings → Hotkeys back (0.19.2; removed with the web app in 0.15.0), now native: every menu command's key, changed by clicking and pressing; Esc cancels, ⌫ clears, a taken key moves; reset per row or all. Tooltips and the sidebar's badges follow. ⌃Tab / ⌃⇧Tab now switch between Ibid.'s windows (was: sidebar rows). Not seen on a Mac.
 22. ELI font (0.19.3): Settings → Appearance → ELI font, Noteworthy by default (also Chalkboard, Marker Felt, Bradley Hand, Comic Sans, Rounded, or the responses' fonts); explanations render Markdown (bold, italics, code, lists, headings, links), and the ELI instructions allow it. Not seen on a Mac.
 23. Quotations highlighted in the citation preview (0.19.4): the words an answer quotes right before a citation (“…”, "…", «…», or a > block quote) go with the link; the preview looks for them on the cited page, then nearby pages, then the whole PDF (or in the EPUB passage), ignoring line breaks, hyphens, ligatures, case and accents, and pieces split by an ellipsis; it opens where they are, highlighted, or says it didn't find them. Paraphrases have nothing to highlight. Not seen on a Mac.
-24. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+24. Markdown in the question box (0.19.5): Format menu, ⌘B bold, ⌘I italic, ⌘E code, ⇧⌘X strikethrough, ⌘K link (changeable in Hotkeys); pressed again on wrapped text, the marks come off; ⌘Z undoes. Questions' bubbles show the formatting. The box itself shows the marks, not the styling. Not seen on a Mac.
+25. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -50,6 +51,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-25. Pinned projects are kept on this Mac only (pinned conversations sync).
-26. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-27. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+26. Pinned projects are kept on this Mac only (pinned conversations sync).
+27. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+28. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

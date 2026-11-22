@@ -77,6 +77,16 @@ struct IbidCommands: Commands {
         CommandGroup(after: .textEditing) {
             Button("Find in Conversations…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("find"))
         }
+        // Markdown in the question box (Markdown.swift). Off elsewhere, so the keys reach other text (pages, Settings).
+        CommandMenu("Format") {
+            let off = !model.composerFocused || model.palette != nil
+            Button("Bold") { model.format(.bold) }.keyboardShortcut(model.hotkeys.shortcut("bold")).disabled(off)
+            Button("Italic") { model.format(.italic) }.keyboardShortcut(model.hotkeys.shortcut("italic")).disabled(off)
+            Button("Code") { model.format(.code) }.keyboardShortcut(model.hotkeys.shortcut("code")).disabled(off)
+            Button("Strikethrough") { model.format(.strike) }.keyboardShortcut(model.hotkeys.shortcut("strike")).disabled(off)
+            Divider()
+            Button("Link") { model.format(.link) }.keyboardShortcut(model.hotkeys.shortcut("link")).disabled(off)
+        }
         SidebarCommands()
         CommandGroup(after: .sidebar) {
             Button(model.showInspector ? "Hide Right Sidebar" : "Show Right Sidebar") { model.showInspector.toggle() }

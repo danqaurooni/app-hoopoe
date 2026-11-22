@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// An answer's text, drawn by AppKit so links behave like links: the pointer becomes a hand over a citation or a
-/// note, links take the citation color, and the text stays selectable. Bold, italic and code come from the
-/// Markdown the answer is written in.
+/// note, links take the citation color, and the text stays selectable. Bold, italic, code and strikethrough come
+/// from the Markdown the text is written in.
 struct LinkText: NSViewRepresentable {
     let text: AttributedString
     let size: CGFloat
@@ -84,6 +84,7 @@ struct LinkText: NSViewRepresentable {
                 if i.contains(.code) { f = NSFont.monospacedSystemFont(ofSize: size * 0.92, weight: .regular) }
             }
             var attrs: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: textColor.map { NSColor($0) } ?? NSColor.labelColor, .paragraphStyle: para]
+            if let i = run.inlinePresentationIntent, i.contains(.strikethrough) { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let link = run.link { attrs[.link] = link }
             out.append(NSAttributedString(string: String(text[run.range].characters), attributes: attrs))
         }
