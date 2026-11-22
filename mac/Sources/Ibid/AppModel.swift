@@ -42,7 +42,29 @@ final class AppModel {
     var busyIn: String? = nil   // the conversation the answer being written belongs to ("" = a new one)
     var showsBusy: Bool { busy && busyIn == (currentID ?? "") }
     var step = ""
-    var draft = ""
+    /// The question box: each conversation keeps its own unsent text ("" for the new one), kept on this Mac as you
+    /// type, so it's there again when you come back, after quitting too.
+    var draft = "" {
+        didSet {
+            guard draft != oldValue else { return }
+            let key = currentID ?? ""
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { drafts[key] = nil } else { drafts[key] = draft }
+            saveDraftsSoon()
+        }
+    }
+    @ObservationIgnored var drafts: [String: String] = (UserDefaults.standard.dictionary(forKey: "drafts") as? [String: String]) ?? [:]
+    @ObservationIgnored private var draftSave: Task<Void, Never>?
+    private func saveDraftsSoon() {
+        draftSave?.cancel()
+        draftSave = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            saveDrafts()
+        }
+    }
+    func saveDrafts() { UserDefaults.standard.set(drafts, forKey: "drafts") }
+    /// The box shows the unsent text of the conversation now open.
+    private func loadDraft() { draft = drafts[currentID ?? ""] ?? "" }
 
     // interface
     var trashMode = false
@@ -166,6 +188,7 @@ final class AppModel {
         starting = true
         defer { starting = false }
         statusText = "Starting Ibid.…"; statusBusy = true; statusBad = false
+        if draft.isEmpty { loadDraft() }   // what was left unsent in the box last time
         do {
             let info = try await ServerManager.shared.connect()
             api = API(base: URL(string: "http://127.0.0.1:\(info.port)")!, token: info.token)
@@ -462,6 +485,7 @@ final class AppModel {
         guard let c = conversations.first(where: { $0.id == id }) else { return }
         if record { remember(.conversation(id)) }
         currentID = id
+        loadDraft()
         env = c.context
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
@@ -480,6 +504,7 @@ final class AppModel {
     func newConversation(record: Bool = true) {
         if record { remember(.conversation(nil)) }
         currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []
+        loadDraft()
         Transcript.shared.forget()
         screen = .chat; trashMode = false
         focusAsk += 1
@@ -714,7 +739,7 @@ final class AppModel {
     func purge(_ id: String) {
         Task {
             guard let api else { return }
-            do { try await api.call("/api/conversations/\(id)", method: "DELETE"); pads[id] = nil } catch { fail(error) }
+            do { try await api.call("/api/conversations/\(id)", method: "DELETE"); pads[id] = nil; drafts[id] = nil; saveDrafts() } catch { fail(error) }
             await loadConversations()
         }
     }
@@ -761,6 +786,8 @@ final class AppModel {
                         if let id = ev["id"] as? String {
                             // A pad started before the conversation was saved stays with it.
                             if sentFrom == nil, let p = pads.removeValue(forKey: "") { pads[id] = p }
+                            // So is anything typed in the box since: it's this conversation's now.
+                            if sentFrom == nil, currentID == nil, let d = drafts.removeValue(forKey: "") { drafts[id] = d; saveDraftsSoon() }
                             if currentID == sentFrom {
                                 currentID = id
                                 // The new conversation's place in the history now has its id.
