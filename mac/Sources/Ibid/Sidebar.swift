@@ -17,8 +17,8 @@ struct Sidebar: View {
             .frame(height: model.headerHeight)
             .dragsWindow()
             VStack(spacing: 1) {
-                NavRow(symbol: "plus", title: "New conversation", key: "N", active: model.screen == .chat && model.currentID == nil) { model.newConversation() }
-                NavRow(symbol: "magnifyingglass", title: "Search", key: "F", active: false) { model.palette = .conversations }
+                NavRow(symbol: "plus", title: "New conversation", key: model.hotkeys.key("newConversation")?.display, active: model.screen == .chat && model.currentID == nil) { model.newConversation() }
+                NavRow(symbol: "magnifyingglass", title: "Search", key: model.hotkeys.key("find")?.display, active: false) { model.palette = .conversations }
                 NavRow(symbol: "folder", title: "Projects", key: nil, active: { if case .project = model.screen { return true }; return model.screen == .projects }()) { model.go(.projects) }
                 NavRow(symbol: "slider.horizontal.3", title: "Configure", key: nil, active: { if case .configure = model.screen { return true }; return model.isVoicePage || model.isContextPage || { if case .skill = model.screen { return true }; return false }() }()) {
                     model.go(.configure("voices"))

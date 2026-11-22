@@ -72,6 +72,8 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 ## Keys
 
+The keys Ibid. starts with. Change any of them in Settings → Hotkeys.
+
 | | |
 |---|---|
 | ⌘N · ⇧⌘N · ⌥⌘N | New conversation · voice · context |
@@ -79,7 +81,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 | ⇧⌘P | Command palette |
 | ⌘R | Sources: search the library, add, remove, open (on a voice or context page: its own sources) |
 | ⌘1 … ⌘9 | Open a conversation (hold ⌘ to see the numbers) |
-| ⌃Tab, ⌃⇧Tab | Next, previous conversation in the sidebar |
+| ⌃Tab, ⌃⇧Tab | Next, previous Ibid. window (main window, Settings, Feedback, a citation preview) |
 | ⌘[ · ⌘] | Back · Forward |
 | ⌃⌘ + arrows | ← → between the left sidebar, the question box and the right sidebar; from the question box ↑ to the conversation, ↓ to the options under it |
 | ⌥⌘1 … ⌥⌘5 | Conversations · Projects · Voices · Contexts · Skills |
@@ -96,6 +98,7 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 
 - **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
 - **Index**: the index card on top: this Mac's index version and counts, **Update index** (OCR if on here, the index update, a new read copy, Zotero tags, a refresh of every context, health checks), **Repeat** (never, daily, weekly, monthly, after completion; also at login), Details and History. Then three tabs: **Sources** (References · Zotero, Notes · Obsidian with the vaults to index), **Model** (embedding model, optional reranking, OCR), **Snapshots** (**Export…** and **Import…** move the index between Macs).
+- **Hotkeys**: every command's key; click one (or ↵ on a row) and press the new key. Esc cancels, ⌫ leaves it without a key; the arrow at the end of a row puts the original back.
 - **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Ibid. → Check for Updates… checks at any time. Releases: see above.
 - **Activity**: everything Ibid. has told you and done, kept for two weeks.
 

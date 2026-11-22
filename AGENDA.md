@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.1, 2026-11-22.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.2, 2026-11-22.)
 
 ## To do
 
@@ -30,7 +30,8 @@ What's still open, newest state on top of each section. Updated with every chang
 18. Notes float above Settings, the palettes and the citation preview, in the main window's chosen corner, only while Ibid. is active (0.18.8).
 19. Updates (0.19.0): Ibid. checks GitHub when it opens and once a day (Settings → Updates; Ibid. → Check for Updates…). When a version is out: Ask me (default: a note with Update Now), Download it then ask to restart, or Install it by itself (after 10 idle minutes in the background, or on quit). Installing runs `ibid update` detached. Each release now carries the disk image, the app as .tar.gz, the source as .tar.gz, and notes listing the commits since the last release. Not yet tried on a Mac; downloading couldn't be tested here.
 20. Narrow windows (0.19.1): the options under the question box go on two rows (Vault, Library and Web above), then three, instead of overlapping; the conversation never gets narrower than 440 points: the right sidebar shrinks to fit, and opening it in a narrow window widens the window; ELI's ages, a project's buttons (icons only) and Configure → Voices' setting wrap when tight; the citation preview fits a 13-inch screen; the status line shortens in the middle instead of pushing the usage meter off; long error text and paths wrap in Settings. Not seen on a Mac.
-21. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+21. Settings → Hotkeys back (0.19.2; removed with the web app in 0.15.0), now native: every menu command's key, changed by clicking and pressing; Esc cancels, ⌫ clears, a taken key moves; reset per row or all. Tooltips and the sidebar's badges follow. ⌃Tab / ⌃⇧Tab now switch between Ibid.'s windows (was: sidebar rows). Not seen on a Mac.
+22. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -47,6 +48,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-22. Pinned projects are kept on this Mac only (pinned conversations sync).
-23. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-24. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+23. Pinned projects are kept on this Mac only (pinned conversations sync).
+24. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+25. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

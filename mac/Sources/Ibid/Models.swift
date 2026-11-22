@@ -339,6 +339,7 @@ struct Usage: Decodable, Hashable {
 struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
                      SettingsPane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
+                     SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
                      SettingsPane(id: "updates", title: "Updates", symbol: "arrow.down.circle"),
                      SettingsPane(id: "activity", title: "Activity", symbol: "waveform.path.ecg")]
 

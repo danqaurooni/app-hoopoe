@@ -239,7 +239,7 @@ struct ComposerOptions: View {
         // When the column is too narrow for one row, they go on two (Vault, Library and Web above), then three.
         OptionsLayout(spacing: 8, slack: 100) {
             HStack(spacing: 6) {
-                IconButton("plus", help: "Attach a file… (⇧⌘A)") { model.attachFiles() }.optionRing("attach")
+                IconButton("plus", help: model.hotkeys.hint("Attach a file…", "attach")) { model.attachFiles() }.optionRing("attach")
                 IconButton("mic", help: "Dictate (or press your Mac's dictation key in the box)") { model.dictate() }.optionRing("mic")
                 Menu {
                     Button("Start Dictation") { model.dictate() }

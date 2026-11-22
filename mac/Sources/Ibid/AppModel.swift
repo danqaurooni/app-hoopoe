@@ -58,6 +58,7 @@ final class AppModel {
     @ObservationIgnored var updateReady: String? = nil       // downloaded, to install by itself (Settings → Updates → Install it by itself)
     @ObservationIgnored var backgroundSince: Date? = nil
     weak var settingsWeb: WKWebView?
+    let hotkeys = Hotkeys()                       // Settings → Hotkeys
     @ObservationIgnored weak var mainWindow: NSWindow?
     /// Makes the main window wider by `extra` points, keeping it on its screen (it moves left if it must).
     func widenWindow(by extra: CGFloat) {
@@ -440,7 +441,7 @@ final class AppModel {
         newConversation()
         env = [.library, Attachment(type: "context", id: wid)]
     }
-    /// The sidebar's rows from top to bottom, each once: what ⌃Tab and ⌘1–⌘9 go by.
+    /// The sidebar's rows from top to bottom, each once: what ⌘1–⌘9 go by.
     var sidebarOrder: [String] {
         if trashMode { return [] }
         var out: [String] = []
@@ -448,13 +449,6 @@ final class AppModel {
         if recentsOpen { out += recents }
         var seen = Set<String>()
         return out.filter { seen.insert($0).inserted }
-    }
-    /// ⌃Tab, ⌃⇧Tab: the next or previous row of the sidebar.
-    func cycleSidebar(_ d: Int) {
-        let order = sidebarOrder
-        guard !order.isEmpty else { return }
-        let i = sidebarSelection.flatMap { order.firstIndex(of: $0) } ?? (d > 0 ? -1 : order.count)
-        open(order[(i + d + order.count) % order.count])
     }
     func openNumbered(_ n: Int) { let ids = numbered; if n >= 1, n <= ids.count { open(ids[n - 1]) } }
 

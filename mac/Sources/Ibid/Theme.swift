@@ -449,7 +449,7 @@ extension NSAlert {
         a.messageText = message; a.informativeText = info
         let words = message.split(separator: " ").map { String($0).trimmingCharacters(in: .punctuationCharacters) }
         let first = words.first ?? "", second = words.count > 1 ? words[1].lowercased() : ""
-        let verbs: Set = ["Delete", "Remove", "Replace", "Clear", "Restore", "Empty", "Stop", "Install", "Reinstall", "Discard", "Save", "Go", "Quit", "Import", "Export"]
+        let verbs: Set = ["Delete", "Remove", "Replace", "Clear", "Restore", "Empty", "Stop", "Install", "Reinstall", "Discard", "Save", "Go", "Quit", "Import", "Export", "Reset"]
         var title = verbs.contains(first) ? first : "OK"
         if (first == "Go" && second == "on") || (first == "Save" && second == "anyway") { title += " " + second.capitalized }
         a.addButton(withTitle: title)

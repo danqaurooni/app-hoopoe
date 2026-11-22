@@ -68,69 +68,75 @@ struct IbidCommands: Commands {
             Button("Settings…") { model.showSettings() }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Conversation") { model.newConversation() }.keyboardShortcut("n")
-            Button("New Voice…") { model.newVoice() }.keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("New Context…") { model.newContext() }.keyboardShortcut("n", modifiers: [.command, .option])
+            Button("New Conversation") { model.newConversation() }.keyboardShortcut(model.hotkeys.shortcut("newConversation"))
+            Button("New Voice…") { model.newVoice() }.keyboardShortcut(model.hotkeys.shortcut("newVoice"))
+            Button("New Context…") { model.newContext() }.keyboardShortcut(model.hotkeys.shortcut("newContext"))
             Divider()
-            Button("Open Conversation…") { model.palette = .conversations }.keyboardShortcut("o")
+            Button("Open Conversation…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("openConversation"))
         }
         CommandGroup(after: .textEditing) {
-            Button("Find in Conversations…") { model.palette = .conversations }.keyboardShortcut("f")
+            Button("Find in Conversations…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("find"))
         }
         SidebarCommands()
         CommandGroup(after: .sidebar) {
             Button(model.showInspector ? "Hide Right Sidebar" : "Show Right Sidebar") { model.showInspector.toggle() }
-                .keyboardShortcut("i", modifiers: [.command, .option])   // the Mac's inspector shortcut
+                .keyboardShortcut(model.hotkeys.shortcut("rightSidebar"))   // ⌥⌘I: the Mac's inspector shortcut
         }
         CommandMenu("Go") {
-            Button("Back") { model.goBack() }.keyboardShortcut("[").disabled(!model.canGoBack)
-            Button("Forward") { model.goForward() }.keyboardShortcut("]").disabled(!model.canGoForward)
+            Button("Back") { model.goBack() }.keyboardShortcut(model.hotkeys.shortcut("back")).disabled(!model.canGoBack)
+            Button("Forward") { model.goForward() }.keyboardShortcut(model.hotkeys.shortcut("forward")).disabled(!model.canGoForward)
             Divider()
-            Button("Conversations") { model.focusSection("conversations") }.keyboardShortcut("1", modifiers: [.command, .option])
-            Button("All Conversations") { model.go(.allConversations) }
-            Button("Projects") { model.focusSection("projects") }.keyboardShortcut("2", modifiers: [.command, .option])
+            Button("Conversations") { model.focusSection("conversations") }.keyboardShortcut(model.hotkeys.shortcut("goConversations"))
+            Button("All Conversations") { model.go(.allConversations) }.keyboardShortcut(model.hotkeys.shortcut("allConversations"))
+            Button("Projects") { model.focusSection("projects") }.keyboardShortcut(model.hotkeys.shortcut("goProjects"))
             Divider()
-            Button("Voices") { model.focusSection("voices") }.keyboardShortcut("3", modifiers: [.command, .option])
-            Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut("4", modifiers: [.command, .option])
-            Button("Skills") { model.focusSection("skills") }.keyboardShortcut("5", modifiers: [.command, .option])
-            Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }
-            Button("Trash") { model.archiveMode = false; model.trashMode = true }
+            Button("Voices") { model.focusSection("voices") }.keyboardShortcut(model.hotkeys.shortcut("goVoices"))
+            Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut(model.hotkeys.shortcut("goContexts"))
+            Button("Skills") { model.focusSection("skills") }.keyboardShortcut(model.hotkeys.shortcut("goSkills"))
+            Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }.keyboardShortcut(model.hotkeys.shortcut("archived"))
+            Button("Trash") { model.archiveMode = false; model.trashMode = true }.keyboardShortcut(model.hotkeys.shortcut("trashList"))
             Divider()
-            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut(model.hotkeys.shortcut("palette"))
         }
         CommandMenu("Conversation") {
-            // Change these in System Settings → Keyboard → Keyboard Shortcuts → App Shortcuts, by their names.
+            // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift).
             // ⌃⌘ + arrows move between the parts of the window (handled in RootView, so they work everywhere).
             Button("Go Up: the Conversation, or an Earlier Message") { _ = model.moveFocus("up", window: NSApp.keyWindow) }
-                .keyboardShortcut(.upArrow, modifiers: [.control, .command])
+                .keyboardShortcut(model.hotkeys.shortcut("focusUp"))
             Button("Go Down: the Question Box's Options, or a Later Message") { _ = model.moveFocus("down", window: NSApp.keyWindow) }
-                .keyboardShortcut(.downArrow, modifiers: [.control, .command])
+                .keyboardShortcut(model.hotkeys.shortcut("focusDown"))
             Button("Go Left: the Sidebar, or the Question Box") { _ = model.moveFocus("left", window: NSApp.keyWindow) }
-                .keyboardShortcut(.leftArrow, modifiers: [.control, .command])
+                .keyboardShortcut(model.hotkeys.shortcut("focusLeft"))
             Button("Go Right: the Right Sidebar, or the Question Box") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
-                .keyboardShortcut(.rightArrow, modifiers: [.control, .command])
+                .keyboardShortcut(model.hotkeys.shortcut("focusRight"))
             Divider()
-            Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut("r")
-            Button("Add Context…") { model.palette = .collections }
-            Button("Reference a Conversation…") { model.palette = .reference }
-            Button("Add a Skill…") { model.palette = .skills }
-            Button("Attach a File…") { model.attachFiles() }.keyboardShortcut("a", modifiers: [.command, .shift])
+            Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut(model.hotkeys.shortcut("addSources"))
+            Button("Add Context…") { model.palette = .collections }.keyboardShortcut(model.hotkeys.shortcut("addContext"))
+            Button("Reference a Conversation…") { model.palette = .reference }.keyboardShortcut(model.hotkeys.shortcut("reference"))
+            Button("Add a Skill…") { model.palette = .skills }.keyboardShortcut(model.hotkeys.shortcut("addSkill"))
+            Button("Attach a File…") { model.attachFiles() }.keyboardShortcut(model.hotkeys.shortcut("attach"))
             Divider()
-            Button("New Skill…") { model.newSkill() }
-            Button("Import Skill…") { model.importSkills() }
-            Button("Dictate") { model.dictate() }   // no shortcut of its own: ⌥⌘D hides the Dock; the Mac's dictation key works in the box
+            Button("New Skill…") { model.newSkill() }.keyboardShortcut(model.hotkeys.shortcut("newSkill"))
+            Button("Import Skill…") { model.importSkills() }.keyboardShortcut(model.hotkeys.shortcut("importSkill"))
+            Button("Dictate") { model.dictate() }.keyboardShortcut(model.hotkeys.shortcut("dictate"))   // none at first: ⌥⌘D hides the Dock
             Divider()
-            Button(model.current?.pinned == true ? "Unpin" : "Pin") { if let id = model.currentID { model.togglePin(id) } }.disabled(model.currentID == nil)
-            Button("Rename…") { if let id = model.currentID { model.rename(id) } }.disabled(model.currentID == nil)
-            Button(model.current?.archived == true ? "Unarchive" : "Archive") { if let id = model.currentID { model.toggleArchive(id) } }.disabled(model.currentID == nil)
+            Button(model.current?.pinned == true ? "Unpin" : "Pin") { if let id = model.currentID { model.togglePin(id) } }.keyboardShortcut(model.hotkeys.shortcut("pin")).disabled(model.currentID == nil)
+            Button("Rename…") { if let id = model.currentID { model.rename(id) } }.keyboardShortcut(model.hotkeys.shortcut("rename")).disabled(model.currentID == nil)
+            Button(model.current?.archived == true ? "Unarchive" : "Archive") { if let id = model.currentID { model.toggleArchive(id) } }.keyboardShortcut(model.hotkeys.shortcut("archive")).disabled(model.currentID == nil)
             Button("Move to Trash") { if let id = model.currentID { model.trash(id) } }
-                .keyboardShortcut(.delete, modifiers: .command).disabled(model.currentID == nil)
+                .keyboardShortcut(model.hotkeys.shortcut("trash")).disabled(model.currentID == nil)
         }
         CommandGroup(after: .appInfo) {
-            Button("Check for Updates…") { Task { await model.checkUpdates(manual: true) } }
+            Button("Check for Updates…") { Task { await model.checkUpdates(manual: true) } }.keyboardShortcut(model.hotkeys.shortcut("checkUpdates"))
+        }
+        CommandGroup(before: .windowList) {
+            // Also handled in RootView's key watcher, so ⌃Tab works in every window, a page or a text box included.
+            Button("Next Ibid. Window") { model.cycleWindows(1) }.keyboardShortcut(model.hotkeys.shortcut("nextWindow"))
+            Button("Previous Ibid. Window") { model.cycleWindows(-1) }.keyboardShortcut(model.hotkeys.shortcut("previousWindow"))
+            Divider()
         }
         CommandGroup(replacing: .help) {
-            Button("Send Feedback…") { model.showFeedback(new: true) }
+            Button("Send Feedback…") { model.showFeedback(new: true) }.keyboardShortcut(model.hotkeys.shortcut("feedback"))
             Button("Your Feedback Reports") { model.showFeedback(new: false) }
         }
     }
@@ -194,6 +200,7 @@ struct RootView: View {
                 return e
             }
             _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+                if model.hotkeys.recording != nil { return e }   // Settings → Hotkeys is listening for a new key
                 model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
                 let sheetOpen = model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
@@ -218,8 +225,8 @@ struct RootView: View {
                 }
                 // ⌃⌘ + arrow: to the part of the window in that direction (the sidebars, the question box, the
                 // conversation, the options under the box). ⌃ alone is macOS's (Mission Control, desktops).
-                if mods == [.control, .command], [123, 124, 125, 126].contains(e.keyCode), !sheetOpen, !(NSApp.keyWindow is NSPanel) {
-                    let dir = [123: "left", 124: "right", 125: "down", 126: "up"][Int(e.keyCode)] ?? ""
+                if !sheetOpen, !(NSApp.keyWindow is NSPanel),
+                   let dir = ["focusLeft": "left", "focusRight": "right", "focusDown": "down", "focusUp": "up"].first(where: { model.hotkeys.matches($0.key, e) })?.value {
                     if model.moveFocus(dir, window: NSApp.keyWindow) { return nil }
                 }
                 // ⌥⌘↑ / ⌥⌘↓ in the sidebar: move the pinned conversation one place up or down.
@@ -228,10 +235,9 @@ struct RootView: View {
                     model.movePinned(id, by: e.keyCode == 125 ? 1 : -1)
                     return nil
                 }
-                // ⌃Tab, ⌃⇧Tab: the next or previous row of the sidebar.
-                if e.keyCode == 48, mods == .control || mods == [.control, .shift], !sheetOpen, model.settingsTab == nil {
-                    model.cycleSidebar(mods.contains(.shift) ? -1 : 1); return nil
-                }
+                // ⌃Tab, ⌃⇧Tab (Settings → Hotkeys): the next or previous Ibid. window.
+                if model.palette == nil, model.hotkeys.matches("nextWindow", e) { model.cycleWindows(1); return nil }
+                if model.palette == nil, model.hotkeys.matches("previousWindow", e) { model.cycleWindows(-1); return nil }
                 // ⌘1–⌘9: the conversations numbered in the list.
                 if mods == .command, !sheetOpen, model.settingsTab == nil,
                    let ch = e.charactersIgnoringModifiers, let n = Int(ch), (1...9).contains(n) {
@@ -343,9 +349,9 @@ struct WindowControls: View {
             Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
                 .help(model.columns == .detailOnly ? "Show the sidebar (⌃⌘S)" : "Hide the sidebar (⌃⌘S)")
             Button { model.goBack() } label: { Image(systemName: "chevron.left") }
-                .disabled(!model.canGoBack).help("Back (⌘[)")
+                .disabled(!model.canGoBack).help(model.hotkeys.hint("Back", "back"))
             Button { model.goForward() } label: { Image(systemName: "chevron.right") }
-                .disabled(!model.canGoForward).help("Forward (⌘])")
+                .disabled(!model.canGoForward).help(model.hotkeys.hint("Forward", "forward"))
         }
         .buttonStyle(.borderless)
         .font(.system(size: 13))
@@ -369,7 +375,7 @@ struct PaneHeader: View {
                 ToggleTile(on: model.showInspector) { Image(systemName: "sidebar.right") }
             }
             .buttonStyle(.plain)
-            .help(model.showInspector ? "Hide the right sidebar (⌥⌘I)" : "Show the right sidebar (⌥⌘I)")
+            .help(model.hotkeys.hint(model.showInspector ? "Hide the right sidebar" : "Show the right sidebar", "rightSidebar"))
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)

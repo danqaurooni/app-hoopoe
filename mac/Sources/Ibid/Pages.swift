@@ -26,7 +26,9 @@ struct SettingsWindow: View {
             .background(Surface.pane)
             Divider()
             Group {
-                if let url = model.webURL("settings&tab=\(tab)") {
+                if tab == "hotkeys" {
+                    HotkeysPane()   // native: a page in the window couldn't hear keys the menus take first
+                } else if let url = model.webURL("settings&tab=\(tab)") {
                     WebPane(url: url, model: model, onClose: { model.closeSettings() })
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
