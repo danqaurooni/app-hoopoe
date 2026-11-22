@@ -416,13 +416,13 @@ struct NoticesView: View {
 struct FormatCommands: Commands {
     let model: AppModel
     var body: some Commands {
-        // Markdown in the question box (Markdown.swift). Off elsewhere, so the keys reach other text (pages, Settings).
         CommandGroup(before: .windowList) {
             // Also handled in RootView's key watcher, so ⌃Tab works in every window, a page or a text box included.
             Button("Next Ibid. Window") { model.cycleWindows(1) }.keyboardShortcut(model.hotkeys.shortcut("nextWindow"))
             Button("Previous Ibid. Window") { model.cycleWindows(-1) }.keyboardShortcut(model.hotkeys.shortcut("previousWindow"))
             Divider()
         }
+        // Markdown in the question box (Markdown.swift). Off elsewhere, so the keys reach other text (pages, Settings).
         CommandMenu("Format") {
             let off = !model.composerFocused || model.palette != nil
             Button("Bold") { model.format(.bold) }.keyboardShortcut(model.hotkeys.shortcut("bold")).disabled(off)
