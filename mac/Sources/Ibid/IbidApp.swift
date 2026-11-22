@@ -130,12 +130,6 @@ struct IbidCommands: Commands {
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { Task { await model.checkUpdates(manual: true) } }.keyboardShortcut(model.hotkeys.shortcut("checkUpdates"))
         }
-        CommandGroup(before: .windowList) {
-            // Also handled in RootView's key watcher, so ⌃Tab works in every window, a page or a text box included.
-            Button("Next Ibid. Window") { model.cycleWindows(1) }.keyboardShortcut(model.hotkeys.shortcut("nextWindow"))
-            Button("Previous Ibid. Window") { model.cycleWindows(-1) }.keyboardShortcut(model.hotkeys.shortcut("previousWindow"))
-            Divider()
-        }
         CommandGroup(replacing: .help) {
             Button("Send Feedback…") { model.showFeedback(new: true) }.keyboardShortcut(model.hotkeys.shortcut("feedback"))
             Button("Your Feedback Reports") { model.showFeedback(new: false) }
@@ -417,11 +411,18 @@ struct NoticesView: View {
     }
 }
 
-/// Format: Markdown in the question box (Markdown.swift). Its own group, since a Commands body holds ten at most.
+/// The Format menu (Markdown in the question box, Markdown.swift) and window switching: a group of their own, since
+/// a Commands body holds ten at most.
 struct FormatCommands: Commands {
     let model: AppModel
     var body: some Commands {
         // Markdown in the question box (Markdown.swift). Off elsewhere, so the keys reach other text (pages, Settings).
+        CommandGroup(before: .windowList) {
+            // Also handled in RootView's key watcher, so ⌃Tab works in every window, a page or a text box included.
+            Button("Next Ibid. Window") { model.cycleWindows(1) }.keyboardShortcut(model.hotkeys.shortcut("nextWindow"))
+            Button("Previous Ibid. Window") { model.cycleWindows(-1) }.keyboardShortcut(model.hotkeys.shortcut("previousWindow"))
+            Divider()
+        }
         CommandMenu("Format") {
             let off = !model.composerFocused || model.palette != nil
             Button("Bold") { model.format(.bold) }.keyboardShortcut(model.hotkeys.shortcut("bold")).disabled(off)
