@@ -149,19 +149,32 @@ struct MessageRow: View {
             }
             s = out + ns.substring(from: last)
         }
-        // A key on its own, with no citation before it: a small "(source)" link instead of the code.
-        if let rx = try? NSRegularExpression(pattern: #"\[([A-Z0-9]{8})\](?!\()"#),
-           let pageRx = try? NSRegularExpression(pattern: #"\bpp?\.\s*(\d+)"#) {
+        // A key on its own, with no bracketed citation before it. The words that name the source just before it
+        // become the link: "O'Hara 2019 [KEY]", "O'Hara (2019) [KEY]", a title in quotes or italics. With nothing
+        // to hang it on, a small ↗.
+        if let rx = try? NSRegularExpression(pattern: #"\s*\[([A-Z0-9]{8})\](?!\()"#),
+           let pageRx = try? NSRegularExpression(pattern: #"\bpp?\.\s*(\d+)"#),
+           let nameRx = try? NSRegularExpression(pattern: #"(\(?(?:\p{Lu}[\p{L}'’\-]+)(?:\s+(?:&|and)\s+\p{Lu}[\p{L}'’\-]+|\s+et al\.)?(?:['’]s)?,?\s+\(?\d{4}[a-z]?(?:,\s*pp?\.\s*[\d\-–]+)?\)?)$"#),
+           let titleRx = try? NSRegularExpression(pattern: #"(\*[^*\n]{3,160}\*|"[^"\n]{3,160}"|“[^”\n]{3,160}”)$"#) {
             let ns = s as NSString
             var out = "", last = 0
             for m in rx.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
-                out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
+                var seg = ns.substring(with: NSRange(location: last, length: m.range.location - last))
                 let key = ns.substring(with: m.range(at: 1))
                 let from = max(0, m.range.location - 70)
                 let before = ns.substring(with: NSRange(location: from, length: m.range.location - from))
                 let bns = before as NSString
                 let page = pageRx.matches(in: before, range: NSRange(location: 0, length: bns.length)).last.map { bns.substring(with: $0.range(at: 1)) } ?? ""
-                out += "[(source)](ibid://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns))))"
+                let link = "ibid://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
+                let sns = seg as NSString
+                let whole = NSRange(location: 0, length: sns.length)
+                if let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole) {
+                    let label = sns.substring(with: n.range(at: 1))
+                    seg = sns.substring(to: n.range(at: 1).location) + "[\(label)](\(link))"
+                    out += seg
+                } else {
+                    out += seg + " [↗](\(link))"
+                }
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)

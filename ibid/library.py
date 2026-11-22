@@ -528,6 +528,37 @@ class Library:
                 self.on_rerank_error(str(e))
         return out[:limit]
 
+    def exact_in_index(self, term: str, limit: int, keys: list[str] | None) -> list[dict]:
+        """Items whose indexed text contains `term` word for word: Ibid.'s own index, which holds whole books (Zotero's
+        word index stops at its character limit and skips files it never indexed). Each with how many passages
+        contain it and the pages of the first few. Case: as typed, and with a capital or in lower case."""
+        if keys is not None and not keys:
+            return []
+        coll = self._semantic().chroma_client.collection
+        variants = list(dict.fromkeys([term, term.lower(), term[:1].upper() + term[1:]]))
+        where = {"item_key": {"$in": list(keys)}} if keys is not None else None
+        found: dict[str, dict] = {}
+        for v in variants:
+            r = coll.get(where_document={"$contains": v}, where=where, include=["metadatas", "documents"], limit=400)
+            for meta, doc in zip(r.get("metadatas") or [], r.get("documents") or []):
+                meta = meta or {}
+                k = meta.get("item_key")
+                if not k:
+                    continue
+                f = found.setdefault(k, {"key": k, "passages": 0, "pages": [], "snippet": ""})
+                f["passages"] += 1
+                if meta.get("page") is not None and meta["page"] not in f["pages"] and len(f["pages"]) < 8:
+                    f["pages"].append(meta["page"])
+                if not f["snippet"] and doc:
+                    i = doc.find(v)
+                    f["snippet"] = doc[max(0, i - 160): i + 200].replace("\n", " ")
+        hits = sorted(found.values(), key=lambda f: -f["passages"])[:limit]
+        try:
+            meta = self.items_meta([h["key"] for h in hits])
+        except LibraryError:
+            meta = {}
+        return [{**h, **meta.get(h["key"], {"title": "", "authors": "", "year": ""})} for h in hits]
+
     def exact(self, term: str, limit: int, keys: list[str] | None) -> list[dict]:
         items = self._cli_json("search", term, "--qmode", "everything", "--limit", "100000",
                                "--detail", "summary").get("items", [])

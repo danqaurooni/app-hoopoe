@@ -263,8 +263,10 @@ class ResearchRun:
         limit = max(1, min(int(args.get("limit", 8) or 8), 20))
         try:
             hits = await asyncio.to_thread(self.library.semantic, q, limit, self.scope_keys)
-        except LibraryError as e:
-            return self._err(f"Library search failed: {e}")
+        except Exception as e:   # kept in the run's log, so a failure can be traced afterwards
+            self._note("search", query=q, error=f"{type(e).__name__}: {e}"[:500])
+            return self._err(f"The search by meaning failed ({type(e).__name__}: {str(e)[:300]}). Tell the researcher it "
+                             "failed and why; don't conclude that the library lacks what you were looking for.")
         self._note("search", query=q, results=len(hits))
         outside = await self._outside_semantic(q) if self.scope_keys is not None and not getattr(self, "_mine", False) else ""
         if not hits:
@@ -301,28 +303,46 @@ class ResearchRun:
         return self.OUTSIDE_NOTE.format(rows="\n".join(rows[:6])) if rows else ""
 
     async def search_exact(self, args: dict) -> dict:
+        """Word for word: first Ibid.'s index (whole books, with pages), then Zotero's own word index (which also
+        matches titles, notes and abstracts)."""
         if self.searches >= self.search_budget:
             return self._err("Search budget for this depth is used up. Answer from what you have.")
         self.searches += 1
         term = str(args.get("term", "")).strip()
         limit = max(1, min(int(args.get("limit", 15) or 15), 50))
+        index_hits, zotero_hits, failed = [], [], []
         try:
-            hits = await asyncio.to_thread(self.library.exact, term, limit, self.scope_keys)
+            index_hits = await asyncio.to_thread(self.library.exact_in_index, term, limit, self.scope_keys)
+        except Exception as e:
+            failed.append(f"Ibid.'s index: {e}")
+        try:
+            zotero_hits = await asyncio.to_thread(self.library.exact, term, limit, self.scope_keys)
         except LibraryError as e:
-            return self._err(f"Exact search failed: {e}")
-        self._note("exact", term=term, results=len(hits))
+            failed.append(f"Zotero's word index: {e}")
+        self._note("exact", term=term, results=len(index_hits) + len(zotero_hits), index=len(index_hits),
+                   **({"error": "; ".join(failed)} if failed else {}))
         outside = ""
         if self.scope_keys is not None:
             try:
-                every = await asyncio.to_thread(self.library.exact, term, 40, None)
+                every = await asyncio.to_thread(self.library.exact_in_index, term, 40, None)
                 rows = [f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" for h in every if not self.in_scope(h["key"])]
                 outside = self.OUTSIDE_NOTE.format(rows="\n".join(rows[:8])) if rows else ""
-            except LibraryError:
+            except Exception:
                 pass
-        if not hits:
-            return self._text("No items in scope contain this term (Zotero's own full-text index)." + outside)
-        lines = [f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" for h in hits]
-        return self._text("Items containing the term (use find_in_item for pages and context):\n" + "\n".join(lines) + outside)
+        seen, lines = set(), []
+        for h in index_hits:
+            seen.add(h["key"])
+            self._source(h["key"], h["pages"][0] if h["pages"] else None, h["snippet"] or None, h)
+            pages = ", ".join(str(p) for p in h["pages"])
+            lines.append(f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']} — {h['passages']} passage(s)"
+                         + (f", pp. {pages}" if pages else "") + (f"\n    …{h['snippet']}…" if h["snippet"] else ""))
+        for h in zotero_hits:
+            if h["key"] not in seen:
+                lines.append(f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']} — in Zotero's word index (metadata, notes or text)")
+        problem = ("\n\nSEARCH PROBLEM (tell the researcher; don't conclude the library lacks it): " + "; ".join(failed)) if failed else ""
+        if not lines:
+            return self._text("No items in scope contain this term." + problem + outside)
+        return self._text("Items containing the term (use find_in_item or read_pages for more):\n" + "\n".join(lines) + problem + outside)
 
     async def find_in_item(self, args: dict) -> dict:
         key, term = str(args.get("item_key", "")), str(args.get("term", ""))
@@ -423,8 +443,9 @@ class ResearchRun:
 TOOL_SPECS = [
     ("search_library", "Search the library by meaning. Returns passages with item key, author, year, title and page. "
      "Restricted to the current scope. Optional 'limit' (1-20, default 8).", {"query": str}),
-    ("search_exact", "Find items in scope that contain an exact word, name or phrase (Zotero's full-text index). "
-     "Optional 'limit' (default 15). Follow up with find_in_item for pages.", {"term": str}),
+    ("search_exact", "Find items in scope that contain an exact word, name or phrase: Ibid.'s index of whole texts (with "
+     "pages and a snippet), then Zotero's word index. Optional 'limit' (default 15). Follow up with find_in_item or "
+     "read_pages.", {"term": str}),
     ("find_in_item", "Locate a word or phrase inside one item: ranked pages with snippets.", {"item_key": str, "term": str}),
     ("read_pages", "Read pages of one item's PDF (at most 5 pages per call). 'end_page' optional.",
      {"item_key": str, "start_page": int}),
