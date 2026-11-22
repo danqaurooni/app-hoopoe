@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.10, 2026-11-22.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.11, 2026-11-22.)
 
 ## To do
 
@@ -40,7 +40,8 @@ What's still open, newest state on top of each section. Updated with every chang
 27. Folders renamed (0.19.8): Research Companion → Ibid (conversations in iCloud, the cache), ~/.config/corpus-query → ~/.config/ibid/index, ~/.local/share/corpus-query → ~/.local/share/ibid/index, the index log → ~/Library/Logs/Ibid/index.log; moved on the first start (server or `ibid`), old places left as links, settings repointed, iCloud's empty Ibid folder merged. Snapshots now ibid-index-….ibidsnap (.cqsnap still imported). Token header X-Ibid-Token (X-RC-Token still accepted). On the researcher's Mac settings.json still named the Research Companion folders. Not yet run on a Mac.
 28. The question box belongs to each conversation (0.19.9): unsent text is kept per conversation (and for the new one), on this Mac, after quitting too; switching shows that conversation's own. Not seen on a Mac.
 29. The Copy · Quote · ELI pop-up over a selection closes when its window loses the keyboard (Settings, a palette, a preview, another window), when Ibid. isn't active, and when the page changes (0.19.10). Not seen on a Mac.
-30. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+30. Reranking fixed (0.19.11): searches by meaning were failing whenever reranking was on: sentence-transformers 5+ wraps pairs in Qwen's chat template and refuses it ("cannot carry a 'query'/'document' pair", found in the Damasio conversation's log, Nov 22). Qwen rerankers now run straight through transformers with Qwen's prompt; any reranking error leaves the results in the index's order instead of failing the search. Not yet run with the real model.
+31. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -57,6 +58,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-31. Pinned projects are kept on this Mac only (pinned conversations sync).
-32. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-33. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+32. Pinned projects are kept on this Mac only (pinned conversations sync).
+33. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+34. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

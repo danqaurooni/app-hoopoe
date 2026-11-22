@@ -40,6 +40,37 @@ class RerankError(Exception):
     pass
 
 
+class _QwenScorer:
+    """Qwen3-Reranker in its sequence-classification form (one logit: yes minus no), given Qwen's prompt directly.
+    The passage is what gets cut when the input is too long, never the prompt around it."""
+
+    def __init__(self, path: str, device: str, kwargs: dict):
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+        self.tok = AutoTokenizer.from_pretrained(path, padding_side="left")
+        self.model = AutoModelForSequenceClassification.from_pretrained(path, **kwargs).to(device).eval()
+        if self.model.config.pad_token_id is None:
+            self.model.config.pad_token_id = self.tok.pad_token_id if self.tok.pad_token_id is not None else self.tok.eos_token_id
+        self.device = device
+        self.head = self.tok.encode(_PREFIX, add_special_tokens=False)
+        self.tail = self.tok.encode(_SUFFIX, add_special_tokens=False)
+
+    def score(self, question: str, passages: list[str], batch: int = 8) -> list[float]:
+        import torch
+        room = MAX_TOKENS - len(self.head) - len(self.tail)
+        out: list[float] = []
+        for i in range(0, len(passages), batch):
+            ids = []
+            for p in passages[i:i + batch]:
+                body = self.tok.encode(f"<Instruct>: {INSTRUCTION}\n<Query>: {question}\n<Document>: {p}",
+                                       add_special_tokens=False)[:room]
+                ids.append(self.head + body + self.tail)
+            enc = self.tok.pad({"input_ids": ids}, padding=True, return_tensors="pt").to(self.device)
+            with torch.no_grad():
+                logits = self.model(**enc).logits
+            out += torch.sigmoid(logits[:, 0].float()).tolist()
+        return out
+
+
 class Reranker:
     def __init__(self, model_name=lambda: DEFAULT_MODEL):
         self.model_name = model_name   # read at each load: the setting can change
@@ -90,10 +121,16 @@ class Reranker:
             device = "mps" if torch.backends.mps.is_available() else "cuda" if torch.cuda.is_available() else "cpu"
             kwargs = {"torch_dtype": torch.float16} if device != "cpu" else {}
             try:
-                try:
-                    model = CrossEncoder(path, device=device, max_length=MAX_TOKENS, model_kwargs=kwargs)
-                except TypeError:   # an older sentence-transformers without model_kwargs
-                    model = CrossEncoder(path, device=device, max_length=MAX_TOKENS)
+                if qwen:
+                    # Straight through transformers, with the prompt Qwen trained it on. (sentence-transformers 5
+                    # and later wrap pairs in the model's chat template, which Qwen's doesn't take: "cannot carry a
+                    # 'query'/'document' pair".)
+                    model = _QwenScorer(path, device, kwargs)
+                else:
+                    try:
+                        model = CrossEncoder(path, device=device, max_length=MAX_TOKENS, model_kwargs=kwargs)
+                    except TypeError:   # an older sentence-transformers without model_kwargs
+                        model = CrossEncoder(path, device=device, max_length=MAX_TOKENS)
             except Exception as e:  # not on Hugging Face, no network for the first download, not enough memory…
                 self.state, self.error = "failed", f"couldn't load {name}: {type(e).__name__}: {e}"[:400]
                 raise RerankError(self.error)
@@ -106,13 +143,14 @@ class Reranker:
             return []
         model = self._load()
         self._last = time.time()
-        if self._qwen:
-            query = f"{_PREFIX}<Instruct>: {INSTRUCTION}\n<Query>: {question}\n"
-            pairs = [[query, f"<Document>: {p}{_SUFFIX}"] for p in passages]
-        else:
-            pairs = [[question, p] for p in passages]
-        with self._lock:
-            scores = model.predict(pairs, batch_size=8, show_progress_bar=False)
+        try:
+            with self._lock:
+                if self._qwen:
+                    scores = model.score(question, passages)
+                else:
+                    scores = model.predict([[question, p] for p in passages], batch_size=8, show_progress_bar=False)
+        except Exception as e:   # a reranking problem never fails the search: it goes on in the index's order
+            raise RerankError(f"reranking failed: {type(e).__name__}: {e}"[:400])
         self._last = time.time()
         return [float(s) for s in scores]
 

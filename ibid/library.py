@@ -528,8 +528,8 @@ class Library:
                 for o, sc in zip(out, scores):
                     o["rerank"] = round(sc, 3)
                 out.sort(key=lambda o: o["rerank"], reverse=True)
-            except RerankError as e:
-                self.on_rerank_error(str(e))
+            except Exception as e:   # never fails the search: it stays in the index's order
+                self.on_rerank_error(str(e) if isinstance(e, RerankError) else f"reranking failed: {type(e).__name__}: {e}"[:400])
         return out[:limit]
 
     def exact_in_index(self, term: str, limit: int, keys: list[str] | None) -> list[dict]:
