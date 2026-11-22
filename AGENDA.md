@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.9, 2026-11-22.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.10, 2026-11-22.)
 
 ## To do
 
@@ -39,7 +39,8 @@ What's still open, newest state on top of each section. Updated with every chang
 26. Word search over Ibid.'s own index (0.19.7): search_exact now looks in the index's whole texts first (with pages and a snippet), then Zotero's word index; a failed search by meaning is kept in the run's log with its reason, and the answer says it failed instead of "not in your library". Found from the Hjelmslev conversation (Nov 22): scope was the whole library; its one search by meaning failed (reason not recorded), and Zotero's word index found "Hjelmslev" only in the Prolegomena's metadata, though the index has A Thousand Plateaus (1,403 passages). Bare item keys in answers link the words naming the source ("O'Hara 2019", a title), else a small ↗, instead of "(source)".
 27. Folders renamed (0.19.8): Research Companion → Ibid (conversations in iCloud, the cache), ~/.config/corpus-query → ~/.config/ibid/index, ~/.local/share/corpus-query → ~/.local/share/ibid/index, the index log → ~/Library/Logs/Ibid/index.log; moved on the first start (server or `ibid`), old places left as links, settings repointed, iCloud's empty Ibid folder merged. Snapshots now ibid-index-….ibidsnap (.cqsnap still imported). Token header X-Ibid-Token (X-RC-Token still accepted). On the researcher's Mac settings.json still named the Research Companion folders. Not yet run on a Mac.
 28. The question box belongs to each conversation (0.19.9): unsent text is kept per conversation (and for the new one), on this Mac, after quitting too; switching shows that conversation's own. Not seen on a Mac.
-29. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+29. The Copy · Quote · ELI pop-up over a selection closes when its window loses the keyboard (Settings, a palette, a preview, another window), when Ibid. isn't active, and when the page changes (0.19.10). Not seen on a Mac.
+30. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -56,6 +57,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-30. Pinned projects are kept on this Mac only (pinned conversations sync).
-31. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-32. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+31. Pinned projects are kept on this Mac only (pinned conversations sync).
+32. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+33. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

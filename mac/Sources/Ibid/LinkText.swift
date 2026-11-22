@@ -242,6 +242,7 @@ final class TranscriptTextView: NSTextView {
         }
         pop.show(relativeTo: rect, of: tv, preferredEdge: .maxY)
         popover = pop
+        watch(tv.window)
         // the selection keeps the keyboard
         DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
     }
@@ -273,7 +274,35 @@ final class TranscriptTextView: NSTextView {
         return true
     }
 
-    func close() { popover?.close(); popover = nil; state.highlighted = nil }
+    func close() {
+        popover?.close(); popover = nil; state.highlighted = nil
+        for o in watchers { NotificationCenter.default.removeObserver(o) }
+        watchers = []
+    }
+
+    /// The pop-up belongs to the selection in front of you: it goes when its window stops being the one you're in
+    /// (Settings, a palette or a preview opens over it, or another window is chosen), when Ibid. isn't the active
+    /// app, and when the page under it changes.
+    private var watchers: [NSObjectProtocol] = []
+    private func watch(_ w: NSWindow?) {
+        let nc = NotificationCenter.default
+        let go: @Sendable (Notification) -> Void = { _ in MainActor.assumeIsolated { SelectionMenu.shared.close() } }
+        // A window losing the keyboard: closed unless the keyboard went to the pop-up itself or came straight back.
+        let resigned: @Sendable (Notification) -> Void = { _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    let m = SelectionMenu.shared, k = NSApp.keyWindow
+                    if k != nil, k === w || k === m.popover?.contentViewController?.view.window { return }
+                    m.close()
+                }
+            }
+        }
+        if let w {
+            watchers.append(nc.addObserver(forName: NSWindow.didResignKeyNotification, object: w, queue: .main, using: resigned))
+            watchers.append(nc.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main, using: go))
+        }
+        watchers.append(nc.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: go))
+    }
 }
 
 private struct SelectionActions: View {

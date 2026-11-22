@@ -484,6 +484,7 @@ final class AppModel {
         if id.hasPrefix("project:") { go(.project(String(id.dropFirst(8)))); return }
         guard let c = conversations.first(where: { $0.id == id }) else { return }
         if record { remember(.conversation(id)) }
+        SelectionMenu.shared.close()   // the pop-up over a selection belongs to the conversation being left
         currentID = id
         loadDraft()
         env = c.context
@@ -503,6 +504,7 @@ final class AppModel {
 
     func newConversation(record: Bool = true) {
         if record { remember(.conversation(nil)) }
+        SelectionMenu.shared.close()
         currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []
         loadDraft()
         Transcript.shared.forget()
@@ -562,7 +564,7 @@ final class AppModel {
     // MARK: - pages and windows
 
     /// Voices, Contexts, a voice, a context: in the middle pane.
-    func go(_ s: Screen) { remember(.page(s)); screen = s }
+    func go(_ s: Screen) { SelectionMenu.shared.close(); remember(.page(s)); screen = s }
     /// What the sidebar shows as chosen: the conversation on screen.
     var sidebarSelection: String? {
         if case .project(let w) = screen { return "project:" + w }
@@ -681,10 +683,12 @@ final class AppModel {
     }
     func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
     func showSettings(_ tab: String = "appearance") {   // Snapshots is a tab of Index
+        SelectionMenu.shared.close()
         let t = tab == "snapshot" ? "index" : tab
         if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
     }
     func showFeedback(new: Bool) {
+        SelectionMenu.shared.close()
         feedbackPage = new ? "feedback&new=\(UUID().uuidString.prefix(6))" : "feedback"
     }
     var isVoicePage: Bool { if case .web(let e) = screen { return e.hasPrefix("voice&id=") || e == "newvoice" }; return false }
