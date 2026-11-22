@@ -169,7 +169,7 @@ async def ask(settings: Settings, context: str, question: str, depth: str, langu
     return 0
 
 
-REPO = "danqaurooni/ibid"
+REPO = "danqaurooni/app-ibid"
 SRC = Path.home() / ".local" / "share" / "ibid" / "src"
 
 

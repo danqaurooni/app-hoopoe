@@ -20,7 +20,7 @@ Two parts, installed together:
 ibid update
 ```
 
-fetches the newest Ibid. from GitHub (`danqaurooni/ibid`), reinstalls the server and replaces the app in /Applications. `--server-only` and `--app-only` do one half. It needs GitHub's `gh`, signed in once: `brew install gh && gh auth login`.
+fetches the newest Ibid. from GitHub (`danqaurooni/app-ibid`), reinstalls the server and replaces the app in /Applications. `--server-only` and `--app-only` do one half. It needs GitHub's `gh`, signed in once: `brew install gh && gh auth login`.
 
 The first time on a Mac: clone the repository, then `bash install.sh` and `ibid update --app-only`.
 
