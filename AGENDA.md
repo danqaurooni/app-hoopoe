@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.7, 2026-11-22.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.8, 2026-11-22.)
 
 ## To do
 
@@ -8,7 +8,8 @@ What's still open, newest state on top of each section. Updated with every chang
 2. **Absorb the old index tool fully.** `ibid index|snapshot|notes|search|scope|tags` work, but run the bundled bash script (`ibid/bin/corpus-query`). Still to do:
    - port it into Ibid.'s Python;
    - (the old scheduled job `com.<user>.corpus-query` is now replaced by Ibid.'s own Repeat check);
-   - the agent skill file it writes still tells agents to run `corpus-query`.
+   - the agent skill file it writes still tells agents to run `corpus-query`;
+   - the tool itself is still named corpus-query (`ibid/bin/corpus-query`, `~/.local/bin/corpus-query`), until it is ported.
 
 ## Built, not yet seen on a Mac
 
@@ -36,7 +37,8 @@ What's still open, newest state on top of each section. Updated with every chang
 24. Markdown in the question box (0.19.5): Format menu, ⌘B bold, ⌘I italic, ⌘E code, ⇧⌘X strikethrough, ⌘K link (changeable in Hotkeys); pressed again on wrapped text, the marks come off; ⌘Z undoes. Questions' bubbles show the formatting. The box itself shows the marks, not the styling. Not seen on a Mac.
 25. Out-of-context matches named (0.19.6): when a conversation is limited to its context, searches also name (not read) matching items outside it, and Ibid. says they're in the library but outside the context instead of "add it to your library". Sources named only by key get their author, year and title (no more "—" in Sources). (That conversation turned out to use the whole library: see 26.)
 26. Word search over Ibid.'s own index (0.19.7): search_exact now looks in the index's whole texts first (with pages and a snippet), then Zotero's word index; a failed search by meaning is kept in the run's log with its reason, and the answer says it failed instead of "not in your library". Found from the Hjelmslev conversation (Nov 22): scope was the whole library; its one search by meaning failed (reason not recorded), and Zotero's word index found "Hjelmslev" only in the Prolegomena's metadata, though the index has A Thousand Plateaus (1,403 passages). Bare item keys in answers link the words naming the source ("O'Hara 2019", a title), else a small ↗, instead of "(source)".
-27. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+27. Folders renamed (0.19.8): Research Companion → Ibid (conversations in iCloud, the cache), ~/.config/corpus-query → ~/.config/ibid/index, ~/.local/share/corpus-query → ~/.local/share/ibid/index, the index log → ~/Library/Logs/Ibid/index.log; moved on the first start (server or `ibid`), old places left as links, settings repointed, iCloud's empty Ibid folder merged. Snapshots now ibid-index-….ibidsnap (.cqsnap still imported). Token header X-Ibid-Token (X-RC-Token still accepted). On the researcher's Mac settings.json still named the Research Companion folders. Not yet run on a Mac.
+28. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -53,6 +55,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-28. Pinned projects are kept on this Mac only (pinned conversations sync).
-29. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-30. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+29. Pinned projects are kept on this Mac only (pinned conversations sync).
+30. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+31. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

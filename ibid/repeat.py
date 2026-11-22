@@ -288,7 +288,7 @@ def start_via_server() -> str | None:
     try:
         s = json.loads(info.read_text())
         req = urllib.request.Request(f"http://127.0.0.1:{s['port']}/api/maintenance/update", method="POST",
-                                     headers={"x-rc-token": s["token"], "content-type": "application/json"}, data=b"{}")
+                                     headers={"x-ibid-token": s["token"], "content-type": "application/json"}, data=b"{}")
         with urllib.request.urlopen(req, timeout=10):
             return "started through Ibid.'s server"
     except Exception:

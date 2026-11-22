@@ -35,6 +35,21 @@ ibid update
 
 fetches the newest Ibid. from GitHub, reinstalls the server and replaces the app in /Applications, then opens it again. `--server-only` and `--app-only` do one half. Ibid. also checks for new versions by itself (Settings → Updates).
 
+## Where Ibid. keeps things
+
+| | |
+|---|---|
+| Settings | `~/.config/ibid/settings.json` |
+| Conversations (synced) | `~/Library/Mobile Documents/com~apple~CloudDocs/Ibid` |
+| Conversations (this Mac's cache) | `~/Library/Application Support/Ibid` |
+| Index settings, notes index | `~/.config/ibid/index` |
+| Index read copy | `~/.local/share/ibid/index/read-index` |
+| Logs | `~/Library/Logs/Ibid/index.log`, `~/Library/Logs/Ibid-server.log` |
+| The index itself | `~/.config/zotero-mcp` (zotero-mcp's) |
+| Snapshot files | `ibid-index-<version>.ibidsnap`, in the folder you export to |
+
+Folders with the old names (Research Companion, corpus-query) move here by themselves the first time 0.19.8 or later starts; the old places are left as links.
+
 ## Releases
 
 Each push that changes the Mac app makes GitHub build it and publish a release, `v<version>`, on the repository's Releases page, with:

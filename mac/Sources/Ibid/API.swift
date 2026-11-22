@@ -10,7 +10,7 @@ struct API: Sendable {
     func request(_ path: String, method: String = "GET", body: Any? = nil) -> URLRequest {
         var req = URLRequest(url: url(path))
         req.httpMethod = method
-        req.setValue(token, forHTTPHeaderField: "X-RC-Token")
+        req.setValue(token, forHTTPHeaderField: "X-Ibid-Token")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 120
         if let body { req.httpBody = try? JSONSerialization.data(withJSONObject: body) }

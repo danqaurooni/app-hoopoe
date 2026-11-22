@@ -22,6 +22,11 @@ from .library import Library, LibraryError
 
 DEPTHS = ("fast", "standard", "deep")
 LANGUAGES = ("simple", "standard", "technical")
+def _fake() -> bool:
+    """The test engine (no Claude usage): IBID_FAKE_ENGINE=1 (RC_FAKE_ENGINE before 0.19.8)."""
+    return "1" in (os.environ.get("IBID_FAKE_ENGINE"), os.environ.get("RC_FAKE_ENGINE"))
+
+
 SCOPES = ("workspace", "library", "web")   # "workspace": only the items of the conversation's contexts and Zotero tags
 LENGTHS = ("sentence", "paragraph", "multi")
 # The model and effort menu, as in Claude Desktop. "" is Claude Code's own default.
@@ -536,7 +541,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
         yield {"type": "status", "text": "The index is being updated and there's no read copy yet; searches may be slow "
                                          "or fail until it finishes."}
 
-    if os.environ.get("RC_FAKE_ENGINE") == "1":
+    if _fake():
         async for ev in _fake_engine(run, question):
             yield ev
         return
@@ -630,7 +635,7 @@ def fallback_title(question: str) -> str:
 
 async def make_title(settings, messages: list[dict]) -> str:
     """Topic of the whole conversation in at most three words (re-done after each answer)."""
-    if os.environ.get("RC_FAKE_ENGINE") == "1" or not settings["auto_titles"]:
+    if _fake() or not settings["auto_titles"]:
         first = next((m["content"] for m in messages if m["role"] == "user"), "")
         return fallback_title(first)
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
@@ -652,7 +657,7 @@ async def draft_profile(settings, library: Library, voice: dict, previous: str =
     """A profile of a voice, written from its own works (the researcher then edits it).
     Returns (text, whether the searches ran out, searches used). With `previous`, it goes on from that draft."""
     name, items = voice["name"], voice.get("manifest", {})
-    if os.environ.get("RC_FAKE_ENGINE") == "1":
+    if _fake():
         return (f"# {name}\n\n(Test engine: a template, not drawn from the texts.)\n\n## Concepts\n- …\n\n"
                 "## Style\n- …\n\n## Moves\n- …\n\n## Periods\n- …\n\n## Speaking rules\n- …\n"), not previous, 3
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
@@ -689,7 +694,7 @@ Works:
 
 
 async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
-    """Deterministic stand-in for tests and UI checks (RC_FAKE_ENGINE=1): no Claude usage."""
+    """Deterministic stand-in for tests and UI checks (IBID_FAKE_ENGINE=1): no Claude usage."""
     started = time.time()
     res = await run.search_library({"query": question, "limit": 3})
     while not run.events.empty():
@@ -796,7 +801,7 @@ def _explain_problem(p: str) -> str:
 async def explain_stream(settings, passage: str, around: str = "", skill: str = "", age: int = 15) -> AsyncIterator[str]:
     """ELI: an explanation of a passage for a reader of `age`, yielded piece by piece as it is written. `skill`
     overrides the built-in instructions (the researcher's own skill called ELI15 or ELI5, if there is one)."""
-    if os.environ.get("RC_FAKE_ENGINE") == "1":
+    if _fake():
         for w in (f"(Test engine, ELI{age}) Put simply: " + passage[:200]).split(" "):
             yield w + " "
             await asyncio.sleep(0.02)
@@ -815,7 +820,7 @@ SCRATCHPAD = ("You keep the researcher's scratch pad for one conversation. They 
 
 async def scratchpad_stream(settings, instruction: str, transcript: list[dict], pad: str = "") -> AsyncIterator[str]:
     """What to append to a conversation's scratch pad, following the researcher's /scratchpad instruction."""
-    if os.environ.get("RC_FAKE_ENGINE") == "1":
+    if _fake():
         for w in f"- (Test engine) {instruction[:80]}\n- second item\n".split(" "):
             yield w + " "
             await asyncio.sleep(0.02)

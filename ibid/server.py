@@ -33,7 +33,7 @@ from .memory import PROVENANCES, brief, infer_controls
 from . import vault
 from .records import DEVICE, Store
 from . import models as model_lists
-from . import repeat, updates, zotero_tags
+from . import paths, repeat, updates, zotero_tags
 from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, Reranker
 from .words import count
 
@@ -206,7 +206,13 @@ def slugify(name: str) -> str:
 
 
 def create_app(settings: Settings | None = None, token: str | None = None) -> FastAPI:
-    settings = settings or Settings()
+    # Folders still named Research Companion or corpus-query move to Ibid.'s names first (paths.py), before
+    # anything opens them; the settings are read again if they changed.
+    try:
+        moved, move_error = paths.migrate(), ""
+    except Exception as e:
+        moved, move_error = [], f"{type(e).__name__}: {e}"
+    settings = Settings() if (settings is None or moved) else settings
     store = Store(settings["data_dir"], settings["sync_dir"])
     library = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
     library.reranker = Reranker(lambda: settings.get("rerank_model") or RERANK_DEFAULT)
@@ -237,10 +243,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     app = FastAPI(title="Ibid.", docs_url=None, redoc_url=None)
     app.state.token, app.state.store, app.state.library, app.state.settings = token, store, library, settings
     log("server.start", f"Ibid. {__version__} started on {DEVICE}", version=__version__, device=DEVICE)
+    for line in moved:
+        log("folders.moved", line)
+    if move_error:
+        log("folders.moved", f"Couldn't move folders with old names: {move_error}", "warn")
 
     @app.middleware("http")
     async def check_token(request: Request, call_next):
-        if request.url.path.startswith("/api/") and request.headers.get("x-rc-token") != token:
+        if request.url.path.startswith("/api/") and (request.headers.get("x-ibid-token") or request.headers.get("x-rc-token")) != token:
             return JSONResponse({"detail": "Missing or wrong key. Quit Ibid. and open it again."}, status_code=401)
         t0 = time.time()
         try:
@@ -282,7 +292,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "job": maint.summary(),
                 "rerank": {"on": bool(settings.get("rerank")), "state": library.reranker.state, "error": library.reranker.error,
                            "model": settings.get("rerank_model") or RERANK_DEFAULT, "ready": library.reranker.ready()},
-                "engine": "test" if os.environ.get("RC_FAKE_ENGINE") == "1" else (settings.claude_cli or "claude not found")}
+                "engine": "test" if "1" in (os.environ.get("IBID_FAKE_ENGINE"), os.environ.get("RC_FAKE_ENGINE")) else (settings.claude_cli or "claude not found")}
 
     # ---------- Zotero tags and contexts (stored as "workspaces", their name before 0.9) ----------
 
@@ -965,7 +975,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def vaults_list():
         chosen = settings.get("vaults")
         if chosen is None:   # before several vaults could be indexed: the one chosen, if its notes were indexed
-            conf = Path.home() / ".config" / "corpus-query" / "index.conf"
+            conf = paths.index_conf_dir() / "index.conf"
             on = conf.exists() and (await asyncio.to_thread(_read_shell_conf, conf, ["NOTES_ENABLED"])).get("NOTES_ENABLED") == "yes"
             chosen = [settings.get("vault_name")] if on and settings.get("vault_name") else []
         base = {"cli": bool(vault.cli()), "chosen": chosen, "selected": settings.get("vault_name") or ""}
@@ -985,19 +995,19 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if names is None:
             names = [str(body.get("name", "")).strip()] if str(body.get("name", "")).strip() else []
         names = [str(n).strip() for n in names if str(n).strip()]
-        paths = []
+        folders = []
         for n in names:
             where = await asyncio.to_thread(vault.path, n)
             if not where:
                 raise HTTPException(400, f"Obsidian didn't say where the vault “{n}” is. Is Obsidian running?")
             if "|" in where:
                 raise HTTPException(400, f"The vault “{n}” is in a folder whose name has a “|”, which the notes index can't take.")
-            paths.append(where)
+            folders.append(where)
         settings.save(vaults=names, vault_name=names[0] if names else "")
         try:
-            if paths:
-                await set_index_setting(IndexSetting(key="VAULT_DIR", value="|".join(paths)))
-            await set_index_setting(IndexSetting(key="NOTES_ENABLED", value="yes" if paths else "no"))
+            if folders:
+                await set_index_setting(IndexSetting(key="VAULT_DIR", value="|".join(folders)))
+            await set_index_setting(IndexSetting(key="NOTES_ENABLED", value="yes" if folders else "no"))
         except HTTPException as e:
             log("vault.select", f"The notes index couldn't be pointed at the vaults: {e.detail}", level="warn")
             raise
@@ -1284,13 +1294,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.post("/api/snapshot/inspect")
     async def snapshot_inspect(body: PathIn):
         if not Path(body.path).expanduser().is_file():
-            raise HTTPException(400, "Choose a snapshot file (.cqsnap).")
+            raise HTTPException(400, "Choose a snapshot file (.ibidsnap, or .cqsnap from before 0.19.8).")
         return await asyncio.to_thread(maint.inspect, str(Path(body.path).expanduser()))
 
     @app.post("/api/snapshot/import")
     async def snapshot_import(body: PathIn):
         if not Path(body.path).expanduser().is_file():
-            raise HTTPException(400, "Choose a snapshot file (.cqsnap).")
+            raise HTTPException(400, "Choose a snapshot file (.ibidsnap, or .cqsnap from before 0.19.8).")
         try:
             return maint.start_import(str(Path(body.path).expanduser()), body.force)
         except RuntimeError as e:
@@ -1486,7 +1496,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/index/settings")
     async def index_settings():
-        conf = Path.home() / ".config" / "corpus-query" / "index.conf"
+        conf = paths.index_conf_dir() / "index.conf"
         values = await asyncio.to_thread(_read_shell_conf, conf, [k for k in INDEX_KEYS if k not in IBID_INDEX_KEYS]) if conf.exists() else {}
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no"}
@@ -1504,7 +1514,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def _repeat_rule() -> dict:
         rule = settings.get("repeat")
         if rule is None:   # the index tool's old schedule, taken over once
-            conf = Path.home() / ".config" / "corpus-query" / "index.conf"
+            conf = paths.index_conf_dir() / "index.conf"
             old = await asyncio.to_thread(_read_shell_conf, conf, ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_MINUTE", "RUN_AT_LOGIN"]) if conf.exists() else {}
             rule = repeat.normalize(repeat.from_legacy(old))
             await _save_repeat(rule, f"Took over the index tool's schedule ({old.get('SCHEDULE', 'manual')}).")
@@ -1556,7 +1566,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def index_models(kind: str):
         """The models to choose from, looked up now: Ollama's (embedding) or Hugging Face's (reranking)."""
         if kind == "embed":
-            conf = Path.home() / ".config" / "corpus-query" / "index.conf"
+            conf = paths.index_conf_dir() / "index.conf"
             cur = (await asyncio.to_thread(_read_shell_conf, conf, ["EMBED_MODEL"])).get("EMBED_MODEL", "") if conf.exists() else ""
             return await asyncio.to_thread(model_lists.embedding_models, cur or "bge-m3")
         if kind == "rerank":

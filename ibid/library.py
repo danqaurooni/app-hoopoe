@@ -14,11 +14,15 @@ import subprocess
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from . import paths
 from typing import Iterable
 
-# corpus-query keeps a frozen copy of the index here after every successful update; searching
+# The index tool keeps a frozen copy of the index here after every successful update; searching
 # it means an update running on the live index never slows or blocks the app.
-READ_COPY = Path.home() / ".local/share/corpus-query/read-index/current"
+def read_copy_dir() -> Path:
+    """The read copy (looked up each time: Ibid. may have just moved it to its new folder)."""
+    return paths.read_root() / "current"
 
 
 class LibraryError(Exception):
@@ -297,13 +301,13 @@ class Library:
     # ---------- Obsidian notes (corpus-query's notes index) ----------
 
     def notes_dir(self) -> str | None:
-        for p in (READ_COPY / "notes_db", Path.home() / ".config/corpus-query/notes_db"):
+        for p in (read_copy_dir() / "notes_db", paths.index_conf_dir() / "notes_db"):
             if (p / "chroma.sqlite3").exists():
                 return os.path.realpath(p)
         return None
 
     def notes_info(self) -> dict | None:
-        meta = READ_COPY / "snapshot.json"
+        meta = read_copy_dir() / "snapshot.json"
         try:
             n = json.loads(meta.read_text()).get("notes") if meta.exists() else None
         except (OSError, json.JSONDecodeError):
@@ -465,7 +469,7 @@ class Library:
 
     def read_copy(self) -> str | None:
         """The read copy's chroma_db folder, or None (then the live index is used)."""
-        p = READ_COPY / "chroma_db"
+        p = read_copy_dir() / "chroma_db"
         return os.path.realpath(p) if p.exists() else None
 
     def _config_for(self, chroma_dir: str | None) -> str:

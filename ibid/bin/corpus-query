@@ -59,13 +59,16 @@ CQ_VERSION="2026.11.17"  # bundled with Ibid.; Ibid.'s installer keeps it up to 
 #   corpus-query agent subset NAME --refresh | --remove
 #   corpus-query agent subset --list | --tags-list
 #
-# Settings: ~/.config/corpus-query/index.conf and agent.conf
+# Settings: ~/.config/ibid/index/index.conf and agent.conf (before Ibid. 0.19.8: ~/.config/corpus-query)
 
 set -u
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 USER="${USER:-$(id -un)}"
-CONF_DIR="$HOME/.config/corpus-query"
+# Ibid.'s index folders (before Ibid. 0.19.8: ~/.config/corpus-query and ~/.local/share/corpus-query, which Ibid.
+# moves on its next start and leaves as links; until then the old ones are used).
+CONF_DIR="$HOME/.config/ibid/index"
+[ ! -d "$CONF_DIR" ] && [ -d "$HOME/.config/corpus-query" ] && CONF_DIR="$HOME/.config/corpus-query"
 INDEX_CONF="$CONF_DIR/index.conf"
 AGENT_CONF="$CONF_DIR/agent.conf"
 ZMCP_CONF="$HOME/.config/zotero-mcp/config.json"
@@ -247,7 +250,8 @@ load_conf() {
     STATE_DIR="$CONF_DIR/ocr"
     [ ! -d "$STATE_DIR" ] && [ -d "$HOME/.config/zotero-ocr" ] && STATE_DIR="$HOME/.config/zotero-ocr"   # earlier versions
   fi
-  : "${LOG_FILE:=$HOME/Library/Logs/corpus-query.log}"
+  : "${LOG_FILE:=$HOME/Library/Logs/Ibid/index.log}"
+  mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null
   : "${ROUTE:=skill}"
   : "${AGENT_DIR:=$(detect_vault)}"
   : "${SKILL_TARGET:=claude}"
@@ -579,7 +583,7 @@ import os, re, subprocess, sys, zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-CACHE = Path.home() / ".local" / "share" / "corpus-query" / "whole-text"
+CACHE = Path.home() / ".local" / "share" / "ibid" / "index" / "whole-text"   # (before Ibid. 0.19.8: ~/.local/share/corpus-query)
 PARTIAL = ("(f.totalChars > 0 AND f.indexedChars < f.totalChars) OR (f.totalPages > 0 AND f.indexedPages < f.totalPages)")
 
 
@@ -796,7 +800,7 @@ if cmd in ("list-failed", "reset-failed", "count-failed"):
 if cmd == "reset-partial":
     # Items with a file Zotero indexed only in part, re-read once (whole) and remembered, so not again and again.
     import subprocess
-    done_path = os.path.join(os.path.dirname(cfg_path).replace("zotero-mcp", "corpus-query"), "whole.done")
+    done_path = os.path.join(os.path.expanduser("~/.config/ibid/index"), "whole.done")   # (before 0.19.8: ~/.config/corpus-query)
     done = set(open(done_path).read().split()) if os.path.exists(done_path) else set()
     p = subprocess.run([sys.executable, sys.argv[3], "partial-keys"], capture_output=True, text=True)
     if p.returncode != 0:
@@ -1951,7 +1955,8 @@ notes_main() {
 
 ZMCP_DIR="$HOME/.config/zotero-mcp"
 SNAP_META="$ZMCP_DIR/snapshot.json"
-READ_ROOT="$HOME/.local/share/corpus-query/read-index"
+READ_ROOT="$HOME/.local/share/ibid/index/read-index"
+[ ! -d "$READ_ROOT" ] && [ -d "$HOME/.local/share/corpus-query/read-index" ] && READ_ROOT="$HOME/.local/share/corpus-query/read-index"
 
 snapshot_stamp() {  # give the index a new version after a successful update or rebuild
   local py stats
@@ -2058,7 +2063,7 @@ snapshot_export() {
   [ -d "$ZMCP_DIR/chroma_db" ] || { echo "No index found at $(pretty "$ZMCP_DIR/chroma_db")"; return 1; }
   [ -f "$SNAP_META" ] || { echo "Giving the index a version first..."; snapshot_stamp || return 1; }
   id=$(snap_field "$SNAP_META" id)
-  out="$dest/corpus-index-$id.cqsnap"
+  out="$dest/ibid-index-$id.ibidsnap"   # (before 0.19.8: corpus-index-….cqsnap, still imported)
   [ -e "$out" ] && { echo "$(pretty "$out") already exists (same version)."; cq_event export done "Already exported" "\"file\":\"$out\""; return 0; }
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/cq-snap.XXXXXX")
   cq_event export start "Checksumming the index"

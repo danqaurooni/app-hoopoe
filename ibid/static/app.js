@@ -77,7 +77,7 @@ try { new PerformanceObserver(l => l.getEntries().forEach(x => { if (x.duration 
    ===================================================================== */
 function activity(text, level = "info", kind = "notice") {
   clog("activity", {text, level}, level);
-  try { fetch("/api/activity", {method: "POST", headers: {"Content-Type": "application/json", "X-RC-Token": TOKEN || ""}, body: JSON.stringify({text, level, kind})}).catch(() => {}); } catch (e) {}
+  try { fetch("/api/activity", {method: "POST", headers: {"Content-Type": "application/json", "X-Ibid-Token": TOKEN || ""}, body: JSON.stringify({text, level, kind})}).catch(() => {}); } catch (e) {}
 }
 /* notice(text, {level: info|ok|warn|error, important, ms, busy, force}) */
 function notice(text, o = {}) {
@@ -148,7 +148,7 @@ async function api(path, opts = {}) {
   let lagN = null;
   const lagT = label ? setTimeout(() => { lagN = lagStart(label); }, 300) : null;
   let r;
-  try { r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "X-RC-Token": TOKEN || "", ...(opts.headers || {})}}); }
+  try { r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "X-Ibid-Token": TOKEN || "", ...(opts.headers || {})}}); }
   catch (e) { clearTimeout(lagT); if (lagN) lagEnd(lagN, t0); clog("api.fail", {path, msg: e.message}, "error"); throw new Error("Ibid.'s server isn't responding. Quit Ibid. and open it again."); }
   clearTimeout(lagT); if (lagN) lagEnd(lagN, t0);
   const ms = Math.round(performance.now() - t0);
@@ -1141,7 +1141,7 @@ function renderSnapInfo(s) {
 }
 /* Details… and History… open under the index card (a second click closes them). */
 function toggleIdx(id) { const el = $(id); el.hidden = !el.hidden; }
-/* the .cqsnap files in the folder Export… writes to, each with Show in Finder; and how the last attempt went */
+/* the snapshot files (.ibidsnap; .cqsnap before 0.19.8) in the folder Export… writes to, each with Show in Finder; and how the last attempt went */
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
   const reveal = p => `<button class="btn" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("folder", 13)}Show in Finder</button>`;
@@ -1162,7 +1162,7 @@ function renderSnapFiles(f) {
   }
   setHTML(box, html);
 }
-/* "ibid-20261116-163332-studio-mac.cqsnap" → "Index of Nov 16, 8:03 PM" */
+/* "ibid-index-20261116-163332-studio-mac.ibidsnap" → "Index of Nov 16, 8:03 PM" */
 function snapName(n) { const m = /(\d{8}-\d{6}[^.]*)/.exec(n); return m ? "Index of " + shortVer(m[1]) : n.replace(/\.partial$/, ""); }
 /* Finder, from the Mac app (a page can't open it itself) */
 function revealPath(p) { if (!tell("reveal:" + p)) notice(p, {level: "info", force: true}); }
@@ -1245,7 +1245,7 @@ async function openRunLog(id) {
   if (pre.dataset.id === id && pre.style.display !== "none") { pre.style.display = "none"; return; }
   pre.dataset.id = id; pre.style.display = ""; pre.textContent = "Reading the log…";
   try {
-    const r = await fetch(`/api/maintenance/log/${id}`, {headers: {"X-RC-Token": TOKEN || ""}});
+    const r = await fetch(`/api/maintenance/log/${id}`, {headers: {"X-Ibid-Token": TOKEN || ""}});
     pre.textContent = (await r.text()).replace(/corpus-query/g, "ibid") || "This run left no log.";
     pre.scrollIntoView({block: "nearest"});
   } catch (e) { pre.textContent = e.message; }
@@ -1292,7 +1292,7 @@ async function exportSnap() {
     } catch (e) { errN(e.message); }
 }
 async function importSnap() {
-  const file = await pickPath("file", "Snapshot file to import (full path to the .cqsnap file):"); if (!file) return;
+  const file = await pickPath("file", "Snapshot file to import (full path to the .ibidsnap file):"); if (!file) return;
   let info;
   try { info = await api("/api/snapshot/inspect", {method: "POST", body: JSON.stringify({path: file})}); } catch (e) { return errN(e.message); }
   if (info.error) return errN(info.error);

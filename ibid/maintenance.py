@@ -21,6 +21,7 @@ import uuid
 from collections import deque
 from pathlib import Path
 
+from . import paths
 from .words import count
 
 STAGES = [("sync", "Sync records"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
@@ -128,7 +129,7 @@ class Maintenance:
         files = []
         if folder and Path(folder).is_dir():
             for f in Path(folder).iterdir():
-                if f.name.endswith(".cqsnap") or f.name.endswith(".cqsnap.partial"):
+                if f.name.endswith((".ibidsnap", ".cqsnap", ".ibidsnap.partial", ".cqsnap.partial")):
                     st = f.stat()
                     files.append({"path": str(f), "name": f.name, "bytes": st.st_size, "modified": st.st_mtime,
                                   "partial": f.name.endswith(".partial")})
@@ -455,11 +456,11 @@ class Maintenance:
             self._set("export", "running", f"To {dest}")
             self._progress(0, "Measuring the index…")
             home = Path.home()
-            total = sum(_tree_size(p) for p in (home / ".config/zotero-mcp", home / ".config/corpus-query/notes_db"))
+            total = sum(_tree_size(p) for p in (home / ".config/zotero-mcp", paths.index_conf_dir() / "notes_db"))
             stop = threading.Event()
 
             def partial_size():
-                parts = list(Path(dest).glob("*.cqsnap.partial"))
+                parts = list(Path(dest).glob("*.ibidsnap.partial")) + list(Path(dest).glob("*.cqsnap.partial"))
                 return max((x.stat().st_size for x in parts), default=0)
             threading.Thread(target=self._watch_size, args=(partial_size, total, "Writing the snapshot", stop),
                              daemon=True).start()
@@ -511,7 +512,7 @@ def pick(kind: str) -> str | None:
     """Native macOS chooser via AppleScript. Returns a POSIX path, or None if cancelled."""
     start = f' default location (POSIX file "{OBSIDIAN_ICLOUD}")' if OBSIDIAN_ICLOUD.is_dir() else ""
     prompt = {"folder": 'choose folder with prompt "Export the index snapshot to:"',
-              "file": 'choose file with prompt "Choose an index snapshot (.cqsnap):"',
+              "file": 'choose file with prompt "Choose an index snapshot (.ibidsnap):"',
               "vault": f'choose folder with prompt "Choose your Obsidian vault (the folder that holds .obsidian):"{start}'}[kind]
     script = f'tell application (path to frontmost application as text) to POSIX path of ({prompt})'
     p = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)

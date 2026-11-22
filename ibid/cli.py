@@ -335,6 +335,12 @@ def repeat_check(settings: Settings) -> int:
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    try:   # folders with old names (Research Companion, corpus-query) → Ibid.'s (paths.py)
+        from .paths import migrate
+        for line in migrate():
+            print(line)
+    except Exception as e:
+        print(f"Couldn't move folders with old names: {e}")
     if argv and argv[0] in INDEX_COMMANDS:
         return index_tool(argv)
     ap = argparse.ArgumentParser(prog="ibid", epilog="The index:\n" + "\n".join(f"  ibid {k:<9} {v}" for k, v in INDEX_COMMANDS.items()),

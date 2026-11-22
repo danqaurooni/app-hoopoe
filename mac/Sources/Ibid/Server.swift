@@ -42,7 +42,7 @@ final class ServerManager {
     func alive(_ info: ServerInfo) async -> Bool {
         guard let url = URL(string: "http://127.0.0.1:\(info.port)/api/status") else { return false }
         var req = URLRequest(url: url)
-        req.setValue(info.token, forHTTPHeaderField: "X-RC-Token")
+        req.setValue(info.token, forHTTPHeaderField: "X-Ibid-Token")
         req.timeoutInterval = 4
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return (resp as? HTTPURLResponse)?.statusCode == 200
