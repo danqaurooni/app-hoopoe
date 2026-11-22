@@ -290,3 +290,5 @@ pre.log{height:220px;max-height:none}
 [hidden]{display:none !important}
 .idxcard>#job:empty,.idxcard>#jobsBox:empty{display:none}
 .retry{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12.5px}
+/* Long unbroken text (paths, URLs, error bodies) wraps instead of running off the side. */
+.act>span:last-child,.fbr span,.err,.note,.sdesc,code.path{overflow-wrap:anywhere;min-width:0}

@@ -61,17 +61,26 @@ struct Inspector: View {
     @ViewBuilder private var eli: some View {
         if let e = model.explanation {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
+                // One row when the sidebar is wide enough; else the ages go on a line of their own.
+                let title = HStack(spacing: 8) {
                     Text("ELI\(e.age)").font(.system(size: 13, weight: .semibold)).monospacedDigit()
                     if e.running { ProgressView().controlSize(.mini) }
-                    Spacer()
-                    Picker("Age", selection: Binding(get: { e.age }, set: { model.reExplain(age: $0) })) {
-                        ForEach(SelectionMenu.ages, id: \.self) { Text("\($0)").tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-                    .help("Explain it again for another age")
+                }
+                let ages = Picker("Age", selection: Binding(get: { e.age }, set: { model.reExplain(age: $0) })) {
+                    ForEach(SelectionMenu.ages, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+                .help("Explain it again for another age")
+                let buttons = HStack(spacing: 8) {
                     IconButton("doc.on.doc", help: "Copy the explanation") { copyText(e.text) }.disabled(e.text.isEmpty)
                     IconButton("xmark", help: "Close") { model.explanation = nil }
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { title; Spacer(minLength: 8); ages; buttons }
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) { title; Spacer(minLength: 8); buttons }
+                        ages
+                    }
                 }
                 Text(e.passage)
                     .font(.callout).italic().foregroundStyle(.secondary).lineLimit(4)

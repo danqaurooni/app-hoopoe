@@ -180,7 +180,7 @@ struct RootView: View {
         .tint(model.accent)
         .fontDesign(model.fontDesign)
         .font(.system(size: model.fontSize))
-        .background(WindowReader { model.measureTitleBar($0); ListHighlight.off(in: $0.contentView); NoticeWindow.shared.attach(to: $0, model: model) })
+        .background(WindowReader { model.measureTitleBar($0); ListHighlight.off(in: $0.contentView); NoticeWindow.shared.attach(to: $0, model: model); model.mainWindow = $0 })
         .onAppear {
             model.applyToApp()   // color mode and Dock icon, now that the application exists
             SelectionMenu.shared.model = model
@@ -259,6 +259,15 @@ struct MainView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("scopeWidth") private var sideWidth = 300.0   // (the key is from when this pane was called Scope)
     @Local private var dragStart: Double? = nil
+    @Local private var total: CGFloat = 0          // the middle and the right sidebar together
+    static let middleMin: CGFloat = 440            // the conversation never gets narrower than this
+    static let sideMin: CGFloat = 240, sideMax: CGFloat = 480
+
+    /// The right sidebar's width: as set, but never so wide that the middle drops under its minimum.
+    private var sideShown: CGFloat {
+        guard total > 0 else { return sideWidth }
+        return max(Self.sideMin, min(sideWidth, total - Self.middleMin - 1))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -266,7 +275,7 @@ struct MainView: View {
             Divider()
             HStack(spacing: 0) {
                 content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)
                 if model.showInspector {
                     Divider()
@@ -276,20 +285,29 @@ struct MainView: View {
                                 .pointerStyle(.columnResize)
                                 .gesture(DragGesture()
                                     .onChanged { g in
-                                        let start = dragStart ?? sideWidth
+                                        let start = dragStart ?? sideShown
                                         dragStart = start
-                                        sideWidth = min(480, max(240, start - g.translation.width))
+                                        let room = total > 0 ? total - Self.middleMin - 1 : Self.sideMax
+                                        sideWidth = min(Self.sideMax, room, max(Self.sideMin, start - g.translation.width))
                                     }
                                     .onEnded { _ in dragStart = nil })
                         }
                     Inspector()
-                        .frame(width: sideWidth)
+                        .frame(width: sideShown)
                         .transition(.move(edge: .trailing))
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { total = $0 }
         }
         .ignoresSafeArea(.container, edges: .top)
         .animation(.snappy(duration: 0.2), value: model.showInspector)
+        // Opening the right sidebar in a window too narrow for it and the conversation: the window widens, as a
+        // Mac app's inspector does, rather than squeezing the conversation.
+        .onChange(of: model.showInspector) { _, shown in
+            guard shown, total > 0 else { return }
+            let need = Self.middleMin + 1 + max(Self.sideMin, min(sideWidth, Self.sideMax)) - total
+            if need > 0 { model.widenWindow(by: need) }
+        }
     }
 
     @ViewBuilder private var content: some View {

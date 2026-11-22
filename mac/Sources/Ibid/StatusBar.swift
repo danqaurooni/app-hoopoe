@@ -13,14 +13,15 @@ struct StatusBar: View {
             } label: {
                 HStack(spacing: 6) {
                     Circle().fill(model.statusBad ? Color.red : model.statusBusy ? Color.orange : Color.green).frame(width: 7, height: 7)
-                    Text(model.statusText).lineLimit(1)
+                    Text(model.statusText).lineLimit(1).truncationMode(.middle)
                 }
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help(model.api == nil || model.disconnected ? "Try to connect again" : "Activity log\(model.version.isEmpty ? "" : " · Ibid. \(model.version)")")
+            .help(model.api == nil || model.disconnected ? "Try to connect again" : model.statusText + "\nClick for the activity log\(model.version.isEmpty ? "" : " · Ibid. \(model.version)")")
 
             UsageView()
+                .fixedSize()   // the usage meter keeps its size; a long status line shortens in the middle instead
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .font(.caption)

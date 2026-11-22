@@ -236,7 +236,8 @@ struct ComposerOptions: View {
     var body: some View {
         // Three groups side by side, never on top of each other: the middle stays centred while the sides have room,
         // and a chip opening on the right pushes its neighbors along instead of sliding under Vault, Library and Web.
-        HStack(spacing: 8) {
+        // When the column is too narrow for one row, they go on two (Vault, Library and Web above), then three.
+        OptionsLayout(spacing: 8, slack: 100) {
             HStack(spacing: 6) {
                 IconButton("plus", help: "Attach a file… (⇧⌘A)") { model.attachFiles() }.optionRing("attach")
                 IconButton("mic", help: "Dictate (or press your Mac's dictation key in the box)") { model.dictate() }.optionRing("mic")
@@ -250,7 +251,6 @@ struct ComposerOptions: View {
                     .help("Dictation options")
             }
             .fixedSize()
-            .frame(maxWidth: .infinity, alignment: .leading)
             SourceToggles().fixedSize()
             HStack(spacing: 6) {
                 VoiceMenu().optionRing("voice")
@@ -261,10 +261,67 @@ struct ComposerOptions: View {
                 ModelInfo().optionRing("info")
             }
             .fixedSize()
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 8)
         .foregroundStyle(.secondary)
+    }
+}
+
+/// The options under the question box: [left] [middle] [right] in one row, the middle centred when the sides allow
+/// (else just between them); on two rows when one is too tight (the middle on top, centred; left and right below);
+/// on three when even that is too tight (middle, then left, then right, right-aligned). `slack` keeps room for a chip
+/// that opens on hover, so opening one never flips the layout under the pointer.
+struct OptionsLayout: Layout {
+    var spacing: CGFloat = 8
+    var slack: CGFloat = 0
+    var rowSpacing: CGFloat = 6
+
+    private func sizes(_ s: Subviews) -> [CGSize] { s.map { $0.sizeThatFits(.unspecified) } }
+
+    private func rows(_ z: [CGSize], width: CGFloat) -> Int {
+        guard z.count == 3 else { return 1 }
+        if z[0].width + z[1].width + z[2].width + 2 * spacing + slack <= width { return 1 }
+        if z[0].width + z[2].width + spacing + slack <= width { return 2 }
+        return 3
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let z = sizes(subviews)
+        guard z.count == 3 else { return .zero }
+        let w = proposal.width ?? (z[0].width + z[1].width + z[2].width + 2 * spacing)
+        switch rows(z, width: w) {
+        case 1: return CGSize(width: w, height: z.map(\.height).max() ?? 0)
+        case 2: return CGSize(width: w, height: z[1].height + rowSpacing + max(z[0].height, z[2].height))
+        default: return CGSize(width: w, height: z[1].height + z[0].height + z[2].height + 2 * rowSpacing)
+        }
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let z = sizes(subviews)
+        guard z.count == 3 else { return }
+        func put(_ i: Int, x: CGFloat, y: CGFloat, h: CGFloat) {
+            subviews[i].place(at: CGPoint(x: x, y: y + (h - z[i].height) / 2), proposal: ProposedViewSize(z[i]))
+        }
+        switch rows(z, width: b.width) {
+        case 1:
+            let h = z.map(\.height).max() ?? 0
+            // Centred if both sides fit beside it; else halfway between them.
+            var mid = b.midX - z[1].width / 2
+            let lo = b.minX + z[0].width + spacing, hi = b.maxX - z[2].width - spacing - z[1].width
+            if mid < lo || mid > hi { mid = (lo + hi) / 2 }
+            put(0, x: b.minX, y: b.minY, h: h)
+            put(1, x: mid, y: b.minY, h: h)
+            put(2, x: b.maxX - z[2].width, y: b.minY, h: h)
+        case 2:
+            put(1, x: b.midX - z[1].width / 2, y: b.minY, h: z[1].height)
+            let y = b.minY + z[1].height + rowSpacing, h = max(z[0].height, z[2].height)
+            put(0, x: b.minX, y: y, h: h)
+            put(2, x: max(b.minX, b.maxX - z[2].width), y: y, h: h)
+        default:
+            put(1, x: b.midX - z[1].width / 2, y: b.minY, h: z[1].height)
+            put(0, x: b.minX, y: b.minY + z[1].height + rowSpacing, h: z[0].height)
+            put(2, x: max(b.minX, b.maxX - z[2].width), y: b.minY + z[1].height + z[0].height + 2 * rowSpacing, h: z[2].height)
+        }
     }
 }
 
@@ -422,7 +479,7 @@ struct VoiceMenu: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "person.wave.2")
-                Text(model.voiceName(v)).lineLimit(1)
+                Text(model.voiceName(v)).lineLimit(1).truncationMode(.tail).frame(maxWidth: 140, alignment: .leading).fixedSize()
             }
         }
         .plainMenu()
@@ -647,7 +704,8 @@ struct CitePreviewView: View {
                 }
             }
         }
-        .frame(width: 680, height: 820)
+        // As tall as the screen allows (a 13-inch MacBook has less than 820 points to spare).
+        .frame(width: 680, height: min(820, (NSScreen.main?.visibleFrame.height ?? 900) - 40))
         .background(EscCloses { model.citePreview = nil })
         .task {
             passagePage = Int(cite.page) ?? 1

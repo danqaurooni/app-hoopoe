@@ -58,6 +58,18 @@ final class AppModel {
     @ObservationIgnored var updateReady: String? = nil       // downloaded, to install by itself (Settings → Updates → Install it by itself)
     @ObservationIgnored var backgroundSince: Date? = nil
     weak var settingsWeb: WKWebView?
+    @ObservationIgnored weak var mainWindow: NSWindow?
+    /// Makes the main window wider by `extra` points, keeping it on its screen (it moves left if it must).
+    func widenWindow(by extra: CGFloat) {
+        guard let w = mainWindow, !w.styleMask.contains(.fullScreen) else { return }
+        var f = w.frame
+        f.size.width += extra
+        if let vis = w.screen?.visibleFrame {
+            f.size.width = min(f.size.width, vis.width)
+            if f.maxX > vis.maxX { f.origin.x = max(vis.minX, vis.maxX - f.width) }
+        }
+        w.setFrame(f, display: true, animate: true)
+    }
     @ObservationIgnored weak var pageWeb: WKWebView?   // the voice or context page in the middle pane
     var feedbackPage: String?         // the Feedback window is open on this page
     // The sidebar's two sections, open or folded (kept between launches).

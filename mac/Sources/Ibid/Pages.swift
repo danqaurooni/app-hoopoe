@@ -202,14 +202,10 @@ struct ProjectPage: View {
     var body: some View {
         let convs = model.projectConversations(id)
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Button { model.newConversation(inProject: id) } label: { Label("New conversation", systemImage: "plus") }
-                Button { model.openContext(id) } label: { Label { Text("Sources and setup") } icon: { Symbol(KindIcon.context) } }
-                Spacer()
-                Button { model.togglePin(project: id) } label: {
-                    Label(model.isPinned(project: id) ? "Unpin" : "Pin", systemImage: model.isPinned(project: id) ? "pin.slash" : "pin")
-                }
-                .help(model.isPinned(project: id) ? "Take this project off the sidebar" : "Keep this project under Pinned in the sidebar")
+            // Words and icons when they fit; icons alone (named on hover) when the column is narrow.
+            ViewThatFits(in: .horizontal) {
+                projectButtons.labelStyle(.titleAndIcon)
+                projectButtons.labelStyle(.iconOnly)
             }
             // Click (or ↵) opens a conversation; ↑↓ move.
             List(selection: $selection) {
@@ -225,6 +221,21 @@ struct ProjectPage: View {
             .onKeyPress(.return) { if let s = selection { model.open(s); return .handled }; return .ignored }
         }
         .page()
+    }
+
+    private var projectButtons: some View {
+        HStack(spacing: 10) {
+            Button { model.newConversation(inProject: id) } label: { Label("New conversation", systemImage: "plus") }
+                .help("New conversation in this project")
+            Button { model.openContext(id) } label: { Label { Text("Sources and setup") } icon: { Symbol(KindIcon.context) } }
+                .help("This project's sources and setup")
+            Spacer(minLength: 10)
+            Button { model.togglePin(project: id) } label: {
+                Label(model.isPinned(project: id) ? "Unpin" : "Pin", systemImage: model.isPinned(project: id) ? "pin.slash" : "pin")
+            }
+            .help(model.isPinned(project: id) ? "Take this project off the sidebar" : "Keep this project under Pinned in the sidebar")
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -280,12 +291,15 @@ struct VoiceDraftSetting: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text("Drafting a profile:").foregroundStyle(.secondary)
-            Stepper(value: Binding(get: { model.voiceSearches }, set: { model.setVoiceSearches($0) }), in: 5...500, step: 5) {
-                Text("\(model.voiceSearches) library searches per round").monospacedDigit()
-            }
-            .help("When a round's searches run out before every work is read, Ibid. asks whether to go on.")
+        let label = Text("Drafting a profile:").foregroundStyle(.secondary)
+        let stepper = Stepper(value: Binding(get: { model.voiceSearches }, set: { model.setVoiceSearches($0) }), in: 5...500, step: 5) {
+            Text("\(model.voiceSearches) library searches per round").monospacedDigit()
+        }
+        .fixedSize()
+        .help("When a round's searches run out before every work is read, Ibid. asks whether to go on.")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { label; stepper }
+            VStack(alignment: .leading, spacing: 4) { label; stepper }
         }
         .font(.callout)
     }
