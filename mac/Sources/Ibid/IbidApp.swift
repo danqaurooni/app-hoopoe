@@ -131,10 +131,6 @@ struct IbidCommands: Commands {
 struct RootView: View {
     @Environment(AppModel.self) private var model
 
-    private var noticeAlignment: Alignment {
-        ["top-left": .topLeading, "bottom-left": .bottomLeading, "bottom-right": .bottomTrailing][model.noticePosition] ?? .topTrailing
-    }
-
     var body: some View {
         @Bindable var model = model
         // Left: the sidebar, full height. Right of it: one header across the middle and the right sidebar, then the two side by side.
@@ -150,11 +146,9 @@ struct RootView: View {
             Divider()
             StatusBar()
         }
-        .overlay(alignment: noticeAlignment) {
-            NoticesView()
-                .padding(model.noticePosition.hasPrefix("top") ? .top : .bottom, model.noticePosition.hasPrefix("top") ? model.mainHeaderHeight + 8 : 36)
-                .padding(.horizontal, 12)
-        }
+        // Notes float in a window of their own, above Settings and the palettes (NoticeWindow).
+        .onChange(of: model.notices) { NoticeWindow.shared.place() }
+        .onChange(of: model.noticePosition) { NoticeWindow.shared.place() }
         // Palettes, the citation preview, Settings and Feedback: movable windows over this one (see Panels).
         .onChange(of: model.palette) { _, k in
             if let k { Panels.shared.show("palette", model: model, onClose: { model.palette = nil }) { PaletteView(kind: k) } }
@@ -178,7 +172,7 @@ struct RootView: View {
         .tint(model.accent)
         .fontDesign(model.fontDesign)
         .font(.system(size: model.fontSize))
-        .background(WindowReader { model.measureTitleBar($0); ListHighlight.off(in: $0.contentView) })
+        .background(WindowReader { model.measureTitleBar($0); ListHighlight.off(in: $0.contentView); NoticeWindow.shared.attach(to: $0, model: model) })
         .onAppear {
             model.applyToApp()   // color mode and Dock icon, now that the application exists
             SelectionMenu.shared.model = model

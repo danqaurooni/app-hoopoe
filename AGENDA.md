@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.18.7, 2026-11-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.18.8, 2026-11-22.)
 
 ## To do
 
@@ -27,7 +27,8 @@ What's still open, newest state on top of each section. Updated with every chang
 15. Smoothness pass (0.18.5): Settings asks Save / Don't Save / Cancel before closing, switching panes or quitting with unsaved index settings; ↵ saves settings fields and the Debug Bridge token, commits Repeat; ⌘S saves; voices save as you type; ↵ in a new voice's name creates it; a click outside Repeat closes it.
 16. Smoothness pass 2 (0.18.6): scratch pads kept on this Mac (no quit question); Undo on Move to Trash and Archive; notes stay while the pointer is on them; questions name their action (Delete, Clear…) with Cancel, so Esc backs out; skills save themselves as you type (new ones: Create, ↵ or ⌘S); View all's filter takes the keyboard, ↵ opens, Esc clears; palette highlight returns to the top on a new search; command palette's Snapshots opens the Snapshots tab; memory notes edited in a taller box; no duplicate voices, contexts or feedback from a double ↵; plural fixes.
 17. Review pass (0.18.7): shortcuts moved to the Mac's standards — right sidebar ⌥⌘I (was ⌃⌘I), command palette ⇧⌘P (⌘P is Print), Go menu ⌥⌘1–5 (⌃1–5 switch desktops), Dictate has no shortcut of its own (⌥⌘D hides the Dock); ⌘R on a voice or context page opens that page's sources; Esc no longer leaves a conversation while a question is half written, and in the scratch pad goes back to the question box; Esc closes the citation preview; Conversation menu says Pin/Unpin, Archive/Unarchive as fits; command palette gains rename, pin, archive and trash for the conversation on screen; status bar wording, and a click reconnects when the server stopped answering (polling no longer doubles after a reconnect); dead code and stale names from removed panes taken out (old recents list, the Snapshot and Search panes, Coverage and old schedule settings, an unused tag-sync endpoint); README brought up to date.
-18. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+18. Notes float above Settings, the palettes and the citation preview, in the main window's chosen corner, only while Ibid. is active (0.18.8).
+19. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -44,6 +45,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-19. Pinned projects are kept on this Mac only (pinned conversations sync).
-20. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-21. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+20. Pinned projects are kept on this Mac only (pinned conversations sync).
+21. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+22. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
