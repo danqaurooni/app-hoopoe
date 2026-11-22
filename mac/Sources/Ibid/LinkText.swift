@@ -13,6 +13,7 @@ struct LinkText: NSViewRepresentable {
     var index = -1                   // the message's place, so ⌃⌘↑ ⌃⌘↓ can find it
     var maxWidth: CGFloat? = nil     // never wider than this
     var hugs = false                 // as wide as its longest line (a question's bubble), not the whole width
+    var family: String? = nil        // a named font (PostScript name) in place of the system font in `design`
     let onLink: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -70,7 +71,8 @@ struct LinkText: NSViewRepresentable {
         default: .default
         }
         let base = NSFont.systemFont(ofSize: size)
-        let font = base.fontDescriptor.withDesign(systemDesign).flatMap { NSFont(descriptor: $0, size: size) } ?? base
+        let font = family.flatMap { NSFont(name: $0, size: size) }
+            ?? base.fontDescriptor.withDesign(systemDesign).flatMap { NSFont(descriptor: $0, size: size) } ?? base
         let para = NSMutableParagraphStyle()
         para.lineSpacing = 3
         let out = NSMutableAttributedString()

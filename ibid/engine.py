@@ -657,7 +657,8 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
 
 ELI15 = ("Explain the passage you are given to a curious, bright 15-year-old. Plain words; define any term you have "
          "to keep; one concrete example from everyday life; short paragraphs; about 120 to 220 words. Stay faithful "
-         "to what the passage means, including what it doesn't claim. No preamble: start with the explanation.")
+         "to what the passage means, including what it doesn't claim. No preamble: start with the explanation. "
+         "Markdown shows: bold a key term where you define it, and use a short list only for steps or parts.")
 
 # How each ELI age changes the reader the explanation is written for.
 ELI_READERS = {

@@ -56,6 +56,22 @@ struct Inspector: View {
 
     private var textFont: Font { .system(size: model.respSize, design: model.respDesign ?? model.fontDesign) }
 
+    /// The ELI font: a font that comes with macOS (a little larger: hand-drawn letters run small), or a system design.
+    private var eliFont: (family: String?, design: Font.Design, size: CGFloat) {
+        let named: [String: (String, CGFloat)] = ["noteworthy": ("Noteworthy-Light", 2), "chalkboard": ("ChalkboardSE-Regular", 0),
+                                                  "marker": ("MarkerFelt-Thin", 1), "bradley": ("BradleyHandITCTT-Bold", 2),
+                                                  "comic": ("ComicSansMS", 0)]
+        let s = model.respSize
+        if let n = named[model.eliFont] { return (n.0, .default, s + n.1) }
+        switch model.eliFont {
+        case "rounded": return (nil, .rounded, s)
+        case "system": return (nil, .default, s)
+        case "serif": return (nil, .serif, s)
+        case "mono": return (nil, .monospaced, s - 1)
+        default: return (nil, model.respDesign ?? model.fontDesign, s)   // match: the responses' font
+        }
+    }
+
     // ---------- ELI ----------
 
     @ViewBuilder private var eli: some View {
@@ -86,11 +102,14 @@ struct Inspector: View {
                     .font(.callout).italic().foregroundStyle(.secondary).lineLimit(4)
                     .padding(.leading, 8)
                     .overlay(alignment: .leading) { Rectangle().fill(Color.secondary.opacity(0.4)).frame(width: 2) }
-                Text(e.text.isEmpty ? " " : e.text)
-                    .font(textFont)
-                    .textSelection(.enabled)
-                    .lineSpacing(3)
-                    .animation(.easeOut(duration: 0.15), value: e.text)
+                // Markdown (bold, italics, code, lists, headings, links), in the ELI font (Settings → Appearance).
+                let f = eliFont
+                LinkText(text: MessageRow.render(e.text.isEmpty ? " " : e.text), size: f.size, design: f.design,
+                         linkColor: model.citeColor ?? model.accent, family: f.family) { url in
+                    if url.scheme != "ibid" { NSWorkspace.shared.open(url) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .animation(.easeOut(duration: 0.15), value: e.text)
             }
         } else {
             Hint("Select text in the conversation, then choose ELI15 (or press Tab and use the arrows): the explanation appears here.")

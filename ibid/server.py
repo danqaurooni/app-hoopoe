@@ -127,6 +127,10 @@ class FileIn(BaseModel):
     base64: str = ""
 
 
+# The right sidebar's ELI explanations: informal fonts that come with macOS first (Noteworthy by default).
+ELI_FONTS = ("noteworthy", "chalkboard", "marker", "bradley", "comic", "rounded", "match", "system", "serif", "mono")
+
+
 class Appearance(BaseModel):
     accent: str | None = None
     font: str | None = None
@@ -134,6 +138,7 @@ class Appearance(BaseModel):
     font_size: str | None = None
     icon_color: str | None = None
     response_font: str | None = None
+    eli_font: str | None = None
     cite_color: str | None = None
     transcript_width: str | None = None
     icon_font: str | None = None
@@ -1131,7 +1136,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right"}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "eli_font": settings.get("eli_font") or "noteworthy", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right"}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1159,6 +1164,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.response_font not in ("match", "system", "serif", "rounded", "mono"):
                 raise HTTPException(400, "The response font is match, system, serif, rounded or mono.")
             settings.save(response_font=body.response_font)
+        if body.eli_font is not None:
+            if body.eli_font not in ELI_FONTS:
+                raise HTTPException(400, "The ELI font is one of: " + ", ".join(ELI_FONTS) + ".")
+            settings.save(eli_font=body.eli_font)
         if body.transcript_width is not None:
             if body.transcript_width not in ("narrow", "wide"):
                 raise HTTPException(400, "The transcript width is narrow or wide.")

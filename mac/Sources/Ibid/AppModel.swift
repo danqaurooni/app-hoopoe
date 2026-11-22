@@ -92,6 +92,7 @@ final class AppModel {
     let fontSize: CGFloat = 13         // the interface's text
     var respDesign: Font.Design? = nil // the transcript's font; nil: match the interface
     var respSize: CGFloat = 15         // Transcript text size
+    var eliFont = "noteworthy"         // the right sidebar's explanations (Settings → Appearance → ELI font)
     var vaultReady = false             // Obsidian's command line answers and knows a vault
     /// Which part of the window has the keyboard: ⌃⌘ and an arrow move between them.
     /// The five parts of the window the keyboard can be in (⌃⌘ + arrows move between them).
@@ -1276,7 +1277,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options", "notice_position"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "eli_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options", "notice_position"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -1290,6 +1291,7 @@ final class AppModel {
         let r = a["response_font"] as? String ?? "match"
         respDesign = r == "match" ? nil : r == "system" ? .default : designs[r]
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
+        eliFont = a["eli_font"] as? String ?? "noteworthy"
         if let n = a["voice_searches"] as? Int { voiceSearches = n }
         optionsAlways = a["show_options"] as? Bool ?? false
         noticePosition = a["notice_position"] as? String ?? "top-right"
