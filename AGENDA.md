@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.5, 2026-11-22.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.6, 2026-11-22.)
 
 ## To do
 
@@ -34,7 +34,8 @@ What's still open, newest state on top of each section. Updated with every chang
 22. ELI font (0.19.3): Settings → Appearance → ELI font, Noteworthy by default (also Chalkboard, Marker Felt, Bradley Hand, Comic Sans, Rounded, or the responses' fonts); explanations render Markdown (bold, italics, code, lists, headings, links), and the ELI instructions allow it. Not seen on a Mac.
 23. Quotations highlighted in the citation preview (0.19.4): the words an answer quotes right before a citation (“…”, "…", «…», or a > block quote) go with the link; the preview looks for them on the cited page, then nearby pages, then the whole PDF (or in the EPUB passage), ignoring line breaks, hyphens, ligatures, case and accents, and pieces split by an ellipsis; it opens where they are, highlighted, or says it didn't find them. Paraphrases have nothing to highlight. Not seen on a Mac.
 24. Markdown in the question box (0.19.5): Format menu, ⌘B bold, ⌘I italic, ⌘E code, ⇧⌘X strikethrough, ⌘K link (changeable in Hotkeys); pressed again on wrapped text, the marks come off; ⌘Z undoes. Questions' bubbles show the formatting. The box itself shows the marks, not the styling. Not seen on a Mac.
-25. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+25. Out-of-context matches named (0.19.6): when a conversation is limited to its context, searches also name (not read) matching items outside it, and Ibid. says they're in the library but outside the context instead of "add it to your library". Sources named only by key get their author, year and title (no more "—" in Sources). Prompted by A Thousand Plateaus (XZA3YUE4, untagged, full text indexed) missing from a context-limited conversation.
+26. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -51,6 +52,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-26. Pinned projects are kept on this Mac only (pinned conversations sync).
-27. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-28. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+27. Pinned projects are kept on this Mac only (pinned conversations sync).
+28. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+29. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

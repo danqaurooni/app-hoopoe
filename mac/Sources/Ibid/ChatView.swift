@@ -660,7 +660,7 @@ struct SourcesList: View {
                     Button {
                         if let p = s.pages.first { model.citePreview = CitePreview(key: s.key, page: p) } else { model.showInZotero(s.key) }
                     } label: {
-                        (Text(s.authors.isEmpty ? "—" : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
+                        (Text(s.authors.isEmpty ? (s.title.isEmpty ? "Zotero item \(s.key)" : "—") : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
                          + Text(s.title).italic() + Text(s.pages.isEmpty ? "" : ", p. " + s.pages.prefix(6).joined(separator: ", ")))
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)

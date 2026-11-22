@@ -85,7 +85,9 @@ PROFILE OF {voice['name'].upper()} (the researcher's working description; a guid
 def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int | None, length: str = "paragraph",
                   memory_brief: str = "", voice: dict | None = None) -> str:
     if scope == "workspace":
-        scope_text = (f"Evidence scope: only the {n_scope} items of {ws['title']}. The tools return nothing else.")
+        scope_text = (f"Evidence scope: only the {n_scope} items of {ws['title']}. The tools read nothing else, but they name "
+                      "items outside it that match: those are in the researcher's library, so never say the library "
+                      "lacks them; say they are outside this conversation's context.")
     elif scope == "library":
         scope_text = "Evidence scope: the researcher's whole Zotero library."
     else:
@@ -236,11 +238,12 @@ class ResearchRun:
         if not self.voice_keys:
             return self._err("No voice is active.")
         saved = (self.scope_keys, self.items)
-        self.scope_keys, self.items = sorted(self.voice_keys), {**self.items, **self.voice_items}
+        self.scope_keys, self.items, self._mine = sorted(self.voice_keys), {**self.items, **self.voice_items}, True
         try:
             return await self.search_library(args)
         finally:
             self.scope_keys, self.items = saved
+            self._mine = False
 
     @staticmethod
     def _text(t: str) -> dict:
@@ -263,8 +266,9 @@ class ResearchRun:
         except LibraryError as e:
             return self._err(f"Library search failed: {e}")
         self._note("search", query=q, results=len(hits))
+        outside = await self._outside_semantic(q) if self.scope_keys is not None and not getattr(self, "_mine", False) else ""
         if not hits:
-            return self._text("No passages found in scope for this query.")
+            return self._text("No passages found in scope for this query." + outside)
         parts = []
         for h in hits:
             known = self.items.get(h["key"], {})  # the context's own record fills gaps when Zotero gives no details
@@ -272,7 +276,29 @@ class ResearchRun:
             self._source(h["key"], h["page"], h["snippet"] or h["text"][:300], h)
             head = f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" + (f" — p. {h['page']}" if h["page"] else "")
             parts.append(f"{head}\n{h['text'][:2000]}")
-        return self._text("\n\n---\n\n".join(parts))
+        return self._text("\n\n---\n\n".join(parts) + outside)
+
+    # Items the scope leaves out are named (never read or quoted), so the answer can say "it's in your library, outside
+    # this context" instead of "your library doesn't have it".
+    OUTSIDE_NOTE = ("\n\n---\n\nOUTSIDE THIS CONVERSATION'S CONTEXT (in the researcher's library, but not readable "
+                    "here; don't cite or quote them):\n{rows}\nIf they matter, tell the researcher they are in the library "
+                    "but outside this conversation's context, by name, and that they can add them to the context or ask "
+                    "again with the whole library. Never say the library lacks them.")
+
+    async def _outside_semantic(self, q: str) -> str:
+        try:
+            hits = await asyncio.to_thread(self.library.semantic, q, 12, None, False)
+        except Exception:
+            return ""
+        rows, seen = [], set()
+        for h in hits:
+            if self.in_scope(h["key"]) or h["key"] in seen:
+                continue
+            seen.add(h["key"])
+            rows.append(f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" + (f" — p. {h['page']}" if h.get("page") else ""))
+        if rows:
+            self._note("outside", query=q, results=len(rows))
+        return self.OUTSIDE_NOTE.format(rows="\n".join(rows[:6])) if rows else ""
 
     async def search_exact(self, args: dict) -> dict:
         if self.searches >= self.search_budget:
@@ -285,10 +311,18 @@ class ResearchRun:
         except LibraryError as e:
             return self._err(f"Exact search failed: {e}")
         self._note("exact", term=term, results=len(hits))
+        outside = ""
+        if self.scope_keys is not None:
+            try:
+                every = await asyncio.to_thread(self.library.exact, term, 40, None)
+                rows = [f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" for h in every if not self.in_scope(h["key"])]
+                outside = self.OUTSIDE_NOTE.format(rows="\n".join(rows[:8])) if rows else ""
+            except LibraryError:
+                pass
         if not hits:
-            return self._text("No items in scope contain this term (Zotero's own full-text index).")
+            return self._text("No items in scope contain this term (Zotero's own full-text index)." + outside)
         lines = [f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" for h in hits]
-        return self._text("Items containing the term (use find_in_item for pages and context):\n" + "\n".join(lines))
+        return self._text("Items containing the term (use find_in_item for pages and context):\n" + "\n".join(lines) + outside)
 
     async def find_in_item(self, args: dict) -> dict:
         key, term = str(args.get("item_key", "")), str(args.get("term", ""))
@@ -371,6 +405,17 @@ class ResearchRun:
         return self._text("Proposed. The researcher will see it.")
 
     def record(self) -> dict:
+        # A source the tools named only by its key (read, looked up, cited with "(source)") gets its author, year
+        # and title here, so the answer's Sources list never shows a bare "—".
+        bare = [k for k, s in self.sources.items() if not (s.get("title") or s.get("authors"))]
+        if bare:
+            try:
+                for k, meta in self.library.items_meta(bare).items():
+                    for f in ("title", "authors", "year"):
+                        if meta.get(f) and not self.sources[k].get(f):
+                            self.sources[k][f] = meta[f]
+            except Exception:
+                pass
         return {"searches": self.searches, "reads": self.reads, "log": self.log,
                 "sources": list(self.sources.values()), "notes": list(self.notes.values())}
 

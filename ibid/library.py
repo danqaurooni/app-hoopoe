@@ -493,11 +493,11 @@ class Library:
             self._read_path = target
         return self._search
 
-    def semantic(self, query: str, limit: int, keys: list[str] | None) -> list[dict]:
+    def semantic(self, query: str, limit: int, keys: list[str] | None, rerank: bool = True) -> list[dict]:
         if keys is not None and not keys:
             return []
         filters = {"item_key": {"$in": list(keys)}} if keys is not None else None
-        rerank = self.reranker is not None and self.rerank_on()
+        rerank = rerank and self.reranker is not None and self.rerank_on()
         if rerank and not self.reranker.ready():
             # Never make a question wait for the model to download or load: this search goes in the index's order,
             # the next ones are reranked once it's ready.
