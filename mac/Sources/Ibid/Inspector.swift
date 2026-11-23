@@ -58,7 +58,6 @@ struct Inspector: View {
     private var eliFont: (family: String?, design: Font.Design, size: CGFloat) {
         ConversationFont.resolve(model.eliFont, size: model.respSize)
     }
-    }
 
     // ---------- ELI ----------
 
