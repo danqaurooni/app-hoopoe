@@ -505,19 +505,21 @@ $("themeSeg").addEventListener("keydown", e => {
 });
 /* interface font (these pages use it too); the transcript's font, text size and width are the Mac app's to apply */
 function applyFont(f, size, resp, width) {
-  S.font = f || "system"; S.fontSize = size || "medium"; S.respFont = resp || "match"; S.width = width || "narrow";
+  S.font = f || "system"; S.fontSize = size || "medium"; S.respFont = resp || "sfpro"; S.width = width || "narrow";
   document.body.style.fontFamily = FONTS[S.font] || FONTS.system;
   $("prefFont").value = S.font; $("prefRespFont").value = S.respFont; $("prefSize").value = S.fontSize; $("prefWidth").value = S.width;
 }
 async function setFont(change) {
   applyFont(change.font ?? S.font, change.font_size ?? S.fontSize, change.response_font ?? S.respFont, change.transcript_width ?? S.width);
-  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); } catch (e) { errN(e.message); }
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
 }
 $("prefFont").addEventListener("change", e => setFont({font: e.target.value}));
 $("prefRespFont").addEventListener("change", e => setFont({response_font: e.target.value}));
-$("prefEliFont").addEventListener("change", async e => {   // the right sidebar's explanations (the Mac app draws them)
-  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({eli_font: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
-});
+// The conversation's fonts (the Mac app draws them): questions, answers, the ELI pane.
+for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_font"]])
+  $(id).addEventListener("change", async e => {
+    try { await api("/api/appearance", {method: "POST", body: JSON.stringify({[key]: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+  });
 $("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
 $("prefWidth").addEventListener("change", e => setFont({transcript_width: e.target.value}));
 /* the app icon: a color and a font (the Mac app redraws its Dock icon from these) */
@@ -1368,7 +1370,7 @@ async function deleteFeedback() {
   try {
     const a = await api("/api/appearance", {quiet: true});
     applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
-    $("prefEliFont").value = a.eli_font || "noteworthy";
+    $("prefEliFont").value = a.eli_font || "helvetica"; $("prefQFont").value = a.question_font || "sfpro";
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices();
     $("prefOptions").checked = !!a.show_options;
     $("prefNotices").value = a.notice_position || "top-right";

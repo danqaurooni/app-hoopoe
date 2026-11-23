@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.19.11, 2026-11-22.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.0, 2026-11-23.)
 
 ## To do
 
@@ -32,7 +32,7 @@ What's still open, newest state on top of each section. Updated with every chang
 19. Updates (0.19.0): Ibid. checks GitHub when it opens and once a day (Settings → Updates; Ibid. → Check for Updates…). When a version is out: Ask me (default: a note with Update Now), Download it then ask to restart, or Install it by itself (after 10 idle minutes in the background, or on quit). Installing runs `ibid update` detached. Each release now carries the disk image, the app as .tar.gz, the source as .tar.gz, and notes listing the commits since the last release. Not yet tried on a Mac; downloading couldn't be tested here.
 20. Narrow windows (0.19.1): the options under the question box go on two rows (Vault, Library and Web above), then three, instead of overlapping; the conversation never gets narrower than 440 points: the right sidebar shrinks to fit, and opening it in a narrow window widens the window; ELI's ages, a project's buttons (icons only) and Configure → Voices' setting wrap when tight; the citation preview fits a 13-inch screen; the status line shortens in the middle instead of pushing the usage meter off; long error text and paths wrap in Settings. Not seen on a Mac.
 21. Settings → Hotkeys back (0.19.2; removed with the web app in 0.15.0), now native: every menu command's key, changed by clicking and pressing; Esc cancels, ⌫ clears, a taken key moves; reset per row or all. Tooltips and the sidebar's badges follow. ⌃Tab / ⌃⇧Tab now switch between Ibid.'s windows (was: sidebar rows). Not seen on a Mac.
-22. ELI font (0.19.3): Settings → Appearance → ELI font, Noteworthy by default (also Chalkboard, Marker Felt, Bradley Hand, Comic Sans, Rounded, or the responses' fonts); explanations render Markdown (bold, italics, code, lists, headings, links), and the ELI instructions allow it. Not seen on a Mac.
+22. ELI font (0.19.3; the list changed in 0.20.0, see 31); explanations render Markdown (bold, italics, code, lists, headings, links), and the ELI instructions allow it. Not seen on a Mac.
 23. Quotations highlighted in the citation preview (0.19.4): the words an answer quotes right before a citation (“…”, "…", «…», or a > block quote) go with the link; the preview looks for them on the cited page, then nearby pages, then the whole PDF (or in the EPUB passage), ignoring line breaks, hyphens, ligatures, case and accents, and pieces split by an ellipsis; it opens where they are, highlighted, or says it didn't find them. Paraphrases have nothing to highlight. Not seen on a Mac.
 24. Markdown in the question box (0.19.5): Format menu, ⌘B bold, ⌘I italic, ⌘E code, ⇧⌘X strikethrough, ⌘K link (changeable in Hotkeys); pressed again on wrapped text, the marks come off; ⌘Z undoes. Questions' bubbles show the formatting. The box itself shows the marks, not the styling. Not seen on a Mac.
 25. Out-of-context matches named (0.19.6): when a conversation is limited to its context, searches also name (not read) matching items outside it, and Ibid. says they're in the library but outside the context instead of "add it to your library". Sources named only by key get their author, year and title (no more "—" in Sources). (That conversation turned out to use the whole library: see 26.)
@@ -41,7 +41,8 @@ What's still open, newest state on top of each section. Updated with every chang
 28. The question box belongs to each conversation (0.19.9): unsent text is kept per conversation (and for the new one), on this Mac, after quitting too; switching shows that conversation's own. Not seen on a Mac.
 29. The Copy · Quote · ELI pop-up over a selection closes when its window loses the keyboard (Settings, a palette, a preview, another window), when Ibid. isn't active, and when the page changes (0.19.10). Not seen on a Mac.
 30. Reranking fixed (0.19.11): searches by meaning were failing whenever reranking was on: sentence-transformers 5+ wraps pairs in Qwen's chat template and refuses it ("cannot carry a 'query'/'document' pair", found in the Damasio conversation's log, Nov 22). Qwen rerankers now run straight through transformers with Qwen's prompt; any reranking error leaves the results in the index's order instead of failing the search. Not yet run with the real model.
-31. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+31. Conversation fonts (0.20.0), Settings → Appearance, five each. Your questions (also the question box and scratch pad): SF Pro, The Artisan (from Font Book; SF Pro where it isn't installed), Noteworthy, Helvetica Neue, SF Mono. Ibid.'s answers: SF Pro, SF Mono, Menlo, Monaco, Andale Mono. ELI: Helvetica Neue (default), Avenir Next, SF Rounded, Noteworthy, Chalkboard SE. Older choices carry over (Monospaced → SF Mono; others → SF Pro or Helvetica Neue). Not seen on a Mac.
+32. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -58,6 +59,6 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-32. Pinned projects are kept on this Mac only (pinned conversations sync).
-33. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-34. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+33. Pinned projects are kept on this Mac only (pinned conversations sync).
+34. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+35. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

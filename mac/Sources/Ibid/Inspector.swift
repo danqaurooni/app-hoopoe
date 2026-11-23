@@ -54,22 +54,10 @@ struct Inspector: View {
         .focusEffectDisabled()
     }
 
-    private var textFont: Font { .system(size: model.respSize, design: model.respDesign ?? model.fontDesign) }
-
-    /// The ELI font: a font that comes with macOS (a little larger: hand-drawn letters run small), or a system design.
+    /// The ELI font (Settings → Appearance).
     private var eliFont: (family: String?, design: Font.Design, size: CGFloat) {
-        let named: [String: (String, CGFloat)] = ["noteworthy": ("Noteworthy-Light", 2), "chalkboard": ("ChalkboardSE-Regular", 0),
-                                                  "marker": ("MarkerFelt-Thin", 1), "bradley": ("BradleyHandITCTT-Bold", 2),
-                                                  "comic": ("ComicSansMS", 0)]
-        let s = model.respSize
-        if let n = named[model.eliFont] { return (n.0, .default, s + n.1) }
-        switch model.eliFont {
-        case "rounded": return (nil, .rounded, s)
-        case "system": return (nil, .default, s)
-        case "serif": return (nil, .serif, s)
-        case "mono": return (nil, .monospaced, s - 1)
-        default: return (nil, model.respDesign ?? model.fontDesign, s)   // match: the responses' font
-        }
+        ConversationFont.resolve(model.eliFont, size: model.respSize)
+    }
     }
 
     // ---------- ELI ----------
@@ -148,7 +136,7 @@ struct Inspector: View {
             .padding(.horizontal, 14).padding(.top, 8).frame(height: 30)
             ZStack(alignment: .topLeading) {
                 TextEditor(text: text)
-                    .font(textFont)
+                    .font(ConversationFont.swiftUI(model.questionFont, size: model.respSize))   // your own words: the questions' font
                     .scrollContentBackground(.hidden)
                     .focused($focus, equals: .pad)
                 if empty && !busy {

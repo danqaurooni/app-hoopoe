@@ -71,7 +71,7 @@ struct LinkText: NSViewRepresentable {
         default: .default
         }
         let base = NSFont.systemFont(ofSize: size)
-        let font = family.flatMap { NSFont(name: $0, size: size) }
+        let font = family.flatMap { ConversationFont.nsFont(named: $0, size: size) }
             ?? base.fontDescriptor.withDesign(systemDesign).flatMap { NSFont(descriptor: $0, size: size) } ?? base
         let para = NSMutableParagraphStyle()
         para.lineSpacing = 3

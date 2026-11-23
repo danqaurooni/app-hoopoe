@@ -127,8 +127,17 @@ class FileIn(BaseModel):
     base64: str = ""
 
 
-# The right sidebar's ELI explanations: informal fonts that come with macOS first (Noteworthy by default).
-ELI_FONTS = ("noteworthy", "chalkboard", "marker", "bradley", "comic", "rounded", "match", "system", "serif", "mono")
+# The conversation's fonts, five each (Settings → Appearance). Questions: a person writing (The Artisan, installed in
+# Font Book, and Noteworthy) or plain sans; answers: machine type; the ELI pane: Helvetica Neue by default.
+QUESTION_FONTS = ("sfpro", "artisan", "noteworthy", "helvetica", "sfmono")
+ANSWER_FONTS = ("sfpro", "sfmono", "menlo", "monaco", "andale")
+ELI_FONTS = ("helvetica", "avenir", "rounded", "noteworthy", "chalkboard")
+
+
+def _font_choice(value, allowed, default, legacy=None):
+    """A stored choice, or what an older setting becomes, or the default."""
+    v = (legacy or {}).get(value, value)
+    return v if v in allowed else default
 
 
 class Appearance(BaseModel):
@@ -138,6 +147,7 @@ class Appearance(BaseModel):
     font_size: str | None = None
     icon_color: str | None = None
     response_font: str | None = None
+    question_font: str | None = None
     eli_font: str | None = None
     cite_color: str | None = None
     transcript_width: str | None = None
@@ -1146,7 +1156,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": settings.get("response_font") or "match", "eli_font": settings.get("eli_font") or "noteworthy", "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right"}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right"}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1171,9 +1181,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 raise HTTPException(400, "Use a color like #2f6fed, or accent.")
             settings.save(cite_color=body.cite_color.lower())
         if body.response_font is not None:
-            if body.response_font not in ("match", "system", "serif", "rounded", "mono"):
-                raise HTTPException(400, "The response font is match, system, serif, rounded or mono.")
+            if body.response_font not in ANSWER_FONTS:
+                raise HTTPException(400, "The answer font is one of: " + ", ".join(ANSWER_FONTS) + ".")
             settings.save(response_font=body.response_font)
+        if body.question_font is not None:
+            if body.question_font not in QUESTION_FONTS:
+                raise HTTPException(400, "The question font is one of: " + ", ".join(QUESTION_FONTS) + ".")
+            settings.save(question_font=body.question_font)
         if body.eli_font is not None:
             if body.eli_font not in ELI_FONTS:
                 raise HTTPException(400, "The ELI font is one of: " + ", ".join(ELI_FONTS) + ".")

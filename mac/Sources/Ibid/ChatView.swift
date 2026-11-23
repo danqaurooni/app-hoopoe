@@ -67,8 +67,10 @@ struct MessageRow: View {
             HStack {
                 Spacer(minLength: 80)
                 // The question's Markdown (bold, italics, code, links) shows in its bubble.
-                LinkText(text: Self.render(message.content), size: model.respSize, design: model.respDesign ?? model.fontDesign,
-                         linkColor: .white, textColor: .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true) { url in
+                let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
+                LinkText(text: Self.render(message.content), size: qf.size, design: qf.design,
+                         linkColor: .white, textColor: .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true,
+                         family: qf.family) { url in
                     if url.scheme != "ibid" { NSWorkspace.shared.open(url) }
                 }
                     .fixedSize(horizontal: false, vertical: true)
@@ -82,8 +84,9 @@ struct MessageRow: View {
                     Label(model.voiceName(v), systemImage: "person.wave.2").font(.caption).foregroundStyle(.secondary)
                 }
                 // AppKit-drawn, so the pointer turns into a hand over citations and note links.
-                LinkText(text: Self.render(message.content), size: model.respSize, design: model.respDesign ?? model.fontDesign,
-                         linkColor: model.citeColor ?? model.accent, index: index) { url in
+                let af = ConversationFont.resolve(model.answerFont, size: model.respSize)
+                LinkText(text: Self.render(message.content), size: af.size, design: af.design,
+                         linkColor: model.citeColor ?? model.accent, index: index, family: af.family) { url in
                     if !handle(url) { NSWorkspace.shared.open(url) }
                 }
                 if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
@@ -205,7 +208,7 @@ struct Composer: View {
                 HStack(alignment: .bottom, spacing: 8) {
                     TextField("Ask about your sources", text: $model.draft, axis: .vertical)
                         .textFieldStyle(.plain)
-                        .font(.body)
+                        .font(ConversationFont.swiftUI(model.questionFont, size: NSFont.systemFontSize + 1))   // as the question will look
                         .lineLimit(1...10)
                         .focused($focused)
                         .onSubmit { model.send() }
@@ -752,7 +755,7 @@ struct CitePreviewView: View {
         VStack(spacing: 0) {
             ScrollView {
                 Text(marked(passage ?? (info.kind == nil ? "This item has no PDF or EPUB on this Mac." : "Reading…")))
-                    .font(.system(size: model.respSize, design: model.respDesign ?? model.fontDesign))
+                    .font(.system(size: model.respSize))
                     .textSelection(.enabled)
                     .lineSpacing(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
