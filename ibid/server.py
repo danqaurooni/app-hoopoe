@@ -215,6 +215,54 @@ def slugify(name: str) -> str:
     return s or "voice"
 
 
+# Preferences that follow you from Mac to Mac (through the synced records); the rest (folders, paths, the Zotero
+# token, the index's own settings) belong to each Mac. The app's own (hotkeys, pinned projects and their order) are
+# kept here too, as JSON, through /api/prefs.
+SYNCED_PREFS = {
+    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "cite_color",
+    "transcript_width", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
+    "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
+    "hotkeys", "pinned_projects", "pin_order",
+}
+
+
+def sync_prefs(settings: Settings, store: Store) -> None:
+    """Hooks synced preferences into Settings: a change saved here also goes into the records; a newer one from the
+    other Mac is taken into settings.json (pull_synced, at each status check). The first time, this Mac's current
+    values go in (those set here, not defaults), dated by settings.json's last change: where both Macs set one, the
+    Mac whose settings changed last wins."""
+    plain_save = settings.save
+
+    def save(**changes):
+        plain_save(**changes)
+        shared = {k: v for k, v in changes.items() if k in SYNCED_PREFS}
+        if shared:
+            store.append("settings.changed", shared)
+            settings._prefs_seen = max(getattr(settings, "_prefs_seen", 0), time.time())
+
+    def pull() -> float:
+        prefs = store.prefs()
+        newer = {k: v for k, (v, ts) in prefs.items() if k in SYNCED_PREFS and settings.raw.get(k) != v}
+        if newer:
+            plain_save(**newer)
+        return max((ts for _, ts in prefs.values()), default=0.0)
+
+    settings.save, settings.pull_synced = save, pull
+    have = store.prefs()
+    try:
+        when = settings.path.stat().st_mtime
+    except OSError:
+        when = time.time()
+    try:   # only what was set on this Mac, not defaults it never changed
+        own = json.loads(settings.path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        own = {}
+    seed = {k: own[k] for k in SYNCED_PREFS if k in own and k not in have}
+    if seed:
+        store.append("settings.changed", seed, ts=when)
+    pull()
+
+
 def create_app(settings: Settings | None = None, token: str | None = None) -> FastAPI:
     # Folders still named Research Companion or corpus-query move to Ibid.'s names first (paths.py), before
     # anything opens them; the settings are read again if they changed.
@@ -224,6 +272,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         moved, move_error = [], f"{type(e).__name__}: {e}"
     settings = Settings() if (settings is None or moved) else settings
     store = Store(settings["data_dir"], settings["sync_dir"])
+    sync_prefs(settings, store)
     library = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
     library.reranker = Reranker(lambda: settings.get("rerank_model") or RERANK_DEFAULT)
     library.rerank_on = lambda: bool(settings.get("rerank"))
@@ -293,10 +342,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         new = store.ingest()
         if new:
             log("sync.ingest", f"{count(new, 'change')} arrived from your other Mac", records=new)
+        prefs_ts = settings.pull_synced()
         job = maint.job
         return {"records_ingested": new, "pending_downloads": store.pending_downloads,
                 "index_busy": library.index_busy(), "update_running": library.update_running(),
                 "read_copy": bool(library.read_copy()), "sync_dir": settings["sync_dir"], "version": __version__,
+                "prefs_ts": prefs_ts,
                 "notes": library.notes_info(),
                 "maintenance": (maint.summary() or {}).get("doing") if job and not job.get("finished") else None,
                 "job": maint.summary(),
@@ -1392,6 +1443,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         updates.install(v, log_dir, reopen=body.get("reopen", True) is not False, background=bool(body.get("background")))
         log("update.install", f"Updating to Ibid. {v or 'the newest version'}: Ibid. restarts by itself", version=v)
         return {"started": True}
+
+    # ---------- preferences the Mac app keeps (hotkeys, pinned projects), synced like the rest ----------
+    @app.get("/api/prefs")
+    async def prefs_get():
+        return {k: settings.get(k) for k in ("hotkeys", "pinned_projects", "pin_order")}
+
+    @app.post("/api/prefs")
+    async def prefs_set(body: dict):
+        changes = {k: v for k, v in body.items() if k in ("hotkeys", "pinned_projects", "pin_order")}
+        if changes:
+            settings.save(**changes)
+        return {"saved": sorted(changes)}
 
     @app.post("/api/activity/reveal")
     async def activity_reveal():

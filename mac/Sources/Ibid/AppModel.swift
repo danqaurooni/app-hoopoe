@@ -81,6 +81,39 @@ final class AppModel {
     @ObservationIgnored var backgroundSince: Date? = nil
     weak var settingsWeb: WKWebView?
     let hotkeys = Hotkeys()                       // Settings → Hotkeys
+
+    // ---------- preferences that follow you between Macs ----------
+    // Appearance and the rest live in the server's settings, synced through the records; these three are the app's
+    // own, kept on this Mac too (for a start without the server), and shared through /api/prefs.
+    @ObservationIgnored var prefsSeen: Double? = nil
+    @ObservationIgnored private var applyingPrefs = false
+    @ObservationIgnored private var prefShares: [String: Task<Void, Never>] = [:]
+
+    func sharePref(_ key: String, _ value: Any) {
+        guard !applyingPrefs, let api else { return }
+        prefShares[key]?.cancel()
+        prefShares[key] = Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            _ = try? await api.call("/api/prefs", body: [key: value])
+        }
+    }
+
+    func loadPrefs() async {
+        guard let api, let p = try? await api.json("/api/prefs") as? [String: Any] else { return }
+        applyingPrefs = true
+        defer { applyingPrefs = false }
+        if let v = p["pinned_projects"] as? [String], v != pinnedProjects { pinnedProjects = v }
+        if let v = p["pin_order"] as? [String], v != pinOrder { pinOrder = v }
+        if let v = p["hotkeys"] as? [String: Any] { hotkeys.adopt(v) }
+        else if !hotkeys.overrides.isEmpty {
+            sharePrefNow("hotkeys", hotkeys.exported)   // this Mac's hotkeys, the first time
+        }
+    }
+    private func sharePrefNow(_ key: String, _ value: Any) {
+        guard let api else { return }
+        Task { _ = try? await api.call("/api/prefs", body: [key: value]) }
+    }
     @ObservationIgnored weak var mainWindow: NSWindow?
     /// Makes the main window wider by `extra` points, keeping it on its screen (it moves left if it must).
     func widenWindow(by extra: CGFloat) {
@@ -171,6 +204,7 @@ final class AppModel {
     var trafficRight: CGFloat = 76   // where the traffic lights end
 
     init() {
+        hotkeys.model = self
         AppModel.live = self
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
         showInspector = UserDefaults.standard.object(forKey: "showInspector") as? Bool ?? true
@@ -255,6 +289,13 @@ final class AppModel {
             return
         }
         disconnected = false
+        // A preference changed (here or on the other Mac, through iCloud): take them all again.
+        if let ts = s["prefs_ts"] as? Double, ts != prefsSeen {
+            let first = prefsSeen == nil
+            prefsSeen = ts
+            if !first { await loadAppearance() }
+            await loadPrefs()
+        }
         let engine = s["engine"] as? String ?? ""
         let pending = s["pending_downloads"] as? Int ?? 0
         let maint = s["maintenance"] as? String
@@ -397,7 +438,7 @@ final class AppModel {
     }
     /// Pinned projects, kept on this Mac ("project:<context id>").
     var pinnedProjects: [String] = UserDefaults.standard.stringArray(forKey: "pinnedProjects") ?? [] {
-        didSet { UserDefaults.standard.set(pinnedProjects, forKey: "pinnedProjects") }
+        didSet { UserDefaults.standard.set(pinnedProjects, forKey: "pinnedProjects"); sharePref("pinned_projects", pinnedProjects) }
     }
     func isPinned(project wid: String) -> Bool { pinnedProjects.contains("project:" + wid) }
     func togglePin(project wid: String) {
@@ -414,7 +455,7 @@ final class AppModel {
         else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.watchDragEnd() } }
     }
     var pinOrder: [String] = UserDefaults.standard.stringArray(forKey: "pinOrder") ?? [] {
-        didSet { UserDefaults.standard.set(pinOrder, forKey: "pinOrder") }
+        didSet { UserDefaults.standard.set(pinOrder, forKey: "pinOrder"); sharePref("pin_order", pinOrder) }
     }
     /// Dragged within Pinned.
     func movePinned(from: IndexSet, to: Int) {

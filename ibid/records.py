@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS prompts (
   id TEXT PRIMARY KEY, data TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS ingested (record_id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL, ts REAL NOT NULL);
 """
 
 DEVICE = socket.gethostname().split(".")[0] or "mac"
@@ -72,8 +73,8 @@ class Store:
 
     # ---------- writing ----------
 
-    def append(self, rtype: str, data: dict) -> dict:
-        ts = time.time()
+    def append(self, rtype: str, data: dict, ts: float | None = None) -> dict:
+        ts = ts or time.time()
         rec = {"id": str(uuid.uuid4()), "type": rtype, "ts": ts, "device": DEVICE, "data": data}
         month = time.strftime("%Y-%m", time.gmtime(ts))
         folder = self.records_dir / month
@@ -86,6 +87,11 @@ class Store:
             self._apply(rec)
             self.db.commit()
         return rec
+
+    def prefs(self) -> dict:
+        """The synced preferences: {key: (value, time)}."""
+        with self._lock:
+            return {r["key"]: (json.loads(r["value"]), r["ts"]) for r in self.db.execute("SELECT key, value, ts FROM prefs")}
 
     # ---------- reading records ----------
 
@@ -115,7 +121,7 @@ class Store:
 
     def rebuild(self) -> int:
         with self._lock:
-            for t in ("workspaces", "conversations", "messages", "memories", "voices", "prompts", "ingested"):
+            for t in ("workspaces", "conversations", "messages", "memories", "voices", "prompts", "prefs", "ingested"):
                 self.db.execute(f"DELETE FROM {t}")
             self.db.commit()
         return self.ingest()
@@ -160,6 +166,10 @@ class Store:
             if "deleted" in d:  # a time: in the trash since then; 0: restored
                 x("UPDATE conversations SET deleted=?, deleted_ts=? WHERE id=? AND deleted_ts<=?",
                   (float(d["deleted"] or 0), ts, d["id"], ts))
+        elif t == "settings.changed":   # preferences that follow you between Macs: last change wins, per setting
+            for k, v in d.items():
+                x("INSERT INTO prefs (key, value, ts) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, "
+                  "ts=excluded.ts WHERE excluded.ts >= prefs.ts", (k, json.dumps(v), ts))
         elif t == "conversation.purged":  # emptied from the trash: gone for good
             x("DELETE FROM messages WHERE conversation_id=?", (d["id"],))
             x("DELETE FROM conversations WHERE id=?", (d["id"],))

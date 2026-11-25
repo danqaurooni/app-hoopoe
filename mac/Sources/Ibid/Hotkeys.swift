@@ -163,8 +163,22 @@ struct Hotkey: Codable, Equatable, Hashable {
     func reset(_ id: String) { overrides[id] = nil; save() }
     func resetAll() { overrides = [:]; save() }
 
+    /// Kept on this Mac and shared with the other (AppModel.sharePref).
+    weak var model: AppModel?
     private func save() {
         if let data = try? JSONEncoder().encode(overrides) { UserDefaults.standard.set(data, forKey: "hotkeys") }
+        model?.sharePref("hotkeys", exported)
+    }
+    /// The changed keys as plain JSON values, for the server.
+    var exported: Any {
+        (try? JSONEncoder().encode(overrides)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? [String: Any]()
+    }
+    /// Keys changed on the other Mac.
+    func adopt(_ json: [String: Any]) {
+        guard let data = try? JSONSerialization.data(withJSONObject: json),
+              let o = try? JSONDecoder().decode([String: Hotkey?].self, from: data), o != overrides else { return }
+        overrides = o
+        UserDefaults.standard.set(data, forKey: "hotkeys")
     }
 }
 
