@@ -60,5 +60,5 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-33. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-34. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+34. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+35. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
