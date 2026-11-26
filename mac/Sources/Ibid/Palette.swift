@@ -281,7 +281,7 @@ extension AppModel {
             PalAction(label: c.archived ? "Unarchive" : "Archive", symbol: "archivebox") { self.toggleArchive(c.id); return .keep },
         ]
         if c.id != currentID {
-            actions.append(PalAction(label: "Reference in This Conversation", symbol: "square.stack.3d.up") { self.add(Attachment(type: "conversation", id: c.id)); return .keep })
+            actions.append(PalAction(label: "Use in This Conversation", symbol: "square.stack.3d.up") { self.add(Attachment(type: "conversation", id: c.id)); return .keep })
         }
         actions.append(PalAction(label: "Move to Trash", symbol: "trash") { self.trash(c.id); return .keep })
         return PalItem(id: c.id, section: section, symbol: c.archived ? "archivebox" : c.pinned ? "pin" : "bubble.left", title: c.title,
@@ -339,12 +339,11 @@ extension AppModel {
             ("Attach a file…", "doc", { self.attachFiles(); return .close }),
             ("New skill…", "sparkles", { self.newSkill(); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
-            ("Dictate", "mic", { self.dictate(); return .close }),
+            ("Start dictation", "mic", { self.dictate(); return .close }),
             (showInspector ? "Hide the right sidebar" : "Show the right sidebar", "sidebar.right", { self.showInspector.toggle(); return .close }),
             ("Scratch pad", "square.and.pencil", { self.showInspector = true; self.inspectorTab = "pad"; self.focusInspector += 1; return .close }),
             ("Memory", "brain", { self.showInspector = true; self.inspectorTab = "memory"; return .close }),
             ("All conversations", "list.bullet", { self.go(.allConversations); return .close }),
-            ("Projects", "folder", { self.focusSection("projects"); return .close }),
             ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
             ("Show contexts", KindIcon.context, { self.focusSection("contexts"); return .close }),
             ("Show skills", KindIcon.skill, { self.focusSection("skills"); return .close }),

@@ -1506,7 +1506,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         slow = [e for e in report["server_log"] if e["kind"] == "http" and e.get("ms", 0) > 3000][-5:]
         md = [f"## {report['time']} · {DEVICE} · v{__version__}", "", body.text.strip(), "",
               f"- Screen: {body.view.get('screen', '?')}",
-              f"- Engine: {st['engine']}; index update running: {st['update_running']}; read copy: {st['read_copy']}; "
+              f"- Engine: {st['engine']}; index update running: {st['update_running']}; Ibid.'s copy: {st['read_copy']}; "
               f"maintenance: {st['maintenance'] or 'none'}"]
         for label, rows in (("Server errors", errors), ("Client errors", cerr), ("Slow requests (>3 s)", slow)):
             if rows:

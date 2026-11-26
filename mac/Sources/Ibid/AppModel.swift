@@ -662,12 +662,12 @@ final class AppModel {
         go(list)
     }
 
-    /// ⌥⌘1–⌥⌘5 (the Go menu): the conversations in the sidebar, Projects, or a tab of Configure.
+    /// ⌥⌘1–⌥⌘4 (the Go menu): the conversations in the sidebar, Contexts, or a tab of Configure.
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
-        case "projects": go(.projects)
-        case "voices", "contexts", "skills": go(.configure(which))
+        case "projects", "contexts": go(.projects)
+        case "voices", "skills": go(.configure(which))
         default: focusSidebar += 1
         }
     }
@@ -770,8 +770,8 @@ final class AppModel {
         case .skill(let id):
             return id.flatMap { i in prompts.first { $0.id == i }?.name } ?? "New skill"
         case .allConversations: return "All conversations"
-        case .projects: return "Projects"
-        case .project(let id): return contexts.first { $0.id == id }?.title ?? "Project"
+        case .projects: return "Contexts"
+        case .project(let id): return contexts.first { $0.id == id }?.title ?? "Context"
         case .configure: return "Configure"
         }
     }

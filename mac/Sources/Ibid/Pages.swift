@@ -108,32 +108,19 @@ struct Tile<Menu: View>: View {
 
 private let tileColumns = [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 14)]
 
-/// Configure: Voices, Contexts and Skills as tiles. A tile opens that voice's, context's or skill's setup.
+/// Configure: Voices and Skills as tiles. A tile opens that voice's or skill's setup. (Contexts have their own page.)
 struct ConfigurePage: View {
     @Environment(AppModel.self) private var model
     let tab: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            TabPills(tabs: [.init(id: "voices", title: "Voices"), .init(id: "contexts", title: "Contexts"), .init(id: "skills", title: "Skills")],
+            TabPills(tabs: [.init(id: "voices", title: "Voices"), .init(id: "skills", title: "Skills")],
                      selection: Binding(get: { tab }, set: { model.screen = .configure($0) }))
             if tab == "voices" { VoiceDraftSetting() }
             ScrollView {
                 LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
                     switch tab {
-                    case "contexts":
-                        Tile(symbol: "plus", title: "New context", sub: "A named set of sources", dashed: true, open: { model.newContext() }) { EmptyView() }
-                        ForEach(model.contexts) { w in
-                            Tile(symbol: KindIcon.context, title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources", open: { model.openContext(w.id) }) {
-                                Button("Open") { model.openContext(w.id) }
-                                Button("Edit Sources…") { model.palette = .sources(w.id) }
-                                Button("Use in This Conversation") { model.add(Attachment(type: "context", id: w.id)) }
-                                Button("Rename…") { model.renameContext(w.id) }
-                                if w.nChanged > 0 { Button("Restore to Its Tags…") { model.restoreContext(w.id) } }
-                                Divider()
-                                Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
-                            }
-                        }
                     case "skills":
                         Tile(symbol: "plus", title: "New skill", sub: "Write one, or import a SKILL.md", dashed: true,
                              open: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }
@@ -164,25 +151,29 @@ struct ConfigurePage: View {
     }
 }
 
-/// Projects: each context with the conversations that use it.
+/// Contexts: each context (a named set of sources) with the conversations that use it.
 struct ProjectsPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("A project is a context and the conversations that draw on it.").foregroundStyle(.secondary)
+            Text("A context is a named set of sources; its conversations draw on it.").foregroundStyle(.secondary)
             ScrollView {
                 LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
-                    Tile(symbol: "plus", title: "New project", sub: "Starts with a new context", dashed: true, open: { model.newContext() }) { EmptyView() }
+                    Tile(symbol: "plus", title: "New context", sub: "A named set of sources", dashed: true, open: { model.newContext() }) { EmptyView() }
                     ForEach(model.contexts) { w in
                         let n = model.projectConversations(w.id).count
-                        Tile(symbol: "folder", title: w.title, sub: "\(n == 1 ? "1 conversation" : "\(n) conversations") · \(w.nItems == 1 ? "1 source" : "\(w.nItems) sources")",
+                        Tile(symbol: KindIcon.context, title: w.title, sub: "\(n == 1 ? "1 conversation" : "\(n) conversations") · \(w.nItems == 1 ? "1 source" : "\(w.nItems) sources")",
                              open: { model.go(.project(w.id)) }) {
                             Button("Open") { model.go(.project(w.id)) }
                             Button("New Conversation Here") { model.newConversation(inProject: w.id) }
+                            Button("Use in This Conversation") { model.add(Attachment(type: "context", id: w.id)) }
                             Button(model.isPinned(project: w.id) ? "Unpin from the Sidebar" : "Pin to the Sidebar") { model.togglePin(project: w.id) }
+                            Divider()
                             Button("Edit Sources…") { model.palette = .sources(w.id) }
+                            Button("Context Settings…") { model.openContext(w.id) }
                             Button("Rename…") { model.renameContext(w.id) }
+                            if w.nChanged > 0 { Button("Restore to Its Tags…") { model.restoreContext(w.id) } }
                             Divider()
                             Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
                         }
@@ -195,7 +186,7 @@ struct ProjectsPage: View {
     }
 }
 
-/// One project: its conversations, and a new one in it.
+/// One context: its conversations, and a new one in it.
 struct ProjectPage: View {
     @Environment(AppModel.self) private var model
     let id: String
@@ -216,7 +207,7 @@ struct ProjectPage: View {
                         .contentShape(Rectangle())
                         .simultaneousGesture(TapGesture().onEnded { model.open(c.id) })
                 }
-                if convs.isEmpty { Text("No conversations in this project yet.").foregroundStyle(.secondary) }
+                if convs.isEmpty { Text("No conversations use this context yet.").foregroundStyle(.secondary) }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
@@ -228,14 +219,14 @@ struct ProjectPage: View {
     private var projectButtons: some View {
         HStack(spacing: 10) {
             Button { model.newConversation(inProject: id) } label: { Label("New conversation", systemImage: "plus") }
-                .help("New conversation in this project")
+                .help("New conversation with this context")
             Button { model.openContext(id) } label: { Label { Text("Sources and setup") } icon: { Symbol(KindIcon.context) } }
-                .help("This project's sources and setup")
+                .help("This context's sources and settings")
             Spacer(minLength: 10)
             Button { model.togglePin(project: id) } label: {
                 Label(model.isPinned(project: id) ? "Unpin" : "Pin", systemImage: model.isPinned(project: id) ? "pin.slash" : "pin")
             }
-            .help(model.isPinned(project: id) ? "Take this project off the sidebar" : "Keep this project under Pinned in the sidebar")
+            .help(model.isPinned(project: id) ? "Take this context off the sidebar" : "Keep this context under Pinned in the sidebar")
         }
         .fixedSize(horizontal: false, vertical: true)
     }

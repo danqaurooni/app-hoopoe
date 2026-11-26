@@ -353,9 +353,9 @@ enum Screen: Equatable {
     case chat
     case skill(String?)    // a skill, edited in the middle pane (nil: a new one)
     case allConversations  // "View all": every conversation
-    case projects          // every project (a context and its conversations)
-    case project(String)   // one project: a context's conversations
-    case configure(String) // Voices, Contexts, Skills, as tiles ("voices", "contexts", "skills")
+    case projects          // Contexts: every context with its conversations
+    case project(String)   // one context: its conversations
+    case configure(String) // Voices, Skills, as tiles ("voices", "skills")
     case web(String)       // a page shown from Ibid.'s server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
 }
 

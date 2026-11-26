@@ -2008,7 +2008,7 @@ PY2
 snapshot_publish() {  # read copy for apps: an instant APFS clone, swapped in atomically
   local id dest prev
   [ -d "$ZMCP_DIR/chroma_db" ] || return 1
-  if pgrep -f "zotero-mcp update-db" >/dev/null; then echo "An index update is running; the read copy is refreshed when it finishes."; return 1; fi
+  if pgrep -f "zotero-mcp update-db" >/dev/null; then echo "An index update is running; Ibid.'s copy is refreshed when it finishes."; return 1; fi
   id=$(snap_field "$SNAP_META" id); [ -n "$id" ] || id="unversioned-$(date +%s)"
   dest="$READ_ROOT/$id"
   mkdir -p "$READ_ROOT"

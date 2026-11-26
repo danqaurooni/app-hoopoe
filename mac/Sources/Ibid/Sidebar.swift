@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Like Claude's: the window controls; New conversation, Search, Projects, Configure; then Pinned, Recents and View all;
+/// Like Claude's: the window controls; New conversation, Search, Contexts, Configure; then Pinned, Recents and View all;
 /// Trash at the bottom. The sidebar is for conversations; voices, contexts and skills are under Configure.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
@@ -19,8 +19,8 @@ struct Sidebar: View {
             VStack(spacing: 1) {
                 NavRow(symbol: "plus", title: "New conversation", key: model.hotkeys.key("newConversation")?.display, active: model.screen == .chat && model.currentID == nil) { model.newConversation() }
                 NavRow(symbol: "magnifyingglass", title: "Search", key: model.hotkeys.key("find")?.display, active: false) { model.palette = .conversations }
-                NavRow(symbol: "folder", title: "Projects", key: nil, active: { if case .project = model.screen { return true }; return model.screen == .projects }()) { model.go(.projects) }
-                NavRow(symbol: "slider.horizontal.3", title: "Configure", key: nil, active: { if case .configure = model.screen { return true }; return model.isVoicePage || model.isContextPage || { if case .skill = model.screen { return true }; return false }() }()) {
+                NavRow(symbol: KindIcon.context, title: "Contexts", key: nil, active: { if case .project = model.screen { return true }; return model.screen == .projects || model.isContextPage }()) { model.go(.projects) }
+                NavRow(symbol: "slider.horizontal.3", title: "Configure", key: nil, active: { if case .configure = model.screen { return true }; return model.isVoicePage || { if case .skill = model.screen { return true }; return false }() }()) {
                     model.go(.configure("voices"))
                 }
             }
@@ -182,7 +182,7 @@ struct SidebarList: View {
     }
 }
 
-/// A pinned project in the sidebar: its folder and name; click opens it, right-click for more.
+/// A pinned context in the sidebar: its icon and name; click opens it, right-click for more.
 struct ProjectRow: View {
     @Environment(AppModel.self) private var model
     let w: ContextSet
@@ -352,7 +352,7 @@ struct ConvActions: View {
         Button("Rename…") { model.rename(c.id) }
         Button(c.archived ? "Unarchive" : "Archive") { model.toggleArchive(c.id) }
         if c.id != model.currentID {
-            Button("Reference in This Conversation") { model.add(Attachment(type: "conversation", id: c.id)) }
+            Button("Use in This Conversation") { model.add(Attachment(type: "conversation", id: c.id)) }
         }
         Divider()
         Button("Move to Trash", role: .destructive) { model.trash(c.id) }

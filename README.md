@@ -43,7 +43,7 @@ fetches the newest Ibid. from GitHub, reinstalls the server and replaces the app
 | Conversations (synced) | `~/Library/Mobile Documents/com~apple~CloudDocs/Ibid` |
 | Conversations (this Mac's cache) | `~/Library/Application Support/Ibid` |
 | Index settings, notes index | `~/.config/ibid/index` |
-| Index read copy | `~/.local/share/ibid/index/read-index` |
+| Ibid.'s copy of the index (what it searches) | `~/.local/share/ibid/index/read-index` |
 | Logs | `~/Library/Logs/Ibid/index.log`, `~/Library/Logs/Ibid-server.log` |
 | The index itself | `~/.config/zotero-mcp` (zotero-mcp's) |
 | Snapshot files | `ibid-index-<version>.ibidsnap`, in the folder you export to |
@@ -63,10 +63,10 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 ## The window
 
-**Left sidebar**: New conversation (⌘N), Search (⌘F or ⌘O), Projects, Configure; then your conversations, **Pinned** and **Recents**, and **View all**. Trash is at the bottom (30 days, then gone for good); the archive is above the top of the list (pull down), or in the Go menu.
+**Left sidebar**: New conversation (⌘N), Search (⌘F or ⌘O), Contexts, Configure; then your conversations, **Pinned** and **Recents**, and **View all**. Trash is at the bottom (30 days, then gone for good); the archive is above the top of the list (pull down), or in the Go menu.
 
-- **Projects**: a project is a context and the conversations that use it.
-- **Configure**: **Voices** (an author's manner, from their works), **Contexts** (named sets of sources: Zotero tags and items picked one by one) and **Skills** (SKILL.md-style instructions), as tiles. Right-click a tile for what else it can do.
+- **Contexts**: named sets of sources (Zotero tags and items picked one by one), each with the conversations that use it; pin one to the sidebar.
+- **Configure**: **Voices** (an author's manner, from their works) and **Skills** (SKILL.md-style instructions), as tiles. Right-click a tile for what else it can do.
 
 **Middle**: the conversation and the question box. Under the box (hidden until ⌃⌘↓ or the pointer asks for them, unless Settings → Appearance says always; with the keyboard: ← → or Tab to move, ↑ ↓ to change, Return to do), from the left: attach a file, dictate; in the middle **Vault · Library · Web** (what this conversation may draw on; greyed out with the reason when one can't be reached); on the right the voice, **depth · length · language** (hover a chip to change it), the **model and effort**, and ⓘ on which model to use.
 
@@ -99,7 +99,7 @@ The keys Ibid. starts with. Change any of them in Settings → Hotkeys.
 | ⌃Tab, ⌃⇧Tab | Next, previous Ibid. window (main window, Settings, Feedback, a citation preview) |
 | ⌘[ · ⌘] | Back · Forward |
 | ⌃⌘ + arrows | ← → between the left sidebar, the question box and the right sidebar; from the question box ↑ to the conversation, ↓ to the options under it |
-| ⌥⌘1 … ⌥⌘5 | Conversations · Projects · Voices · Contexts · Skills |
+| ⌥⌘1 … ⌥⌘4 | Conversations · Contexts · Voices · Skills |
 | ⌃⌘S · ⌥⌘I | Show or hide the left · right sidebar |
 | ⌘B · ⌘I · ⌘E · ⇧⌘X · ⌘K | In the question box: Markdown bold · italic · code · strikethrough · link (again to take it off) |
 | ⇧⌘A | Attach a file (dictate with your Mac's dictation key, or the microphone under the box) |
@@ -113,7 +113,7 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 ## Settings (⌘,)
 
 - **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
-- **Index**: the index card on top: this Mac's index version and counts, **Update index** (OCR if on here, the index update, a new read copy, Zotero tags, a refresh of every context, health checks), **Pause** while it runs (it stops cleanly; **Continue** picks up where it stopped, even after a restart of Ibid. or the Mac; **Start over** checks every file again; **Cancel** drops it), **Repeat** (never, daily, weekly, monthly, after completion; also at login), Details and History. Then three tabs: **Sources** (References · Zotero, Notes · Obsidian with the vaults to index), **Model** (embedding model, optional reranking, OCR), **Snapshots** (**Export…** and **Import…** move the index between Macs; Export always takes the last complete version).
+- **Index**: the index card on top: this Mac's index version and counts, **Update index** (OCR if on here, the index update, a refreshed Ibid.'s copy, Zotero tags, a refresh of every context, health checks), **Pause** while it runs (it stops cleanly; **Continue** picks up where it stopped, even after a restart of Ibid. or the Mac; **Start over** checks every file again; **Cancel** drops it), **Repeat** (never, daily, weekly, monthly, after completion; also at login), Details and History. Then three tabs: **Sources** (References · Zotero, Notes · Obsidian with the vaults to index), **Model** (embedding model, optional reranking, OCR), **Snapshots** (**Export…** and **Import…** move the index between Macs; Export always takes the last complete version).
 - **Hotkeys**: every command's key; click one (or ↵ on a row) and press the new key. Esc cancels, ⌫ leaves it without a key; the arrow at the end of a row puts the original back.
 - **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Ibid. → Check for Updates… checks at any time. Releases: see above.
 - **Activity**: everything Ibid. has told you and done, kept for two weeks.

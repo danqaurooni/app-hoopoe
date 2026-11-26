@@ -3,9 +3,9 @@
 Stages of an update (specification section 11):
   1. sync     ingest record files that arrived from the other Mac
   2. ocr      corpus-query (only where OCR is on)
-  3. index    corpus-query index update, then a new version and read copy
+  3. index    corpus-query index update, then a new version and Ibid.'s copy
   4. refresh  re-resolve every context's tags; flag memory whose sources left
-  5. health   Zotero, Ollama, read copy, failed-extraction count, local database
+  5. health   Zotero, Ollama, Ibid.'s copy, failed-extraction count, local database
 """
 from __future__ import annotations
 
@@ -533,7 +533,7 @@ class Maintenance:
             except Exception:
                 problems.append(f"{name} not reachable")
         if not self.library.read_copy():
-            problems.append("no read copy of the index (ibid snapshot publish)")
+            problems.append("Ibid.'s copy of the index is missing (ibid snapshot publish)")
         try:
             ok = self.store.db.execute("PRAGMA quick_check").fetchone()[0]
             if ok != "ok":
@@ -595,7 +595,7 @@ class Maintenance:
             if rc != 0 and self._stage("import")["status"] != "failed":
                 self._set("import", "failed", self.job["lines"][-1] if self.job["lines"] else f"exit {rc}")
         return self._start("import", "Import snapshot", [("import", "Install snapshot"),
-                                                          ("publish", "Refresh the read copy")], run)
+                                                          ("publish", "Refresh Ibid.'s copy")], run)
 
 
 OBSIDIAN_ICLOUD = Path.home() / "Library" / "Mobile Documents" / "iCloud~md~obsidian" / "Documents"
