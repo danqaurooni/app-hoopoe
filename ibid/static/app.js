@@ -373,7 +373,15 @@ $("palIn").addEventListener("keydown", e => {
     palDo(c === "↵" ? acts[0] : acts.find(x => x.key === c));
   }
 });
-$("palList").addEventListener("mousemove", e => { const d = e.target.closest(".it"); if (d && +d.dataset.n !== PAL.idx) { PAL.idx = +d.dataset.n; palRender(); } });
+// The pointer marks the row under it without redrawing the list (a redraw scrolled the list under the pointer, which
+// then marked another row, and a click could land on a row that had just been replaced). Moving the pointer counts;
+// the list scrolling under a still pointer doesn't.
+$("palList").addEventListener("mousemove", e => {
+  if (e.movementX === 0 && e.movementY === 0) return;
+  const d = e.target.closest(".it"); if (!d || +d.dataset.n === PAL.idx) return;
+  const was = $("palList").querySelector(".it.on"); if (was) was.classList.remove("on");
+  d.classList.add("on"); PAL.idx = +d.dataset.n; palFoot();
+});
 $("palList").addEventListener("click", e => {
   const d = e.target.closest(".it"); if (!d) return;
   PAL.idx = +d.dataset.n; const it = palCur();
@@ -962,10 +970,10 @@ async function loadIndexSettings() {
       b.ondragend = () => b.classList.remove("dragging");
       b.ondragover = e => { e.preventDefault(); b.classList.add("dropto"); };
       b.ondragleave = () => b.classList.remove("dropto");
-      b.ondrop = e => { e.preventDefault(); b.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), names.indexOf(b.dataset.g)); };
+      b.ondrop = e => { e.preventDefault(); b.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), tabOrderNow().indexOf(b.dataset.g)); };
       b.onkeydown = e => {  // ←→ move between the tabs; ⌥← ⌥→ move this tab
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        if (e.altKey) { e.preventDefault(); moveTab(b.dataset.g, names.indexOf(b.dataset.g) + (e.key === "ArrowRight" ? 1 : -1), true); return; }
+        if (e.altKey) { e.preventDefault(); moveTab(b.dataset.g, tabOrderNow().indexOf(b.dataset.g) + (e.key === "ArrowRight" ? 1 : -1), true); return; }
         const bs = [...document.querySelectorAll("#slist .itab")], i = bs.indexOf(b), j = Math.max(0, Math.min(bs.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
         bs[j].focus(); showTab(bs[j].dataset.g); e.preventDefault();
       };
@@ -1256,15 +1264,17 @@ function renderJob(j) {
     box._lines = lines;
   }
 }
-/* Move an Index tab to position `to`; saved (and synced) at once. */
+/* The Index tabs as they stand now, left to right (read from the page each time: never an order kept from earlier). */
+const tabOrderNow = () => [...document.querySelectorAll("#slist .itab")].map(b => b.dataset.g);
+/* Move an Index tab to position `to` (in the order as it stands); saved (and synced) at once. */
 async function moveTab(name, to, refocus) {
-  const tabs = [...document.querySelectorAll("#slist .itab")].map(b => b.dataset.g), from = tabs.indexOf(name);
+  const tabs = tabOrderNow(), from = tabs.indexOf(name);
   if (from < 0 || to < 0 || to >= tabs.length || to === from) return;
   tabs.splice(to, 0, tabs.splice(from, 1)[0]);
   S.tabOrder = tabs;
-  const bar = document.querySelector("#slist .itabs"), btn = [...bar.children].find(b => b.dataset.g === name);
-  bar.insertBefore(btn, bar.children[to + (to > from ? 1 : 0)] || null);
-  if (refocus) btn.focus();
+  const bar = document.querySelector("#slist .itabs"), btns = Object.fromEntries([...bar.children].map(b => [b.dataset.g, b]));
+  tabs.forEach(n => bar.appendChild(btns[n]));   // lay them out in the new order
+  if (refocus) btns[name].focus();
   try { await api("/api/prefs", {method: "POST", body: JSON.stringify({index_tabs: tabs}), quiet: true}); } catch (e) { errN(e.message); }
 }
 function renderHistory(h) {
