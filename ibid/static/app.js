@@ -553,12 +553,12 @@ async function setAccent(h) { applyAccent(h); try { await api("/api/appearance",
    ===================================================================== */
 function fmtTime(ts) {
   const d = new Date(ts * 1000), now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
   const y = new Date(now); y.setDate(now.getDate() - 1);
   if (d.toDateString() === y.toDateString()) return "Yesterday";
   return d.toLocaleDateString([], {day: "numeric", month: "short"});
 }
-const fmtFull = ts => new Date(ts * 1000).toLocaleString([], {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+const fmtFull = ts => new Date(ts * 1000).toLocaleString([], {day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
 /* An index version ("20261116-163332-studio-mac": made at 16:33:32 UTC on studio-mac) as people read it:
    when it was made, here, e.g. "Nov 16, 8:03 PM". The full id is in its tooltip. */
 const shortVer = id => {
@@ -1157,10 +1157,12 @@ function renderSnapFiles(f) {
   if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Last snapshot: <code class="path">${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
     : `<div>No snapshot yet. <b>Export…</b> asks where to put it.</div>`;
   else {
-    html = `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Folder: <code class="path">${esc(f.folder)}</code></span>${f.exists ? reveal(f.folder) : '<span class="err">(not found: on a drive that isn\'t connected?)</span>'}</div>`;
+    // The folder is a link (it opens in Finder); each file has the one Show in Finder button.
+    html = `<div>In ${f.exists ? `<a class="lnk path" title="Open in Finder" onclick="revealPath(${esc(JSON.stringify(f.folder))})">${esc(f.folder)}</a>`
+      : `<code class="path">${esc(f.folder)}</code> <span class="err">(not found: on a drive that isn't connected?)</span>`}</div>`;
     html += f.files.length ? f.files.map(x => `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)">
         <span style="flex:1;min-width:0" title="${esc(x.name)}">${esc(snapName(x.name))}</span>
-        <span class="muted">${x.partial ? '<span class="err">unfinished</span> · ' : ""}${mb(x.bytes)} · ${esc(fmtFull(x.modified))}</span>${reveal(x.path)}</div>`).join("")
+        <span class="muted">${x.partial ? '<span class="err">unfinished</span> · ' : ""}${mb(x.bytes)} · exported ${esc(fmtFull(x.modified))}</span>${reveal(x.path)}</div>`).join("")
       : `<div style="margin-top:6px">No snapshot file in this folder.</div>`;
   }
   if (f.last && f.last.result !== "ok") {

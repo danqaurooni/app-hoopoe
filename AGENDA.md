@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.6, 2026-11-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.7, 2026-11-26.)
 
 ## To do
 
@@ -47,6 +47,7 @@ What's still open, newest state on top of each section. Updated with every chang
 34. Index update from the app failed: zotero-mcp needs ZOTERO_LOCAL=true, which only Terminal had (from ~/.zshrc); the index tool now sets it itself (0.20.3). Seen Nov 26 12:14, after OCR of 5 PDFs.
 35. Pause / Continue / Start over for index updates (0.20.5; replaces 0.20.4's SIGSTOP pause, which a restart undid): Pause stops the update cleanly and records where it got to (maintenance/unfinished.json); so does a restart of Ibid. or the Mac mid-update ("interrupted") and a failure. Settings → Index then shows "Index update paused at N%" with Continue (the index tool carries on with the files it had cleared: files.manifest.pending), Start over (compares every file again), Cancel (drops it). The status bar and the command palette show and continue it. Repeat continues an interrupted or failed update and leaves a paused one alone. Export snapshot exports Ibid.'s copy (the last complete version), so it works during or after a stopped update. Tested with a stub index tool (pause, restart, continue, cancel); not seen on a Mac.
 36. One name each (0.20.6): Projects and Configure → Contexts were one thing under two names; now one **Contexts** page in the sidebar (its tiles: Open, New Conversation Here, Use in This Conversation, Pin, Edit Sources, Context Settings, Rename, Restore to Its Tags, Delete); Configure keeps Voices and Skills; Go menu ⌥⌘2 Contexts, ⌥⌘3 Voices, ⌥⌘4 Skills. "Read copy" is now "Ibid.'s copy" everywhere it shows. Conversations' "Reference in This Conversation" is now "Use in This Conversation". "Dictate" is now "Start Dictation". Not seen on a Mac.
+37. Snapshots list (0.20.7): one Show in Finder per file; the folder is a link that opens it. File rows say "exported <date>" (the index's own date is in its name). Times no longer pad the hour (8:49 AM, not 08:49 AM). Not seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
