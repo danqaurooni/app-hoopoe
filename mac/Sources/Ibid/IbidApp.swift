@@ -119,7 +119,7 @@ struct IbidCommands: Commands {
             Divider()
             Button("New Skill…") { model.newSkill() }.keyboardShortcut(model.hotkeys.shortcut("newSkill"))
             Button("Import Skill…") { model.importSkills() }.keyboardShortcut(model.hotkeys.shortcut("importSkill"))
-            Button("Dictate") { model.dictate() }.keyboardShortcut(model.hotkeys.shortcut("dictate"))   // none at first: ⌥⌘D hides the Dock
+            Button("Start Dictation") { model.dictate() }.keyboardShortcut(model.hotkeys.shortcut("dictate"))   // none at first: ⌥⌘D hides the Dock
             Divider()
             Button(model.current?.pinned == true ? "Unpin" : "Pin") { if let id = model.currentID { model.togglePin(id) } }.keyboardShortcut(model.hotkeys.shortcut("pin")).disabled(model.currentID == nil)
             Button("Rename…") { if let id = model.currentID { model.rename(id) } }.keyboardShortcut(model.hotkeys.shortcut("rename")).disabled(model.currentID == nil)

@@ -104,7 +104,7 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "attach", group: "Conversation", title: "Attach a File…", initial: .cmd("a", shift: true)),
         .init(id: "newSkill", group: "Conversation", title: "New Skill…", initial: nil),
         .init(id: "importSkill", group: "Conversation", title: "Import Skill…", initial: nil),
-        .init(id: "dictate", group: "Conversation", title: "Dictate", initial: nil),
+        .init(id: "dictate", group: "Conversation", title: "Start Dictation", initial: nil),
         .init(id: "pin", group: "Conversation", title: "Pin or Unpin", initial: nil),
         .init(id: "rename", group: "Conversation", title: "Rename…", initial: nil),
         .init(id: "archive", group: "Conversation", title: "Archive or Unarchive", initial: nil),
