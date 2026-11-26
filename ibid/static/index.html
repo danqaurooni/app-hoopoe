@@ -46,7 +46,7 @@
       <div class="icons" id="iconFonts"></div>
     </div>
     <div class="pane" id="pane-index">
-      <!-- the index: its version, Update, Repeat; Details and History open under it -->
+      <!-- the index: its version, Update, Repeat; its details under it. History is a tab, below. -->
       <div class="card idxcard">
         <div class="idxhead">
           <div id="snapInfo" style="flex:1;min-width:0">…</div>
@@ -59,12 +59,10 @@
         <div id="stopped" hidden></div>
         <div id="job"></div>
         <div id="jobsBox"></div>
-        <div id="idxDetails" hidden><div id="idxDetailsBody"></div>
+        <div id="idxDetails"><div class="sdesc" style="margin:12px 0 4px">Details</div><div id="idxDetailsBody"></div>
           <button class="btn" style="margin-top:8px" onclick="loadIndexStatus()"><i data-i="pulse"></i>Every item's status</button>
           <span class="muted" style="font-size:12px">Reads the whole index: a few minutes on a large library.</span>
           <pre id="istatus" style="display:none"></pre></div>
-        <div id="idxHistory" hidden><div id="hist" class="muted">…</div>
-          <pre id="runlog" style="display:none;max-height:320px;overflow:auto"></pre></div>
       </div>
       <div id="slist"></div>
     </div>

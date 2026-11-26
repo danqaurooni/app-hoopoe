@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.7, 2026-11-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.8, 2026-11-26.)
 
 ## To do
 
@@ -48,6 +48,8 @@ What's still open, newest state on top of each section. Updated with every chang
 35. Pause / Continue / Start over for index updates (0.20.5; replaces 0.20.4's SIGSTOP pause, which a restart undid): Pause stops the update cleanly and records where it got to (maintenance/unfinished.json); so does a restart of Ibid. or the Mac mid-update ("interrupted") and a failure. Settings → Index then shows "Index update paused at N%" with Continue (the index tool carries on with the files it had cleared: files.manifest.pending), Start over (compares every file again), Cancel (drops it). The status bar and the command palette show and continue it. Repeat continues an interrupted or failed update and leaves a paused one alone. Export snapshot exports Ibid.'s copy (the last complete version), so it works during or after a stopped update. Tested with a stub index tool (pause, restart, continue, cancel); not seen on a Mac.
 36. One name each (0.20.6): Projects and Configure → Contexts were one thing under two names; now one **Contexts** page in the sidebar (its tiles: Open, New Conversation Here, Use in This Conversation, Pin, Edit Sources, Context Settings, Rename, Restore to Its Tags, Delete); Configure keeps Voices and Skills; Go menu ⌥⌘2 Contexts, ⌥⌘3 Voices, ⌥⌘4 Skills. "Read copy" is now "Ibid.'s copy" everywhere it shows. Conversations' "Reference in This Conversation" is now "Use in This Conversation". "Dictate" is now "Start Dictation". Not seen on a Mac.
 37. Snapshots list (0.20.7): one Show in Finder per file; the folder is a link that opens it. File rows say "exported <date>" (the index's own date is in its name). Times no longer pad the hour (8:49 AM, not 08:49 AM). Not seen on a Mac.
+38. Websites (0.20.8): Settings → Index → Sources → Websites, sites separated by semicolons (a path limits it to that part of a site). Update index reads each site's pages from its sitemap (or by following its links when it has none), only what its robots.txt allows, at most one page a second (slower if the site asks), up to WEB_MAX_PAGES (5,000) a site; changed pages only, next time (sitemap dates, then a hash of the text); a site taken off the list leaves the index. Kept apart from Zotero (web_db, in Ibid.'s copy and in snapshots). Answers search it with search_sites when the conversation uses the whole library (not a context's sources, not notes alone) and cite pages as [Title](url). Details shows its counts. Checked for iep.utm.edu: its robots.txt allows everything but /wp-admin/, its sitemap lists the articles, and the article text is in the page's HTML. Tested against a stand-in site; not yet run against a real site from a Mac.
+39. Settings → Index layout (0.20.8): Details always shown under the index card; History is a fourth tab beside Sources, Model, Snapshots; drag a tab (or ⌥← ⌥→ on it) to reorder, kept on both Macs (index_tabs). Not seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

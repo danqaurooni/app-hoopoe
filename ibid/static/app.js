@@ -905,6 +905,7 @@ async function loadIndexSettings() {
   S.idxOrig = {}; idxDirty();
   try {
     const d = await api("/api/index/settings");
+    try { S.tabOrder = (await api("/api/prefs", {quiet: true})).index_tabs || S.tabOrder; } catch (e) { /* the default order */ }
     const by = Object.fromEntries((d.settings || []).map(x => [x.key, x]));
     const val = k => (by[k] || {}).value ?? "";
     const rb = k => (by[k] || {}).needs_rebuild ? ' <span class="muted">(rebuild)</span>' : "";
@@ -924,7 +925,9 @@ async function loadIndexSettings() {
              <div class="sdesc" id="bridgeState"></div>`)}</div></div>
         <div class="scard"><label>Notes · Obsidian</label><div class="sdesc">Tick the vaults to index. None ticked: notes aren't indexed. Obsidian must be running, with its command line on (in Obsidian: Settings → General → Command line interface).</div>
           <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
-          <div class="sdesc" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div>`,
+          <div class="sdesc" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div>
+        <div class="scard"><label for="set-WEB_DOMAINS">Websites</label><div class="sdesc">Sites to index, separated by semicolons; a path limits it to that part of the site. Read from each site's sitemap (or by following its links), as its robots.txt allows, one page a second at most. Searched with the whole library, not within a context.</div>
+          ${text("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/")}</div>`,
       Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")}</label><div class="sdesc">Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the index.</div>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
         <div class="scard">${check("RERANK", "<b>Rerank search results</b>", "A second model rereads the 40–100 passages found beside the question and keeps the best. A second or two slower; runs on this Mac.",
           model("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3") + '<div class="sdesc" id="rerankState"></div>')}</div>
@@ -933,8 +936,11 @@ async function loadIndexSettings() {
       Snapshots: `<div class="sdesc" style="margin:0 0 10px">The whole index in one file: a backup, or the index for another Mac.</div>
         <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button></div>
         <div id="snapFiles" class="muted">…</div>`,
+      History: `<div class="sdesc" style="margin:0 0 10px">Past index tasks, newest first. Click "log" for what a run did.</div><div id="hist" class="muted">…</div>
+        <pre id="runlog" style="display:none;max-height:320px;overflow:auto"></pre>`,
     };
-    const names = Object.keys(TABS);
+    // The tabs in your order (drag one, or ⌥← ⌥→ on it), kept on both Macs; a tab added later goes last.
+    const names = [...(S.tabOrder || []).filter(n => n in TABS), ...Object.keys(TABS).filter(n => !(S.tabOrder || []).includes(n))];
     S.idxTab = names.includes(S.idxTab) ? S.idxTab : names[0];
     $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` :
       `<div class="itabs" role="tablist">${names.map(n => `<button role="tab" class="itab" aria-selected="${n === S.idxTab}" data-g="${n}">${esc(n)}</button>`).join("")}</div>` +
@@ -946,18 +952,26 @@ async function loadIndexSettings() {
       S.idxTab = n;
       document.querySelectorAll("#slist .itab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === n)));
       document.querySelectorAll("#slist .igroup").forEach(g => g.hidden = g.dataset.g !== n);
-      $("idxSaveRow").hidden = n === "Snapshots";
+      $("idxSaveRow").hidden = n === "Snapshots" || n === "History";
       fitPaths($("slist"));
     };
     document.querySelectorAll("#slist .itab").forEach(b => {
       b.onclick = () => showTab(b.dataset.g);
-      b.onkeydown = e => {  // ←→ move between the tabs
+      b.draggable = true;
+      b.ondragstart = e => { e.dataTransfer.setData("text/plain", b.dataset.g); b.classList.add("dragging"); };
+      b.ondragend = () => b.classList.remove("dragging");
+      b.ondragover = e => { e.preventDefault(); b.classList.add("dropto"); };
+      b.ondragleave = () => b.classList.remove("dropto");
+      b.ondrop = e => { e.preventDefault(); b.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), names.indexOf(b.dataset.g)); };
+      b.onkeydown = e => {  // ←→ move between the tabs; ⌥← ⌥→ move this tab
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        if (e.altKey) { e.preventDefault(); moveTab(b.dataset.g, names.indexOf(b.dataset.g) + (e.key === "ArrowRight" ? 1 : -1), true); return; }
         const bs = [...document.querySelectorAll("#slist .itab")], i = bs.indexOf(b), j = Math.max(0, Math.min(bs.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
         bs[j].focus(); showTab(bs[j].dataset.g); e.preventDefault();
       };
     });
     showTab(S.idxTab);
+    if (S.lastHistory) renderHistory(S.lastHistory);
     // Ticking a box shows what depends on it.
     document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { $(c.dataset.reveals).hidden = !c.checked; fitPaths($("slist")); }); });
     S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
@@ -1123,7 +1137,6 @@ function renderSnapInfo(s) {
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
   const i = s.index || {};
   const rc = s.read_copy && s.read_copy.id;
-  const links = `<a class="lnk" onclick="toggleIdx('idxDetails')">Details…</a> · <a class="lnk" onclick="toggleIdx('idxHistory')">History…</a>`;
   const rep = `<span id="repeatText">${esc(S.repeatText || "")}</span>`;
   // Items whose text extraction failed are skipped until they change; ticking this makes the next Update index try
   // them again. (Kept across redraws while the card refreshes.)
@@ -1131,23 +1144,23 @@ function renderSnapInfo(s) {
       Retry the ${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} that gave no text last time</label>` : "";
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
-       <div class="muted">${[i.items != null ? `${num(i.items)} items` : "", i.passages != null ? `${num(i.passages)} passages` : "", rep, links].filter(Boolean).join(" · ")}</div>
+       <div class="muted">${[i.items != null ? `${num(i.items)} items` : "", i.passages != null ? `${num(i.passages)} passages` : "", rep].filter(Boolean).join(" · ")}</div>
        ${retry}
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one. · ${links}</div>${retry}`);
+    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one.</div>${retry}`);
   // Details: the index in figures; the whole per-item status on request (it reads the whole index).
   setHTML("idxDetailsBody", `<div class="kv">
       <div>Made on</div><div>${esc(i.host || "?")}</div>
       <div>Text extraction failed</div><div>${i.failed == null ? "?" : i.failed === 1 ? "1 item" : i.failed + " items"}</div>
       <div>OCR on this Mac</div><div>${s.ocr && s.ocr.enabled ? `on · ${s.ocr.done} PDFs read, ${s.ocr.failed} failed` : "off"}</div>
       <div>Obsidian notes</div><div>${i.notes ? `${num(i.notes.notes)} notes, ${num(i.notes.passages)} passages` : "not indexed"}</div>
+      <div>Websites</div><div>${i.web && i.web.pages ? `${num(i.web.pages)} pages, ${num(i.web.passages)} passages` : "none indexed"}</div>
       <div>Embedding model</div><div>${esc(i.embedding_model || "?")}</div></div>
 `);
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
 /* Details… and History… open under the index card (a second click closes them). */
-function toggleIdx(id) { const el = $(id); el.hidden = !el.hidden; }
 /* the snapshot files (.ibidsnap; .cqsnap before 0.19.8) in the folder Export… writes to, each with Show in Finder; and how the last attempt went */
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
@@ -1243,7 +1256,19 @@ function renderJob(j) {
     box._lines = lines;
   }
 }
+/* Move an Index tab to position `to`; saved (and synced) at once. */
+async function moveTab(name, to, refocus) {
+  const tabs = [...document.querySelectorAll("#slist .itab")].map(b => b.dataset.g), from = tabs.indexOf(name);
+  if (from < 0 || to < 0 || to >= tabs.length || to === from) return;
+  tabs.splice(to, 0, tabs.splice(from, 1)[0]);
+  S.tabOrder = tabs;
+  const bar = document.querySelector("#slist .itabs"), btn = [...bar.children].find(b => b.dataset.g === name);
+  bar.insertBefore(btn, bar.children[to + (to > from ? 1 : 0)] || null);
+  if (refocus) btn.focus();
+  try { await api("/api/prefs", {method: "POST", body: JSON.stringify({index_tabs: tabs}), quiet: true}); } catch (e) { errN(e.message); }
+}
 function renderHistory(h) {
+  S.lastHistory = h;
   setHTML("hist", h && h.length ? `<table class="t"><tr><th>When</th><th>Task</th><th>Result</th><th>Took</th><th></th></tr>` +
     h.map(r => `<tr><td>${fmtFull(r.started)}</td><td>${esc(r.title)}</td><td class="${r.result === "ok" ? "" : r.result === "warnings" ? "muted" : "err"}">${esc(r.result)}</td><td>${r.finished ? fmtDur(r.finished - r.started) : ""}</td>
       <td><a style="color:var(--accent);cursor:pointer" onclick="openRunLog('${r.id}')">log</a></td></tr>`).join("") + `</table>` : "No runs yet.");

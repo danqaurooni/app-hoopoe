@@ -465,7 +465,7 @@ class Maintenance:
                 st, status = ev.get("stage"), ev.get("status")
                 if ev.get("message"):
                     self._progress(0 if status == "start" else None,
-                                   {"ocr": "OCR", "index": "Index", "notes": "Notes", "publish": "Ibid.'s copy"}.get(st, st) + ": " + ev["message"])
+                                   {"ocr": "OCR", "index": "Index", "notes": "Notes", "web": "Websites", "publish": "Ibid.'s copy"}.get(st, st) + ": " + ev["message"])
                 if st == "ocr":
                     self._set("ocr", {"start": "running", "progress": "running", "done": "done",
                                       "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
@@ -480,6 +480,8 @@ class Maintenance:
                                         "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
                               notes=ev.get("notes"), changed=ev.get("changed"), removed=ev.get("removed"),
                               indexed=ev.get("indexed"), passages=ev.get("passages"))
+                elif st == "web" and status == "progress" and ev.get("to_index"):
+                    self._progress(ev.get("indexed", 0) / max(1, ev["to_index"]) * 100)
                 elif st == "publish":
                     self._stage("index")["counts"]["version"] = ev.get("id")
 

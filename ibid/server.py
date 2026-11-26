@@ -50,6 +50,7 @@ INDEX_KEYS = {
     "NOTES_ENABLED": ("Index notes (set by the vaults ticked)", "choice", ["yes", "no"], False),
     "VAULT_DIR": ("Vault folders (set by the vaults ticked)", "path", None, False),
     "NOTES_EXCLUDE": ("Vault folders to skip (comma-separated)", "text", None, False),
+    "WEB_DOMAINS": ("Websites to index (separated by ;)", "text", None, False),
     "OCR_ENABLED": ("Read the text of scanned PDFs (OCR)", "choice", ["yes", "no"], False),
     "OCR_LANGS": ("OCR languages (Tesseract codes, joined by +)", "text", None, False),
     "BACKUP_ENABLED": ("Keep originals before OCR", "choice", ["yes", "no"], False),
@@ -218,11 +219,13 @@ def slugify(name: str) -> str:
 # Preferences that follow you from Mac to Mac (through the synced records); the rest (folders, paths, the Zotero
 # token, the index's own settings) belong to each Mac. The app's own (hotkeys, pinned projects and their order) are
 # kept here too, as JSON, through /api/prefs.
+# Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of Settings → Index's tabs.
+APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs")
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "cite_color",
     "transcript_width", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
-    "hotkeys", "pinned_projects", "pin_order",
+    "hotkeys", "pinned_projects", "pin_order", "index_tabs",
 }
 
 
@@ -1466,11 +1469,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # ---------- preferences the Mac app keeps (hotkeys, pinned projects), synced like the rest ----------
     @app.get("/api/prefs")
     async def prefs_get():
-        return {k: settings.get(k) for k in ("hotkeys", "pinned_projects", "pin_order")}
+        return {k: settings.get(k) for k in APP_PREFS}
 
     @app.post("/api/prefs")
     async def prefs_set(body: dict):
-        changes = {k: v for k, v in body.items() if k in ("hotkeys", "pinned_projects", "pin_order")}
+        changes = {k: v for k, v in body.items() if k in APP_PREFS}
         if changes:
             settings.save(**changes)
         return {"saved": sorted(changes)}

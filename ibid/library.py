@@ -319,6 +319,38 @@ class Library:
         return {"notes": n.get("notes"), "passages": n.get("passages"), "vault": vault,
                 "vault_name": ", ".join(os.path.basename(v.rstrip("/")) for v in vault.split("|") if v)}
 
+    # ---------- websites (the index tool's websites index: the sites in Settings → Index → Sources) ----------
+
+    def web_dir(self) -> str | None:
+        for p in (read_copy_dir() / "web_db", paths.index_conf_dir() / "web_db"):
+            if (p / "chroma.sqlite3").exists():
+                return os.path.realpath(p)
+        return None
+
+    def web_search(self, query: str, limit: int = 8) -> list[dict]:
+        path = self.web_dir()
+        if not path:
+            raise LibraryError("No websites index yet. List a site in Settings → Index → Sources, then Update index.")
+        if getattr(self, "_web_path", None) != path:
+            import chromadb
+            self._web_col = chromadb.PersistentClient(path=path).get_collection("web_pages")
+            self._web_path = path
+        col = self._web_col
+        if not col.count():
+            return []
+        model = (col.metadata or {}).get("embedding_model", "bge-m3")
+        body = json.dumps({"model": model, "input": [query]}).encode()
+        req = urllib.request.Request("http://localhost:11434/api/embed", body, {"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                emb = json.loads(r.read())["embeddings"][0]
+        except Exception as e:
+            raise LibraryError(f"Ollama didn't answer ({e}). Is it running?")
+        res = col.query(query_embeddings=[emb], n_results=min(limit, col.count()))
+        return [{"url": m.get("url"), "site": m.get("site") or "", "title": m.get("title") or m.get("url"),
+                 "author": m.get("author") or "", "heading": m.get("heading") or "", "text": d, "score": round(1 - dist, 3)}
+                for d, m, dist in zip(res["documents"][0], res["metadatas"][0], res["distances"][0])]
+
     def notes_search(self, query: str, limit: int = 8) -> list[dict]:
         path = self.notes_dir()
         if not path:

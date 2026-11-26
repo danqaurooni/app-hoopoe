@@ -142,6 +142,8 @@ class ResearchRun:
         self.voice_keys: set = set()
         self.notes: dict = {}
         self.notes_on = False
+        self.sites_on = False
+        self.pages: dict = {}   # web pages read from the websites index: url -> title, site, snippets
         self.vault_name = ""
         self.vaults: list[str] = []   # the vaults whose notes are included; with several, a note is "Vault:path"
         self.readers: dict = {}  # name -> callable, for attached conversations and files
@@ -166,6 +168,29 @@ class ResearchRun:
 
     def in_scope(self, key: str) -> bool:
         return self.scope_set is None or key in self.scope_set or key in self.voice_keys
+
+    async def search_sites(self, args: dict) -> dict:
+        if not self.sites_on:
+            return self._err("The indexed websites are not included in this conversation.")
+        if self.searches >= self.search_budget:
+            return self._err("Search budget for this depth is used up.")
+        self.searches += 1
+        q = str(args.get("query", "")).strip()
+        try:
+            hits = await asyncio.to_thread(self.library.web_search, q, 8)
+        except LibraryError as e:
+            return self._err(str(e))
+        self._note("sites", query=q, results=len(hits))
+        if not hits:
+            return self._text("No pages found for this query.")
+        parts = []
+        for h in hits:
+            p = self.pages.setdefault(h["url"], {"url": h["url"], "title": h["title"], "site": h["site"], "author": h["author"], "snippets": []})
+            if len(p["snippets"]) < 3:
+                p["snippets"].append({"heading": h["heading"], "text": h["text"][:400]})
+            parts.append(f"[{h['title']}]({h['url']})" + (f" § {h['heading']}" if h["heading"] else "")
+                         + (f" — {h['author']}" if h["author"] else "") + f" ({h['site']})\n{h['text'][:1500]}")
+        return self._text("\n\n---\n\n".join(parts))
 
     async def search_notes(self, args: dict) -> dict:
         if not self.notes_on:
@@ -442,7 +467,8 @@ class ResearchRun:
             except Exception:
                 pass
         return {"searches": self.searches, "reads": self.reads, "log": self.log,
-                "sources": list(self.sources.values()), "notes": list(self.notes.values())}
+                "sources": list(self.sources.values()), "notes": list(self.notes.values()),
+                "pages": [{k: v for k, v in p.items() if k != "snippets"} for p in self.pages.values()]}
 
 
 TOOL_SPECS = [
@@ -471,6 +497,8 @@ NOTES_TOOL = ("search_notes", "Search the researcher's own Obsidian notes by mea
               "[[Note title#Heading]]. These are the researcher's thinking, not literature.", {"query": str})
 READ_NOTE_TOOL = ("read_note", "Read one of the researcher's Obsidian notes in full, by its path (as search_notes gives it).",
                   {"path": str})
+SITES_TOOL = ("search_sites", "Search by meaning the websites the researcher chose to index (Settings → Index → Sources). "
+              "Returns passages as [Title](url) with the site. Cite a page as a markdown link [Title](url).", {"query": str})
 VOICE_TOOL = ("search_my_works", "Search by meaning in YOUR OWN works (the voice's corpus) only. Same output as "
               "search_library. Use it for every claim about your own positions.", {"query": str})
 
@@ -479,7 +507,7 @@ def build_tools(run: ResearchRun):
     from claude_agent_sdk import tool, create_sdk_mcp_server
     tools = []
     specs = TOOL_SPECS + ([VOICE_TOOL] if run.voice_keys else []) + ([NOTES_TOOL] + ([READ_NOTE_TOOL] if vault.cli() else []) if run.notes_on else []) \
-        + ([CONV_TOOL] if "conversation" in run.readers else []) + ([FILE_TOOL] if "file" in run.readers else [])
+        + ([SITES_TOOL] if run.sites_on else []) + ([CONV_TOOL] if "conversation" in run.readers else []) + ([FILE_TOOL] if "file" in run.readers else [])
     if run.no_library:  # nothing from Zotero attached: no library tools
         specs = [t for t in specs if t[0] not in ("search_library", "search_exact", "find_in_item", "read_pages",
                                                   "item_metadata", "list_scope")]
@@ -525,6 +553,8 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     run.notes_only = notes_only and run.notes_on
     run.readers = readers or {}
     run.no_library = no_library
+    # The indexed websites go with the whole library: not with a context's chosen sources, nor with notes alone.
+    run.sites_on = bool(not no_library and not notes_only and scope != "workspace" and library.web_dir())
     prompt = history_text(history, settings["history_messages"]) + "Researcher: " + question
     sys_prompt = system_prompt(ws, scope, depth, language, len(items), length, memory_brief, voice)
     if run.notes_on:
@@ -532,7 +562,11 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                        "the answer to the researcher's ongoing thinking. They are the researcher's views and drafts, not "
                        "literature: never cite a note as evidence for what a source says. Refer to a note as [[Note title]] "
                        "and say plainly that it is the researcher's note.")
-    elif notes:
+    if run.sites_on:
+        sys_prompt += ("\n\nWEBSITES. Pages from websites the researcher chose to index are searchable (search_sites): "
+                       "reference works and the like, alongside the library. Cite a page as a markdown link [Title](url), "
+                       "never with an item key; say which site it is from when that matters.")
+    if notes and not run.notes_on:
         yield {"type": "status", "text": "Ibid. can't reach your vault: turn on Obsidian's command line (in Obsidian: Settings → General → Command line interface)."}
     if extra_system:
         sys_prompt += "\n\n" + extra_system

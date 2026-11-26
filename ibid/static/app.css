@@ -296,3 +296,5 @@ pre.log{height:220px;max-height:none}
 /* A stopped index update: what happened, then Continue / Start over / Cancel. */
 .stopbox{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .stopbox>div:first-child{flex:1;min-width:220px}.stopbtns{display:flex;gap:6px;flex-wrap:wrap}
+/* Index tabs: drag to reorder. */
+.itab.dragging{opacity:.4}.itab.dropto{box-shadow:inset 2px 0 0 var(--accent)}
