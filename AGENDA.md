@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.2, 2026-11-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.3, 2026-11-26.)
 
 ## To do
 
@@ -44,7 +44,8 @@ What's still open, newest state on top of each section. Updated with every chang
 31. Conversation fonts (0.20.0), Settings → Appearance, five each. Your questions (also the question box and scratch pad): SF Pro, The Artisan (from Font Book; SF Pro where it isn't installed), Noteworthy, Helvetica Neue, SF Mono. Ibid.'s answers: SF Pro, SF Mono, Menlo, Monaco, Andale Mono. ELI: Helvetica Neue (default), Avenir Next, SF Rounded, Noteworthy, Chalkboard SE. Older choices carry over (Monospaced → SF Mono; others → SF Pro or Helvetica Neue). Not seen on a Mac.
 32. Preferences travel between Macs (0.20.1): appearance (colors, icon, fonts, sizes, notes corner…), voice searches, update and reranking choices, Zotero tags, hotkeys, pinned projects and their order go into the synced records; each Mac takes the newest within a status check (20 s). Folders, paths, the Zotero token and the index's own settings stay per Mac. Before this, no setting travelled (each Mac's settings.json was its own). First run: each Mac contributes the settings it had set, the most recently changed settings.json winning per setting. Not seen on two Macs.
 33. Index tasks keep the Mac awake (0.20.2): Update index, Export, Import and Repeat's own run go through `caffeinate -i`, as the old `caffeinate -i corpus-query index scheduled` job did.
-34. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+34. Index update from the app failed: zotero-mcp needs ZOTERO_LOCAL=true, which only Terminal had (from ~/.zshrc); the index tool now sets it itself (0.20.3). Seen Nov 26 12:14, after OCR of 5 PDFs.
+35. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -61,5 +62,5 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-35. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-36. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+36. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+37. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

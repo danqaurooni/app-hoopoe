@@ -67,6 +67,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin:/us
 USER="${USER:-$(id -un)}"
 # Ibid.'s index folders (before Ibid. 0.19.8: ~/.config/corpus-query and ~/.local/share/corpus-query, which Ibid.
 # moves on its next start and leaves as links; until then the old ones are used).
+export ZOTERO_LOCAL=true   # zotero-mcp reads Zotero's own database only in local mode (see zmcp_update)
 CONF_DIR="$HOME/.config/ibid/index"
 [ ! -d "$CONF_DIR" ] && [ -d "$HOME/.config/corpus-query" ] && CONF_DIR="$HOME/.config/corpus-query"
 INDEX_CONF="$CONF_DIR/index.conf"
@@ -719,6 +720,9 @@ PYW
 # zotero-mcp update-db ARGS, through whole_text.py when WHOLE_TEXT=yes (and zotero-mcp's Python can be found).
 zmcp_update() {
   local py
+  # zotero-mcp reads Zotero's own database only in local mode. A Terminal set up with `export ZOTERO_LOCAL=true` in
+  # ~/.zshrc had it; Ibid.'s app and its scheduled runs don't read ~/.zshrc, so it's set here.
+  export ZOTERO_LOCAL=true
   if [ "${WHOLE_TEXT:-yes}" = yes ] && py=$(zmcp_python); then
     "$py" "$(whole_py)" zotero-mcp update-db "$@"
   else
@@ -728,6 +732,7 @@ zmcp_update() {
 
 zmcp_helper() {  # zmcp_helper reset-files LIST | reset-failed | reset-partial | list-failed | count-failed | notext-keys | stats
   local py
+  export ZOTERO_LOCAL=true
   py=$(zmcp_python) || { echo "Can't find zotero-mcp's Python; skipping." >&2; return 1; }
   if pgrep -f "zotero-mcp update-db" >/dev/null; then echo "An index update is running; try again when it finishes." >&2; return 1; fi
   "$py" - "$ZMCP_CONF" "$@" <<'PY2'
