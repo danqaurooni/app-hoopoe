@@ -313,7 +313,9 @@ class Maintenance:
 
     def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None) -> int:
         env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "ibid", **(extra_env or {})}
-        self.proc = subprocess.Popen([self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        # caffeinate -i: the Mac doesn't go to sleep while idle until the task ends (an update can take hours).
+        awake = ["/usr/bin/caffeinate", "-i"] if os.path.exists("/usr/bin/caffeinate") else []
+        self.proc = subprocess.Popen([*awake, self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, env=env, start_new_session=True)
         buf = ""
         while True:

@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.1, 2026-11-25.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.2, 2026-11-26.)
 
 ## To do
 
@@ -43,7 +43,8 @@ What's still open, newest state on top of each section. Updated with every chang
 30. Reranking fixed (0.19.11): searches by meaning were failing whenever reranking was on: sentence-transformers 5+ wraps pairs in Qwen's chat template and refuses it ("cannot carry a 'query'/'document' pair", found in the Damasio conversation's log, Nov 22). Qwen rerankers now run straight through transformers with Qwen's prompt; any reranking error leaves the results in the index's order instead of failing the search. Not yet run with the real model.
 31. Conversation fonts (0.20.0), Settings → Appearance, five each. Your questions (also the question box and scratch pad): SF Pro, The Artisan (from Font Book; SF Pro where it isn't installed), Noteworthy, Helvetica Neue, SF Mono. Ibid.'s answers: SF Pro, SF Mono, Menlo, Monaco, Andale Mono. ELI: Helvetica Neue (default), Avenir Next, SF Rounded, Noteworthy, Chalkboard SE. Older choices carry over (Monospaced → SF Mono; others → SF Pro or Helvetica Neue). Not seen on a Mac.
 32. Preferences travel between Macs (0.20.1): appearance (colors, icon, fonts, sizes, notes corner…), voice searches, update and reranking choices, Zotero tags, hotkeys, pinned projects and their order go into the synced records; each Mac takes the newest within a status check (20 s). Folders, paths, the Zotero token and the index's own settings stay per Mac. Before this, no setting travelled (each Mac's settings.json was its own). First run: each Mac contributes the settings it had set, the most recently changed settings.json winning per setting. Not seen on two Macs.
-33. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
+33. Index tasks keep the Mac awake (0.20.2): Update index, Export, Import and Repeat's own run go through `caffeinate -i`, as the old `caffeinate -i corpus-query index scheduled` job did.
+34. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
 
@@ -60,5 +61,5 @@ What's still open, newest state on top of each section. Updated with every chang
 
 ## Known limits
 
-34. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-35. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+35. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
+36. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.

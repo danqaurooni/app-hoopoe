@@ -323,7 +323,8 @@ def repeat_check(settings: Settings) -> int:
         if via:
             return via
         tool = settings.tool_path("corpus_query")
-        subprocess.Popen([tool, "index", "scheduled"], env={**os.environ, "CQ_PROG": "ibid", "CQ_ASSUME_YES": "1"},
+        awake = ["/usr/bin/caffeinate", "-i"] if os.path.exists("/usr/bin/caffeinate") else []   # no idle sleep meanwhile
+        subprocess.Popen([*awake, tool, "index", "scheduled"], env={**os.environ, "CQ_PROG": "ibid", "CQ_ASSUME_YES": "1"},
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return "started by itself (Ibid. isn't running)"
 
