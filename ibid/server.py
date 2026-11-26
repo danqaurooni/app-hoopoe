@@ -1302,8 +1302,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/maintenance/update")
     async def maintenance_update(body: dict | None = None):
+        """Update index. With a stopped update: Repeat ({"scheduled": true}) continues an interrupted or failed one and
+        leaves a paused one alone (you paused it); start_over runs a new one in its place."""
+        body = body or {}
+        rec = maint.unfinished()
         try:
-            return maint.start_update(refresh_all, retry_failed=bool((body or {}).get("retry_failed")))
+            if rec and body.get("scheduled"):
+                if rec.get("state") == "paused":
+                    return {"skipped": "paused"}
+                return maint.resume(refresh_all)
+            return maint.start_update(refresh_all, retry_failed=bool(body.get("retry_failed")))
         except RuntimeError as e:
             raise HTTPException(409, str(e))
 
@@ -1313,7 +1321,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/maintenance/resume")
     async def maintenance_resume():
-        return {"ok": await asyncio.to_thread(maint.resume)}
+        try:
+            return maint.resume(refresh_all)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
 
     @app.post("/api/maintenance/cancel")
     async def maintenance_cancel():

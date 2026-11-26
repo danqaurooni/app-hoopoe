@@ -484,38 +484,51 @@ index_update() {
   # in place (OCR, replaced or edited file) changes neither, so its old text (or its
   # "extraction failed" mark) would stay forever. Before updating, clear the items
   # whose files changed since the last update; zotero-mcp then re-reads them.
-  local manifest="$CONF_DIR/files.manifest" snap changed n rc cleared=1
+  #
+  # Continuing (CQ_CONTINUE=1, Ibid.'s Continue after a pause or an interruption): the clearing was done by the run
+  # that stopped (its file list is kept in files.manifest.pending until an update finishes), so it isn't repeated:
+  # zotero-mcp indexes what that run cleared or hadn't reached, and skips what it finished.
+  local manifest="$CONF_DIR/files.manifest" pending="$CONF_DIR/files.manifest.pending" changed n rc cleared=1
   mkdir -p "$CONF_DIR"
-  snap=$(mktemp "${TMPDIR:-/tmp}/corpus-query-manifest.XXXXXX")
-  changed=$(mktemp "${TMPDIR:-/tmp}/corpus-query-changed.XXXXXX")
-  files_snapshot "$snap" "$manifest" "$changed"
-  if [ -f "$manifest" ]; then
-    n=$(wc -l < "$changed" | tr -d ' ')
-    if [ "$n" -gt 0 ]; then
-      echo "$(date '+%F %T') $n PDF(s) changed since the last update; clearing their items so they're re-read"
-      zmcp_helper reset-files "$changed" || { cleared=0; echo "$(date '+%F %T') WARNING: could not clear the changed items; they'll be tried again next update"; }
-    fi
+  if [ "${CQ_CONTINUE:-}" = 1 ] && [ -f "$pending" ]; then
+    echo "$(date '+%F %T') Continuing the update that stopped: what it finished is kept"
   else
-    echo "$(date '+%F %T') First update with change tracking: retrying items whose extraction failed, and OCR'd files"
-    [ -f "$STATE_DIR/done.txt" ] && cat "$STATE_DIR/done.txt" >> "$changed"
-    [ -s "$changed" ] && { zmcp_helper reset-files "$changed" || cleared=0; }
-    zmcp_helper reset-failed || cleared=0
+    rm -f "$pending" "$pending.tmp"
+    changed=$(mktemp "${TMPDIR:-/tmp}/corpus-query-changed.XXXXXX")
+    files_snapshot "$pending.tmp" "$manifest" "$changed"
+    if [ -f "$manifest" ]; then
+      n=$(wc -l < "$changed" | tr -d ' ')
+      if [ "$n" -gt 0 ]; then
+        echo "$(date '+%F %T') $n PDF(s) changed since the last update; clearing their items so they're re-read"
+        zmcp_helper reset-files "$changed" || { cleared=0; echo "$(date '+%F %T') WARNING: could not clear the changed items; they'll be tried again next update"; }
+      fi
+    else
+      echo "$(date '+%F %T') First update with change tracking: retrying items whose extraction failed, and OCR'd files"
+      [ -f "$STATE_DIR/done.txt" ] && cat "$STATE_DIR/done.txt" >> "$changed"
+      [ -s "$changed" ] && { zmcp_helper reset-files "$changed" || cleared=0; }
+      zmcp_helper reset-failed || cleared=0
+    fi
+    rm -f "$changed"
+    # Kept as pending only once the clearing is done: a run stopped halfway through it starts over next time.
+    if [ $cleared -eq 1 ]; then mv -f "$pending.tmp" "$pending"; else rm -f "$pending.tmp"; fi
+    if [ "$WHOLE_TEXT" = yes ]; then zmcp_helper reset-partial "$(whole_py)" || echo "$(date '+%F %T') WARNING: couldn't look for books Zotero indexed only in part"; fi
+    # Asked for once (Ibid.: "Retry them"): items whose text extraction failed are tried again in this update.
+    if [ "${CQ_RETRY_FAILED:-}" = 1 ]; then zmcp_helper reset-failed || echo "$(date '+%F %T') WARNING: couldn't clear the 'failed' marks"; fi
   fi
   echo "$(date '+%F %T') Index update"
   cq_event index start "Index update"
-  if [ "$WHOLE_TEXT" = yes ]; then zmcp_helper reset-partial "$(whole_py)" || echo "$(date '+%F %T') WARNING: couldn't look for books Zotero indexed only in part"; fi
-  # Asked for once (Ibid.: "Retry them"): items whose text extraction failed are tried again in this update.
-  if [ "${CQ_RETRY_FAILED:-}" = 1 ]; then zmcp_helper reset-failed || echo "$(date '+%F %T') WARNING: couldn't clear the 'failed' marks"; fi
   zmcp_update --fulltext; rc=$?
-  if [ $rc -eq 0 ] && [ $cleared -eq 1 ]; then mv -f "$snap" "$manifest"
-  else rm -f "$snap"; [ $rc -ne 0 ] && echo "$(date '+%F %T') Index update failed (exit $rc); changed files will be retried next time"; fi
-  rm -f "$changed"
+  if [ $rc -eq 0 ]; then
+    [ -f "$pending" ] && mv -f "$pending" "$manifest"
+  else
+    echo "$(date '+%F %T') Index update stopped (exit $rc); Continue carries on from here, Start over checks every file again"
+  fi
   if [ $rc -eq 0 ]; then
     cq_event index done "Index updated"
     [ "$NOTES_ENABLED" = yes ] && notes_update
     snapshot_stamp && snapshot_publish
   else
-    cq_event index failed "Index update failed (exit $rc)"
+    cq_event index failed "Index update stopped (exit $rc)"
   fi
   return $rc
 }
@@ -2062,21 +2075,42 @@ PY2
 }
 
 snapshot_export() {
-  local dest="${1:-}" id tmp out sum count bytes
+  # Exports the last complete version of the index: the read copy, published only when an update finishes. An update
+  # that is running, paused or was interrupted is in the working index, never in a snapshot.
+  local dest="${1:-}" id tmp out sum count bytes src meta
   [ -n "$dest" ] && [ -d "$dest" ] || { echo "Usage: ${CQ_PROG:-corpus-query} snapshot export FOLDER  (an existing folder)"; return 1; }
-  if pgrep -f "zotero-mcp update-db|ocrmypdf" >/dev/null; then echo "An index update or OCR is running. Export when it finishes."; return 1; fi
-  [ -d "$ZMCP_DIR/chroma_db" ] || { echo "No index found at $(pretty "$ZMCP_DIR/chroma_db")"; return 1; }
-  [ -f "$SNAP_META" ] || { echo "Giving the index a version first..."; snapshot_stamp || return 1; }
-  id=$(snap_field "$SNAP_META" id)
+  src=$(cd "$READ_ROOT/current" 2>/dev/null && pwd -P) || src=""
+  if [ -z "$src" ] || [ ! -d "$src/chroma_db" ]; then
+    # No read copy yet (an index from before read copies): the working index, only when no update is touching it.
+    if pgrep -f "zotero-mcp update-db|ocrmypdf" >/dev/null || [ -f "$CONF_DIR/files.manifest.pending" ]; then
+      echo "There's no complete version of the index to export yet: let the update finish first."; return 1
+    fi
+    [ -d "$ZMCP_DIR/chroma_db" ] || { echo "No index found at $(pretty "$ZMCP_DIR/chroma_db")"; return 1; }
+    [ -f "$SNAP_META" ] || { echo "Giving the index a version first..."; snapshot_stamp || return 1; }
+    snapshot_publish >/dev/null || return 1
+    src=$(cd "$READ_ROOT/current" && pwd -P)
+  fi
+  meta="$src/snapshot.json"
+  id=$(snap_field "$meta" id)
+  [ -n "$id" ] || { echo "The index's last complete version has no version number; run an update first."; return 1; }
   out="$dest/ibid-index-$id.ibidsnap"   # (before 0.19.8: corpus-index-….cqsnap, still imported)
   [ -e "$out" ] && { echo "$(pretty "$out") already exists (same version)."; cq_event export done "Already exported" "\"file\":\"$out\""; return 0; }
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/cq-snap.XXXXXX")
+  # The archive keeps the layout import expects (zotero-mcp/…); APFS clones make the staging instant.
+  mkdir -p "$tmp/zotero-mcp"
+  cp -cR "$src/chroma_db" "$tmp/zotero-mcp/chroma_db" 2>/dev/null || cp -R "$src/chroma_db" "$tmp/zotero-mcp/chroma_db" \
+    || { rm -rf "$tmp"; echo "Couldn't stage the index for export (disk space?)."; return 1; }
+  cp "$meta" "$tmp/zotero-mcp/snapshot.json"
+  [ -f "$ZMCP_DIR/config.json" ] && cp "$ZMCP_DIR/config.json" "$tmp/zotero-mcp/config.json"
+  [ -d "$src/notes_db" ] && { cp -cR "$src/notes_db" "$tmp/notes_db" 2>/dev/null || cp -R "$src/notes_db" "$tmp/notes_db"; }
+  [ -f "$CONF_DIR/files.manifest" ] && cp "$CONF_DIR/files.manifest" "$tmp/files.manifest"
+  [ -f "$NOTES_MANIFEST" ] && cp "$NOTES_MANIFEST" "$tmp/notes.manifest"
   cq_event export start "Checksumming the index"
-  echo "Checksumming the index..."
-  sum=$(shasum -a 256 "$ZMCP_DIR/chroma_db/chroma.sqlite3" | awk '{print $1}')
-  count=$(find "$ZMCP_DIR" -type f | wc -l | tr -d ' ')
-  bytes=$(du -sk "$ZMCP_DIR" | cut -f1)
-  python3 - "$SNAP_META" "$tmp/manifest.json" "$sum" "$count" "$bytes" <<'PY2'
+  echo "Checksumming the index ($id)..."
+  sum=$(shasum -a 256 "$tmp/zotero-mcp/chroma_db/chroma.sqlite3" | awk '{print $1}')
+  count=$(find "$tmp/zotero-mcp" -type f | wc -l | tr -d ' ')
+  bytes=$(du -sk "$tmp/zotero-mcp" | cut -f1)
+  python3 - "$meta" "$tmp/manifest.json" "$sum" "$count" "$bytes" <<'PY2'
 import json, sys
 meta = json.load(open(sys.argv[1]))
 meta.update({"sqlite_sha256": sys.argv[3], "files": int(sys.argv[4]), "size_kb": int(sys.argv[5])})
@@ -2084,12 +2118,9 @@ json.dump(meta, open(sys.argv[2], "w"), indent=2)
 PY2
   echo "Writing $(pretty "$out") ($((bytes / 1024)) MB; this takes a while)..."
   cq_event export progress "Writing $((bytes / 1024)) MB"
-  local extra=() nf=()
-  [ -f "$CONF_DIR/files.manifest" ] && nf+=(files.manifest)
-  [ -d "$NOTES_DB" ] && nf+=(notes_db)
-  [ -f "$NOTES_MANIFEST" ] && nf+=(notes.manifest)
-  [ ${#nf[@]} -gt 0 ] && extra=(-C "$CONF_DIR" "${nf[@]}")
-  if tar -cf "$out.partial" -C "$tmp" manifest.json -C "$HOME/.config" zotero-mcp "${extra[@]}"; then
+  local extra=()
+  for f in files.manifest notes_db notes.manifest; do [ -e "$tmp/$f" ] && extra+=("$f"); done
+  if tar -cf "$out.partial" -C "$tmp" manifest.json zotero-mcp "${extra[@]}"; then
     mv "$out.partial" "$out"; rm -rf "$tmp"
     echo "Done: $(pretty "$out")"
     cq_event export done "Exported" "\"file\":\"$out\",\"id\":\"$id\""

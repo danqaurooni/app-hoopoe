@@ -1110,11 +1110,9 @@ async function loadMaintenance() {
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
   setButtonsBusy();
   $("btnCancel").hidden = !running;
-  // Pause ⇄ Continue: the task stops where it is (and the Mac may sleep) until Continue.
-  const paused = S.jobPaused = !!(running && d.job && d.job.paused);
-  $("btnPause").hidden = !running;
-  setHTML("btnPause", paused ? `${icon("play")}Continue` : `${icon("pause")}Pause`);
-  $("btnPause").title = paused ? "Carry on from where it stopped" : "Stop here and carry on later (the Mac may sleep meanwhile)";
+  // A running update: Pause (stops cleanly, keeps its place, even across restarts) and Cancel.
+  $("btnPause").hidden = !(running && d.job && d.job.kind === "update");
+  renderStopped(running ? null : d.unfinished);
   const stamping = d.snapshot && d.snapshot.stamping;
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
@@ -1222,8 +1220,7 @@ function renderJob(j) {
   const r = k => box.querySelector(`[data-r="${k}"]`);
   const p = j.progress || {}, pct = p.pct;
   setHTML(r("state"), j.finished ? `${esc(j.result)} · ${fmtDur(j.finished - j.started)}`
-    : j.paused ? `${pct != null ? Math.floor(pct) + "% · " : ""}paused`
-    : `${pct != null ? Math.floor(pct) + "% · " : ""}${p.eta != null ? "about " + fmtDur(p.eta) + " left · " : ""}running ${fmtDur(Date.now() / 1000 - j.started - (j.paused_for || 0))}`);
+    : `${pct != null ? Math.floor(pct) + "% · " : ""}${p.eta != null ? "about " + fmtDur(p.eta) + " left · " : ""}running ${fmtDur(Date.now() / 1000 - j.started)}`);
   r("barbox").style.display = j.finished ? "none" : "";
   r("bar").parentNode.classList.toggle("ind", pct == null);
   r("bar").style.width = (pct || 0) + "%";
@@ -1281,13 +1278,42 @@ async function watchJob() {
   watching = false;
 }
 async function pauseJob() {
-  const paused = S.jobPaused;
   await once("pauseJob", "btnPause", async () => {
-    try { await api(`/api/maintenance/${paused ? "resume" : "pause"}`, {method: "POST", quiet: true}); loadMaintenance(); } catch (e) { errN(e.message); }
+    try { await api("/api/maintenance/pause", {method: "POST", quiet: true}); notice("Pausing: the update stops after what it's doing now…"); loadMaintenance(); }
+    catch (e) { errN(e.message); }
+  });
+}
+/* A stopped update (paused, interrupted by a restart, or failed): where it got to, Continue, Start over, Cancel. */
+function renderStopped(u) {
+  const box = $("stopped");
+  box.hidden = !u;
+  $("btnUpdate").hidden = !!u;
+  if (!u) return;
+  const how = {paused: "paused", interrupted: "stopped when Ibid. or the Mac shut down", failed: "stopped by an error"}[u.state] || "stopped";
+  const when = u.at ? new Date(u.at * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
+  setHTML(box, `<div class="stopbox"><div><b>Index update ${esc(how)}</b>${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${when ? ` · ${esc(when)}` : ""}
+      <div class="muted">${esc((u.text || "").replace(/corpus-query/g, "ibid"))}</div>
+      <div class="note">Continue picks up where it stopped. Start over checks every file again. Either way, the index keeps what's already done.</div></div>
+    <div class="stopbtns"><button class="btn primary" onclick="continueUpdate()">${icon("play")}Continue</button>
+      <button class="btn" onclick="startOver()">${icon("refresh")}Start over</button>
+      <button class="btn danger" onclick="cancelJob()">${icon("x")}Cancel</button></div></div>`);
+}
+async function continueUpdate() {
+  await once("continue", null, async () => {
+    try { await api("/api/maintenance/resume", {method: "POST", quiet: true}); loadMaintenance(); } catch (e) { errN(e.message); }
+  });
+}
+async function startOver() {
+  if (!confirm("Start the update over?\n\nEvery file is compared again; items already indexed stay indexed.")) return;
+  await once("startOver", null, async () => {
+    try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: !!S.retryChecked}), quiet: true}); loadMaintenance(); }
+    catch (e) { errN(e.message); }
   });
 }
 async function cancelJob() {
-  if (!confirm("Stop the running task?\n\nAn interrupted index update resumes where it stopped next time.")) return;
+  const stopped = !$("stopped").hidden;
+  if (!confirm(stopped ? "Drop the stopped update?\n\nThe index keeps what it already did; the next update compares every file again."
+                       : "Stop the running task?\n\nThe index keeps what it already did. To carry on later from here, use Pause instead.")) return;
   try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Cancelling…", {level: "warn"}); } catch (e) { errN(e.message); }
 }
 async function pickPath(kind, ask, start = "") {

@@ -322,9 +322,17 @@ def repeat_check(settings: Settings) -> int:
         via = repeat.start_via_server()
         if via:
             return via
+        # A paused update waits for Continue; an interrupted one is continued (the index tool picks up its place).
+        try:
+            stopped = json.loads((Path(os.path.expanduser(settings["data_dir"])) / "maintenance" / "unfinished.json").read_text())
+        except (OSError, ValueError):
+            stopped = None
+        if stopped and stopped.get("state") == "paused":
+            return "due, but the last update is paused: waiting for Continue"
         tool = settings.tool_path("corpus_query")
         awake = ["/usr/bin/caffeinate", "-i"] if os.path.exists("/usr/bin/caffeinate") else []   # no idle sleep meanwhile
-        subprocess.Popen([*awake, tool, "index", "scheduled"], env={**os.environ, "CQ_PROG": "ibid", "CQ_ASSUME_YES": "1"},
+        subprocess.Popen([*awake, tool, "index", "scheduled"], env={**os.environ, "CQ_PROG": "ibid", "CQ_ASSUME_YES": "1",
+                                                                   **({"CQ_CONTINUE": "1"} if stopped else {})},
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return "started by itself (Ibid. isn't running)"
 

@@ -49,8 +49,12 @@ class Maintenance:
         self.proc: subprocess.Popen | None = None
         self.lock = threading.Lock()
         self.cancelled = False
-        self.resumed = threading.Event()   # cleared while a task is paused
-        self.resumed.set()
+        self.pausing = False               # the stop under way is a Pause, not a Cancel
+        self.unfinished_path = self.dir / "unfinished.json"
+        self._noted = 0.0
+        rec = self.unfinished()
+        if rec and rec.get("state") == "running":   # it was running when Ibid. (or the Mac) stopped
+            self._note_unfinished(state="interrupted")
         self._awake: subprocess.Popen | None = None   # caffeinate -i -w <task>: no idle sleep while it runs
         self.stamping = False       # giving an unversioned index its version (see state)
         self._samples: deque = deque()  # (time, %) of the current phase, for the time left
@@ -110,7 +114,9 @@ class Maintenance:
             threading.Thread(target=self._stamp, daemon=True).start()
         info["stamping"] = self.stamping
         history = self.history()
-        return {"job": job, "history": history, "snapshot": info, "files": self.snapshot_files(history)}
+        live = self.job and not self.job.get("finished")
+        return {"job": job, "history": history, "snapshot": info, "files": self.snapshot_files(history),
+                "unfinished": None if live else self.unfinished()}
 
     def _stamp(self) -> None:
         try:
@@ -156,7 +162,7 @@ class Maintenance:
             if self.job and not self.job.get("finished"):
                 raise RuntimeError("Another maintenance task is running.")
             self.cancelled = False
-            self.resumed.set()
+            self.pausing = False
             self.job = {"id": time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4], "kind": kind,
                         "title": title, "started": time.time(), "finished": None, "result": None,
                         "stages": [{"id": s, "name": n, "status": "pending", "counts": {}, "message": ""}
@@ -175,15 +181,25 @@ class Maintenance:
                 self._progress(100.0)
             failed = any(s["status"] == "failed" for s in job["stages"])
             warned = any(s["status"] == "warning" for s in job["stages"])
-            job["result"] = "cancelled" if self.cancelled else "failed" if failed else "warnings" if warned else "ok"
+            job["result"] = ("paused" if self.cancelled and self.pausing else "cancelled" if self.cancelled
+                             else "failed" if failed else "warnings" if warned else "ok")
         except Exception as e:
             job["result"] = "failed"
             self._line(f"ERROR: {type(e).__name__}: {e}")
             self.log("maintenance.error", f"{job['title']} failed: {type(e).__name__}: {e}", "error", error=f"{type(e).__name__}: {e}")
         job["finished"] = time.time()
+        if job["kind"] == "update":
+            if job["result"] in ("ok", "warnings"):
+                self._forget_unfinished()
+            elif job["result"] == "cancelled":
+                self._forget_unfinished(start_over=True)
+            else:   # paused, or failed: kept for Continue
+                self._note_unfinished(state=job["result"], at=job["finished"], text=job["progress"].get("text"),
+                                      pct=job["progress"].get("pct"))
         for s in job["stages"]:
             if s["status"] in ("pending", "running"):
-                s["status"] = "cancelled" if self.cancelled else ("skipped" if s["status"] == "pending" else "failed")
+                s["status"] = ("paused" if job["result"] == "paused" else "cancelled") if self.cancelled \
+                    else ("skipped" if s["status"] == "pending" else "failed")
         rec = {k: v for k, v in job.items() if k != "lines"}
         with open(self.history_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -191,15 +207,13 @@ class Maintenance:
             f.write("\n".join(job["lines"]))
         took = round(job["finished"] - job["started"])
         self.log("maintenance.end", f"{job['title']} finished: {job['result']} ({took // 60} min {took % 60} s)",
-                 {"ok": "info", "warnings": "warn", "cancelled": "warn"}.get(job["result"], "error"),
+                 {"ok": "info", "warnings": "warn", "cancelled": "warn", "paused": "info"}.get(job["result"], "error"),
                  id=job["id"], result=job["result"])
 
     def _stage(self, sid: str) -> dict:
         return next(s for s in self.job["stages"] if s["id"] == sid)
 
     def _set(self, sid: str, status: str, message: str = "", **counts):
-        if status == "running":
-            self.resumed.wait()   # paused between steps: the next one waits for Continue
         s = self._stage(sid)
         if status != s["status"] and status in ("done", "failed", "warning"):
             self.log("maintenance.stage", f"{self.job['title']} · {s['name']}: {status}" + (f" — {message}" if message else ""),
@@ -230,6 +244,10 @@ class Maintenance:
             p["pct"] = pct
         if text:
             p["text"] = text
+        # Where a running update has got to, kept on disk every half minute: what an interrupted one shows.
+        if self.job.get("kind") == "update" and time.time() - self._noted > 30:
+            self._noted = time.time()
+            self._note_unfinished(pct=p.get("pct"), text=p.get("text"), at=self._noted)
 
     def _watch_size(self, find, total: int, verb: str, stop: threading.Event):
         """Progress from how many bytes have been written so far."""
@@ -262,13 +280,18 @@ class Maintenance:
         return seen
 
     def summary(self) -> dict | None:
-        """The running (or last) job in brief, for the app's status bar and its notifications."""
+        """The running (or last) job in brief, for the app's status bar and its notifications; or a stopped update."""
         job = self.job
+        rec = None if job and not job.get("finished") else self.unfinished()
+        if rec:
+            return {"id": "stopped", "kind": "update", "title": "Update index", "doing": "Index update",
+                    "stopped": rec.get("state"), "finished": None, "result": None, "started": rec.get("started"),
+                    "pct": rec.get("pct"), "eta": None, "text": rec.get("text") or "", "stages": []}
         if not job:
             return None
         p = job["progress"]
         return {"id": job["id"], "kind": job["kind"], "title": job["title"], "doing": DOING.get(job["kind"], job["title"]),
-                "finished": job.get("finished"), "paused": bool(job.get("paused")), "paused_for": job.get("paused_for", 0),
+                "finished": job.get("finished"),
                 "result": job.get("result"), "started": job["started"], "pct": p.get("pct"), "eta": p.get("eta"),
                 "text": p.get("text", ""),
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
@@ -319,7 +342,6 @@ class Maintenance:
 
     def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None) -> int:
         env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "ibid", **(extra_env or {})}
-        self.resumed.wait()
         self.proc = subprocess.Popen([self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, env=env, start_new_session=True)
         self._keep_awake()
@@ -349,7 +371,7 @@ class Maintenance:
         self._let_sleep()
         return rc
 
-    # The Mac stays awake (caffeinate -i) while a task runs, and may sleep again while it's paused.
+    # The Mac stays awake (caffeinate -i) while a task runs.
     def _keep_awake(self):
         self._let_sleep()
         if self.proc and os.path.exists("/usr/bin/caffeinate"):
@@ -361,45 +383,55 @@ class Maintenance:
             self._awake.terminate()
         self._awake = None
 
-    def pause(self) -> bool:
-        """Stops the running task where it is (the index tool and everything it started), until Continue. It keeps
-        its place while Ibid. runs; if Ibid. or the Mac restarts meanwhile, Update index carries on from the items
-        not yet indexed (the index keeps what's done)."""
-        if not self.job or self.job.get("finished") or self.job.get("paused"):
-            return False
-        self.resumed.clear()
-        if self.proc and self.proc.poll() is None:
-            try:
-                os.killpg(self.proc.pid, signal.SIGSTOP)
-            except ProcessLookupError:
-                pass
-        self._let_sleep()
-        self.job["paused"] = time.time()
-        self.log("maintenance.pause", f"{self.job['title']} paused", "info")
-        return True
+    # ---------- a stopped update: paused, interrupted (Ibid. or the Mac stopped), or failed ----------
+    # Kept in unfinished.json, so it outlives Ibid. and the Mac: Settings → Index then offers Continue (from where it
+    # stopped: the index keeps every item it finished, and the files it had cleared are re-read, not cleared again)
+    # or Start over (every file compared again). Cancel forgets it.
 
-    def resume(self) -> bool:
-        if not self.job or not self.job.get("paused"):
+    def unfinished(self) -> dict | None:
+        try:
+            return json.loads(self.unfinished_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def _note_unfinished(self, **changes):
+        rec = {**(self.unfinished() or {}), **changes}
+        self.unfinished_path.write_text(json.dumps(rec), encoding="utf-8")
+
+    def _forget_unfinished(self, start_over: bool = False):
+        self.unfinished_path.unlink(missing_ok=True)
+        if start_over:   # the index tool's record of what the stopped run had cleared
+            (paths.index_conf_dir() / "files.manifest.pending").unlink(missing_ok=True)
+
+    def pause(self) -> bool:
+        """Stops the running update cleanly (as Cancel does) but keeps its place, for Continue: now, or after a
+        restart of Ibid. or the Mac."""
+        if not self.job or self.job.get("finished") or self.job["kind"] != "update":
             return False
-        if self.proc and self.proc.poll() is None:
-            try:
-                os.killpg(self.proc.pid, signal.SIGCONT)
-            except ProcessLookupError:
-                pass
-            self._keep_awake()
-        self.job["paused_for"] = self.job.get("paused_for", 0) + time.time() - self.job["paused"]
-        self.job["paused"] = None
-        self._samples.clear()   # the time left is worked out afresh, without the pause in it
-        self.resumed.set()
-        self.log("maintenance.pause", f"{self.job['title']} continued", "info")
-        return True
+        self.pausing = True
+        return self._stop()
+
+    def resume(self, refresh_workspaces) -> dict:
+        """Continue the stopped update."""
+        rec = self.unfinished()
+        if not rec:
+            raise RuntimeError("There's no stopped update to continue.")
+        return self.start_update(refresh_workspaces, retry_failed=bool(rec.get("retry_failed")), cont=True)
 
     def cancel(self) -> bool:
+        """Stops the running task, or forgets a stopped update. The index keeps the items already done either way;
+        the next update compares every file again."""
         if not self.job or self.job.get("finished"):
+            if self.unfinished():
+                self._forget_unfinished(start_over=True)
+                self.log("maintenance.cancel", "The stopped index update was dropped", "info")
+                return True
             return False
+        self.pausing = False
+        return self._stop()
+
+    def _stop(self) -> bool:
         self.cancelled = True
-        if self.job.get("paused"):
-            self.resume()   # a stopped task can't hear the request to stop
         if self.proc and self.proc.poll() is None:
             try:
                 os.killpg(self.proc.pid, signal.SIGINT)
@@ -412,10 +444,14 @@ class Maintenance:
 
     # ---------- update all ----------
 
-    def start_update(self, refresh_workspaces, retry_failed: bool = False) -> dict:
+    def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False) -> dict:
         """retry_failed: also try again the items whose text extraction failed before (otherwise they're tried only
-        when their Zotero record or attachments change)."""
+        when their Zotero record or attachments change). cont: continue the stopped update (see unfinished)."""
+        if not cont:
+            self._forget_unfinished(start_over=True)
         def run():
+            self._note_unfinished(kind="update", state="running", retry_failed=retry_failed, started=time.time(),
+                                  pct=None, text="Starting…")
             # 1. sync
             self._set("sync", "running")
             n = self.store.ingest()
@@ -464,7 +500,8 @@ class Maintenance:
                 elif "PDF(s) changed since the last update" in line:
                     s["counts"]["changed_pdfs"] = int(line.split(" PDF(s)")[0].split()[-1])
 
-            rc = self._run_cq(["index", "scheduled"], on_event, on_line, {"CQ_RETRY_FAILED": "1"} if retry_failed else None)
+            env = {**({"CQ_RETRY_FAILED": "1"} if retry_failed and not cont else {}), **({"CQ_CONTINUE": "1"} if cont else {})}
+            rc = self._run_cq(["index", "scheduled"], on_event, on_line, env)
             if self._stage("index")["status"] != "done":
                 self._set("index", "failed", f"the index tool exited with {rc}")
                 return
@@ -485,7 +522,7 @@ class Maintenance:
             problems = self.health()
             self._set("health", "warning" if problems else "done", "; ".join(problems) or "All good",
                       problems=len(problems))
-        return self._start("update", "Update index", STAGES, run)
+        return self._start("update", "Continue the index update" if cont else "Update index", STAGES, run)
 
     def health(self) -> list[str]:
         problems = []

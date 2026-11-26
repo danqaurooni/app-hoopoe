@@ -292,3 +292,7 @@ pre.log{height:220px;max-height:none}
 .retry{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12.5px}
 /* Long unbroken text (paths, URLs, error bodies) wraps instead of running off the side. */
 .act>span:last-child,.fbr span,.err,.note,.sdesc,code.path{overflow-wrap:anywhere;min-width:0}
+
+/* A stopped index update: what happened, then Continue / Start over / Cancel. */
+.stopbox{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.stopbox>div:first-child{flex:1;min-width:220px}.stopbtns{display:flex;gap:6px;flex-wrap:wrap}

@@ -305,7 +305,7 @@ final class AppModel {
         let job = s["job"] as? [String: Any]
         followJob(job)
         statusText = [pending > 0 ? (pending == 1 ? "1 change syncing" : "\(pending) changes syncing") : "Synced",
-                      maint.map { jobStatus($0, job) } ?? (updating ? "Index updating" : "Index ready"),
+                      maint.map { jobStatus($0, job) } ?? stoppedStatus(job) ?? (updating ? "Index updating" : "Index ready"),
                       engine == "test" ? "Test engine" : engine.contains("/") ? "Claude ready" : "Claude not found"].joined(separator: " · ")
         statusBusy = maint != nil || updating || pending > 0
         statusBad = engine == "claude not found"
@@ -316,21 +316,28 @@ final class AppModel {
         var parts = [title]
         if let text = job?["text"] as? String, !text.isEmpty { parts[0] += ": " + (text.prefix(1).lowercased() + text.dropFirst()).replacingOccurrences(of: ": ", with: " ") }
         if let pct = job?["pct"] as? Double { parts.append("\(Int(pct))%") }
-        if job?["paused"] as? Bool == true { parts.append("paused") }
-        else if let eta = job?["eta"] as? Double { parts.append("about \(Self.duration(eta)) left") }
+        if let eta = job?["eta"] as? Double { parts.append("about \(Self.duration(eta)) left") }
         return parts.joined(separator: " · ")
     }
     static func duration(_ s: Double) -> String {
         s < 90 ? "\(Int(s)) s" : s < 5400 ? "\(Int((s / 60).rounded())) min"
             : "\(Int(s / 3600)) h \(Int((s.truncatingRemainder(dividingBy: 3600) / 60).rounded())) min"
     }
+    /// "Index update paused at 34%": an update that stopped (paused, interrupted, failed) and waits for Continue.
+    private func stoppedStatus(_ job: [String: Any]?) -> String? {
+        guard let state = job?["stopped"] as? String else { return nil }
+        let how = ["paused": "paused", "interrupted": "interrupted", "failed": "stopped"][state] ?? "stopped"
+        return "Index update \(how)" + ((job?["pct"] as? Double).map { " at \(Int($0))%" } ?? "")
+    }
     var jobRunning = false
-    var jobPaused = false
-    /// Pause or carry on the running index task (Settings → Index, the command palette).
+    var jobKind = ""
+    /// A stopped index update ("paused", "interrupted", "failed"), kept across restarts until Continue or Cancel.
+    var jobStopped: String?
+    /// Pause the running index update, or continue the stopped one (Settings → Index, the command palette).
     func pauseJob(_ pause: Bool) {
         guard let api else { return }
         Task {
-            do { _ = try await api.call("/api/maintenance/\(pause ? "pause" : "resume")", body: [:]); jobPaused = pause; await refreshStatus() }
+            do { _ = try await api.call("/api/maintenance/\(pause ? "pause" : "resume")", body: [:]); await refreshStatus() }
             catch { fail(error) }
         }
     }
@@ -338,7 +345,13 @@ final class AppModel {
     /// Notifications for a long task, spaced out: every 10% of a phase, each step finished, and the end. Not when
     /// the app first sees a task (it was started earlier, or before the app opened).
     private func followJob(_ job: [String: Any]?) {
-        guard let job, let id = job["id"] as? String else { jobRunning = false; return }
+        let stopped = job?["stopped"] as? String
+        if stopped != jobStopped, let stopped, jobSeen != nil {
+            notify(stopped == "paused" ? "Index update paused. Continue it from Settings → Index or the command palette, now or after a restart."
+                   : "The index update stopped. Continue it from Settings → Index.", stopped == "paused" ? .info : .warn)
+        }
+        jobStopped = stopped
+        guard let job, stopped == nil, let id = job["id"] as? String else { jobRunning = false; if stopped != nil { jobSeen = ("stopped", "", 0, [:], true) }; return }
         let title = job["title"] as? String ?? "Task"
         let doing = job["doing"] as? String ?? title
         let done = job["finished"] as? Double != nil
@@ -347,16 +360,16 @@ final class AppModel {
         let step = (job["pct"] as? Double).map { Int($0 / 10) } ?? 0
         var stages: [String: String] = [:]
         for st in job["stages"] as? [[String: Any]] ?? [] { stages[st["name"] as? String ?? ""] = st["status"] as? String ?? "" }
-        jobPaused = !done && job["paused"] as? Bool == true
         let wasRunning = jobRunning
         jobRunning = !done
+        jobKind = job["kind"] as? String ?? ""
         if wasRunning != jobRunning {
             Task { try? await Task.sleep(for: .seconds(1)); await refreshStatus() }   // the faster pace starts at once
         }
         defer { jobSeen = (id, phase, step, stages, done) }
         guard let seen = jobSeen, seen.id == id else { return }
         if done {
-            if !seen.done {
+            if !seen.done, job["result"] as? String != "paused" {
                 let result = job["result"] as? String ?? ""
                 let took = (job["finished"] as? Double ?? 0) - (job["started"] as? Double ?? 0)
                 notify("\(title) finished\(result == "ok" ? "" : ": " + result) (\(Self.duration(took))).", result == "ok" ? .ok : result == "failed" ? .error : .warn)

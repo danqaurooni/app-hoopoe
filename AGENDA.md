@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.4, 2026-11-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.5, 2026-11-26.)
 
 ## To do
 
@@ -45,7 +45,7 @@ What's still open, newest state on top of each section. Updated with every chang
 32. Preferences travel between Macs (0.20.1): appearance (colors, icon, fonts, sizes, notes corner…), voice searches, update and reranking choices, Zotero tags, hotkeys, pinned projects and their order go into the synced records; each Mac takes the newest within a status check (20 s). Folders, paths, the Zotero token and the index's own settings stay per Mac. Before this, no setting travelled (each Mac's settings.json was its own). First run: each Mac contributes the settings it had set, the most recently changed settings.json winning per setting. Not seen on two Macs.
 33. Index tasks keep the Mac awake (0.20.2): Update index, Export, Import and Repeat's own run go through `caffeinate -i`, as the old `caffeinate -i corpus-query index scheduled` job did.
 34. Index update from the app failed: zotero-mcp needs ZOTERO_LOCAL=true, which only Terminal had (from ~/.zshrc); the index tool now sets it itself (0.20.3). Seen Nov 26 12:14, after OCR of 5 PDFs.
-35. Pause / Continue for index tasks (0.20.4): Settings → Index (beside Cancel) and the command palette; the task and everything it started stop where they are (SIGSTOP), the Mac may sleep meanwhile, and Continue carries on; between steps, the next waits. The time left starts afresh after a pause. If Ibid. or the Mac restarts while paused, Update index carries on from the items not yet indexed. Not seen on a Mac.
+35. Pause / Continue / Start over for index updates (0.20.5; replaces 0.20.4's SIGSTOP pause, which a restart undid): Pause stops the update cleanly and records where it got to (maintenance/unfinished.json); so does a restart of Ibid. or the Mac mid-update ("interrupted") and a failure. Settings → Index then shows "Index update paused at N%" with Continue (the index tool carries on with the files it had cleared: files.manifest.pending), Start over (compares every file again), Cancel (drops it). The status bar and the command palette show and continue it. Repeat continues an interrupted or failed update and leaves a paused one alone. Export snapshot exports Ibid.'s copy (the last complete version), so it works during or after a stopped update. Tested with a stub index tool (pause, restart, continue, cancel); not seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
