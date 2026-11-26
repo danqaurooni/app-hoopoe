@@ -1158,14 +1158,15 @@ function renderSnapInfo(s) {
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
     : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one.</div>${retry}`);
   // Details: the index in figures; the whole per-item status on request (it reads the whole index).
-  setHTML("idxDetailsBody", `<div class="kv">
-      <div>Made on</div><div>${esc(i.host || "?")}</div>
-      <div>Text extraction failed</div><div>${i.failed == null ? "?" : i.failed === 1 ? "1 item" : i.failed + " items"}</div>
-      <div>OCR on this Mac</div><div>${s.ocr && s.ocr.enabled ? `on · ${s.ocr.done} PDFs read, ${s.ocr.failed} failed` : "off"}</div>
-      <div>Obsidian notes</div><div>${i.notes ? `${num(i.notes.notes)} notes, ${num(i.notes.passages)} passages` : "not indexed"}</div>
-      <div>Websites</div><div>${i.web && i.web.pages ? `${num(i.web.pages)} pages, ${num(i.web.passages)} passages` : "none indexed"}</div>
-      <div>Embedding model</div><div>${esc(i.embedding_model || "?")}</div></div>
-`);
+  // As cards, as in the mockup: what it is above, the figure below.
+  const card = (label, value, sub = "") => `<div class="dcard"><div class="dl">${label}</div><div class="dv">${value}</div>${sub ? `<div class="ds">${sub}</div>` : ""}</div>`;
+  setHTML("idxDetailsBody", `<div class="dcards">
+      ${card("Made on", esc(i.host || "?"))}
+      ${card("Text extraction failed", i.failed == null ? "?" : num(i.failed), i.failed === 1 ? "item" : "items")}
+      ${card("OCR on this Mac", s.ocr && s.ocr.enabled ? num(s.ocr.done) : "Off", s.ocr && s.ocr.enabled ? `PDFs read · ${num(s.ocr.failed)} failed` : "")}
+      ${card("Obsidian notes", i.notes ? num(i.notes.notes) : "None", i.notes ? `notes · ${num(i.notes.passages)} passages` : "not indexed")}
+      ${card("Websites", i.web && i.web.pages ? num(i.web.pages) : "None", i.web && i.web.pages ? `pages · ${num(i.web.passages)} passages` : "none indexed")}
+      ${card("Embedding model", esc(i.embedding_model || "?"))}</div>`);
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
 /* Details… and History… open under the index card (a second click closes them). */
