@@ -361,6 +361,11 @@ extension AppModel {
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
             ("Refresh Claude usage", "gauge.with.dots.needle.33percent", { Task { await self.loadUsage(force: true) }; return .close }),
         ]
+        // A running index task: pause it or carry it on.
+        if jobRunning {
+            cmds.insert(jobPaused ? ("Continue the index task", "play", { self.pauseJob(false); return .close })
+                                  : ("Pause the index task", "pause", { self.pauseJob(true); return .close }), at: 0)
+        }
         // The conversation on screen, as in the Conversation menu.
         if let c = current {
             cmds.insert(contentsOf: [

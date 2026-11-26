@@ -49,6 +49,9 @@ class Maintenance:
         self.proc: subprocess.Popen | None = None
         self.lock = threading.Lock()
         self.cancelled = False
+        self.resumed = threading.Event()   # cleared while a task is paused
+        self.resumed.set()
+        self._awake: subprocess.Popen | None = None   # caffeinate -i -w <task>: no idle sleep while it runs
         self.stamping = False       # giving an unversioned index its version (see state)
         self._samples: deque = deque()  # (time, %) of the current phase, for the time left
         self.stamp_tried = False
@@ -153,6 +156,7 @@ class Maintenance:
             if self.job and not self.job.get("finished"):
                 raise RuntimeError("Another maintenance task is running.")
             self.cancelled = False
+            self.resumed.set()
             self.job = {"id": time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4], "kind": kind,
                         "title": title, "started": time.time(), "finished": None, "result": None,
                         "stages": [{"id": s, "name": n, "status": "pending", "counts": {}, "message": ""}
@@ -194,6 +198,8 @@ class Maintenance:
         return next(s for s in self.job["stages"] if s["id"] == sid)
 
     def _set(self, sid: str, status: str, message: str = "", **counts):
+        if status == "running":
+            self.resumed.wait()   # paused between steps: the next one waits for Continue
         s = self._stage(sid)
         if status != s["status"] and status in ("done", "failed", "warning"):
             self.log("maintenance.stage", f"{self.job['title']} · {s['name']}: {status}" + (f" — {message}" if message else ""),
@@ -262,7 +268,7 @@ class Maintenance:
             return None
         p = job["progress"]
         return {"id": job["id"], "kind": job["kind"], "title": job["title"], "doing": DOING.get(job["kind"], job["title"]),
-                "finished": job.get("finished"),
+                "finished": job.get("finished"), "paused": bool(job.get("paused")), "paused_for": job.get("paused_for", 0),
                 "result": job.get("result"), "started": job["started"], "pct": p.get("pct"), "eta": p.get("eta"),
                 "text": p.get("text", ""),
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
@@ -313,10 +319,10 @@ class Maintenance:
 
     def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None) -> int:
         env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "ibid", **(extra_env or {})}
-        # caffeinate -i: the Mac doesn't go to sleep while idle until the task ends (an update can take hours).
-        awake = ["/usr/bin/caffeinate", "-i"] if os.path.exists("/usr/bin/caffeinate") else []
-        self.proc = subprocess.Popen([*awake, self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        self.resumed.wait()
+        self.proc = subprocess.Popen([self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, env=env, start_new_session=True)
+        self._keep_awake()
         buf = ""
         while True:
             ch = self.proc.stdout.read(1)
@@ -340,12 +346,60 @@ class Maintenance:
                 self._line(line)
         rc = self.proc.wait()
         self.proc = None
+        self._let_sleep()
         return rc
+
+    # The Mac stays awake (caffeinate -i) while a task runs, and may sleep again while it's paused.
+    def _keep_awake(self):
+        self._let_sleep()
+        if self.proc and os.path.exists("/usr/bin/caffeinate"):
+            self._awake = subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(self.proc.pid)],
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def _let_sleep(self):
+        if self._awake and self._awake.poll() is None:
+            self._awake.terminate()
+        self._awake = None
+
+    def pause(self) -> bool:
+        """Stops the running task where it is (the index tool and everything it started), until Continue. It keeps
+        its place while Ibid. runs; if Ibid. or the Mac restarts meanwhile, Update index carries on from the items
+        not yet indexed (the index keeps what's done)."""
+        if not self.job or self.job.get("finished") or self.job.get("paused"):
+            return False
+        self.resumed.clear()
+        if self.proc and self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGSTOP)
+            except ProcessLookupError:
+                pass
+        self._let_sleep()
+        self.job["paused"] = time.time()
+        self.log("maintenance.pause", f"{self.job['title']} paused", "info")
+        return True
+
+    def resume(self) -> bool:
+        if not self.job or not self.job.get("paused"):
+            return False
+        if self.proc and self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGCONT)
+            except ProcessLookupError:
+                pass
+            self._keep_awake()
+        self.job["paused_for"] = self.job.get("paused_for", 0) + time.time() - self.job["paused"]
+        self.job["paused"] = None
+        self._samples.clear()   # the time left is worked out afresh, without the pause in it
+        self.resumed.set()
+        self.log("maintenance.pause", f"{self.job['title']} continued", "info")
+        return True
 
     def cancel(self) -> bool:
         if not self.job or self.job.get("finished"):
             return False
         self.cancelled = True
+        if self.job.get("paused"):
+            self.resume()   # a stopped task can't hear the request to stop
         if self.proc and self.proc.poll() is None:
             try:
                 os.killpg(self.proc.pid, signal.SIGINT)

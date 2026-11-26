@@ -316,7 +316,8 @@ final class AppModel {
         var parts = [title]
         if let text = job?["text"] as? String, !text.isEmpty { parts[0] += ": " + (text.prefix(1).lowercased() + text.dropFirst()).replacingOccurrences(of: ": ", with: " ") }
         if let pct = job?["pct"] as? Double { parts.append("\(Int(pct))%") }
-        if let eta = job?["eta"] as? Double { parts.append("about \(Self.duration(eta)) left") }
+        if job?["paused"] as? Bool == true { parts.append("paused") }
+        else if let eta = job?["eta"] as? Double { parts.append("about \(Self.duration(eta)) left") }
         return parts.joined(separator: " · ")
     }
     static func duration(_ s: Double) -> String {
@@ -324,6 +325,15 @@ final class AppModel {
             : "\(Int(s / 3600)) h \(Int((s.truncatingRemainder(dividingBy: 3600) / 60).rounded())) min"
     }
     var jobRunning = false
+    var jobPaused = false
+    /// Pause or carry on the running index task (Settings → Index, the command palette).
+    func pauseJob(_ pause: Bool) {
+        guard let api else { return }
+        Task {
+            do { _ = try await api.call("/api/maintenance/\(pause ? "pause" : "resume")", body: [:]); jobPaused = pause; await refreshStatus() }
+            catch { fail(error) }
+        }
+    }
     private var jobSeen: (id: String, phase: String, step: Int, stages: [String: String], done: Bool)?
     /// Notifications for a long task, spaced out: every 10% of a phase, each step finished, and the end. Not when
     /// the app first sees a task (it was started earlier, or before the app opened).
@@ -337,6 +347,7 @@ final class AppModel {
         let step = (job["pct"] as? Double).map { Int($0 / 10) } ?? 0
         var stages: [String: String] = [:]
         for st in job["stages"] as? [[String: Any]] ?? [] { stages[st["name"] as? String ?? ""] = st["status"] as? String ?? "" }
+        jobPaused = !done && job["paused"] as? Bool == true
         let wasRunning = jobRunning
         jobRunning = !done
         if wasRunning != jobRunning {

@@ -1307,6 +1307,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except RuntimeError as e:
             raise HTTPException(409, str(e))
 
+    @app.post("/api/maintenance/pause")
+    async def maintenance_pause():
+        return {"ok": await asyncio.to_thread(maint.pause)}
+
+    @app.post("/api/maintenance/resume")
+    async def maintenance_resume():
+        return {"ok": await asyncio.to_thread(maint.resume)}
+
     @app.post("/api/maintenance/cancel")
     async def maintenance_cancel():
         return {"ok": await asyncio.to_thread(maint.cancel)}

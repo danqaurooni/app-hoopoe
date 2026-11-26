@@ -24,6 +24,8 @@ const P = {
   voice: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M17 6.5a4 4 0 0 1 0 5M19.5 4a7.5 7.5 0 0 1 0 10"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  pause: '<path d="M9 5v14M15 5v14"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>',
   pulse: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
   x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -1108,6 +1110,11 @@ async function loadMaintenance() {
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
   setButtonsBusy();
   $("btnCancel").hidden = !running;
+  // Pause ⇄ Continue: the task stops where it is (and the Mac may sleep) until Continue.
+  const paused = S.jobPaused = !!(running && d.job && d.job.paused);
+  $("btnPause").hidden = !running;
+  setHTML("btnPause", paused ? `${icon("play")}Continue` : `${icon("pause")}Pause`);
+  $("btnPause").title = paused ? "Carry on from where it stopped" : "Stop here and carry on later (the Mac may sleep meanwhile)";
   const stamping = d.snapshot && d.snapshot.stamping;
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
@@ -1215,7 +1222,8 @@ function renderJob(j) {
   const r = k => box.querySelector(`[data-r="${k}"]`);
   const p = j.progress || {}, pct = p.pct;
   setHTML(r("state"), j.finished ? `${esc(j.result)} · ${fmtDur(j.finished - j.started)}`
-    : `${pct != null ? Math.floor(pct) + "% · " : ""}${p.eta != null ? "about " + fmtDur(p.eta) + " left · " : ""}running ${fmtDur(Date.now() / 1000 - j.started)}`);
+    : j.paused ? `${pct != null ? Math.floor(pct) + "% · " : ""}paused`
+    : `${pct != null ? Math.floor(pct) + "% · " : ""}${p.eta != null ? "about " + fmtDur(p.eta) + " left · " : ""}running ${fmtDur(Date.now() / 1000 - j.started - (j.paused_for || 0))}`);
   r("barbox").style.display = j.finished ? "none" : "";
   r("bar").parentNode.classList.toggle("ind", pct == null);
   r("bar").style.width = (pct || 0) + "%";
@@ -1271,6 +1279,12 @@ async function watchJob() {
     await new Promise(r => setTimeout(r, 1000));
   }
   watching = false;
+}
+async function pauseJob() {
+  const paused = S.jobPaused;
+  await once("pauseJob", "btnPause", async () => {
+    try { await api(`/api/maintenance/${paused ? "resume" : "pause"}`, {method: "POST", quiet: true}); loadMaintenance(); } catch (e) { errN(e.message); }
+  });
 }
 async function cancelJob() {
   if (!confirm("Stop the running task?\n\nAn interrupted index update resumes where it stopped next time.")) return;
