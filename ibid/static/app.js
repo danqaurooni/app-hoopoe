@@ -929,6 +929,7 @@ async function loadIndexSettings() {
         <input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden style="margin-top:6px"><div class="sdesc" id="set-${k}-note"></div>`;
     const TABS = {
       Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero</label><div class="sdesc">The folder where Zotero keeps your PDFs and EPUBs.</div>${pathField("PDF_DIR")}
+          <div id="retryBox"></div>
           <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Ibid. reads the whole file instead.")}</div>
           <div style="margin-top:10px">${check("ZOTERO_TAGS", "Tag items with no text <code>ibid_notext</code> in Zotero", "Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text. Written through Zotero's Debug Bridge plugin; Zotero must be running.",
             `<div class="sdesc">Debug Bridge token (the one in Zotero's Config Editor, extensions.zotero.debug-bridge.token)</div>
@@ -950,49 +951,20 @@ async function loadIndexSettings() {
       Log: `<div class="sdesc" style="margin:0 0 10px">Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.</div>
         <div id="job"></div><div id="hist" class="muted">…</div>`,
     };
-    // Sections that unfold in place (as System Settings' disclosure rows), in your order: drag a heading, or ⌥↑ ⌥↓ on
-    // it; kept on both Macs. Which are open is remembered on this Mac. A section added later goes last.
+    // Four cards in the index card (drawn by renderCards, in your order: drag a card, or ⌥← ⌥→ on it; kept on both
+    // Macs); each opens its settings here, one at a time. All closed when you come back.
     const saved = (S.tabOrder || []).map(n => n === "History" ? "Log" : n);   // History became Log (0.20.12)
-    const names = [...saved.filter(n => n in TABS), ...Object.keys(TABS).filter(n => !saved.includes(n))];
-    const SEC_ICON = {Sources: "books", Model: "sparkle", Snapshots: "archive", Log: "history"};
-    const sites = val("WEB_DOMAINS").split(";").filter(x => x.trim()).length;
-    const sum = {Sources: ["Zotero", val("NOTES_ENABLED") === "yes" ? "Obsidian" : "", sites ? `${sites} site${sites > 1 ? "s" : ""}` : ""].filter(Boolean).join(", "),
-                 Model: [val("EMBED_MODEL"), val("RERANK") === "yes" ? "reranking" : "", val("OCR_ENABLED") === "yes" ? "OCR" : ""].filter(Boolean).join(" · "),
-                 Snapshots: "", Log: ""};
-    const open = n => S.openSecs ? S.openSecs.includes(n) : false;
+    S.cardNames = [...saved.filter(n => n in TABS), ...Object.keys(TABS).filter(n => !saved.includes(n))];
+    S.openCard = null;
     $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` :
-      `<div class="isecs">${names.map(n => `<section class="isec" data-g="${n}">
-          <button class="ihead" type="button" aria-expanded="${open(n)}" draggable="true">${icon(SEC_ICON[n] || "command", 16)}<span class="iname">${esc(n)}</span>
-            <span class="isum" data-sum="${n}">${esc(sum[n] || "")}</span><span class="ichev">${icon("chevronRight", 14)}</span></button>
-          <div class="ibody" ${open(n) ? "" : "hidden"}>${TABS[n]}</div></section>`).join("")}</div>`
+      S.cardNames.map(n => `<section class="ipanel" data-g="${n}" role="tabpanel" hidden>
+          <div class="iphead">${icon(CARD_ICON[n], 16)}<b>${esc(n)}</b><button class="btn ib" aria-label="Close" title="Close (Esc)" onclick="openCard(null)">${icon("x", 13)}</button></div>
+          <div class="ipbody">${TABS[n]}</div></section>`).join("")
       + `<div id="idxSaveRow" hidden style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
+    S.idxVals = {web: val("WEB_DOMAINS"), embed: val("EMBED_MODEL"), rerank: val("RERANK") === "yes" ? val("RERANK_MODEL") : "", ocr: val("OCR_ENABLED") === "yes" ? val("OCR_LANGS") : ""};
+    renderCards();
     if (!d.available) return;
     iconize($("slist"));
-    const fold = (sec, to) => {
-      const h = sec.querySelector(".ihead"), b = sec.querySelector(".ibody"), on = to ?? h.getAttribute("aria-expanded") !== "true";
-      h.setAttribute("aria-expanded", String(on)); b.hidden = !on;
-      S.openSecs = [...document.querySelectorAll("#slist .ihead[aria-expanded=true]")].map(x => x.closest(".isec").dataset.g);
-      try { localStorage.setItem("ibid.openSecs", JSON.stringify(S.openSecs)); } catch (e) {}
-      if (on) fitPaths(b);
-    };
-    document.querySelectorAll("#slist .isec").forEach(sec => {
-      const h = sec.querySelector(".ihead");
-      h.onclick = () => fold(sec);
-      h.ondragstart = e => { e.dataTransfer.setData("text/plain", sec.dataset.g); sec.classList.add("dragging"); };
-      h.ondragend = () => sec.classList.remove("dragging");
-      h.ondragover = e => { e.preventDefault(); sec.classList.add("dropto"); };
-      h.ondragleave = () => sec.classList.remove("dropto");
-      h.ondrop = e => { e.preventDefault(); sec.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), tabOrderNow().indexOf(sec.dataset.g)); };
-      h.onkeydown = e => {  // ↑↓ between the headings; ⌥↑ ⌥↓ move this section; ←→ fold and unfold
-        const up = e.key === "ArrowUp", down = e.key === "ArrowDown";
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); fold(sec, e.key === "ArrowRight"); return; }
-        if (!up && !down) return;
-        e.preventDefault();
-        if (e.altKey) { moveTab(sec.dataset.g, tabOrderNow().indexOf(sec.dataset.g) + (down ? 1 : -1), true); return; }
-        const hs = [...document.querySelectorAll("#slist .ihead")], i = hs.indexOf(h);
-        (hs[i + (down ? 1 : -1)] || h).focus();
-      };
-    });
     if (S.snapFiles) renderSnapFiles(S.snapFiles);
     if (S.lastHistory) renderHistory(S.lastHistory);
     if (S.lastJob) { const j = $("job"); if (j) j._job = null; renderJob(S.lastJob); }
@@ -1148,9 +1120,10 @@ async function loadMaintenance() {
   // A running update: Pause (stops cleanly, keeps its place, even across restarts) and Cancel.
   $("btnPause").hidden = !(running && d.job && d.job.kind === "update");
   renderStopped(running ? null : d.unfinished);
-  // Beside the buttons, in a few words, what the running task is doing; all of it is in the Log tab.
-  const p = running && d.job.progress || {};
-  setHTML("jobLine", running ? `${esc(d.job.title)}${p.pct != null ? ` · ${Math.floor(p.pct)}%` : ""}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""} · <a class="lnk" onclick="showIdxTab('Log')">Log</a>` : "");
+  // A task that has just started opens the Log card (its progress shows on the card too).
+  if (running && !S.wasRunning) openCard("Log");
+  S.wasRunning = !!running;
+  renderCards();
   const stamping = d.snapshot && d.snapshot.stamping;
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
@@ -1165,26 +1138,12 @@ function renderSnapInfo(s) {
   // them again. (Kept across redraws while the card refreshes.)
   setHTML("retryBox", S.skippedFailed ? `<label class="check retry"><input type="checkbox" id="retryChk" ${S.retryChecked ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="S.retryChecked = this.checked">
       Retry the ${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} that gave no text last time</label>` : "");
-  // The version line folds the detail cards (remembered on this Mac).
-  const open = S.detailsOpen !== false;
-  $("idxDetails").hidden = !open;
-  const fold = `<button class="fold" aria-expanded="${open}" onclick="foldDetails()" title="${open ? "Hide" : "Show"} the details">${icon(open ? "chevronDown" : "chevronRight", 14)}</button>`;
   setHTML("snapInfo", i.id
-    ? `<div class="big">${fold}<span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
+    ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
     : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one.</div>`);
-  // The index in figures, as cards: what it is above, the figure below.
-  const card = (label, value, sub = "") => `<div class="dcard"><div class="dl">${label}</div><div class="dv">${value}</div>${sub ? `<div class="ds">${sub}</div>` : ""}</div>`;
-  setHTML("idxDetailsBody", `<div class="dcards">
-      ${card("Items", i.items != null ? num(i.items) : "?", "Zotero items")}
-      ${card("Passages", i.passages != null ? num(i.passages) : "?", "searched by meaning")}
-      ${card("Made on", esc(i.host || "?"))}
-      ${card("Text extraction failed", i.failed == null ? "?" : num(i.failed), i.failed === 1 ? "item" : "items")}
-      ${card("OCR on this Mac", s.ocr && s.ocr.enabled ? num(s.ocr.done) : "Off", s.ocr && s.ocr.enabled ? `PDFs read · ${num(s.ocr.failed)} failed` : "")}
-      ${card("Obsidian notes", i.notes ? num(i.notes.notes) : "None", i.notes ? `notes · ${num(i.notes.passages)} passages` : "not indexed")}
-      ${card("Websites", i.web && i.web.pages ? num(i.web.pages) : "None", i.web && i.web.pages ? `pages · ${num(i.web.passages)} passages` : "none indexed")}
-      ${card("Embedding model", esc(i.embedding_model || "?"))}</div>`);
+  renderCards();
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
 /* the snapshot files (.ibidsnap; .cqsnap before 0.19.8) in the folder Export… writes to, and how the last attempt went.
@@ -1192,8 +1151,6 @@ function renderSnapInfo(s) {
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
   S.snapFiles = f;
-  const sm = document.querySelector('[data-sum="Snapshots"]');
-  if (sm) sm.textContent = f.files.length ? `${f.files.length} file${f.files.length > 1 ? "s" : ""}` : "none yet";
   const reveal = p => `<button class="btn ib" aria-label="Show in Finder" title="Show in Finder" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("search", 13)}</button>`;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
@@ -1291,25 +1248,25 @@ function renderJob(j) {
     box._lines = lines;
   }
 }
-/* The Index sections as they stand now, top to bottom (read from the page each time: never an order kept from earlier). */
-const tabOrderNow = () => [...document.querySelectorAll("#slist .isec")].map(b => b.dataset.g);
-/* Move an Index section to position `to` (in the order as it stands); saved (and synced) at once. */
+/* The Index cards as they stand now, left to right (read from the page each time: never an order kept from earlier). */
+const tabOrderNow = () => [...document.querySelectorAll("#icards .icard")].map(b => b.dataset.g);
+/* Move an Index card to position `to` (in the order as it stands); saved (and synced) at once. */
 async function moveTab(name, to, refocus) {
   const tabs = tabOrderNow(), from = tabs.indexOf(name);
   if (from < 0 || to < 0 || to >= tabs.length || to === from) return;
   tabs.splice(to, 0, tabs.splice(from, 1)[0]);
   S.tabOrder = tabs;
-  const bar = document.querySelector("#slist .isecs"), secs = Object.fromEntries([...bar.children].map(b => [b.dataset.g, b]));
-  tabs.forEach(n => bar.appendChild(secs[n]));   // lay them out in the new order
-  if (refocus) secs[name].querySelector(".ihead").focus();
+  S.cardNames = tabs;
+  const bar = $("icards"), cards = Object.fromEntries([...bar.children].map(b => [b.dataset.g, b]));
+  tabs.forEach(n => bar.appendChild(cards[n]));   // lay them out in the new order
+  if (refocus) cards[name].focus();
   try { await api("/api/prefs", {method: "POST", body: JSON.stringify({index_tabs: tabs}), quiet: true}); } catch (e) { errN(e.message); }
 }
 /* Past tasks, newest first: one row each (what, when, how it ended, how long); open a row for its steps and its log.
    Rows stay open across refreshes (only a new run adds a row). */
 function renderHistory(h) {
   S.lastHistory = h;
-  const ls = document.querySelector('[data-sum="Log"]');
-  if (ls) ls.textContent = S.jobRunning ? "a task is running" : h && h[0] ? `last: ${h[0].title}, ${fmtFull(h[0].started)}` : "";
+  renderCards();
   const box = $("hist"); if (!box) return;
   if (!h || !h.length) { box.textContent = "No tasks yet."; box._ids = ""; return; }
   const ids = h.map(r => r.id).join();
@@ -1331,14 +1288,55 @@ async function loadRunLog(d) {
     pre.textContent = (await r.text()).replace(/corpus-query/g, "ibid") || "This task left no log.";
   } catch (e) { pre.textContent = e.message; d._loaded = false; }
 }
-function foldDetails() { S.detailsOpen = S.detailsOpen === false; try { localStorage.setItem("ibid.detailsOpen", S.detailsOpen ? "1" : "0"); } catch (e) {} if (S.lastSnap) renderSnapInfo(S.lastSnap); }
-try { S.detailsOpen = localStorage.getItem("ibid.detailsOpen") !== "0"; } catch (e) {}
-function showIdxTab(n) {   // unfold that section and bring it into view
-  const sec = document.querySelector(`#slist .isec[data-g="${n}"]`); if (!sec) return;
-  const h = sec.querySelector(".ihead"); if (h.getAttribute("aria-expanded") !== "true") h.click();
-  sec.scrollIntoView({block: "start", behavior: "smooth"});
+function showIdxTab(n) { openCard(n); }
+const CARD_ICON = {Sources: "books", Model: "sparkle", Snapshots: "archive", Log: "history"};
+/* Open a card's settings in the panel under the cards (a second click, ×, or Esc closes it). */
+function openCard(n) {
+  S.openCard = n;
+  document.querySelectorAll("#icards .icard").forEach(c => { c.classList.toggle("on", c.dataset.g === n); c.setAttribute("aria-selected", String(c.dataset.g === n)); });
+  document.querySelectorAll("#slist .ipanel").forEach(p => p.hidden = p.dataset.g !== n);
+  const p = n && document.querySelector(`#slist .ipanel[data-g="${n}"]`);
+  if (p) { fitPaths(p); p.scrollIntoView({block: "nearest", behavior: "smooth"}); }
 }
-try { S.openSecs = JSON.parse(localStorage.getItem("ibid.openSecs") || "null"); } catch (e) {}
+/* The four cards: a title and up to three short lines each; the Log card shows the running task's progress. */
+function renderCards() {
+  const box = $("icards"); if (!box || !S.cardNames) return;
+  const s = S.lastSnap || {}, i = s.index || {}, v = S.idxVals || {}, j = S.jobRunning && S.lastJob, p = j && j.progress || {};
+  const gb = b => b == null ? "" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+  const day = t => t ? new Date(t * 1000).toLocaleDateString([], {month: "short", day: "numeric"}) : "";
+  const sites = (v.web || "").split(";").filter(x => x.trim()).length;
+  const last = (S.lastHistory || []).find(h => h.kind === "update");
+  const lines = {
+    Sources: [i.items != null ? `${num(i.items)} references` : "", i.notes ? `${num(i.notes.notes)} notes` : "no notes",
+              i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "web pages: next update" : "no web pages"],
+    Model: [v.embed || i.embedding_model || "", v.rerank ? `reranking: ${v.rerank.split("/").pop()}` : "no reranking", v.ocr ? `OCR: ${v.ocr}` : "no OCR"],
+    Snapshots: [s.size ? gb(s.size) : "", s.last_import ? `imported ${day(s.last_import)}` : "", s.last_export ? `exported ${day(s.last_export)}` : ""],
+    Log: j ? [`${esc(j.title)}${p.pct != null ? ` · ${Math.floor(p.pct)}%` : ""}`, p.eta != null ? `about ${fmtDur(p.eta)} left` : "running"]
+           : last ? [`last update ${fmtFull(last.started)}`, {ok: "done", warnings: "done, with warnings"}[last.result] || last.result] : ["no update yet"],
+  };
+  const html = S.cardNames.map(n => `<button class="icard ${S.openCard === n ? "on" : ""}" role="tab" aria-selected="${S.openCard === n}" data-g="${n}" draggable="true">
+      <span class="ict">${icon(CARD_ICON[n], 14)}${esc(n)}</span>
+      ${lines[n].filter(Boolean).map(l => `<span class="icl">${l}</span>`).join("")}
+      ${n === "Log" && j ? `<span class="icbar"><i style="width:${p.pct || 0}%"></i></span>` : ""}</button>`).join("");
+  if (box._h === html) return;
+  setHTML(box, html);
+  box.querySelectorAll(".icard").forEach(c => {
+    c.onclick = () => openCard(S.openCard === c.dataset.g ? null : c.dataset.g);
+    c.ondragstart = e => { e.dataTransfer.setData("text/plain", c.dataset.g); c.classList.add("dragging"); };
+    c.ondragend = () => c.classList.remove("dragging");
+    c.ondragover = e => { e.preventDefault(); c.classList.add("dropto"); };
+    c.ondragleave = () => c.classList.remove("dropto");
+    c.ondrop = e => { e.preventDefault(); c.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), tabOrderNow().indexOf(c.dataset.g)); };
+    c.onkeydown = e => {  // ←→ between the cards; ⌥← ⌥→ move this card; Esc closes the panel
+      if (e.key === "Escape" && S.openCard) { e.preventDefault(); e.stopPropagation(); openCard(null); return; }
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const d = e.key === "ArrowRight" ? 1 : -1;
+      if (e.altKey) { moveTab(c.dataset.g, tabOrderNow().indexOf(c.dataset.g) + d, true); return; }
+      const cs = [...box.querySelectorAll(".icard")]; (cs[cs.indexOf(c) + d] || c).focus();
+    };
+  });
+}
 async function startUpdate() {
   const retryFailed = !!S.retryChecked && S.skippedFailed > 0;
   try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryFailed}), quiet: true});
@@ -1505,7 +1503,11 @@ async function deleteFeedback() {
   addEventListener("focusin", () => tell(typing() ? "typing" : "idle"));
   addEventListener("focusout", () => setTimeout(() => tell(typing() ? "typing" : "idle"), 0));
   // Esc, with no sheet open on the page, takes the Mac app back to where you were.
-  addEventListener("keydown", e => { if (e.key === "Escape" && !S.modals.length && !e.defaultPrevented) tell("close"); });
+  addEventListener("keydown", e => {
+    if (e.key !== "Escape" || S.modals.length || e.defaultPrevented) return;
+    if (S.openCard && S.settingsTab === "index") { openCard(null); return; }   // Esc closes the open Index card first
+    tell("close");
+  });
   if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }
   else if (embed === "voice" && id) openVoice(id);

@@ -46,22 +46,23 @@
       <div class="icons" id="iconFonts"></div>
     </div>
     <div class="pane" id="pane-index">
-      <!-- The index, always shown: its version (which folds the detail cards), the cards, then Update, Repeat and the
-           retry box. What a task is doing, and every past task with its log, is in the Log tab below. -->
+      <!-- The index, always shown: its version with Update / Repeat across from it, then four cards (Sources, Model,
+           Snapshots, Log). A card opens its settings in the panel under the cards (one at a time; all closed when you
+           come back). Starting a task opens Log. -->
       <div class="card idxcard">
-        <div id="snapInfo">…</div>
-        <div id="idxDetails"><div id="idxDetailsBody"></div></div>
-        <div class="idxacts">
-          <button class="btn primary" id="btnUpdate" data-cmd="index.update"><i data-i="refresh"></i>Update index</button>
-          <button class="btn" id="btnPause" onclick="pauseJob()" hidden><i data-i="pause"></i>Pause</button>
-          <button class="btn danger" id="btnCancel" onclick="cancelJob()" hidden><i data-i="x"></i>Cancel</button>
-          <button class="btn" id="btnRepeat" onclick="toggleRepeat()"><i data-i="repeat"></i><span id="repeatText">Repeat</span></button>
-          <span class="muted" id="jobLine"></span>
+        <div class="idxhead">
+          <div id="snapInfo">…</div>
+          <div class="idxacts">
+            <button class="btn primary" id="btnUpdate" data-cmd="index.update"><i data-i="refresh"></i>Update index</button>
+            <button class="btn" id="btnPause" onclick="pauseJob()" hidden><i data-i="pause"></i>Pause</button>
+            <button class="btn danger" id="btnCancel" onclick="cancelJob()" hidden><i data-i="x"></i>Cancel</button>
+            <button class="btn" id="btnRepeat" onclick="toggleRepeat()"><i data-i="repeat"></i><span id="repeatText">Repeat</span></button>
+          </div>
         </div>
-        <div id="retryBox"></div>
         <div id="repeatPop" class="rppop" hidden></div>
         <div id="stopped" hidden></div>
         <div id="jobsBox"></div>
+        <div class="icards" id="icards" role="tablist"></div>
       </div>
       <div id="slist"></div>
     </div>

@@ -281,7 +281,6 @@ pre.log{height:220px;max-height:none}
 .rpbox{margin-top:10px;border-radius:10px;background:var(--hover);padding:2px 12px}
 .rpline{padding:9px 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .rpline+.rpline{border-top:1px solid var(--line)}
-#idxDetails,#idxHistory{border-top:1px solid var(--line);padding-top:10px}
 [hidden]{display:none !important}
 .idxcard>#job:empty,.idxcard>#jobsBox:empty{display:none}
 .retry{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12.5px}
@@ -298,12 +297,6 @@ pre.log{height:220px;max-height:none}
 .dcard .dv{font-size:16px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dcard .ds{font-size:11.5px;color:var(--muted)}
 /* Settings → Index: the permanent card (version line folds the cards; then the actions), and the Log tab's rows. */
-.idxcard .big{display:flex;align-items:center;gap:6px}
-.fold{border:none;background:none;padding:2px;color:var(--muted);cursor:pointer;border-radius:5px;display:inline-flex}
-.fold:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
-#idxDetails{margin-top:10px}
-.idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
-.idxacts #jobLine{font-size:12.5px;min-width:0}
 details.run{border-top:1px solid var(--line,rgba(127,127,127,.18));padding:8px 0}
 details.run:first-child{border-top:none}
 details.run>summary{display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none}
@@ -314,12 +307,19 @@ details.run .rt{flex:1;min-width:0}
 details.run .pill{font-size:11.5px;padding:1px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 8%,transparent);color:var(--muted)}
 details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .runbody{padding:6px 0 0 20px}.runbody pre.log{max-height:320px;overflow:auto;margin-top:6px}
-/* Settings → Index sections: rows that unfold in place (System Settings' disclosure rows); drag a heading to move one. */
-.isecs{margin-top:16px;border:1px solid var(--line,rgba(127,127,127,.18));border-radius:10px;overflow:hidden}
-.isec+.isec{border-top:1px solid var(--line,rgba(127,127,127,.18))}
-.ihead{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:none;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
-.ihead:hover{background:color-mix(in srgb,currentColor 5%,transparent)}
-.ihead .iname{font-weight:500}.ihead .isum{flex:1;min-width:0;text-align:right;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ihead .ichev{display:inline-flex;color:var(--muted);transition:transform .15s}.ihead[aria-expanded=true] .ichev{transform:rotate(90deg)}
-.ibody{padding:4px 14px 14px;display:grid;gap:10px}.ibody[hidden]{display:none}
-.isec.dragging{opacity:.4}.isec.dropto{box-shadow:inset 0 2px 0 var(--accent)}
+/* Settings → Index: the version with its buttons across from it, then four cards; a card opens its panel below. */
+.idxhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.idxhead #snapInfo{flex:1;min-width:220px}
+.idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+.icards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.icard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:96px;text-align:left;font:inherit;color:inherit;cursor:pointer;
+  background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.icard:hover{border-color:color-mix(in srgb,currentColor 30%,transparent)}
+.icard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.icard .ict{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin-bottom:3px}
+.icard .icl{font-size:12.5px;color:var(--muted);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icard .icbar{display:block;width:100%;height:3px;border-radius:2px;margin-top:auto;background:color-mix(in srgb,currentColor 10%,transparent)}
+.icard .icbar i{display:block;height:3px;border-radius:2px;background:var(--accent)}
+.icard.dragging{opacity:.4}.icard.dropto{box-shadow:inset 3px 0 0 var(--accent)}
+.ipanel{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.iphead{display:flex;align-items:center;gap:8px;margin-bottom:10px}.iphead b{flex:1}
+.ipbody{display:grid;gap:10px}

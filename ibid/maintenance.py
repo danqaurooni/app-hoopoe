@@ -113,10 +113,42 @@ class Maintenance:
             self.stamp_tried = self.stamping = True
             threading.Thread(target=self._stamp, daemon=True).start()
         info["stamping"] = self.stamping
+        info["size"] = self._index_size((info.get("read_copy") or {}).get("id"))
+        info["last_import"], info["last_export"] = self._last_ok("import"), self._last_ok("export")
         history = self.history()
         live = self.job and not self.job.get("finished")
         return {"job": job, "history": history, "snapshot": info, "files": self.snapshot_files(history),
                 "unfinished": None if live else self.unfinished()}
+
+    def _index_size(self, version: str | None) -> int | None:
+        """The size on disk of Ibid.'s copy of the index (what Export writes, about), worked out once per version."""
+        if not version:
+            return None
+        if getattr(self, "_size_for", None) != version:
+            total = 0
+            for root, _, files in os.walk(paths.read_root() / "current", followlinks=True):
+                for f in files:
+                    try:
+                        total += os.stat(os.path.join(root, f)).st_blocks * 512
+                    except OSError:
+                        pass
+            self._size_for, self._size = version, total
+        return self._size
+
+    def _last_ok(self, kind: str) -> float | None:
+        """When the last import (or export) that worked finished, from the whole history."""
+        try:
+            lines = self.history_path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return None
+        for line in reversed(lines):
+            try:
+                h = json.loads(line)
+            except ValueError:
+                continue
+            if h.get("kind") == kind and h.get("result") in ("ok", "warnings"):
+                return h.get("finished")
+        return None
 
     def _stamp(self) -> None:
         try:
