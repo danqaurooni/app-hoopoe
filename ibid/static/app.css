@@ -247,11 +247,6 @@ input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 .seg button[aria-checked="true"]{background:var(--bg);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 
 /* Settings → Index: tabs, then a card per setting */
-.itabs{display:flex;gap:8px;flex-wrap:wrap;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--line)}
-.itab{border:0;background:var(--hover);color:var(--text);font:inherit;padding:6px 14px;border-radius:8px;cursor:pointer}
-.itab[aria-selected="true"]{background:var(--line);font-weight:600}
-.igroup{display:grid;gap:10px}
-.igroup[hidden]{display:none}
 .scard{background:var(--hover);border-radius:12px;padding:14px 16px;display:grid;gap:6px;min-width:0}
 .scard label{font-weight:500}
 .sdesc{color:var(--muted);font-size:.92em}
@@ -296,8 +291,6 @@ pre.log{height:220px;max-height:none}
 /* A stopped index update: what happened, then Continue / Start over / Cancel. */
 .stopbox{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .stopbox>div:first-child{flex:1;min-width:220px}.stopbtns{display:flex;gap:6px;flex-wrap:wrap}
-/* Index tabs: drag to reorder. */
-.itab.dragging{opacity:.4}.itab.dropto{box-shadow:inset 2px 0 0 var(--accent)}
 /* Settings → Index → Details: one card per figure. */
 .dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .dcard{background:color-mix(in srgb,currentColor 6%,transparent);border-radius:8px;padding:8px 10px;min-width:0}
@@ -321,3 +314,12 @@ details.run .rt{flex:1;min-width:0}
 details.run .pill{font-size:11.5px;padding:1px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 8%,transparent);color:var(--muted)}
 details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .runbody{padding:6px 0 0 20px}.runbody pre.log{max-height:320px;overflow:auto;margin-top:6px}
+/* Settings → Index sections: rows that unfold in place (System Settings' disclosure rows); drag a heading to move one. */
+.isecs{margin-top:16px;border:1px solid var(--line,rgba(127,127,127,.18));border-radius:10px;overflow:hidden}
+.isec+.isec{border-top:1px solid var(--line,rgba(127,127,127,.18))}
+.ihead{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:none;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.ihead:hover{background:color-mix(in srgb,currentColor 5%,transparent)}
+.ihead .iname{font-weight:500}.ihead .isum{flex:1;min-width:0;text-align:right;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ihead .ichev{display:inline-flex;color:var(--muted);transition:transform .15s}.ihead[aria-expanded=true] .ichev{transform:rotate(90deg)}
+.ibody{padding:4px 14px 14px;display:grid;gap:10px}.ibody[hidden]{display:none}
+.isec.dragging{opacity:.4}.isec.dropto{box-shadow:inset 0 2px 0 var(--accent)}

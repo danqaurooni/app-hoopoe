@@ -44,6 +44,7 @@ const P = {
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
   chevronRight: '<path d="M9 6l6 6-6 6"/>',
+  archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-10M10 12.5h4"/>',
   repeat: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
 };
 function icon(name, size = 16) {
@@ -949,39 +950,50 @@ async function loadIndexSettings() {
       Log: `<div class="sdesc" style="margin:0 0 10px">Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.</div>
         <div id="job"></div><div id="hist" class="muted">…</div>`,
     };
-    // The tabs in your order (drag one, or ⌥← ⌥→ on it), kept on both Macs; a tab added later goes last.
+    // Sections that unfold in place (as System Settings' disclosure rows), in your order: drag a heading, or ⌥↑ ⌥↓ on
+    // it; kept on both Macs. Which are open is remembered on this Mac. A section added later goes last.
     const saved = (S.tabOrder || []).map(n => n === "History" ? "Log" : n);   // History became Log (0.20.12)
     const names = [...saved.filter(n => n in TABS), ...Object.keys(TABS).filter(n => !saved.includes(n))];
-    S.idxTab = names.includes(S.idxTab) ? S.idxTab : names[0];
+    const SEC_ICON = {Sources: "books", Model: "sparkle", Snapshots: "archive", Log: "history"};
+    const sites = val("WEB_DOMAINS").split(";").filter(x => x.trim()).length;
+    const sum = {Sources: ["Zotero", val("NOTES_ENABLED") === "yes" ? "Obsidian" : "", sites ? `${sites} site${sites > 1 ? "s" : ""}` : ""].filter(Boolean).join(", "),
+                 Model: [val("EMBED_MODEL"), val("RERANK") === "yes" ? "reranking" : "", val("OCR_ENABLED") === "yes" ? "OCR" : ""].filter(Boolean).join(" · "),
+                 Snapshots: "", Log: ""};
+    const open = n => S.openSecs ? S.openSecs.includes(n) : false;
     $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` :
-      `<div class="itabs" role="tablist">${names.map(n => `<button role="tab" class="itab" aria-selected="${n === S.idxTab}" data-g="${n}">${esc(n)}</button>`).join("")}</div>` +
-      names.map(n => `<div class="igroup" data-g="${n}" ${n === S.idxTab ? "" : "hidden"}>${TABS[n]}</div>`).join("")
-      + `<div id="idxSaveRow" style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
+      `<div class="isecs">${names.map(n => `<section class="isec" data-g="${n}">
+          <button class="ihead" type="button" aria-expanded="${open(n)}" draggable="true">${icon(SEC_ICON[n] || "command", 16)}<span class="iname">${esc(n)}</span>
+            <span class="isum" data-sum="${n}">${esc(sum[n] || "")}</span><span class="ichev">${icon("chevronRight", 14)}</span></button>
+          <div class="ibody" ${open(n) ? "" : "hidden"}>${TABS[n]}</div></section>`).join("")}</div>`
+      + `<div id="idxSaveRow" hidden style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
     if (!d.available) return;
     iconize($("slist"));
-    const showTab = n => {
-      S.idxTab = n;
-      document.querySelectorAll("#slist .itab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === n)));
-      document.querySelectorAll("#slist .igroup").forEach(g => g.hidden = g.dataset.g !== n);
-      $("idxSaveRow").hidden = n === "Snapshots" || n === "Log";
-      fitPaths($("slist"));
+    const fold = (sec, to) => {
+      const h = sec.querySelector(".ihead"), b = sec.querySelector(".ibody"), on = to ?? h.getAttribute("aria-expanded") !== "true";
+      h.setAttribute("aria-expanded", String(on)); b.hidden = !on;
+      S.openSecs = [...document.querySelectorAll("#slist .ihead[aria-expanded=true]")].map(x => x.closest(".isec").dataset.g);
+      try { localStorage.setItem("ibid.openSecs", JSON.stringify(S.openSecs)); } catch (e) {}
+      if (on) fitPaths(b);
     };
-    document.querySelectorAll("#slist .itab").forEach(b => {
-      b.onclick = () => showTab(b.dataset.g);
-      b.draggable = true;
-      b.ondragstart = e => { e.dataTransfer.setData("text/plain", b.dataset.g); b.classList.add("dragging"); };
-      b.ondragend = () => b.classList.remove("dragging");
-      b.ondragover = e => { e.preventDefault(); b.classList.add("dropto"); };
-      b.ondragleave = () => b.classList.remove("dropto");
-      b.ondrop = e => { e.preventDefault(); b.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), tabOrderNow().indexOf(b.dataset.g)); };
-      b.onkeydown = e => {  // ←→ move between the tabs; ⌥← ⌥→ move this tab
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        if (e.altKey) { e.preventDefault(); moveTab(b.dataset.g, tabOrderNow().indexOf(b.dataset.g) + (e.key === "ArrowRight" ? 1 : -1), true); return; }
-        const bs = [...document.querySelectorAll("#slist .itab")], i = bs.indexOf(b), j = Math.max(0, Math.min(bs.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
-        bs[j].focus(); showTab(bs[j].dataset.g); e.preventDefault();
+    document.querySelectorAll("#slist .isec").forEach(sec => {
+      const h = sec.querySelector(".ihead");
+      h.onclick = () => fold(sec);
+      h.ondragstart = e => { e.dataTransfer.setData("text/plain", sec.dataset.g); sec.classList.add("dragging"); };
+      h.ondragend = () => sec.classList.remove("dragging");
+      h.ondragover = e => { e.preventDefault(); sec.classList.add("dropto"); };
+      h.ondragleave = () => sec.classList.remove("dropto");
+      h.ondrop = e => { e.preventDefault(); sec.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), tabOrderNow().indexOf(sec.dataset.g)); };
+      h.onkeydown = e => {  // ↑↓ between the headings; ⌥↑ ⌥↓ move this section; ←→ fold and unfold
+        const up = e.key === "ArrowUp", down = e.key === "ArrowDown";
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); fold(sec, e.key === "ArrowRight"); return; }
+        if (!up && !down) return;
+        e.preventDefault();
+        if (e.altKey) { moveTab(sec.dataset.g, tabOrderNow().indexOf(sec.dataset.g) + (down ? 1 : -1), true); return; }
+        const hs = [...document.querySelectorAll("#slist .ihead")], i = hs.indexOf(h);
+        (hs[i + (down ? 1 : -1)] || h).focus();
       };
     });
-    showTab(S.idxTab);
+    if (S.snapFiles) renderSnapFiles(S.snapFiles);
     if (S.lastHistory) renderHistory(S.lastHistory);
     if (S.lastJob) { const j = $("job"); if (j) j._job = null; renderJob(S.lastJob); }
     // Ticking a box shows what depends on it.
@@ -1089,7 +1101,7 @@ async function loadModels(sel) {
 const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && idxVal($("set-" + k)) !== S.idxOrig[k]);
 function idxDirty() {
   const n = $("idxSave") ? idxChanged().length : 0;
-  if ($("idxSave")) { $("idxSave").disabled = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
+  if ($("idxSave")) { $("idxSave").disabled = !n; $("idxSaveRow").hidden = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
   if (n !== S.toldDirty) { S.toldDirty = n; tell("dirty:" + n); }   // the app asks before closing with unsaved changes
 }
 async function saveIndexSettings() {
@@ -1180,6 +1192,8 @@ function renderSnapInfo(s) {
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
   S.snapFiles = f;
+  const sm = document.querySelector('[data-sum="Snapshots"]');
+  if (sm) sm.textContent = f.files.length ? `${f.files.length} file${f.files.length > 1 ? "s" : ""}` : "none yet";
   const reveal = p => `<button class="btn ib" aria-label="Show in Finder" title="Show in Finder" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("search", 13)}</button>`;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
@@ -1277,23 +1291,25 @@ function renderJob(j) {
     box._lines = lines;
   }
 }
-/* The Index tabs as they stand now, left to right (read from the page each time: never an order kept from earlier). */
-const tabOrderNow = () => [...document.querySelectorAll("#slist .itab")].map(b => b.dataset.g);
-/* Move an Index tab to position `to` (in the order as it stands); saved (and synced) at once. */
+/* The Index sections as they stand now, top to bottom (read from the page each time: never an order kept from earlier). */
+const tabOrderNow = () => [...document.querySelectorAll("#slist .isec")].map(b => b.dataset.g);
+/* Move an Index section to position `to` (in the order as it stands); saved (and synced) at once. */
 async function moveTab(name, to, refocus) {
   const tabs = tabOrderNow(), from = tabs.indexOf(name);
   if (from < 0 || to < 0 || to >= tabs.length || to === from) return;
   tabs.splice(to, 0, tabs.splice(from, 1)[0]);
   S.tabOrder = tabs;
-  const bar = document.querySelector("#slist .itabs"), btns = Object.fromEntries([...bar.children].map(b => [b.dataset.g, b]));
-  tabs.forEach(n => bar.appendChild(btns[n]));   // lay them out in the new order
-  if (refocus) btns[name].focus();
+  const bar = document.querySelector("#slist .isecs"), secs = Object.fromEntries([...bar.children].map(b => [b.dataset.g, b]));
+  tabs.forEach(n => bar.appendChild(secs[n]));   // lay them out in the new order
+  if (refocus) secs[name].querySelector(".ihead").focus();
   try { await api("/api/prefs", {method: "POST", body: JSON.stringify({index_tabs: tabs}), quiet: true}); } catch (e) { errN(e.message); }
 }
 /* Past tasks, newest first: one row each (what, when, how it ended, how long); open a row for its steps and its log.
    Rows stay open across refreshes (only a new run adds a row). */
 function renderHistory(h) {
   S.lastHistory = h;
+  const ls = document.querySelector('[data-sum="Log"]');
+  if (ls) ls.textContent = S.jobRunning ? "a task is running" : h && h[0] ? `last: ${h[0].title}, ${fmtFull(h[0].started)}` : "";
   const box = $("hist"); if (!box) return;
   if (!h || !h.length) { box.textContent = "No tasks yet."; box._ids = ""; return; }
   const ids = h.map(r => r.id).join();
@@ -1317,7 +1333,12 @@ async function loadRunLog(d) {
 }
 function foldDetails() { S.detailsOpen = S.detailsOpen === false; try { localStorage.setItem("ibid.detailsOpen", S.detailsOpen ? "1" : "0"); } catch (e) {} if (S.lastSnap) renderSnapInfo(S.lastSnap); }
 try { S.detailsOpen = localStorage.getItem("ibid.detailsOpen") !== "0"; } catch (e) {}
-function showIdxTab(n) { const b = document.querySelector(`#slist .itab[data-g="${n}"]`); if (b) b.click(); }
+function showIdxTab(n) {   // unfold that section and bring it into view
+  const sec = document.querySelector(`#slist .isec[data-g="${n}"]`); if (!sec) return;
+  const h = sec.querySelector(".ihead"); if (h.getAttribute("aria-expanded") !== "true") h.click();
+  sec.scrollIntoView({block: "start", behavior: "smooth"});
+}
+try { S.openSecs = JSON.parse(localStorage.getItem("ibid.openSecs") || "null"); } catch (e) {}
 async function startUpdate() {
   const retryFailed = !!S.retryChecked && S.skippedFailed > 0;
   try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryFailed}), quiet: true});
