@@ -175,7 +175,7 @@ final class AppModel {
         didSet { UserDefaults.standard.set(commentsShown, forKey: "commentsShown") }
     }
     var showResolved = false
-    var commentWords = 120
+    var commentWords = 200
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
@@ -1313,7 +1313,7 @@ final class AppModel {
         questionFont = a["question_font"] as? String ?? "sfpro"
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
         eliFont = a["eli_font"] as? String ?? "helvetica"
-        commentWords = a["comment_words"] as? Int ?? 120
+        commentWords = a["comment_words"] as? Int ?? 200
         if let n = a["voice_searches"] as? Int { voiceSearches = n }
         optionsAlways = a["show_options"] as? Bool ?? false
         noticePosition = a["notice_position"] as? String ?? "top-right"

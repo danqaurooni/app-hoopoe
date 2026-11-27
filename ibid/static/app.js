@@ -533,9 +533,9 @@ $("prefFont").addEventListener("change", e => setFont({font: e.target.value}));
 $("prefRespFont").addEventListener("change", e => setFont({response_font: e.target.value}));
 // The conversation's fonts (the Mac app draws them): questions, answers, comments; and how long an answer to a
 // comment may be.
-for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_font"], ["prefCommentWords", "comment_words"]])
+for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_font"]])
   $(id).addEventListener("change", async e => {
-    try { await api("/api/appearance", {method: "POST", body: JSON.stringify({[key]: key === "comment_words" ? +e.target.value : e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+    try { await api("/api/appearance", {method: "POST", body: JSON.stringify({[key]: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
   });
 $("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
 $("prefWidth").addEventListener("change", e => setFont({transcript_width: e.target.value}));
@@ -1542,7 +1542,10 @@ async function deleteFeedback() {
   try {
     const a = await api("/api/appearance", {quiet: true});
     applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
-    $("prefEliFont").value = a.eli_font || "helvetica"; $("prefCommentWords").value = String(a.comment_words || 120); $("prefQFont").value = a.question_font || "sfpro";
+    $("prefEliFont").value = a.eli_font || "helvetica";
+    if (document.activeElement !== $("cmWords")) $("cmWords").value = a.comment_words || 200;
+    if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";
+    S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices();
     $("prefOptions").checked = !!a.show_options;
     $("prefNotices").value = a.notice_position || "top-right";
@@ -1683,3 +1686,16 @@ function renderRepeatNext(next, r) {
   const fmt = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", ...(r.kind === "after" ? {hour: "numeric", minute: "2-digit"} : {})});
   el.innerHTML = next && next.length ? `Next: <span class="muted">${next.map(fmt).join(", ")}${r.kind === "after" ? "" : ", …"}</span>` : "";
 }
+
+/* Settings → Commentary: the length and the guidance for Ibid.'s answers to comments, saved as you change them. */
+async function saveCommentary(change) {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); $("cmSaved").textContent = "Saved"; tell("appearance"); }
+  catch (e) { $("cmSaved").textContent = ""; errN(e.message); }
+}
+$("cmWords").addEventListener("change", e => {
+  const n = Math.max(50, Math.min(600, Math.round(+e.target.value / 10) * 10 || 200));
+  e.target.value = n; saveCommentary({comment_words: n});
+});
+let cmTimer;
+$("cmGuide").addEventListener("input", e => { $("cmSaved").textContent = ""; clearTimeout(cmTimer); cmTimer = setTimeout(() => saveCommentary({comment_guide: e.target.value}), 700); });
+$("cmReset").addEventListener("click", () => { if (!S.cmDefault) return; $("cmGuide").value = S.cmDefault; saveCommentary({comment_guide: S.cmDefault}); });

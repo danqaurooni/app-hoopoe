@@ -26,8 +26,8 @@ from pydantic import BaseModel
 
 from . import __version__
 from .config import Settings
-from .engine import (DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile, fallback_title, fit_words,
-                     make_title, run_turn)
+from .engine import (COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
+                     fallback_title, make_title, run_turn)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
@@ -151,7 +151,8 @@ class Appearance(BaseModel):
     response_font: str | None = None
     question_font: str | None = None
     eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
-    comment_words: int | None = None   # the most words in Ibid.'s answer to a comment
+    comment_words: int | None = None   # about how many words Ibid.'s answer to a comment has (Settings → Commentary)
+    comment_guide: str | None = None   # what the researcher wants from those answers, like a skill
     cite_color: str | None = None
     transcript_width: str | None = None
     icon_font: str | None = None
@@ -224,7 +225,7 @@ def slugify(name: str) -> str:
 # Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of Settings → Index's tabs.
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards")
 SYNCED_PREFS = {
-    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "cite_color",
+    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color",
     "transcript_width", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
@@ -541,9 +542,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     def comment_words() -> int:
         try:
-            return max(20, min(199, int(settings.get("comment_words") or 120)))
+            return max(50, min(600, int(settings.get("comment_words") or 200)))
         except (TypeError, ValueError):
-            return 120
+            return 200
 
     @app.get("/api/conversations/{cid}/comments")
     async def list_comments(cid: str):
@@ -566,8 +567,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/comments/{rid}/ask")
     async def ask_comment(rid: str, body: dict):
-        """The researcher's question on a comment, then Ibid.'s answer, streamed: at most the word limit in
-        Settings → Appearance, cut at a whole sentence if it runs over."""
+        """The researcher's question on a comment, then Ibid.'s answer, streamed: about the length set in Settings →
+        Commentary, written to the guidance there."""
         c = store.comment(rid)
         if not c:
             raise HTTPException(404, "That comment is gone.")
@@ -587,11 +588,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             got = ""
             yield _sse({"type": "entry", "entry": mine})
             try:
-                async for piece in comment_stream(settings, c["quote"], answer, question, thread, words):
+                async for piece in comment_stream(settings, c["quote"], answer, question, thread, words,
+                                                  settings.get("comment_guide") or ""):
                     got += piece
                     yield _sse({"type": "text", "text": piece})
-                final = fit_words(got, words)
-                entry = {"id": "e_" + uuid.uuid4().hex[:12], "role": "ibid", "text": final}
+                entry = {"id": "e_" + uuid.uuid4().hex[:12], "role": "ibid", "text": got.strip()}
                 store.append("comment.entry", {"comment_id": rid, "entry": entry})
                 yield _sse({"type": "done", "entry": entry})
             except Exception as e:
@@ -1251,7 +1252,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words()}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1288,9 +1289,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 raise HTTPException(400, "The comments' font is one of: " + ", ".join(ELI_FONTS) + ".")
             settings.save(eli_font=body.eli_font)
         if body.comment_words is not None:
-            if not 20 <= body.comment_words <= 199:
-                raise HTTPException(400, "An answer to a comment can be 20 to 199 words long.")
+            if not 50 <= body.comment_words <= 600:
+                raise HTTPException(400, "An answer to a comment can be 50 to 600 words long.")
             settings.save(comment_words=body.comment_words)
+        if body.comment_guide is not None:
+            g = body.comment_guide.strip()[:4000]
+            settings.save(comment_guide="" if g == COMMENT_GUIDE else g)   # the default is kept as nothing, so it can improve
         if body.transcript_width is not None:
             if body.transcript_width not in ("narrow", "wide"):
                 raise HTTPException(400, "The transcript width is narrow or wide.")

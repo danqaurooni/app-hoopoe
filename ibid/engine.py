@@ -117,9 +117,9 @@ Length. {LENGTH_TEXT[length]} The length limit applies at every depth: depth dec
 Answer in the language of the question unless asked otherwise. Sources may be in English, French or Persian.
 
 Memory. When this turn establishes something worth keeping across sessions, call propose_memory (at most two per turn):
-a finding or definition with its source (source_evidence), a synthesis across sources (assistant_synthesis), an
-interpretation the researcher states (user_interpretation), or a question left open (open_question). If the
-researcher asks you to remember something, call it with researcher_asked=true. Don't mention memory in your answer
+a finding or definition with its source (source_evidence), or a synthesis across sources (assistant_synthesis). Don't
+propose the researcher's interpretations or open questions unless they ask you to remember one: then call it with
+researcher_asked=true. Don't mention memory in your answer
 unless asked.""" + (f"\n\n{memory_brief}" if memory_brief else "") + (f"\n\n{voice_prompt(voice)}" if voice else "")
 
 
@@ -437,6 +437,10 @@ class ResearchRun:
             return self._err(f"provenance must be one of {', '.join(PROVENANCES)}, and text is required.")
         if len(self.memory) >= 2:
             return self._err("At most two memory proposals per turn.")
+        # The researcher's interpretations and open questions are kept only when they ask (they had to be approved
+        # one by one, and the researcher found them useless).
+        if prov in ("user_interpretation", "open_question") and not args.get("researcher_asked"):
+            return self._err("Interpretations and open questions are kept only when the researcher asks you to remember one.")
         evidence = []
         for part in re.split(r"[;,]\s*", str(args.get("evidence", "") or "")):
             m = re.match(r"\s*\[?([A-Z0-9]{8})\]?(?:\s*p+\.?\s*([\w–-]+))?", part)
@@ -482,8 +486,8 @@ TOOL_SPECS = [
      {"item_key": str, "start_page": int}),
     ("item_metadata", "Bibliographic record and abstract of one item.", {"item_key": str}),
     ("list_scope", "List the items in the current scope (author, year, title). Optional 'filter' text.", {}),
-    ("propose_memory", "Propose a memory entry. provenance: source_evidence | assistant_synthesis | "
-     "user_interpretation | open_question. text: one or two sentences. evidence: item keys with pages, e.g. "
+    ("propose_memory", "Propose a memory entry. provenance: source_evidence | assistant_synthesis (or, only when the "
+     "researcher asked you to remember it, user_interpretation | open_question). text: one or two sentences. evidence: item keys with pages, e.g. "
      "'9RN2J48L p. 3; EFAFL2VK p. 78' (empty if none). researcher_asked: true if the researcher asked you to remember it.",
      {"provenance": str, "text": str, "evidence": str, "researcher_asked": bool}),
 ]
@@ -749,8 +753,6 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
             answer += f" Your note [[{n['title']}]] bears on this."
     if "remember" in question.lower():
         await run.propose_memory({"provenance": "user_interpretation", "text": question, "researcher_asked": True})
-    elif "?" in question:
-        await run.propose_memory({"provenance": "open_question", "text": question})
     while not run.events.empty():
         yield run.events.get_nowait()
     yield {"type": "text", "text": answer}
@@ -761,29 +763,21 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
     yield {"type": "done", "answer": answer, "run": rec}
 
 
+# A margin comment's answer: the fixed rules, then the researcher's own guidance (Settings → Commentary), which
+# starts as COMMENT_GUIDE.
 COMMENT = ("You answer a researcher's comment in the margin of an answer they are reading: a question about one "
-           "passage of it. Write complete sentences, at most {words} words, and stop when the point is made. Start with "
-           "the substance: never describe what the author, the answer or the passage is doing (no \"The author "
-           "explains…\", no \"This passage…\"). Give what makes it click: a concrete example, a contrast with a nearby "
-           "idea, how it relates to something else in the conversation, or a plain simplification. One idea made well "
-           "beats several. Plain prose: no headings, no lists, no preamble or closing remark; bold only a key term. Stay "
-           "faithful to the passage, including what it doesn't claim. When the thread goes on, answer the latest "
-           "question in its light.")
+           "passage of it. Write complete sentences, about {words} words; finish your thought rather than stopping at "
+           "a count (the researcher asks for more when they want it). Start with the substance: never describe what "
+           "the author, the answer or the passage is doing (no \"The author explains…\", no \"This passage…\"). "
+           "Plain prose: no headings, no preamble or closing remark. Stay faithful to the passage, including what it "
+           "doesn't claim. When the thread goes on, answer the latest question in its light.")
+COMMENT_GUIDE = ("Help the passage click. Examples, contrasts with nearby ideas, how it relates to something else in "
+                 "the conversation, and plain simplifications often do that, but use whatever answers the question best. "
+                 "One idea made well beats several.")
 
 
-def fit_words(text: str, words: int) -> str:
-    """At most `words` words, ending on a whole sentence (an answer that ran long is cut at the last full stop)."""
-    parts = text.split()
-    if len(parts) <= words:
-        return text.strip()
-    cut = " ".join(parts[:words])
-    if cut.endswith((".", "?", "!")):
-        return cut
-    end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
-    return cut[:end + 1] if end > len(cut) // 3 else cut.rstrip(",;:") + "."
-
-
-async def comment_stream(settings, quote: str, answer: str, question: str, thread: list[dict], words: int) -> AsyncIterator[str]:
+async def comment_stream(settings, quote: str, answer: str, question: str, thread: list[dict], words: int,
+                         guide: str = "") -> AsyncIterator[str]:
     """Ibid.'s answer to the latest question of a margin comment, piece by piece."""
     ask = thread[-1]["text"] if thread else ""
     if _fake():
@@ -796,7 +790,8 @@ async def comment_stream(settings, quote: str, answer: str, question: str, threa
               + (f"\n\nTHE QUESTION THAT ANSWER WAS FOR:\n{question[:2000]}" if question else "")
               + (f"\n\nTHE THREAD SO FAR:\n{earlier[-6000:]}" if earlier else "")
               + f"\n\nTHE RESEARCHER'S COMMENT:\n{ask[:2000]}")
-    async for piece in stream_text(settings, COMMENT.format(words=words), prompt):
+    system = COMMENT.format(words=words) + "\n\nWHAT THE RESEARCHER WANTS FROM AN ANSWER:\n" + (guide.strip() or COMMENT_GUIDE)
+    async for piece in stream_text(settings, system, prompt):
         yield piece
 
 

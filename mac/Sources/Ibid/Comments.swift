@@ -353,7 +353,7 @@ struct CommentDraftCard: View {
                 .onSubmit { model.submitDraft(text) }
                 .onKeyPress(.escape) { model.commentDraft = nil; return .handled }
             HStack {
-                Text("\(model.commentWords) words at most").font(.caption2).foregroundStyle(.tertiary)
+                Text("About \(model.commentWords) words (Settings → Commentary)").font(.caption2).foregroundStyle(.tertiary)
                 Spacer()
                 Button("Cancel") { model.commentDraft = nil }.controlSize(.small)
                 Button("Comment") { model.submitDraft(text) }

@@ -45,7 +45,8 @@ DEFAULTS: dict = {
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
     "voice_searches": 40,
     "show_options": False,
-    "comment_words": 120,      # the most words in Ibid.'s answer to a margin comment (Settings → Appearance)
+    "comment_words": 200,      # about how many words Ibid.'s answer to a margin comment has (Settings → Commentary)
+    "comment_guide": "",       # what the researcher wants from those answers ("" : the built-in guidance)
     "notice_position": "top-right",
     "rerank": False,          # rerank semantic search results (Settings → Index → Model)
     "rerank_model": "Qwen/Qwen3-Reranker-4B",   # any Hugging Face cross-encoder, or a Qwen3 reranker
