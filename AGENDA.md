@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.15, 2026-11-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.16, 2026-11-26.)
 
 ## To do
 
@@ -56,6 +56,7 @@ What's still open, newest state on top of each section. Updated with every chang
 43. Settings → Index sections (0.20.13): no tabs (inside a settings pane macOS uses grouped rows, not tab views). Sources, Model, Snapshots, Log are rows under the index card, each with a one-line summary ("Zotero, Obsidian, 1 site"; "bge-m3 · reranking"; "2 files"; "last: …"), that unfold in place; several can be open; which are open is remembered on this Mac. Drag a heading, or ⌥↑ ⌥↓ on it, to reorder (synced); ↑↓ between headings, ← → fold. Save changes shows only when something is unsaved. Not seen on a Mac.
 44. Repeat's icon is a calendar (0.20.14); it was a circular arrow almost the same as Update index's.
 45. Settings → Index cards (0.20.15; replaces 43's unfolding rows): the version line with Update / Pause / Cancel / Repeat right-aligned across from it; then four cards (Sources: references, notes, web pages · Model: embedding, reranking, OCR · Snapshots: size of Ibid.'s copy, last import, last export, each only if there is one · Log: last update, or the running task with a bar). A card opens its settings in one panel under the cards; a second click, ×, or Esc closes it; all closed when you come back; starting a task opens Log. Drag a card or ⌥← ⌥→ to reorder (synced). The retry box moved into Sources' Zotero section; the detail cards, the fold and the running-task line beside the buttons are gone. Server: state gives the copy's size and the last import and export. Not seen on a Mac.
+46. Index cards (0.20.16): as wide as their text (they share a row while it fits and wrap to the next when not; a line wraps only when its card can't grow), no more cut-off text; opening a card no longer scrolls the page. Not seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

@@ -1296,7 +1296,7 @@ function openCard(n) {
   document.querySelectorAll("#icards .icard").forEach(c => { c.classList.toggle("on", c.dataset.g === n); c.setAttribute("aria-selected", String(c.dataset.g === n)); });
   document.querySelectorAll("#slist .ipanel").forEach(p => p.hidden = p.dataset.g !== n);
   const p = n && document.querySelector(`#slist .ipanel[data-g="${n}"]`);
-  if (p) { fitPaths(p); p.scrollIntoView({block: "nearest", behavior: "smooth"}); }
+  if (p) fitPaths(p);   // the page stays where it is: no scrolling to the panel
 }
 /* The four cards: a title and up to three short lines each; the Log card shows the running task's progress. */
 function renderCards() {

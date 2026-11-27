@@ -310,13 +310,15 @@ details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 /* Settings → Index: the version with its buttons across from it, then four cards; a card opens its panel below. */
 .idxhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.idxhead #snapInfo{flex:1;min-width:220px}
 .idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
-.icards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
-.icard{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:96px;text-align:left;font:inherit;color:inherit;cursor:pointer;
+/* Cards as wide as their text: they share a row while it fits, wrap to the next row when not, and a line wraps only
+   when its card can't grow. */
+.icards{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.icard{position:relative;flex:1 1 auto;min-width:130px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:96px;text-align:left;font:inherit;color:inherit;cursor:pointer;
   background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 .icard:hover{border-color:color-mix(in srgb,currentColor 30%,transparent)}
 .icard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .icard .ict{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin-bottom:3px}
-.icard .icl{font-size:12.5px;color:var(--muted);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icard .icl{font-size:12.5px;color:var(--muted);max-width:100%;overflow-wrap:anywhere}
 .icard .icbar{display:block;width:100%;height:3px;border-radius:2px;margin-top:auto;background:color-mix(in srgb,currentColor 10%,transparent)}
 .icard .icbar i{display:block;height:3px;border-radius:2px;background:var(--accent)}
 .icard.dragging{opacity:.4}.icard.dropto{box-shadow:inset 3px 0 0 var(--accent)}
