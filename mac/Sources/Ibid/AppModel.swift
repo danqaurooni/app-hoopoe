@@ -177,6 +177,9 @@ final class AppModel {
     var showResolved = false
     var commentWords = 200
     var scrollToComment = 0                        // bumped to bring the comment in front into view
+    var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
+    var commentTops: [String: CGFloat] = [:]       // where each card is in the comment column
+    var commentColumnSelected = false              // clicked into: its Show Resolved checkbox appears
     var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now

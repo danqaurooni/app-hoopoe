@@ -4,14 +4,15 @@ import UniformTypeIdentifiers
 
 struct ChatView: View {
     @Environment(AppModel.self) private var model
+    static let inset: CGFloat = 20   // above the first message (and the comment column's first card)
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
+            // The conversation, and to its right, while there are comments and they're shown, a column of them with its
+            // own scroll (as in Google Docs): as a commented passage comes into view, the column brings its card level with it.
+            HStack(alignment: .top, spacing: 0) {
+              ScrollViewReader { proxy in
                 ScrollView {
-                  // The conversation, and to its right, while there are comments and they're shown, one column of
-                  // them, each card level with its passage (as in Google Docs).
-                  HStack(alignment: .top, spacing: 18) {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
                         if model.showsBusy {
@@ -24,18 +25,14 @@ struct ChatView: View {
                         Color.clear.frame(height: 1).id("bottom")
                     }
                     .frame(minWidth: 340, maxWidth: model.transcriptWidth)
-                    if model.commentsShown && model.conversationHasMargin {
-                        CommentColumn()
-                            .frame(width: MessageRow.marginWidth)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                    }
-                  }
-                  .coordinateSpace(name: "transcript")
-                  .padding(.horizontal, 28)
-                  .padding(.vertical, 20)
-                  .frame(maxWidth: .infinity)
-                  .animation(.snappy(duration: 0.2), value: model.commentsShown && model.conversationHasMargin)
+                    .coordinateSpace(name: "transcript")
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, ChatView.inset)
+                    .frame(maxWidth: .infinity)
                 }
+                .onScrollGeometryChange(for: TranscriptScroll.self) {
+                    TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
+                } action: { _, new in model.transcriptScroll = new }
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
                 .onChange(of: model.busy) { proxy.scrollTo("bottom", anchor: .bottom) }
                 // ⌥⌘] ⌥⌘[: the answer with the comment now in front comes into view.
@@ -44,6 +41,17 @@ struct ChatView: View {
                         withAnimation(.snappy) { proxy.scrollTo(c.message_id, anchor: .center) }
                     }
                 }
+              }
+              if model.commentsShown && model.conversationHasMargin {
+                  CommentColumn()
+                      .frame(width: MessageRow.marginWidth + 28)
+                      .transition(.move(edge: .trailing).combined(with: .opacity))
+              }
+            }
+            .animation(.snappy(duration: 0.2), value: model.commentsShown && model.conversationHasMargin)
+            .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
+                model.commentColumnSelected = false
+                model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
             }
             Composer()
                 .padding(.horizontal, 20)

@@ -213,6 +213,11 @@ final class TranscriptTextView: NSTextView {
         if MainActor.assumeIsolated({ SelectionMenu.shared.handle(event) }) { return }
         super.keyDown(with: event)
     }
+    /// A click in the conversation takes the comment column out of focus (its Show Resolved goes), as in Google Docs.
+    override func mouseDown(with event: NSEvent) {
+        NotificationCenter.default.post(name: .transcriptClicked, object: self)
+        super.mouseDown(with: event)
+    }
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool { false }
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [] }
     override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
@@ -382,3 +387,5 @@ private struct SelectionActions: View {
         .help("Tab: choose with the keyboard (← → to move, Return to do it)")
     }
 }
+
+extension Notification.Name { static let transcriptClicked = Notification.Name("IbidTranscriptClicked") }

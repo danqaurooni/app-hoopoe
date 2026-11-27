@@ -175,22 +175,86 @@ extension CommentEntry {
 
 // MARK: - the margin
 
-/// The comments' column, right of the conversation: every comment on show (and one being written), each card level with
-/// its passage, pushed down only as far as the card above needs (as Google Docs does). It never changes the
-/// conversation's own layout.
+/// Where the conversation is scrolled: the comment column follows it.
+struct TranscriptScroll: Equatable { var offset: CGFloat = 0; var height: CGFloat = 0; var content: CGFloat = 0 }
+
+/// The comments' column, right of the conversation, with its own scroll: every comment on show (and one being
+/// written), each card as near its passage as the cards above let it be. When a commented passage comes into view in
+/// the conversation (or a comment is brought to the front), the column scrolls to put its card level with it; in
+/// between, it scrolls by itself. Clicked into, it shows Show Resolved at its top.
 struct CommentColumn: View {
     @Environment(AppModel.self) private var model
+    @Local private var position = ScrollPosition(edge: .top)
+    @Local private var offset: CGFloat = 0
+    @Local private var anchor: String? = nil   // the comment the column was last brought level with
 
     var body: some View {
         let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
         let shown = model.comments.filter { model.showResolved || !$0.resolved }
             .sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
-        CommentStack {
-            ForEach(shown) { c in CommentCard(comment: c).layoutValue(key: CommentStack.Want.self, value: y(c.message_id, c.start, c.length, order)) }
-            if let d = model.commentDraft {
-                CommentDraftCard(draft: d).layoutValue(key: CommentStack.Want.self, value: y(d.messageID, d.start, d.length, order))
+        let compact = shown.count + (model.commentDraft == nil ? 0 : 1) > 1
+        ScrollView {
+            CommentStack {
+                ForEach(shown) { c in
+                    CommentCard(comment: c, compact: compact && model.focusedComment != c.id)
+                        .layoutValue(key: CommentStack.Want.self, value: y(c.message_id, c.start, c.length, order))
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops[c.id] = $0 }
+                }
+                if let d = model.commentDraft {
+                    CommentDraftCard(draft: d)
+                        .layoutValue(key: CommentStack.Want.self, value: y(d.messageID, d.start, d.length, order))
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops["draft"] = $0 }
+                }
+            }
+            .coordinateSpace(name: "comments")
+            // As tall as the conversation, at least, so the column can scroll as far as it does.
+            .frame(minHeight: max(0, model.transcriptScroll.content - 2 * ChatView.inset), alignment: .top)
+            .padding(.vertical, ChatView.inset)
+            .padding(.trailing, 14)
+            .contentShape(Rectangle())
+            .onTapGesture { model.commentColumnSelected = true }
+        }
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, new in offset = new }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if model.commentColumnSelected && model.comments.contains(where: \.resolved) {
+                HStack {
+                    Toggle("Show Resolved", isOn: Binding(get: { model.showResolved }, set: { model.showResolved = $0 }))
+                        .toggleStyle(.checkbox).controlSize(.small)
+                    Spacer()
+                }
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(.bar)
+                .transition(.opacity)
             }
         }
+        .animation(.easeOut(duration: 0.15), value: model.commentColumnSelected)
+        .onChange(of: model.transcriptScroll) { follow(shown, order, force: false) }
+        .onChange(of: model.focusedComment) { follow(shown, order, force: true) }
+        .onChange(of: model.commentDraft) { follow(shown, order, force: true) }
+        .onChange(of: model.focusedComment) { if model.focusedComment != nil { model.commentColumnSelected = true } }
+        .onAppear { follow(shown, order, force: true) }
+    }
+
+    /// Brings the column level with the conversation: with the comment in front (or the one being written) if its
+    /// passage is in view, otherwise with the first commented passage in view, if it is a new one.
+    private func follow(_ shown: [Comment], _ order: [String: Int], force: Bool) {
+        let t = model.transcriptScroll
+        func screenY(_ mid: String, _ start: Int, _ length: Int) -> CGFloat { y(mid, start, length, order) + ChatView.inset - t.offset }
+        func inView(_ v: CGFloat) -> Bool { v >= -10 && v <= t.height - 30 }
+        var pick: (id: String, passage: CGFloat)? = nil
+        if let d = model.commentDraft { pick = ("draft", screenY(d.messageID, d.start, d.length)) }
+        else if let f = model.focusedComment, let c = shown.first(where: { $0.id == f }), inView(screenY(c.message_id, c.start, c.length)) {
+            pick = (f, screenY(c.message_id, c.start, c.length))
+        } else if let c = shown.first(where: { inView(screenY($0.message_id, $0.start, $0.length)) }) {
+            pick = (c.id, screenY(c.message_id, c.start, c.length))
+        }
+        guard let p = pick, force || p.id != anchor, let top = model.commentTops[p.id] else { return }
+        anchor = p.id
+        // The card's top on screen is its place in the column, less how far the column is scrolled: put it where the passage is.
+        let target = max(0, top + ChatView.inset - p.passage + 6)
+        guard abs(target - offset) > 2 else { return }
+        withAnimation(.snappy(duration: 0.3)) { position.scrollTo(y: target) }
     }
 
     /// Where a passage is, down from the top of the conversation: its answer's top, plus the passage's line in it.
@@ -233,6 +297,7 @@ struct CommentStack: Layout {
 struct CommentCard: View {
     @Environment(AppModel.self) private var model
     let comment: Comment
+    var compact = false   // several comments on show and this one not in front: its first question and answer, shortened
     @Local private var reply = ""
     @Local private var editing: String? = nil
     @Local private var editText = ""
@@ -241,17 +306,20 @@ struct CommentCard: View {
     var body: some View {
         let focused = model.focusedComment == comment.id
         let font = ConversationFont.swiftUI(model.eliFont, size: max(11, model.respSize - 2))
+        let thread = compact ? Array(comment.thread.prefix(2)) : comment.thread
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(comment.thread.enumerated()), id: \.element.id) { i, e in
+            ForEach(Array(thread.enumerated()), id: \.element.id) { i, e in
                 if i > 0 { Divider() }
                 entry(e, font: font, first: i == 0)
             }
-            if let partial = model.commentAnswering[comment.id] {
+            if compact && comment.thread.count > 2 {
+                let n = (comment.thread.count - 2 + 1) / 2
+                Text(n == 1 ? "1 more reply" : "\(n) more replies").font(.caption).foregroundStyle(.secondary)
+            }
+            if let partial = model.commentAnswering[comment.id], !compact {
                 Divider()
-                VStack(alignment: .leading, spacing: 3) {
-                    who("Ibid.", nil, working: true)
-                    if !partial.isEmpty { Text(markdown(partial)).font(font).fixedSize(horizontal: false, vertical: true) }
-                }
+                if partial.isEmpty { ProgressView().controlSize(.small) }
+                else { Text(markdown(partial)).font(font).fixedSize(horizontal: false, vertical: true) }
             }
             if comment.resolved {
                 HStack {
@@ -287,42 +355,32 @@ struct CommentCard: View {
         model.ask(comment.id, t)
     }
 
+    /// One question or answer: your words a little heavier than Ibid.'s, the same size. The card's actions show while it is in front.
     @ViewBuilder private func entry(_ e: CommentEntry, font: Font, first: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 4) {
-                who(e.role == "user" ? "You" : "Ibid.", e.ts, working: false)
-                if e.edited != nil { Text("· edited").font(.caption2).foregroundStyle(.tertiary) }
-                Spacer(minLength: 4)
-                if first && !comment.resolved {
-                    IconButton("checkmark", help: "Resolve (the passage's highlight goes; the comment can be reopened)") {
-                        model.resolveComment(comment.id)
-                    }
-                    Menu { actions } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18) }
-                        .plainMenu().menuIndicator(.hidden).frame(width: 18).help("More")
-                }
-            }
+        HStack(alignment: .top, spacing: 4) {
             if editing == e.id {
                 TextField("", text: $editText, axis: .vertical)
                     .textFieldStyle(.roundedBorder).lineLimit(1...6)
                     .onSubmit { model.editEntry(comment.id, e.id, editText); editing = nil }
                     .onKeyPress(.escape) { editing = nil; return .handled }
             } else {
-                Text(markdown(e.text)).font(font)   // your words and Ibid.'s, the same size
+                Text(markdown(e.text)).font(font).fontWeight(e.role == "user" ? .semibold : .regular)
+                    .lineLimit(compact ? (e.role == "user" ? 2 : 4) : nil)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contextMenu {
                         if e.role == "user" { Button("Edit") { editText = e.text; editing = e.id } }
                         Button("Copy") { copyText(e.text) }
                     }
             }
-        }
-    }
-
-    private func who(_ name: String, _ ts: Double?, working: Bool) -> some View {
-        HStack(spacing: 5) {
-            Text(name).font(.caption.weight(.semibold))
-            if working { ProgressView().controlSize(.mini); Text("writing…").font(.caption).foregroundStyle(.secondary) }
-            else if let ts { Text(Date(timeIntervalSince1970: ts), format: .relative(presentation: .named)).font(.caption).foregroundStyle(.secondary) }
+            if first && !comment.resolved && model.focusedComment == comment.id {
+                IconButton("checkmark", help: "Resolve (the passage's highlight goes; the comment can be reopened)") {
+                    model.resolveComment(comment.id)
+                }
+                Menu { actions } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18) }
+                    .plainMenu().menuIndicator(.hidden).frame(width: 18).help("More")
+            }
         }
     }
 
@@ -352,25 +410,14 @@ struct CommentDraftCard: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("“\(draft.quote.count > 90 ? String(draft.quote.prefix(90)) + "…" : draft.quote)”")
-                .font(.caption).foregroundStyle(.secondary).lineLimit(3)
-            TextField("Ask about this…", text: $text, axis: .vertical)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(2...8)
-                .focused($focused)
-                .onSubmit { model.submitDraft(text) }
-                .onKeyPress(.escape) { model.commentDraft = nil; return .handled }
-            HStack {
-                Text("About \(model.commentWords) words (Settings → Commentary)").font(.caption2).foregroundStyle(.tertiary)
-                Spacer()
-                Button("Cancel") { model.commentDraft = nil }.controlSize(.small)
-                Button("Comment") { model.submitDraft(text) }
-                    .controlSize(.small).buttonStyle(.borderedProminent)
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .keyboardShortcut(.return, modifiers: .command)
-            }
-        }
+        // Just the question box, growing with the question: Return asks (⌥Return: a new line), Esc cancels.
+        TextField("Ask about this…", text: $text, axis: .vertical)
+            .textFieldStyle(.plain)
+            .font(ConversationFont.swiftUI(model.eliFont, size: max(11, model.respSize - 2)))
+            .lineLimit(1...12)
+            .focused($focused)
+            .onSubmit { model.submitDraft(text) }
+            .onKeyPress(.escape) { model.commentDraft = nil; return .handled }
         .padding(10)
         .background(Surface.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(model.accent.opacity(0.6), lineWidth: 1.5))
