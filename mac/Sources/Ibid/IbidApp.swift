@@ -84,7 +84,6 @@ struct IbidCommands: Commands {
             Button(model.commentsShown ? "Hide Comments" : "Show Comments") { model.commentsShown.toggle() }
                 .disabled(model.screen != .chat)
                 .keyboardShortcut(model.hotkeys.shortcut("rightSidebar"))
-            Button(model.showResolved ? "Hide Resolved Comments" : "Show Resolved Comments") { model.showResolved.toggle(); model.commentsShown = true }
                 .disabled(model.screen != .chat)
             Button("Comment on the Selection") { model.commentOnSelection(in: NSApp.keyWindow) }
                 .keyboardShortcut(model.hotkeys.shortcut("comment")).disabled(model.screen != .chat)
