@@ -1707,18 +1707,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, (p.stderr or p.stdout).strip()[:500])
         return {"ok": True, "output": p.stdout.strip()[-1000:], "needs_rebuild": INDEX_KEYS[body.key][3]}
 
-    @app.get("/api/index/status")
-    async def index_status():
-        # Detailed status opens the whole index and can take minutes on a large one; never block the app for it.
-        try:
-            p = await asyncio.to_thread(subprocess.run, [cq(), "index", "status"], capture_output=True, text=True,
-                                        timeout=300)
-            return {"text": (p.stdout or p.stderr).replace("corpus-query", "ibid")}
-        except FileNotFoundError:
-            return {"text": "Ibid.'s index tool isn't installed. Run Ibid.'s install.sh again."}
-        except subprocess.TimeoutExpired:
-            return {"text": "The detailed status took more than 5 minutes (a large index, or an update holding it). The summary above is current."}
-
     return app
 
 

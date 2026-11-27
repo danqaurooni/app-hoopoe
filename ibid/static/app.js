@@ -42,6 +42,8 @@ const P = {
   monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
   sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/>',
   moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+  chevronDown: '<path d="M6 9l6 6 6-6"/>',
+  chevronRight: '<path d="M9 6l6 6-6 6"/>',
   repeat: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
 };
 function icon(name, size = 16) {
@@ -944,11 +946,12 @@ async function loadIndexSettings() {
       Snapshots: `<div class="sdesc" style="margin:0 0 10px">The whole index in one file: a backup, or the index for another Mac.</div>
         <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button></div>
         <div id="snapFiles" class="muted">…</div>`,
-      History: `<div class="sdesc" style="margin:0 0 10px">Past index tasks, newest first. Click "log" for what a run did.</div><div id="hist" class="muted">…</div>
-        <pre id="runlog" style="display:none;max-height:320px;overflow:auto"></pre>`,
+      Log: `<div class="sdesc" style="margin:0 0 10px">Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.</div>
+        <div id="job"></div><div id="hist" class="muted">…</div>`,
     };
     // The tabs in your order (drag one, or ⌥← ⌥→ on it), kept on both Macs; a tab added later goes last.
-    const names = [...(S.tabOrder || []).filter(n => n in TABS), ...Object.keys(TABS).filter(n => !(S.tabOrder || []).includes(n))];
+    const saved = (S.tabOrder || []).map(n => n === "History" ? "Log" : n);   // History became Log (0.20.12)
+    const names = [...saved.filter(n => n in TABS), ...Object.keys(TABS).filter(n => !saved.includes(n))];
     S.idxTab = names.includes(S.idxTab) ? S.idxTab : names[0];
     $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` :
       `<div class="itabs" role="tablist">${names.map(n => `<button role="tab" class="itab" aria-selected="${n === S.idxTab}" data-g="${n}">${esc(n)}</button>`).join("")}</div>` +
@@ -960,7 +963,7 @@ async function loadIndexSettings() {
       S.idxTab = n;
       document.querySelectorAll("#slist .itab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.g === n)));
       document.querySelectorAll("#slist .igroup").forEach(g => g.hidden = g.dataset.g !== n);
-      $("idxSaveRow").hidden = n === "Snapshots" || n === "History";
+      $("idxSaveRow").hidden = n === "Snapshots" || n === "Log";
       fitPaths($("slist"));
     };
     document.querySelectorAll("#slist .itab").forEach(b => {
@@ -980,6 +983,7 @@ async function loadIndexSettings() {
     });
     showTab(S.idxTab);
     if (S.lastHistory) renderHistory(S.lastHistory);
+    if (S.lastJob) { const j = $("job"); if (j) j._job = null; renderJob(S.lastJob); }
     // Ticking a box shows what depends on it.
     document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { $(c.dataset.reveals).hidden = !c.checked; fitPaths($("slist")); }); });
     S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
@@ -1034,10 +1038,6 @@ async function loadVaults() {
       ok(names.length ? `Notes indexed from ${names.join(", ")}: at the next update.` : "Notes won't be indexed.", true);
     } catch (x) { errN(x.message); loadVaults(); }
   };
-}
-async function loadIndexStatus() {
-  const pre = $("istatus"); pre.style.display = ""; pre.textContent = "Reading the whole index… (the rest of the app keeps working)";
-  try { pre.textContent = (await api("/api/index/status", {quiet: true})).text; } catch (e) { pre.textContent = e.message; }
 }
 /* Under the reranking checkbox: whether the model is downloading, ready, or why it couldn't load. */
 async function rerankState() {
@@ -1136,6 +1136,9 @@ async function loadMaintenance() {
   // A running update: Pause (stops cleanly, keeps its place, even across restarts) and Cancel.
   $("btnPause").hidden = !(running && d.job && d.job.kind === "update");
   renderStopped(running ? null : d.unfinished);
+  // Beside the buttons, in a few words, what the running task is doing; all of it is in the Log tab.
+  const p = running && d.job.progress || {};
+  setHTML("jobLine", running ? `${esc(d.job.title)}${p.pct != null ? ` · ${Math.floor(p.pct)}%` : ""}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""} · <a class="lnk" onclick="showIdxTab('Log')">Log</a>` : "");
   const stamping = d.snapshot && d.snapshot.stamping;
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
@@ -1146,22 +1149,24 @@ function renderSnapInfo(s) {
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
   const i = s.index || {};
   const rc = s.read_copy && s.read_copy.id;
-  const rep = `<span id="repeatText">${esc(S.repeatText || "")}</span>`;
   // Items whose text extraction failed are skipped until they change; ticking this makes the next Update index try
   // them again. (Kept across redraws while the card refreshes.)
-  const retry = S.skippedFailed ? `<label class="check retry"><input type="checkbox" id="retryChk" ${S.retryChecked ? "checked" : ""} onchange="S.retryChecked = this.checked">
-      Retry the ${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} that gave no text last time</label>` : "";
+  setHTML("retryBox", S.skippedFailed ? `<label class="check retry"><input type="checkbox" id="retryChk" ${S.retryChecked ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="S.retryChecked = this.checked">
+      Retry the ${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} that gave no text last time</label>` : "");
+  // The version line folds the detail cards (remembered on this Mac).
+  const open = S.detailsOpen !== false;
+  $("idxDetails").hidden = !open;
+  const fold = `<button class="fold" aria-expanded="${open}" onclick="foldDetails()" title="${open ? "Hide" : "Show"} the details">${icon(open ? "chevronDown" : "chevronRight", 14)}</button>`;
   setHTML("snapInfo", i.id
-    ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
-       <div class="muted">${[i.items != null ? `${num(i.items)} items` : "", i.passages != null ? `${num(i.passages)} passages` : "", rep].filter(Boolean).join(" · ")}</div>
-       ${retry}
+    ? `<div class="big">${fold}<span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one.</div>${retry}`);
-  // Details: the index in figures; the whole per-item status on request (it reads the whole index).
-  // As cards, as in the mockup: what it is above, the figure below.
+    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one.</div>`);
+  // The index in figures, as cards: what it is above, the figure below.
   const card = (label, value, sub = "") => `<div class="dcard"><div class="dl">${label}</div><div class="dv">${value}</div>${sub ? `<div class="ds">${sub}</div>` : ""}</div>`;
   setHTML("idxDetailsBody", `<div class="dcards">
+      ${card("Items", i.items != null ? num(i.items) : "?", "Zotero items")}
+      ${card("Passages", i.passages != null ? num(i.passages) : "?", "searched by meaning")}
       ${card("Made on", esc(i.host || "?"))}
       ${card("Text extraction failed", i.failed == null ? "?" : num(i.failed), i.failed === 1 ? "item" : "items")}
       ${card("OCR on this Mac", s.ocr && s.ocr.enabled ? num(s.ocr.done) : "Off", s.ocr && s.ocr.enabled ? `PDFs read · ${num(s.ocr.failed)} failed` : "")}
@@ -1170,7 +1175,6 @@ function renderSnapInfo(s) {
       ${card("Embedding model", esc(i.embedding_model || "?"))}</div>`);
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
-/* Details… and History… open under the index card (a second click closes them). */
 /* the snapshot files (.ibidsnap; .cqsnap before 0.19.8) in the folder Export… writes to, and how the last attempt went.
    A list repeats no labeled button: each row has a small Show in Finder icon (as Safari's Downloads list does). */
 function renderSnapFiles(f) {
@@ -1237,8 +1241,9 @@ const ST_ICON = {done: "check", failed: "x", warning: "flag", running: "refresh"
 /* The job's card is built once per job; each poll then moves the bar, rewrites what changed, and adds the log's new
    lines (staying at the bottom only if you were there): no redraw, no jumping scroll bar, the Log stays as you left it. */
 function renderJob(j) {
-  const box = $("job");
-  if (!j) { setHTML(box, ""); box._job = null; return; }
+  S.lastJob = j;
+  const box = $("job"); if (!box) return;
+  if (!j || j.finished) { setHTML(box, ""); box._job = null; return; }
   const counts = c => Object.entries(c || {}).filter(([k, v]) => v !== null && v !== undefined && k !== "workspaces").map(([k, v]) => `${k.replace(/_/g, " ")} ${esc(v)}`).join(" · ");
   const clean = t => (t || "").replace(/corpus-query/g, "ibid");
   if (box._job !== j.id) {
@@ -1246,7 +1251,7 @@ function renderJob(j) {
     box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(j.title)}</b><span class="muted" data-r="state"></span></div>
       <div class="jobbar" data-r="barbox"><div class="bar"><i data-r="bar"></i></div><div class="note" data-r="text"></div></div>
       <div data-r="stages"></div>
-      <details ${j.finished ? "" : "open"} style="margin-top:6px"><summary class="muted" style="cursor:pointer;font-size:12px">Log</summary><pre id="jobtail" class="log"></pre></details></div>`;
+      <pre id="jobtail" class="log" style="margin-top:8px"></pre></div>`;
   }
   const r = k => box.querySelector(`[data-r="${k}"]`);
   const p = j.progress || {}, pct = p.pct;
@@ -1285,23 +1290,34 @@ async function moveTab(name, to, refocus) {
   if (refocus) btns[name].focus();
   try { await api("/api/prefs", {method: "POST", body: JSON.stringify({index_tabs: tabs}), quiet: true}); } catch (e) { errN(e.message); }
 }
+/* Past tasks, newest first: one row each (what, when, how it ended, how long); open a row for its steps and its log.
+   Rows stay open across refreshes (only a new run adds a row). */
 function renderHistory(h) {
   S.lastHistory = h;
-  setHTML("hist", h && h.length ? `<table class="t"><tr><th>When</th><th>Task</th><th>Result</th><th>Took</th><th></th></tr>` +
-    h.map(r => `<tr><td>${fmtFull(r.started)}</td><td>${esc(r.title)}</td><td class="${r.result === "ok" ? "" : r.result === "warnings" ? "muted" : "err"}">${esc(r.result)}</td><td>${r.finished ? fmtDur(r.finished - r.started) : ""}</td>
-      <td><a style="color:var(--accent);cursor:pointer" onclick="openRunLog('${r.id}')">log</a></td></tr>`).join("") + `</table>` : "No runs yet.");
+  const box = $("hist"); if (!box) return;
+  if (!h || !h.length) { box.textContent = "No tasks yet."; box._ids = ""; return; }
+  const ids = h.map(r => r.id).join();
+  if (box._ids === ids) return;
+  const open = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.id));
+  box._ids = ids;
+  const word = {ok: "done", warnings: "done, with warnings", cancelled: "cancelled", paused: "paused", failed: "failed"};
+  setHTML(box, h.map(r => `<details class="run" data-id="${esc(r.id)}" ${open.has(r.id) ? "open" : ""} ontoggle="if (this.open) loadRunLog(this)">
+      <summary><span class="rt">${esc(r.title)}</span><span class="muted">${fmtFull(r.started)}${r.finished ? " · " + fmtDur(r.finished - r.started) : ""}</span>
+        <span class="pill ${r.result === "ok" ? "" : r.result === "warnings" || r.result === "paused" || r.result === "cancelled" ? "warn" : "err"}">${esc(word[r.result] || r.result || "")}</span></summary>
+      <div class="runbody">${(r.stages || []).map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc((s.message || "").replace(/corpus-query/g, "ibid"))}</span></div>`).join("")}
+        <pre class="log">Reading the log…</pre></div></details>`).join(""));
+  box.querySelectorAll("details[open]").forEach(loadRunLog);
 }
-/* a past run's log, shown under the history (a second click on the same run hides it) */
-async function openRunLog(id) {
-  const pre = $("runlog");
-  if (pre.dataset.id === id && pre.style.display !== "none") { pre.style.display = "none"; return; }
-  pre.dataset.id = id; pre.style.display = ""; pre.textContent = "Reading the log…";
+async function loadRunLog(d) {
+  const pre = d.querySelector("pre"); if (d._loaded) return; d._loaded = true;
   try {
-    const r = await fetch(`/api/maintenance/log/${id}`, {headers: {"X-Ibid-Token": TOKEN || ""}});
-    pre.textContent = (await r.text()).replace(/corpus-query/g, "ibid") || "This run left no log.";
-    pre.scrollIntoView({block: "nearest"});
-  } catch (e) { pre.textContent = e.message; }
+    const r = await fetch(`/api/maintenance/log/${d.dataset.id}`, {headers: {"X-Ibid-Token": TOKEN || ""}});
+    pre.textContent = (await r.text()).replace(/corpus-query/g, "ibid") || "This task left no log.";
+  } catch (e) { pre.textContent = e.message; d._loaded = false; }
 }
+function foldDetails() { S.detailsOpen = S.detailsOpen === false; try { localStorage.setItem("ibid.detailsOpen", S.detailsOpen ? "1" : "0"); } catch (e) {} if (S.lastSnap) renderSnapInfo(S.lastSnap); }
+try { S.detailsOpen = localStorage.getItem("ibid.detailsOpen") !== "0"; } catch (e) {}
+function showIdxTab(n) { const b = document.querySelector(`#slist .itab[data-g="${n}"]`); if (b) b.click(); }
 async function startUpdate() {
   const retryFailed = !!S.retryChecked && S.skippedFailed > 0;
   try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryFailed}), quiet: true});
@@ -1491,7 +1507,7 @@ async function loadRepeat() {
 function showRepeatView(v) {
   if (!v || v.error) return;
   S.repeat = v.rule; S.repeatText = v.text;
-  if ($("repeatText")) $("repeatText").textContent = v.text;
+  if ($("repeatText")) $("repeatText").textContent = v.rule.kind === "never" ? "Repeat…" : v.text;
   $("btnRepeat").classList.toggle("on", v.rule.kind !== "never");
   $("btnRepeat").title = "Repeat: " + v.text;
   if (!$("repeatPop").hidden) renderRepeatNext(v.next, v.rule);

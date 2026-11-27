@@ -46,23 +46,22 @@
       <div class="icons" id="iconFonts"></div>
     </div>
     <div class="pane" id="pane-index">
-      <!-- the index: its version, Update, Repeat; its details under it. History is a tab, below. -->
+      <!-- The index, always shown: its version (which folds the detail cards), the cards, then Update, Repeat and the
+           retry box. What a task is doing, and every past task with its log, is in the Log tab below. -->
       <div class="card idxcard">
-        <div class="idxhead">
-          <div id="snapInfo" style="flex:1;min-width:0">…</div>
+        <div id="snapInfo">…</div>
+        <div id="idxDetails"><div id="idxDetailsBody"></div></div>
+        <div class="idxacts">
           <button class="btn primary" id="btnUpdate" data-cmd="index.update"><i data-i="refresh"></i>Update index</button>
           <button class="btn" id="btnPause" onclick="pauseJob()" hidden><i data-i="pause"></i>Pause</button>
           <button class="btn danger" id="btnCancel" onclick="cancelJob()" hidden><i data-i="x"></i>Cancel</button>
-          <button class="btn ib" id="btnRepeat" onclick="toggleRepeat()" aria-label="Repeat" title="Repeat"><i data-i="repeat"></i></button>
+          <button class="btn" id="btnRepeat" onclick="toggleRepeat()"><i data-i="repeat"></i><span id="repeatText">Repeat</span></button>
+          <span class="muted" id="jobLine"></span>
         </div>
+        <div id="retryBox"></div>
         <div id="repeatPop" class="rppop" hidden></div>
         <div id="stopped" hidden></div>
-        <div id="job"></div>
         <div id="jobsBox"></div>
-        <div id="idxDetails"><div class="sdesc" style="margin:12px 0 4px">Details</div><div id="idxDetailsBody"></div>
-          <button class="btn" style="margin-top:8px" onclick="loadIndexStatus()"><i data-i="pulse"></i>Every item's status</button>
-          <span class="muted" style="font-size:12px">Reads the whole index: a few minutes on a large library.</span>
-          <pre id="istatus" style="display:none"></pre></div>
       </div>
       <div id="slist"></div>
     </div>
