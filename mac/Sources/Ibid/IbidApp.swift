@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { AppModel.live?.savePads(); AppModel.live?.saveDrafts(); ServerManager.shared.stopIfOurs() }
+        MainActor.assumeIsolated { AppModel.live?.saveDrafts(); ServerManager.shared.stopIfOurs() }
     }
 }
 

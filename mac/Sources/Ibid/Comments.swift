@@ -210,7 +210,8 @@ struct MarginLayout: Layout {
         var floor: CGFloat = 0
         for v in subviews.dropFirst() {
             let h = v.sizeThatFits(ProposedViewSize(width: margin, height: nil)).height
-            let want = Transcript.shared.top(of: v[Anchor.self], at: index) ?? 0
+            let anchor = v[Anchor.self], i = index
+            let want = MainActor.assumeIsolated { Transcript.shared.top(of: anchor, at: i) } ?? 0   // layout runs on the main thread
             let y = max(floor, want - 6)
             places.append((y, h))
             floor = y + h + spacing

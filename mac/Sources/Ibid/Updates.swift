@@ -68,7 +68,6 @@ extension AppModel {
             leaveSettings(then: { Task { await self.installUpdate(reopen: reopen, background: background) } })
             return
         }
-        savePads()
         do {
             _ = try await api.call("/api/update/install", body: ["version": updateReady ?? announcedUpdate ?? "", "reopen": reopen, "background": background])
             updateReady = nil
