@@ -99,7 +99,7 @@ struct Inspector: View {
                 .animation(.easeOut(duration: 0.15), value: e.text)
             }
         } else {
-            Hint("Select text in the conversation, then choose ELI15 (or press Tab and use the arrows): the explanation appears here.")
+            Hint("Select text in the conversation, then choose ELI (or press Tab and use the arrows): the explanation appears here.")
         }
     }
 

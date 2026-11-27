@@ -1342,6 +1342,7 @@ function openCard(n) {
 /* The four cards: a title and up to three short lines each; the Log card shows the running task's progress. */
 function renderCards() {
   const box = $("icards"); if (!box || !S.cardNames) return;
+  if (!S.lastSnap) { setHTML(box, ""); return; }   // no cards of dashes before the index has been read
   const s = S.lastSnap || {}, i = s.index || {}, v = S.idxVals || {}, j = S.jobRunning && S.lastJob, p = j && j.progress || {};
   const gb = b => b == null ? "" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   const day = t => t ? new Date(t * 1000).toLocaleDateString([], {month: "short", day: "numeric"}) : "";
@@ -1555,7 +1556,9 @@ async function deleteFeedback() {
   // Esc, with no sheet open on the page, takes the Mac app back to where you were.
   addEventListener("keydown", e => {
     if (e.key !== "Escape" || S.modals.length || e.defaultPrevented) return;
-    if (S.openCard && S.settingsTab === "index") { openCard(null); return; }   // Esc closes the open Index card first
+    // Esc closes the open Index card first. preventDefault tells WebKit the key was used, or it passes it on to the
+    // window, which closes Settings.
+    if (S.openCard && S.settingsTab === "index") { e.preventDefault(); openCard(null); return; }
     tell("close");
   });
   if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }

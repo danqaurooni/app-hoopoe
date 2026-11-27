@@ -677,7 +677,8 @@ async def make_title(settings, messages: list[dict]) -> str:
                          for m in messages[-8:])
     options = ClaudeAgentOptions(
         system_prompt=("Name the topic of the conversation you are given in one to three words, in the language "
-                       "of the conversation. Reply with the words only: no quotes, no punctuation."),
+                       "of the conversation. Reply with the words only, without quotes or a full stop; keep apostrophes "
+                       "(\"Goffman's sociology\")."),
         tools=[], setting_sources=[], max_turns=1, model=settings["title_model"] or None,
         cli_path=settings.claude_cli, cwd=str(Path(settings["data_dir"]) / "engine"))
     result = None

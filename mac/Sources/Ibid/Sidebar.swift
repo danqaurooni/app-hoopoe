@@ -334,7 +334,13 @@ struct ConvRow: View {
         }
         .onHover { hover = $0 }
         .contextMenu { ConvActions(c: c) }
-        .chosen(highlighted ?? (model.screen == .chat && model.currentID == c.id), model.accent)
+        // The conversation on screen, marked like the rows above (New conversation, Contexts…). Drawn behind the row's
+        // own content: as a list row background (.chosen) it often kept the previous conversation's mark.
+        .background {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill((highlighted ?? (model.screen == .chat && model.currentID == c.id)) ? model.accent.opacity(0.3) : Color.clear)
+                .padding(.horizontal, -8).padding(.vertical, -4)
+        }
     }
 }
 

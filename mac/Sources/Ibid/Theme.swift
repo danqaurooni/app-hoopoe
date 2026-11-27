@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 
 /// The three surfaces: grey side panes, an off-white middle, white fields. Each has a light and a dark value.
@@ -249,23 +250,22 @@ struct AppIconView: View {
         let guardClose: ((@escaping () -> Void) -> Void)?; let delegate: CloseAsker
         var backdrop: NSView? = nil
     }
-    /// Behind Settings and Feedback: the main window blurs and dims (as Spotlight's backdrop), fading in and out.
+    /// Behind Settings and Feedback: the main window blurs and dims (as Spotlight's backdrop), fading in and out. A
+    /// Gaussian blur of what is there, so the window stays recognizable (a visual-effect material turned it flat gray).
     private func makeBackdrop(over parent: NSWindow) -> NSView? {
         guard let content = parent.contentView else { return nil }
-        let blur = NSVisualEffectView(frame: content.bounds)
-        blur.blendingMode = .withinWindow
-        blur.material = .underWindowBackground
-        blur.state = .active
-        blur.autoresizingMask = [.width, .height]
-        let dim = NSView(frame: blur.bounds)
-        dim.wantsLayer = true
-        dim.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.18).cgColor
-        dim.autoresizingMask = [.width, .height]
-        blur.addSubview(dim)
-        blur.alphaValue = 0
-        content.addSubview(blur, positioned: .above, relativeTo: nil)
-        NSAnimationContext.runAnimationGroup { c in c.duration = 0.22; c.timingFunction = CAMediaTimingFunction(name: .easeOut); blur.animator().alphaValue = 1 }
-        return blur
+        let cover = NSView(frame: content.bounds)
+        cover.autoresizingMask = [.width, .height]
+        cover.wantsLayer = true
+        cover.layerUsesCoreImageFilters = true
+        if let blur = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: 5]) {
+            cover.layer?.backgroundFilters = [blur]
+        }
+        cover.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.12).cgColor
+        cover.alphaValue = 0
+        content.addSubview(cover, positioned: .above, relativeTo: nil)
+        NSAnimationContext.runAnimationGroup { c in c.duration = 0.22; c.timingFunction = CAMediaTimingFunction(name: .easeOut); cover.animator().alphaValue = 1 }
+        return cover
     }
     /// The red button asks the panel's guard (unsaved changes) before the panel goes.
     final class CloseAsker: NSObject, NSWindowDelegate {
@@ -300,7 +300,10 @@ struct AppIconView: View {
         // and centre again once SwiftUI has settled its size, unless it has been moved by then.
         host.view.layoutSubtreeIfNeeded()
         let fit = host.view.fittingSize
-        if fit.width > 50, fit.height > 50 { panel.setContentSize(fit) }
+        // Never bigger than the window it opens over (it stood out past its top and bottom): at most its size less a margin.
+        let room = NSSize(width: parent.frame.width - 40, height: parent.frame.height - 40)
+        if fit.width > 50, fit.height > 50 { panel.setContentSize(NSSize(width: min(fit.width, room.width), height: min(fit.height, room.height))) }
+        panel.title = ["settings": "Settings", "feedback": "Feedback", "palette": "Search", "cite": "Source"][id] ?? id.capitalized
         func centre() {
             let pf = parent.frame, size = panel.frame.size
             panel.setFrameOrigin(NSPoint(x: (pf.midX - size.width / 2).rounded(), y: (pf.midY - size.height / 2).rounded()))

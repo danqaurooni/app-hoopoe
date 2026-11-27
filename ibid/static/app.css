@@ -256,7 +256,7 @@ body.embed:not(.ready){visibility:hidden}
 label.check{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer}
 
 /* Settings: the page runs to the window's top edge; its first heading sits on the traffic lights' line */
-#settings.view{padding-top:7px}
+#settings.view{padding-top:22px}   /* room under the window's top edge (it was 7 px: the first heading touched it) */
 #settings .pane>:first-child{margin-top:0 !important}
 
 /* A path or command is shown whole: it wraps (anywhere, as paths have no spaces) instead of being cut off */
@@ -331,3 +331,8 @@ details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .iphead{display:flex;align-items:center;gap:8px;margin-bottom:10px}.iphead b{flex:1}
 .ipbody{display:grid;gap:10px}
 .icard .ick{color:var(--text)}
+/* A scrollbar that appears (a section opens, the page grows) no longer narrows the page and shifts everything sideways:
+   its room is kept whether it shows or not. */
+html,body,#main{scrollbar-gutter:stable}
+/* A voice's or a context's page: its name is already the window's header; the page doesn't repeat it. */
+body.embed #vTitle,body.embed #cxTitle{display:none}
