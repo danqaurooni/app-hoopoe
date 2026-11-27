@@ -35,7 +35,13 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity)
         }
         .overlay {
-            if model.messages.isEmpty && !model.showsBusy { EmptyChat().allowsHitTesting(false) }
+            if model.messages.isEmpty && !model.showsBusy {
+                if let id = model.loadingConversation, id == model.currentID {
+                    OpeningChat(title: model.conversations.first { $0.id == id }?.title ?? "").allowsHitTesting(false)
+                } else if model.currentID == nil {
+                    EmptyChat().allowsHitTesting(false)
+                }
+            }
         }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             for p in providers {
@@ -44,6 +50,24 @@ struct ChatView: View {
                 }
             }
             return true
+        }
+    }
+}
+
+/// While a conversation's messages load: a spinner and its name, shown after a moment (a quick load shows nothing,
+/// rather than a flash), fading in.
+struct OpeningChat: View {
+    let title: String
+    @Local private var shown = false
+    var body: some View {
+        VStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text(title.isEmpty ? "Opening the conversation…" : "Opening “\(title)”…").foregroundStyle(.secondary)
+        }
+        .opacity(shown ? 1 : 0)
+        .task {
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(.easeOut(duration: 0.2)) { shown = true }
         }
     }
 }

@@ -558,20 +558,24 @@ final class AppModel {
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
         screen = .chat
+        loadingConversation = id   // the transcript says "Opening …" until the messages are here, instead of a blank
         Task {
             guard let api else { return }
             do {
                 let msgs = try await api.get("/api/conversations/\(id)/messages", as: [ChatMessage].self)
-                if currentID == id { messages = msgs }
+                if currentID == id { withAnimation(.easeOut(duration: 0.18)) { messages = msgs } }
             } catch { fail(error) }
+            if loadingConversation == id { loadingConversation = nil }
             await loadMemory()
         }
     }
+    /// The conversation whose messages are on their way (see open).
+    var loadingConversation: String?
 
     func newConversation(record: Bool = true) {
         if record { remember(.conversation(nil)) }
         SelectionMenu.shared.close()
-        currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []
+        currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []; loadingConversation = nil
         loadDraft()
         Transcript.shared.forget()
         screen = .chat; trashMode = false

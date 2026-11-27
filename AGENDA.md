@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.17, 2026-11-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.18, 2026-11-26.)
 
 ## To do
 
@@ -58,6 +58,7 @@ What's still open, newest state on top of each section. Updated with every chang
 45. Settings → Index cards (0.20.15; replaces 43's unfolding rows): the version line with Update / Pause / Cancel / Repeat right-aligned across from it; then four cards (Sources: references, notes, web pages · Model: embedding, reranking, OCR · Snapshots: size of Ibid.'s copy, last import, last export, each only if there is one · Log: last update, or the running task with a bar). A card opens its settings in one panel under the cards; a second click, ×, or Esc closes it; all closed when you come back; starting a task opens Log. Drag a card or ⌥← ⌥→ to reorder (synced). The retry box moved into Sources' Zotero section; the detail cards, the fold and the running-task line beside the buttons are gone. Server: state gives the copy's size and the last import and export. Not seen on a Mac.
 46. Index cards (0.20.16): as wide as their text (they share a row while it fits and wrap to the next when not; a line wraps only when its card can't grow), no more cut-off text; opening a card no longer scrolls the page. Not seen on a Mac.
 47. Consistency pass (0.20.17): Index cards: every line is "What: value" (References / Notes / Web pages; Embedding / Reranking / OCR; Size / Imported / Exported, the last two only if they happened); Log shows the last task's date (its result only if it didn't finish well; progress while a task runs). Card layout: four across, two by two, or one under another (never three and one), with columns resized by dragging between cards; both synced (index_cards). Buttons in Settings' pages use Title Case like the app's own (Update Index, Save Changes, Check Now…). Appearance regrouped: Window (theme, interface font, notifications), Colors (accent, citations), Conversation (fonts of questions, answers, ELI pane; text size; width), Question box, App icon. Not seen on a Mac.
+48. Transitions (0.20.18): Settings and Feedback fade in while growing from 96% (0.22 s), over the main window blurred and dimmed (the dimming had gone with the sheet in 0.10.0, unannounced); both fade out together. Opening a conversation: "Opening “title”…" with a spinner after 150 ms until its messages arrive, which then fade in (it showed a blank pane, or the new-conversation icon). Pages (Settings panes, contexts, voices, Feedback): hidden while loading, a spinner after 150 ms, then a fade in (they showed blank, then popped in). Not seen on a Mac. Still to find: the sidebar's jiggle when Settings opens.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

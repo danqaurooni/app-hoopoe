@@ -13,29 +13,65 @@ struct WebPane: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(model: model, onClose: onClose) }
 
-    func makeNSView(context: Context) -> WKWebView {
+    /// The page inside a holder: while it loads, the page is hidden and, after a moment, a spinner says so; when it
+    /// has loaded it fades in (it used to show a blank pane, then pop in).
+    final class Holder: NSView {
+        let web: WKWebView
+        let spinner = NSProgressIndicator()
+        init(web: WKWebView) {
+            self.web = web
+            super.init(frame: .zero)
+            web.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(web)
+            spinner.style = .spinning; spinner.controlSize = .small; spinner.isDisplayedWhenStopped = false
+            spinner.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(spinner)
+            NSLayoutConstraint.activate([web.leadingAnchor.constraint(equalTo: leadingAnchor), web.trailingAnchor.constraint(equalTo: trailingAnchor),
+                                         web.topAnchor.constraint(equalTo: topAnchor), web.bottomAnchor.constraint(equalTo: bottomAnchor),
+                                         spinner.centerXAnchor.constraint(equalTo: centerXAnchor), spinner.centerYAnchor.constraint(equalTo: centerYAnchor)])
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        private var pending: DispatchWorkItem?
+        func loading() {
+            web.alphaValue = 0
+            pending?.cancel()
+            let w = DispatchWorkItem { [weak self] in self?.spinner.startAnimation(nil) }
+            pending = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: w)
+        }
+        func loaded() {
+            pending?.cancel(); spinner.stopAnimation(nil)
+            NSAnimationContext.runAnimationGroup { c in c.duration = 0.18; web.animator().alphaValue = 1 }
+        }
+    }
+
+    func makeNSView(context: Context) -> Holder {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator, name: "ibid")
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator   // the page's alert(), confirm() and prompt() as Mac dialogs
         view.setValue(false, forKey: "drawsBackground")
+        let holder = Holder(web: view)
+        context.coordinator.holder = holder
+        holder.loading()
         view.load(URLRequest(url: url))
         context.coordinator.loaded = url
         if !url.absoluteString.contains("embed=settings"), !url.absoluteString.contains("embed=feedback") { model.pageWeb = view }
-        return view
+        return holder
     }
 
-    func updateNSView(_ view: WKWebView, context: Context) {
+    func updateNSView(_ holder: Holder, context: Context) {
         context.coordinator.onClose = onClose
         if context.coordinator.loaded != url {
             context.coordinator.loaded = url
-            view.load(URLRequest(url: url))
+            holder.loading()
+            holder.web.load(URLRequest(url: url))
         }
     }
 
-    static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
-        view.configuration.userContentController.removeScriptMessageHandler(forName: "ibid")
+    static func dismantleNSView(_ holder: Holder, coordinator: Coordinator) {
+        holder.web.configuration.userContentController.removeScriptMessageHandler(forName: "ibid")
         MainActor.assumeIsolated { coordinator.model.webTyping = false }
     }
 
@@ -43,7 +79,12 @@ struct WebPane: NSViewRepresentable {
         let model: AppModel
         var onClose: () -> Void
         var loaded: URL?
+        weak var holder: Holder?
         init(model: AppModel, onClose: @escaping () -> Void) { self.model = model; self.onClose = onClose }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { MainActor.assumeIsolated { holder?.loaded() } }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { MainActor.assumeIsolated { holder?.loaded() } }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { MainActor.assumeIsolated { holder?.loaded() } }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             let text = message.body as? String ?? ""

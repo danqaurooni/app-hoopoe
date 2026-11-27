@@ -247,6 +247,25 @@ struct AppIconView: View {
     private struct Open {
         let panel: NSPanel; let onClose: () -> Void; let observer: NSObjectProtocol; let closing: NSObjectProtocol
         let guardClose: ((@escaping () -> Void) -> Void)?; let delegate: CloseAsker
+        var backdrop: NSView? = nil
+    }
+    /// Behind Settings and Feedback: the main window blurs and dims (as Spotlight's backdrop), fading in and out.
+    private func makeBackdrop(over parent: NSWindow) -> NSView? {
+        guard let content = parent.contentView else { return nil }
+        let blur = NSVisualEffectView(frame: content.bounds)
+        blur.blendingMode = .withinWindow
+        blur.material = .underWindowBackground
+        blur.state = .active
+        blur.autoresizingMask = [.width, .height]
+        let dim = NSView(frame: blur.bounds)
+        dim.wantsLayer = true
+        dim.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.18).cgColor
+        dim.autoresizingMask = [.width, .height]
+        blur.addSubview(dim)
+        blur.alphaValue = 0
+        content.addSubview(blur, positioned: .above, relativeTo: nil)
+        NSAnimationContext.runAnimationGroup { c in c.duration = 0.22; c.timingFunction = CAMediaTimingFunction(name: .easeOut); blur.animator().alphaValue = 1 }
+        return blur
     }
     /// The red button asks the panel's guard (unsaved changes) before the panel goes.
     final class CloseAsker: NSObject, NSWindowDelegate {
@@ -287,10 +306,26 @@ struct AppIconView: View {
             panel.setFrameOrigin(NSPoint(x: (pf.midX - size.width / 2).rounded(), y: (pf.midY - size.height / 2).rounded()))
         }
         centre()
+        // Settings and Feedback come in gently: the window behind blurs and dims, and the panel fades in while it
+        // grows from 96% (it used to appear at once, then jump as it settled its size). The quick pickers just appear.
+        let backdrop = windowButtons ? makeBackdrop(over: parent) : nil
+        if windowButtons { panel.alphaValue = 0 }
         parent.addChildWindow(panel, ordered: .above)
         panel.makeKeyAndOrderFront(nil)
         let placed = panel.frame.origin
-        DispatchQueue.main.async { if panel.frame.origin == placed { centre() } }
+        DispatchQueue.main.async {
+            if panel.frame.origin == placed { centre() }
+            guard windowButtons else { return }
+            let full = panel.frame
+            let small = full.insetBy(dx: full.width * 0.02, dy: full.height * 0.02)
+            panel.setFrame(small, display: false)
+            NSAnimationContext.runAnimationGroup { c in
+                c.duration = 0.22
+                c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1.0)
+                panel.animator().setFrame(full, display: true)
+                panel.animator().alphaValue = 1
+            }
+        }
         DispatchQueue.main.async { ListHighlight.off(in: panel.contentView) }
         // A click on the main window makes it key again: that closes this one (asking first, if it has a guard).
         let obs = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: parent, queue: .main) { [weak self] _ in
@@ -305,7 +340,8 @@ struct AppIconView: View {
         let closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.close(id, notify: true) }
         }
-        open[id] = Open(panel: panel, onClose: onClose, observer: obs, closing: closing, guardClose: guardClose, delegate: asker)
+        open[id] = Open(panel: panel, onClose: onClose, observer: obs, closing: closing, guardClose: guardClose, delegate: asker,
+                        backdrop: backdrop)
     }
 
     /// Close, through the panel's guard when it has one.
@@ -321,8 +357,21 @@ struct AppIconView: View {
         guard let o = open.removeValue(forKey: id) else { return }
         NotificationCenter.default.removeObserver(o.observer)
         NotificationCenter.default.removeObserver(o.closing)
-        o.panel.parent?.removeChildWindow(o.panel)
-        o.panel.orderOut(nil)
+        if let b = o.backdrop {   // fade out together: panel and backdrop
+            let panel = o.panel
+            NSAnimationContext.runAnimationGroup({ c in
+                c.duration = 0.15; c.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                panel.animator().alphaValue = 0
+                b.animator().alphaValue = 0
+            }, completionHandler: {
+                b.removeFromSuperview()
+                panel.parent?.removeChildWindow(panel)
+                panel.orderOut(nil)
+            })
+        } else {
+            o.panel.parent?.removeChildWindow(o.panel)
+            o.panel.orderOut(nil)
+        }
         if notify { o.onClose() }
     }
 }
