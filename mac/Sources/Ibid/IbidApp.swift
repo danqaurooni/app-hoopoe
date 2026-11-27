@@ -81,6 +81,7 @@ struct IbidCommands: Commands {
         SidebarCommands()
         CommandGroup(after: .sidebar) {
             Button(model.showInspector ? "Hide Right Sidebar" : "Show Right Sidebar") { model.showInspector.toggle() }
+                .disabled(model.screen != .chat)
                 .keyboardShortcut(model.hotkeys.shortcut("rightSidebar"))   // ⌥⌘I: the Mac's inspector shortcut
         }
         CommandMenu("Go") {
@@ -277,7 +278,7 @@ struct MainView: View {
                 content
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)
-                if model.showInspector {
+                if model.inspectorVisible {
                     Divider()
                         .overlay {
                             // Drag the divider to resize the right sidebar.
@@ -300,7 +301,7 @@ struct MainView: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { total = $0 }
         }
         .ignoresSafeArea(.container, edges: .top)
-        .animation(.snappy(duration: 0.2), value: model.showInspector)
+        .animation(.snappy(duration: 0.2), value: model.inspectorVisible)
         // Opening the right sidebar in a window too narrow for it and the conversation: the window widens, as a
         // Mac app's inspector does, rather than squeezing the conversation.
         .onChange(of: model.showInspector) { _, shown in
@@ -365,11 +366,13 @@ struct PaneHeader: View {
             }
             Text(model.screenTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
-            Button { model.showInspector.toggle() } label: {
-                ToggleTile(on: model.showInspector) { Image(systemName: "sidebar.right") }
+            if model.screen == .chat {   // the right sidebar belongs to conversations; other pages don't offer it
+                Button { model.showInspector.toggle() } label: {
+                    ToggleTile(on: model.showInspector) { Image(systemName: "sidebar.right") }
+                }
+                .buttonStyle(.plain)
+                .help(model.hotkeys.hint(model.showInspector ? "Hide the right sidebar" : "Show the right sidebar", "rightSidebar"))
             }
-            .buttonStyle(.plain)
-            .help(model.hotkeys.hint(model.showInspector ? "Hide the right sidebar" : "Show the right sidebar", "rightSidebar"))
         }
         .font(.system(size: 13))
         .padding(.horizontal, 14)

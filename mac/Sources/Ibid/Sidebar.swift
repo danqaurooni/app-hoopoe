@@ -61,8 +61,9 @@ struct NavRow: View {
                 Symbol(symbol).frame(width: 18)
                 Text(title)
                 Spacer(minLength: 4)
-                if model.cmdHeld, let key { ShortcutBadge(text: key) }
             }
+            // Over the row, not in it: a badge in the row made it 2 pt taller while ⌘ was held, and the whole sidebar jiggled.
+            .overlay(alignment: .trailing) { if model.cmdHeld, let key { ShortcutBadge(text: key) } }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(active ? model.accent.opacity(0.3) : hover ? Color.primary.opacity(0.05) : .clear,
@@ -193,8 +194,8 @@ struct ProjectRow: View {
             Symbol("folder").foregroundStyle(.secondary).frame(width: 16)
             Text(w.title).lineLimit(1)
             Spacer(minLength: 4)
-            if model.cmdHeld, let number { ShortcutBadge(text: "\(number)") }
         }
+        .overlay(alignment: .trailing) { if model.cmdHeld, let number { ShortcutBadge(text: "\(number)") } }   // see NavRow
         .contentShape(Rectangle())
         .contextMenu {
             Button("Open") { model.go(.project(w.id)) }
@@ -320,17 +321,16 @@ struct ConvRow: View {
             Text(c.title).lineLimit(1)
             if let v = c.controls?.voice, !v.isEmpty { Image(systemName: KindIcon.voice).foregroundStyle(.secondary).font(.caption) }
             Spacer(minLength: 0)
-            // Right: its ⌘ number while ⌘ is held, otherwise ⋯ on hover.
-            if model.cmdHeld, let n = number {
-                ShortcutBadge(text: "\(n)")
-            } else {
-                Menu { ConvActions(c: c) } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18).contentShape(Rectangle()) }
-                    .plainMenu()
-                    .foregroundStyle(.primary)
-                    .frame(width: 18, height: 18)
-                    .opacity(hover ? 1 : 0)
-                    .help("More")
-            }
+            // Right: ⋯ on hover; its ⌘ number over the same spot while ⌘ is held. The ⋯ always keeps its place, so
+            // holding ⌘ never changes the row's size (swapping one for the other made the sidebar jiggle).
+            let badge = model.cmdHeld ? number : nil
+            Menu { ConvActions(c: c) } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18).contentShape(Rectangle()) }
+                .plainMenu()
+                .foregroundStyle(.primary)
+                .frame(width: 18, height: 18)
+                .opacity(hover && badge == nil ? 1 : 0)
+                .help("More")
+                .overlay { if let n = badge { ShortcutBadge(text: "\(n)") } }
         }
         .onHover { hover = $0 }
         .contextMenu { ConvActions(c: c) }

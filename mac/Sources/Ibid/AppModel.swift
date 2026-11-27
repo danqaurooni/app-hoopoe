@@ -569,6 +569,9 @@ final class AppModel {
             await loadMemory()
         }
     }
+    /// The right sidebar (ELI, scratch pad, attachments, memory) shows only on a conversation; on other pages it
+    /// hides, and comes back with the conversation if it was open.
+    var inspectorVisible: Bool { showInspector && screen == .chat }
     /// The conversation whose messages are on their way (see open).
     var loadingConversation: String?
 
