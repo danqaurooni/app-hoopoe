@@ -1129,6 +1129,7 @@ async function loadMaintenance() {
   }
   S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.` : "";
   if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
+  S.exporting = !!(running && d.job.kind === "export");
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
   setButtonsBusy();
   $("btnCancel").hidden = !running;
@@ -1170,21 +1171,27 @@ function renderSnapInfo(s) {
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
 /* Details… and History… open under the index card (a second click closes them). */
-/* the snapshot files (.ibidsnap; .cqsnap before 0.19.8) in the folder Export… writes to, each with Show in Finder; and how the last attempt went */
+/* the snapshot files (.ibidsnap; .cqsnap before 0.19.8) in the folder Export… writes to, and how the last attempt went.
+   A list repeats no labeled button: each row has a small Show in Finder icon (as Safari's Downloads list does). */
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
-  const reveal = p => `<button class="btn" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("folder", 13)}Show in Finder</button>`;
+  S.snapFiles = f;
+  const reveal = p => `<button class="btn ib" aria-label="Show in Finder" title="Show in Finder" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("search", 13)}</button>`;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
   if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Last snapshot: <code class="path">${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
     : `<div>No snapshot yet. <b>Export…</b> asks where to put it.</div>`;
   else {
     // The folder is a link (it opens in Finder); each file has the one Show in Finder button.
-    html = `<div>In ${f.exists ? `<a class="lnk path" title="Open in Finder" onclick="revealPath(${esc(JSON.stringify(f.folder))})">${esc(f.folder)}</a>`
+    html = `<div>Saved in ${f.exists ? `<a class="lnk path" title="Open in Finder" onclick="revealPath(${esc(JSON.stringify(f.folder))})">${esc(f.folder)}</a>`
       : `<code class="path">${esc(f.folder)}</code> <span class="err">(not found: on a drive that isn't connected?)</span>`}</div>`;
+    // The newest .partial file while an export runs is the one being written; any other .partial is left from an
+    // export that stopped.
+    const writing = S.exporting && f.files[0] && f.files[0].partial ? f.files[0].path : null;
     html += f.files.length ? f.files.map(x => `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)">
-        <span style="flex:1;min-width:0" title="${esc(x.name)}">${esc(snapName(x.name))}</span>
-        <span class="muted">${x.partial ? '<span class="err">unfinished</span> · ' : ""}${mb(x.bytes)} · exported ${esc(fmtFull(x.modified))}</span>${reveal(x.path)}</div>`).join("")
+        <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(x.name)}">${esc(snapName(x.name))}</span>
+        <span class="muted" style="white-space:nowrap">${x.path === writing ? `being exported · ${mb(x.bytes)} so far`
+          : `${x.partial ? '<span class="err">stopped before the end</span> · ' : ""}${mb(x.bytes)} · ${esc(fmtFull(x.modified))}`}</span>${x.path === writing ? "" : reveal(x.path)}</div>`).join("")
       : `<div style="margin-top:6px">No snapshot file in this folder.</div>`;
   }
   if (f.last && f.last.result !== "ok") {
