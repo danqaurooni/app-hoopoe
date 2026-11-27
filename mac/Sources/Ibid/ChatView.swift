@@ -9,6 +9,9 @@ struct ChatView: View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
+                  // The conversation, and to its right, while there are comments and they're shown, one column of
+                  // them, each card level with its passage (as in Google Docs).
+                  HStack(alignment: .top, spacing: 18) {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
                         if model.showsBusy {
@@ -20,10 +23,18 @@ struct ChatView: View {
                         }
                         Color.clear.frame(height: 1).id("bottom")
                     }
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, 20)
-                    .frame(maxWidth: model.transcriptWidth + 56 + (model.commentsShown && model.conversationHasMargin ? MessageRow.marginWidth + 18 : 0))
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: 340, maxWidth: model.transcriptWidth)
+                    if model.commentsShown && model.conversationHasMargin {
+                        CommentColumn()
+                            .frame(width: MessageRow.marginWidth)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
+                  }
+                  .coordinateSpace(name: "transcript")
+                  .padding(.horizontal, 28)
+                  .padding(.vertical, 20)
+                  .frame(maxWidth: .infinity)
+                  .animation(.snappy(duration: 0.2), value: model.commentsShown && model.conversationHasMargin)
                 }
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
                 .onChange(of: model.busy) { proxy.scrollTo("bottom", anchor: .bottom) }
@@ -122,20 +133,12 @@ struct MessageRow: View {
                                     onHighlight: { model.focusedComment = $0 }) { url in
                     if !handle(url) { NSWorkspace.shared.open(url) }
                 }
-                let cards = model.comments(on: message.id)
-                let draft = model.commentDraft.flatMap { $0.messageID == message.id ? $0 : nil }
-                if model.commentsShown && (!cards.isEmpty || draft != nil) {
-                    MarginLayout(index: index, margin: Self.marginWidth) {
-                        text
-                        ForEach(cards) { c in CommentCard(comment: c).layoutValue(key: MarginLayout.Anchor.self, value: NSRange(location: c.start, length: c.length)) }
-                        if let draft { CommentDraftCard(draft: draft).layoutValue(key: MarginLayout.Anchor.self, value: NSRange(location: draft.start, length: draft.length)) }
-                    }
-                } else {
-                    text
-                }
+                text
+                    // Where this answer's text starts in the conversation: its comments' cards line up with it.
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.textTops[message.id] = $0 }
                 if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
             }
-            .padding(.trailing, model.commentsShown && model.conversationHasMargin ? 0 : 40)
+            .padding(.trailing, 40)
         }
     }
 

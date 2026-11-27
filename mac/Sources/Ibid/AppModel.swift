@@ -177,6 +177,7 @@ final class AppModel {
     var showResolved = false
     var commentWords = 200
     var scrollToComment = 0                        // bumped to bring the comment in front into view
+    var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
     var vaultProblem = "Tick a vault first: Settings → Index → Sources."

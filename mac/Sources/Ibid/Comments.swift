@@ -175,48 +175,57 @@ extension CommentEntry {
 
 // MARK: - the margin
 
-/// An answer's text with its comments in a margin beside it, each card level with its passage, pushed down only as
-/// far as the card above needs (as Google Docs does). The first subview is the text; the rest are the cards, each
-/// tagged with where its passage starts.
-struct MarginLayout: Layout {
-    let index: Int            // the answer's place in the conversation: its text view is found by it
-    let margin: CGFloat       // the cards' width
-    var gap: CGFloat = 18
-    var spacing: CGFloat = 8
+/// The comments' column, right of the conversation: every comment on show (and one being written), each card level with
+/// its passage, pushed down only as far as the card above needs (as Google Docs does). It never changes the
+/// conversation's own layout.
+struct CommentColumn: View {
+    @Environment(AppModel.self) private var model
 
-    struct Anchor: LayoutValueKey { static let defaultValue = NSRange(location: 0, length: 0) }
+    var body: some View {
+        let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
+        let shown = model.comments.filter { model.showResolved || !$0.resolved }
+            .sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
+        CommentStack {
+            ForEach(shown) { c in CommentCard(comment: c).layoutValue(key: CommentStack.Want.self, value: y(c.message_id, c.start, c.length, order)) }
+            if let d = model.commentDraft {
+                CommentDraftCard(draft: d).layoutValue(key: CommentStack.Want.self, value: y(d.messageID, d.start, d.length, order))
+            }
+        }
+    }
+
+    /// Where a passage is, down from the top of the conversation: its answer's top, plus the passage's line in it.
+    private func y(_ mid: String, _ start: Int, _ length: Int, _ order: [String: Int]) -> CGFloat {
+        let top = model.textTops[mid] ?? 0
+        let inside = order[mid].flatMap { Transcript.shared.top(of: NSRange(location: start, length: length), at: $0) } ?? 0
+        return top + inside
+    }
+}
+
+/// Cards stacked down a column, each as near as it can be to where it wants to be.
+struct CommentStack: Layout {
+    var spacing: CGFloat = 8
+    struct Want: LayoutValueKey { static let defaultValue: CGFloat = 0 }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let (w, textSize, places) = arrange(proposal, subviews)
-        let bottom = places.map { $0.y + $0.h }.max() ?? 0
-        return CGSize(width: w, height: max(textSize.height, bottom))
+        let w = proposal.width ?? 250
+        return CGSize(width: w, height: places(w, subviews).map { $0.y + $0.h }.max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (w, textSize, places) = arrange(ProposedViewSize(width: bounds.width, height: nil), subviews)
-        guard let first = subviews.first else { return }
-        first.place(at: bounds.origin, proposal: ProposedViewSize(width: w - margin - gap, height: textSize.height))
-        for (k, p) in places.enumerated() {
-            subviews[k + 1].place(at: CGPoint(x: bounds.minX + w - margin, y: bounds.minY + p.y),
-                                  proposal: ProposedViewSize(width: margin, height: p.h))
+        for (v, p) in zip(subviews, places(bounds.width, subviews)) {
+            v.place(at: CGPoint(x: bounds.minX, y: bounds.minY + p.y), proposal: ProposedViewSize(width: bounds.width, height: p.h))
         }
     }
 
-    private func arrange(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (CGFloat, CGSize, [(y: CGFloat, h: CGFloat)]) {
-        let w = proposal.width ?? 700
-        guard let first = subviews.first else { return (w, .zero, []) }
-        let textSize = first.sizeThatFits(ProposedViewSize(width: max(80, w - margin - gap), height: nil))
-        var places: [(y: CGFloat, h: CGFloat)] = []
-        var floor: CGFloat = 0
-        for v in subviews.dropFirst() {
-            let h = v.sizeThatFits(ProposedViewSize(width: margin, height: nil)).height
-            let anchor = v[Anchor.self], i = index
-            let want = MainActor.assumeIsolated { Transcript.shared.top(of: anchor, at: i) } ?? 0   // layout runs on the main thread
-            let y = max(floor, want - 6)
-            places.append((y, h))
+    private func places(_ w: CGFloat, _ subviews: Subviews) -> [(y: CGFloat, h: CGFloat)] {
+        var floor: CGFloat = 0, out: [(y: CGFloat, h: CGFloat)] = []
+        for v in subviews {
+            let h = v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+            let y = max(floor, v[Want.self] - 6)
+            out.append((y, h))
             floor = y + h + spacing
         }
-        return (w, textSize, places)
+        return out
     }
 }
 
@@ -298,7 +307,7 @@ struct CommentCard: View {
                     .onSubmit { model.editEntry(comment.id, e.id, editText); editing = nil }
                     .onKeyPress(.escape) { editing = nil; return .handled }
             } else {
-                Text(markdown(e.text)).font(e.role == "user" ? .callout : font)
+                Text(markdown(e.text)).font(font)   // your words and Ibid.'s, the same size
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .contextMenu {

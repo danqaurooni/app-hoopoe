@@ -24,7 +24,7 @@ from pathlib import Path
 from . import paths
 from .words import count
 
-STAGES = [("sync", "Sync records"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
+STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
           ("notes", "Index Obsidian notes"), ("tags", "Tag items in Zotero"),
           ("refresh", "Refresh contexts"), ("health", "Health checks")]
 
@@ -420,6 +420,30 @@ class Maintenance:
     # stopped: the index keeps every item it finished, and the files it had cleared are re-read, not cleared again)
     # or Start over (every file compared again). Cancel forgets it.
 
+    def fix_epubs(self, stage: bool = True) -> dict | None:
+        """Fix every new or changed EPUB in Zotero's storage and the source folder that Zotero's reader can't open."""
+        if self.settings.get("fix_epubs") is False:
+            if stage:
+                self._set("epubs", "skipped", "Off in Settings → Index → Sources")
+            return None
+        from . import epubs, indexconf
+        src = indexconf.read(["PDF_DIR"]).get("PDF_DIR") or ""
+        folders = [Path.home() / "Zotero/storage"] + ([Path(os.path.expanduser(src))] if src else [])
+        if stage:
+            self._set("epubs", "running", "Checking EPUBs")
+        try:
+            r = epubs.fix_all(folders, self.dir.parent, (lambda i, n: self._progress(None, f"EPUBs: {i} of {n} checked")) if stage else None)
+        except Exception as e:
+            if stage:
+                self._set("epubs", "failed", f"Couldn't check the EPUBs: {e}")
+            return None
+        msg = (f"{count(r['fixed'], 'EPUB')} fixed" if r["fixed"] else "None to fix") + f" ({count(r['checked'], 'new or changed EPUB')} checked)"
+        if stage:
+            self._set("epubs", "warning" if r["failed"] else "done", msg + (f"; {r['failed']} couldn't be read" if r["failed"] else ""))
+        if r["fixed"]:
+            self.log("maintenance.epubs", f"{count(r['fixed'], 'EPUB')} fixed so Zotero can open them (originals kept in {self.dir.parent / 'epub-originals'})", "info")
+        return r
+
     def unfinished(self) -> dict | None:
         try:
             return json.loads(self.unfinished_path.read_text(encoding="utf-8"))
@@ -488,6 +512,10 @@ class Maintenance:
             self._set("sync", "running")
             n = self.store.ingest()
             self._set("sync", "done", f"{count(n, 'new record')} from the other Mac", new=n)
+            if self.cancelled:
+                return
+            # 2. EPUBs Zotero's reader can't open (XML 1.1), fixed (Settings → Index → Sources; on unless turned off)
+            self.fix_epubs()
             if self.cancelled:
                 return
             # 2 + 3. OCR and index

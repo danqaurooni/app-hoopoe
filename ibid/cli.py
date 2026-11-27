@@ -370,6 +370,7 @@ def main(argv=None) -> int:
     a.add_argument("--scope", default="context", choices=["context", "library", "web"])
     a.add_argument("--length", default="paragraph", choices=["sentence", "paragraph", "multi"])
     sub.add_parser("rebuild-cache", help="rebuild the local database from the synced records")
+    sub.add_parser("fix-epubs", help="fix the EPUBs Zotero can't open (XML 1.1), keeping the originals; Update Index does it too")
     sub.add_parser("repeat-check", help=argparse.SUPPRESS)   # run by the Repeat LaunchAgent
     u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
@@ -391,6 +392,15 @@ def main(argv=None) -> int:
     elif args.cmd == "update":
         return update(app=not args.server_only, server=not args.app_only, dmg_path=args.dmg,
                       reopen=not args.no_open, background=args.background)
+    elif args.cmd == "fix-epubs":
+        from . import epubs, indexconf
+        st = Settings()
+        src = indexconf.read(["PDF_DIR"]).get("PDF_DIR") or ""
+        folders = [Path.home() / "Zotero/storage"] + ([Path(os.path.expanduser(src))] if src else [])
+        r = epubs.fix_all(folders, Path(os.path.expanduser(st["data_dir"])))
+        print(f"{r['epubs']} EPUBs; {r['checked']} new or changed checked; {r['fixed']} fixed; {r['failed']} couldn't be read."
+              + (f"\nOriginals: {Path(os.path.expanduser(st['data_dir'])) / 'epub-originals'}" if r["fixed"] else ""))
+        return 0
     elif args.cmd == "rebuild-cache":
         from .records import Store
         n = Store(settings["data_dir"], settings["sync_dir"]).rebuild()

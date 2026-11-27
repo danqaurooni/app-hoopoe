@@ -935,6 +935,7 @@ async function loadIndexSettings() {
       Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero</label><div class="sdesc">The folder where Zotero keeps your PDFs and EPUBs.</div>${pathField("PDF_DIR")}
           <div id="retryBox"></div>
           <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Ibid. reads the whole file instead.")}</div>
+          <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update Index changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Ibid.'s data folder (epub-originals).")}</div>
           <div style="margin-top:10px">${check("ZOTERO_TAGS", "Tag items with no text <code>ibid_notext</code> in Zotero", "Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text. Written through Zotero's Debug Bridge plugin; Zotero must be running.",
             `<div class="sdesc">Debug Bridge token (the one in Zotero's Config Editor, extensions.zotero.debug-bridge.token)</div>
              <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…"><button class="btn" type="button" onclick="saveBridgeToken()">Save</button></div>

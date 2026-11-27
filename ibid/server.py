@@ -47,6 +47,7 @@ INDEX_KEYS = {
     "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
     "ZOTERO_TAGS": ("Tag items with no text ibid_notext in Zotero", "choice", ["yes", "no"], False),
+    "FIX_EPUBS": ("Fix EPUBs Zotero can't open", "choice", ["yes", "no"], False),
     "RERANK_MODEL": ("Reranking model", "model", None, False),
     "NOTES_ENABLED": ("Index notes (set by the vaults ticked)", "choice", ["yes", "no"], False),
     "VAULT_DIR": ("Vault folders (set by the vaults ticked)", "path", None, False),
@@ -60,9 +61,9 @@ INDEX_KEYS = {
 }
 
 # Settings in the Index pane that are Ibid.'s own (kept in its settings, not the index tool's index.conf).
-IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags"}
+IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
                   "SCHEDULE": "manual"}
 
 
@@ -1118,7 +1119,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             log("vault.select", f"The notes index couldn't be pointed at the vaults: {e.detail}", level="warn")
             raise
         log("vault.select", f"Notes indexed from: {', '.join(names) or 'no vault'}")
-        return {"ok": True, "chosen": names, "paths": paths}
+        return {"ok": True, "chosen": names, "paths": folders}   # (was `paths`, the module: every save failed with a 500)
 
     # ---------- memory ----------
 
@@ -1647,7 +1648,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         conf = paths.index_conf_dir() / "index.conf"
         values = await asyncio.to_thread(_read_shell_conf, conf, [k for k in INDEX_KEYS if k not in IBID_INDEX_KEYS]) if conf.exists() else {}
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
-                   "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no"}
+                   "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
+                   "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes"}
         return {"available": conf.exists() and Path(cq()).exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
@@ -1726,6 +1728,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.key not in INDEX_KEYS:
             raise HTTPException(400, "Unknown setting.")
         if body.key in IBID_INDEX_KEYS:
+            if body.key == "FIX_EPUBS":
+                settings.save(fix_epubs=body.value == "yes")
+                log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
+                return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key == "ZOTERO_TAGS":
                 settings.save(zotero_tags=body.value == "yes")
                 if body.value == "yes":   # tag now, not only at the next update
@@ -1768,9 +1774,6 @@ def _sse(ev: dict) -> str:
 
 
 def _read_shell_conf(path: Path, keys: list[str]) -> dict:
-    """corpus-query stores settings as shell assignments; let bash evaluate them."""
-    script = 'source "$1"; shift; for k in "$@"; do printf "%s\\0%s\\0" "$k" "${!k-}"; done'
-    p = subprocess.run(["bash", "-c", script, "_", str(path), *keys], capture_output=True, text=True,
-                       env={"HOME": str(Path.home()), "PATH": "/usr/bin:/bin"}, timeout=20)
-    parts = p.stdout.split("\0")
-    return {parts[i]: parts[i + 1] for i in range(0, len(parts) - 1, 2)}
+    """index.conf's values (see indexconf)."""
+    from . import indexconf
+    return indexconf.read(keys, path)
