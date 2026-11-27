@@ -133,7 +133,6 @@ final class AppModel {
     var recentsOpen = UserDefaults.standard.object(forKey: "side.recents") as? Bool ?? true { didSet { UserDefaults.standard.set(recentsOpen, forKey: "side.recents") } }
     var history: [Nav] = [.conversation(nil)]
     var historyIndex = 0
-    var showInspector = true
     var pendingQuery = ""   // what the next palette opens with
     var palette: PaletteKind?
     var citePreview: CitePreview?
@@ -148,15 +147,13 @@ final class AppModel {
     var answerFont = "sfpro"           // Settings → Appearance (Fonts.swift)
     var questionFont = "sfpro"
     var respSize: CGFloat = 15         // Transcript text size
-    var eliFont = "helvetica"          // the right sidebar's explanations
+    var eliFont = "helvetica"          // the comments in the margin (named for the ELI pane it was the font of)
     var vaultReady = false             // Obsidian's command line answers and knows a vault
     /// Which part of the window has the keyboard: ⌃⌘ and an arrow move between them.
     /// The five parts of the window the keyboard can be in (⌃⌘ + arrows move between them).
-    enum Region { case sidebar, transcript, composer, options, inspector }
+    enum Region { case sidebar, transcript, composer, options }
     var composerFocused = false
     var sidebarFocused = false
-    var inspectorFocused = false
-    var focusInspector = 0
 
     // The options under the question box (attach, dictate, sources, voice, answer settings, model). Hidden unless
     // Settings → Appearance says always, the keyboard is in them (⌃⌘↓ from the question box), or the pointer is.
@@ -169,28 +166,17 @@ final class AppModel {
     static let optionStops = ["attach", "mic", "vault", "library", "web", "voice", "depth", "length", "language", "model", "effort", "info"]
     var optionStop: String? { optionsFocused ? Self.optionStops[optionIndex] : nil }
     var voiceSearches = 40             // library searches per round when drafting a voice's profile
-    var explanation: Explanation? = nil  // ELI on a selected passage, shown in the right pane
-    private var explainTask: Task<Void, Never>?
-    var inspectorTab = "eli"             // the right sidebar: "eli", "pad", "files" or "memory"
-    /// Each conversation's scratch pad ("" for a conversation not yet saved), kept on this Mac as you type.
-    var pads: [String: String] = (UserDefaults.standard.dictionary(forKey: "scratchpads") as? [String: String]) ?? [:] {
-        didSet { savePadsSoon() }
+    // Comments in the margin of Ibid.'s answers (see Comments.swift).
+    var comments: [Comment] = []
+    var commentDraft: CommentDraft? = nil          // a passage just chosen for a comment, waiting for its question
+    var focusedComment: String? = nil              // the comment in front (its card raised, its passage darker)
+    var commentAnswering: [String: String] = [:]   // comment id → Ibid.'s answer as it is written
+    var commentsShown = UserDefaults.standard.object(forKey: "commentsShown") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(commentsShown, forKey: "commentsShown") }
     }
-    @ObservationIgnored private var padSave: Task<Void, Never>?
-    private func savePadsSoon() {
-        padSave?.cancel()
-        padSave = Task {
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            savePads()
-        }
-    }
-    func savePads() {
-        let keep = pads.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        UserDefaults.standard.set(keep, forKey: "scratchpads")
-    }
-    var padBusy: String? = nil           // the pad /scratchpad is writing to
-    var padKey: String { currentID ?? "" }
+    var showResolved = false
+    var commentWords = 120
+    var scrollToComment = 0                        // bumped to bring the comment in front into view
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
     var vaultProblem = "Tick a vault first: Settings → Index → Sources."
@@ -207,7 +193,8 @@ final class AppModel {
         hotkeys.model = self
         AppModel.live = self
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
-        showInspector = UserDefaults.standard.object(forKey: "showInspector") as? Bool ?? true
+        UserDefaults.standard.removeObject(forKey: "scratchpads")      // scratch pads are gone (0.21)
+        UserDefaults.standard.removeObject(forKey: "showInspector")    // so is the right sidebar
         // The last appearance seen, applied before the first frame: no blue flash while the server answers.
         if let a = UserDefaults.standard.dictionary(forKey: "appearance") { applyAppearance(a) }
     }
@@ -557,6 +544,7 @@ final class AppModel {
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
+        comments = []; commentDraft = nil; focusedComment = nil
         screen = .chat
         loadingConversation = id   // the transcript says "Opening …" until the messages are here, instead of a blank
         Task {
@@ -566,12 +554,10 @@ final class AppModel {
                 if currentID == id { withAnimation(.easeOut(duration: 0.18)) { messages = msgs } }
             } catch { fail(error) }
             if loadingConversation == id { loadingConversation = nil }
+            await loadComments()
             await loadMemory()
         }
     }
-    /// The right sidebar (ELI, scratch pad, attachments, memory) shows only on a conversation; on other pages it
-    /// hides, and comes back with the conversation if it was open.
-    var inspectorVisible: Bool { showInspector && screen == .chat }
     /// The conversation whose messages are on their way (see open).
     var loadingConversation: String?
 
@@ -579,6 +565,7 @@ final class AppModel {
         if record { remember(.conversation(nil)) }
         SelectionMenu.shared.close()
         currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []; loadingConversation = nil
+        comments = []; commentDraft = nil; focusedComment = nil
         loadDraft()
         Transcript.shared.forget()
         screen = .chat; trashMode = false
@@ -816,7 +803,7 @@ final class AppModel {
     func purge(_ id: String) {
         Task {
             guard let api else { return }
-            do { try await api.call("/api/conversations/\(id)", method: "DELETE"); pads[id] = nil; drafts[id] = nil; saveDrafts() } catch { fail(error) }
+            do { try await api.call("/api/conversations/\(id)", method: "DELETE"); drafts[id] = nil; saveDrafts() } catch { fail(error) }
             await loadConversations()
         }
     }
@@ -840,12 +827,6 @@ final class AppModel {
 
     func send() {
         let q = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        // /scratchpad goes to the scratch pad, not into the conversation.
-        if q.lowercased().hasPrefix("/scratchpad"), q.count == 11 || q.dropFirst(11).first?.isWhitespace == true {
-            draft = ""
-            scratch(String(q.dropFirst(11)).trimmingCharacters(in: .whitespacesAndNewlines))
-            return
-        }
         guard !q.isEmpty, !busy, let api else { return }
         draft = ""; busy = true; step = "Thinking…"
         messages.append(ChatMessage(role: "user", content: q))
@@ -861,8 +842,6 @@ final class AppModel {
                     switch ev["type"] as? String ?? "" {
                     case "conversation":
                         if let id = ev["id"] as? String {
-                            // A pad started before the conversation was saved stays with it.
-                            if sentFrom == nil, let p = pads.removeValue(forKey: "") { pads[id] = p }
                             // So is anything typed in the box since: it's this conversation's now.
                             if sentFrom == nil, currentID == nil, let d = drafts.removeValue(forKey: "") { drafts[id] = d; saveDraftsSoon() }
                             if currentID == sentFrom {
@@ -1115,25 +1094,24 @@ final class AppModel {
         Task { try? await api?.call("/api/appearance", body: ["voice_searches": n]) }
     }
 
-    /// ⌃⌘ + arrow: the part of the window in that direction. Left and right go between the left sidebar, the question
-    /// box and the right sidebar (opened if closed). From the question box, up goes to the conversation (back where you
+    /// ⌃⌘ + arrow: the part of the window in that direction. Left goes to the sidebar, right back to the question box. From the question box, up goes to the conversation (back where you
     /// were in it) and down to the options under the box. In the conversation, ⌃⌘↑ ⌃⌘↓ move between messages, and
     /// ⌃⌘↓ after the last one returns to the question box.
     func moveFocus(_ dir: String, window: NSWindow?) -> Bool {
         let here: Region = optionsFocused ? .options : composerFocused ? .composer : sidebarFocused ? .sidebar
-            : inspectorFocused ? .inspector : (window?.firstResponder is TranscriptTextView ? .transcript : .composer)
+            : (window?.firstResponder is TranscriptTextView ? .transcript : .composer)
         switch (here, dir) {
         case (.transcript, "up"): if !Transcript.shared.move(-1, in: window) { NSSound.beep() }
         case (.transcript, "down"): if !Transcript.shared.move(1, in: window) { focusAsk += 1 }
-        case (.composer, "up"), (.sidebar, "up"), (.inspector, "up"):
+        case (.composer, "up"), (.sidebar, "up"):
             if screen != .chat || messages.isEmpty || !Transcript.shared.enter(window) { NSSound.beep() }
         case (.composer, "down"): enterOptions(window)
-        case (.sidebar, "down"), (.inspector, "down"): focusAsk += 1
+        case (.sidebar, "down"): focusAsk += 1
         case (.options, "up"): leaveOptions(); focusAsk += 1
-        case (.options, "down"), (.sidebar, "left"), (.inspector, "right"): NSSound.beep()
-        case (.sidebar, "right"), (.inspector, "left"): focusAsk += 1
+        case (.options, "down"), (.sidebar, "left"): NSSound.beep()
+        case (.sidebar, "right"): focusAsk += 1
         case (_, "left"): leaveOptions(); focusSidebar += 1
-        case (_, "right"): leaveOptions(); showInspector = true; focusInspector += 1
+        case (_, "right"): leaveOptions(); focusAsk += 1
         default: return false
         }
         return true
@@ -1220,67 +1198,6 @@ final class AppModel {
         let q = text.split(separator: "\n", omittingEmptySubsequences: false).map { "> " + $0 }.joined(separator: "\n")
         draft = (draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : draft + "\n\n") + q + "\n\n"
         focusAsk += 1
-    }
-
-    /// ELI: the passage explained for a reader of `age` (5, 10, 15 or 20), written into the right pane as it comes.
-    func explain(_ text: String, around: String, age: Int = 15) {
-        guard let api else { return }
-        explainTask?.cancel()
-        explanation = Explanation(passage: text, around: around, age: age, text: "", running: true)
-        showInspector = true
-        inspectorTab = "eli"
-        explainTask = Task {
-            @MainActor func add(_ s: String) {
-                let t = explanation?.text ?? ""
-                explanation?.text = t.isEmpty ? s : t + "\n\n" + s
-            }
-            do {
-                for try await ev in api.stream("/api/explain", body: ["text": text, "around": around, "age": age]) {
-                    if Task.isCancelled { return }
-                    switch ev["type"] as? String {
-                    case "text": explanation?.text += ev["text"] as? String ?? ""
-                    case "error": add(ev["text"] as? String ?? "Something went wrong.")
-                    default: break
-                    }
-                }
-            } catch { if !Task.isCancelled { add("Couldn't explain it: \(error.localizedDescription)") } }
-            if Task.isCancelled { return }
-            if explanation?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true { add("Nothing came back. Try again.") }
-            explanation?.running = false
-        }
-    }
-    /// The same passage again, for another age.
-    func reExplain(age: Int) {
-        guard let e = explanation, e.age != age else { return }
-        explain(e.passage, around: e.around, age: age)
-    }
-
-    /// /scratchpad <instruction>: the answer is added to the end of this conversation's scratch pad.
-    func scratch(_ instruction: String) {
-        showInspector = true
-        inspectorTab = "pad"
-        guard !instruction.isEmpty else { return }
-        guard let api else { return }
-        let key = padKey
-        let pad = pads[key] ?? ""
-        var body: [String: Any] = ["instruction": instruction, "pad": pad]
-        if let id = currentID { body["conversation_id"] = id }
-        let trimmed = pad.trimmingCharacters(in: .whitespacesAndNewlines)
-        pads[key] = trimmed.isEmpty ? "" : trimmed + "\n\n"
-        padBusy = key
-        Task {
-            do {
-                for try await ev in api.stream("/api/scratchpad", body: body) {
-                    switch ev["type"] as? String {
-                    case "text": pads[key, default: ""] += ev["text"] as? String ?? ""
-                    case "error": notify(ev["text"] as? String ?? "Couldn't write to the scratch pad.", .error)
-                    default: break
-                    }
-                }
-            } catch { notify("Couldn't write to the scratch pad: \(error.localizedDescription)", .error) }
-            if let p = pads[key] { pads[key] = p.trimmingCharacters(in: .whitespacesAndNewlines) + "\n" }
-            padBusy = nil
-        }
     }
 
     /// An item's file (PDF or EPUB), the link that opens it in Zotero's reader (at the page, for a PDF), and its title.
@@ -1396,6 +1313,7 @@ final class AppModel {
         questionFont = a["question_font"] as? String ?? "sfpro"
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
         eliFont = a["eli_font"] as? String ?? "helvetica"
+        commentWords = a["comment_words"] as? Int ?? 120
         if let n = a["voice_searches"] as? Int { voiceSearches = n }
         optionsAlways = a["show_options"] as? Bool ?? false
         noticePosition = a["notice_position"] as? String ?? "top-right"

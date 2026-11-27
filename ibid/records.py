@@ -44,6 +44,11 @@ CREATE TABLE IF NOT EXISTS prompts (
 );
 CREATE TABLE IF NOT EXISTS ingested (record_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL, ts REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS comments (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, data TEXT NOT NULL, created REAL NOT NULL,
+  updated REAL NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS comments_conv ON comments(conversation_id, deleted);
 """
 
 DEVICE = socket.gethostname().split(".")[0] or "mac"
@@ -211,6 +216,31 @@ class Store:
             x("UPDATE voices SET deleted=1, updated=? WHERE id=?", (ts, d["id"]))
         elif t == "memory.deleted":
             x("UPDATE memories SET deleted=1, updated=? WHERE id=?", (ts, d["id"]))
+        # Comments in an answer's margin: a passage (message, its text from `start` for `length` characters, and the
+        # quote itself, to find it again), then a thread of entries: the researcher's questions and Ibid.'s answers.
+        elif t == "comment.created":
+            data = {k: d.get(k) for k in ("message_id", "quote", "start", "length")} | {"thread": [], "resolved": False}
+            x("INSERT OR IGNORE INTO comments (id, conversation_id, data, created, updated) VALUES (?,?,?,?,?)",
+              (d["id"], d["conversation_id"], json.dumps(data), ts, ts))
+        elif t in ("comment.entry", "comment.edited", "comment.resolved"):
+            cid = d.get("comment_id") or d.get("id")
+            row = x("SELECT data FROM comments WHERE id=?", (cid,)).fetchone()
+            if row:
+                data = json.loads(row["data"])
+                if t == "comment.entry":
+                    e = d["entry"]
+                    if not any(x_["id"] == e["id"] for x_ in data["thread"]):
+                        data["thread"].append({"id": e["id"], "role": e["role"], "text": e["text"], "ts": ts})
+                        data["thread"].sort(key=lambda x_: x_["ts"])
+                elif t == "comment.edited":
+                    for e in data["thread"]:
+                        if e["id"] == d["entry_id"]:
+                            e["text"], e["edited"] = d["text"], ts
+                else:
+                    data["resolved"] = bool(d.get("resolved"))
+                x("UPDATE comments SET data=?, updated=? WHERE id=?", (json.dumps(data), ts, cid))
+        elif t == "comment.deleted":
+            x("UPDATE comments SET deleted=1, updated=? WHERE id=?", (ts, d["id"]))
         elif t == "message.added":
             x("INSERT OR IGNORE INTO messages VALUES (?,?,?,?,?,?)",
               (d["id"], d["conversation_id"], d["role"], d["content"], ts,
@@ -351,6 +381,14 @@ class Store:
 
     def delete_memory(self, mid: str) -> None:
         self.append("memory.deleted", {"id": mid})
+
+    def comments(self, cid: str) -> list[dict]:
+        rows = self.db.execute("SELECT * FROM comments WHERE conversation_id=? AND deleted=0 ORDER BY created", (cid,)).fetchall()
+        return [{"id": r["id"], "conversation_id": r["conversation_id"], "created": r["created"], **json.loads(r["data"])} for r in rows]
+
+    def comment(self, cid: str) -> dict | None:
+        r = self.db.execute("SELECT * FROM comments WHERE id=? AND deleted=0", (cid,)).fetchone()
+        return {"id": r["id"], "conversation_id": r["conversation_id"], "created": r["created"], **json.loads(r["data"])} if r else None
 
     def messages(self, cid: str) -> list[dict]:
         rows = self.db.execute("SELECT * FROM messages WHERE conversation_id=? ORDER BY created", (cid,)).fetchall()

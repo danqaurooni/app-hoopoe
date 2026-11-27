@@ -531,10 +531,11 @@ async function setFont(change) {
 }
 $("prefFont").addEventListener("change", e => setFont({font: e.target.value}));
 $("prefRespFont").addEventListener("change", e => setFont({response_font: e.target.value}));
-// The conversation's fonts (the Mac app draws them): questions, answers, the ELI pane.
-for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_font"]])
+// The conversation's fonts (the Mac app draws them): questions, answers, comments; and how long an answer to a
+// comment may be.
+for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_font"], ["prefCommentWords", "comment_words"]])
   $(id).addEventListener("change", async e => {
-    try { await api("/api/appearance", {method: "POST", body: JSON.stringify({[key]: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+    try { await api("/api/appearance", {method: "POST", body: JSON.stringify({[key]: key === "comment_words" ? +e.target.value : e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
   });
 $("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
 $("prefWidth").addEventListener("change", e => setFont({transcript_width: e.target.value}));
@@ -1541,7 +1542,7 @@ async function deleteFeedback() {
   try {
     const a = await api("/api/appearance", {quiet: true});
     applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
-    $("prefEliFont").value = a.eli_font || "helvetica"; $("prefQFont").value = a.question_font || "sfpro";
+    $("prefEliFont").value = a.eli_font || "helvetica"; $("prefCommentWords").value = String(a.comment_words || 120); $("prefQFont").value = a.question_font || "sfpro";
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices();
     $("prefOptions").checked = !!a.show_options;
     $("prefNotices").value = a.notice_position || "top-right";

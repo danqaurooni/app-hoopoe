@@ -440,11 +440,3 @@ struct ItemFile: Equatable {
     let year: String
 }
 
-/// ELI on a passage: what was selected, and the explanation as it is written.
-struct Explanation: Equatable {
-    let passage: String
-    var around = ""          // the message it came from, so another age can be asked for
-    var age = 15             // ELI5, ELI10, ELI15, ELI20
-    var text: String
-    var running: Bool
-}

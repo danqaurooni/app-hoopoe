@@ -14,6 +14,9 @@ struct LinkText: NSViewRepresentable {
     var maxWidth: CGFloat? = nil     // never wider than this
     var hugs = false                 // as wide as its longest line (a question's bubble), not the whole width
     var family: String? = nil        // a named font (PostScript name) in place of the system font in `design`
+    var messageID: String? = nil     // an answer's id: its text can be commented on (questions can't)
+    var highlights: [Highlight] = [] // passages with comments, marked
+    var onHighlight: (String) -> Void = { _ in }   // a click in a marked passage: its comment comes to the front
     let onLink: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -41,10 +44,28 @@ struct LinkText: NSViewRepresentable {
 
     func updateNSView(_ tv: NSTextView, context: Context) {
         context.coordinator.onLink = onLink
+        context.coordinator.onHighlight = onHighlight
+        context.coordinator.highlights = highlights
         Transcript.shared.register(tv, at: index)
+        (tv as? TranscriptTextView)?.messageID = messageID
         tv.linkTextAttributes = [.foregroundColor: NSColor(linkColor), .cursor: NSCursor.pointingHand]
         let built = build()
         if tv.textStorage?.isEqual(to: built) != true { tv.textStorage?.setAttributedString(built) }
+        mark(highlights, in: tv)
+    }
+
+    /// The commented passages, tinted (darker for the comment in front). Drawn over the text, not part of it, so
+    /// copying and the text itself are unchanged.
+    private func mark(_ hs: [Highlight], in tv: NSTextView) {
+        guard let lm = tv.layoutManager else { return }
+        let all = NSRange(location: 0, length: (tv.string as NSString).length)
+        lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: all)
+        let tint = NSColor.systemYellow
+        for h in hs {
+            let r = NSIntersectionRange(h.range, all)
+            guard r.length > 0 else { continue }
+            lm.addTemporaryAttribute(.backgroundColor, value: tint.withAlphaComponent(h.focused ? 0.55 : 0.28), forCharacterRange: r)
+        }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView, context: Context) -> CGSize? {
@@ -93,14 +114,21 @@ struct LinkText: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var onLink: (URL) -> Void = { _ in }
+        var onHighlight: (String) -> Void = { _ in }
+        var highlights: [Highlight] = []
         private var pending: DispatchWorkItem?
 
-        /// A selection that stays put for a moment gets the pop-up; an empty one closes it.
+        /// A selection that stays put for a moment gets the pop-up; an empty one closes it. A click (no selection)
+        /// in a commented passage brings its comment to the front.
         func textViewDidChangeSelection(_ n: Notification) {
             guard let tv = n.object as? NSTextView else { return }
             pending?.cancel()
             let r = tv.selectedRange()
-            if r.length == 0 { SelectionMenu.shared.close(); return }
+            if r.length == 0 {
+                SelectionMenu.shared.close()
+                if let h = highlights.first(where: { $0.id != "draft" && NSLocationInRange(r.location, $0.range) }) { onHighlight(h.id) }
+                return
+            }
             let work = DispatchWorkItem { [weak tv] in
                 guard let tv, tv.selectedRange() == r, r.length > 0 else { return }
                 SelectionMenu.shared.show(for: tv)
@@ -123,6 +151,18 @@ struct LinkText: NSViewRepresentable {
     private struct WeakView { weak var view: NSTextView? }
     private var last: (index: Int, range: NSRange)?   // where the keyboard was in the conversation
     func register(_ tv: NSTextView, at i: Int) { if i >= 0 { views[i] = WeakView(view: tv) } }
+    /// Where a passage of message `i` starts, down from the top of its text (for the margin's cards); nil before the
+    /// text has been laid out.
+    func top(of range: NSRange, at i: Int) -> CGFloat? {
+        guard let tv = views[i]?.view, let lm = tv.layoutManager, let tc = tv.textContainer else { return nil }
+        let len = (tv.string as NSString).length
+        guard len > 0 else { return nil }
+        let r = NSRange(location: min(range.location, len - 1), length: max(1, min(range.length, len - min(range.location, len - 1))))
+        let g = lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+        return lm.boundingRect(forGlyphRange: g, in: tc).minY + tv.textContainerInset.height
+    }
+    /// The text view of message `i`, to scroll a comment's passage into view.
+    func view(at i: Int) -> NSTextView? { views[i]?.view }
     /// Remembered as the keyboard leaves a message, so coming back puts the cursor where it was.
     func remember(_ tv: NSTextView) {
         if let i = views.first(where: { $0.value.view === tv })?.key { last = (i, tv.selectedRange()) }
@@ -167,6 +207,7 @@ struct LinkText: NSViewRepresentable {
 /// A transcript text view that shows a blinking caret while it has the keyboard, but can't be changed:
 /// typing, pasting, cutting and dropping are all refused.
 final class TranscriptTextView: NSTextView {
+    var messageID: String?   // set on an answer's text: it takes comments
     /// The pop-up over a selection takes Tab, the arrows, Return and Esc while it's open.
     override func keyDown(with event: NSEvent) {
         if MainActor.assumeIsolated({ SelectionMenu.shared.handle(event) }) { return }
@@ -189,17 +230,17 @@ final class TranscriptTextView: NSTextView {
     }
 }
 
-/// What the pop-up shows: which item the keyboard is on (nil: the keyboard is still in the text) and the ELI age.
+/// What the pop-up shows: which item the keyboard is on (nil: the keyboard is still in the text), and whether it
+/// offers Comment (on an answer's text; not on your own questions).
 @Observable @MainActor final class SelectionMenuState {
     var highlighted: Int? = nil
-    var age = 15
+    var commentable = false
 }
 
-/// The pop-up over selected text: Copy, Quote, ELI15. It never takes the keyboard from the text: Tab moves into it,
-/// ← → choose, ↑ ↓ on ELI change the age (5, 10, 15, 20), Return does it, Esc goes back to the text.
+/// The pop-up over selected text: Copy, Quote, Comment. It never takes the keyboard from the text: Tab moves into it,
+/// ← → choose, Return does it, Esc goes back to the text.
 @MainActor final class SelectionMenu {
     static let shared = SelectionMenu()
-    static let ages = [5, 10, 15, 20]
     var model: AppModel?
     let state = SelectionMenuState()
     private var popover: NSPopover?
@@ -212,20 +253,27 @@ final class TranscriptTextView: NSTextView {
         let r = tv.selectedRange()
         let s = tv.string as NSString
         let exact = s.substring(with: r)
-        // Quote and ELI take whole words, so a selection that starts or ends mid-word isn't cut off.
+        // Quote and Comment take whole words, so a selection that starts or ends mid-word isn't cut off.
         let snapped = tv.selectionRange(forProposedRange: r, granularity: .selectByWord)
         let words = s.substring(with: NSIntersectionRange(snapped, NSRange(location: 0, length: s.length)))
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let passage = words.isEmpty ? exact : words
-        let around = tv.string
+        let wordRange = words.isEmpty ? r : NSIntersectionRange(snapped, NSRange(location: 0, length: s.length))
+        let mid = (tv as? TranscriptTextView)?.messageID
         close()
         state.highlighted = nil
-        state.age = 15
+        state.commentable = mid != nil
         actions = [
             { copyText(exact); self.close() },
             { model.quote(passage); self.close() },
-            { model.explain(passage, around: around, age: self.state.age); self.close() },
         ]
+        if let mid {
+            actions.append({
+                self.close()
+                tv.setSelectedRange(NSRange(location: wordRange.location, length: 0))
+                model.startComment(messageID: mid, range: wordRange, quote: (tv.string as NSString).substring(with: wordRange))
+            })
+        }
         let pop = NSPopover()
         pop.behavior = .semitransient
         pop.animates = false
@@ -264,9 +312,6 @@ final class TranscriptTextView: NSTextView {
         case 123: state.highlighted = (h + n - 1) % n                            // ←
         case 124: state.highlighted = (h + 1) % n                                // →
         case 48: state.highlighted = mods == .shift ? (h + n - 1) % n : (h + 1) % n   // Tab, ⇧Tab
-        case 126, 125:                                                          // ↑ ↓: the ELI age
-            guard h == 2, let i = Self.ages.firstIndex(of: state.age) else { return true }
-            state.age = Self.ages[max(0, min(Self.ages.count - 1, i + (e.keyCode == 126 ? 1 : -1)))]
         case 36, 76: actions[h]()                                               // Return
         case 53: state.highlighted = nil                                        // Esc: back to the text
         default: state.highlighted = nil; return false                          // anything else: back to the text
@@ -313,26 +358,17 @@ private struct SelectionActions: View {
         HStack(spacing: 2) {
             item(0, "doc.on.doc", "Copy")
             item(1, "text.quote", "Quote")
-            item(2, "lightbulb", "ELI\(state.age)", ages: true)
+            if state.commentable { item(2, "text.bubble", "Comment") }
         }
         .padding(4)
         .fixedSize()
     }
-    private func item(_ i: Int, _ symbol: String, _ title: String, ages: Bool = false) -> some View {
+    private func item(_ i: Int, _ symbol: String, _ title: String) -> some View {
         let on = state.highlighted == i
         return Button { run(i) } label: {
             HStack(spacing: 3) {
                 Image(systemName: symbol)
-                // As wide as "ELI20" exactly, so changing the age never changes the size.
-                ZStack(alignment: .leading) {
-                    if ages { Text("ELI20").hidden() }
-                    Text(title)
-                }
-                .monospacedDigit()
-                if ages {
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(.secondary)
-                        .opacity(on ? 1 : 0)
-                }
+                Text(title)
             }
             .fixedSize()
             .font(.system(size: 12))
@@ -343,6 +379,6 @@ private struct SelectionActions: View {
             .contentShape(RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
-        .help("Tab: choose with the keyboard (← → to move, ↑ ↓ for the ELI age, Return to do it)")
+        .help("Tab: choose with the keyboard (← → to move, Return to do it)")
     }
 }

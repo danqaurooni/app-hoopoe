@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The conversation's three fonts (Settings → Appearance), five choices each: your questions (a person writing, or
-/// plain sans), Ibid.'s answers (machine type), and the ELI pane. A choice is a named font, or one of the system's
+/// plain sans), Ibid.'s answers (machine type), and the comments in the margin. A choice is a named font, or one of the system's
 /// designs (SF Pro, SF Mono, SF Rounded); a font that isn't on this Mac (The Artisan, before Font Book has it) falls
 /// back to SF Pro.
 enum ConversationFont {

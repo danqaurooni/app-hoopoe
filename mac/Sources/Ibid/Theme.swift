@@ -461,7 +461,8 @@ struct ToggleTile<Icon: View>: View {
     var body: some View {
         icon()
             .foregroundStyle(on ? Color.primary : Color.secondary.opacity(0.6))
-            .frame(width: 28, height: 24)
+            .padding(.horizontal, 6)
+            .frame(minWidth: 28, minHeight: 24, maxHeight: 24)   // wider only when it carries a count
             .background(on ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
     }

@@ -15,6 +15,7 @@ import threading
 import sys
 import time
 import traceback
+import uuid
 from collections import deque
 from pathlib import Path
 
@@ -25,8 +26,8 @@ from pydantic import BaseModel
 
 from . import __version__
 from .config import Settings
-from .engine import (DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, draft_profile, explain_stream, fallback_title, make_title,
-                     run_turn, scratchpad_stream)
+from .engine import (DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile, fallback_title, fit_words,
+                     make_title, run_turn)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
@@ -129,7 +130,7 @@ class FileIn(BaseModel):
 
 
 # The conversation's fonts, five each (Settings → Appearance). Questions: a person writing (The Artisan, installed in
-# Font Book, and Noteworthy) or plain sans; answers: machine type; the ELI pane: Helvetica Neue by default.
+# Font Book, and Noteworthy) or plain sans; answers: machine type; comments: Helvetica Neue by default.
 QUESTION_FONTS = ("sfpro", "artisan", "noteworthy", "helvetica", "sfmono")
 ANSWER_FONTS = ("sfpro", "sfmono", "menlo", "monaco", "andale")
 ELI_FONTS = ("helvetica", "avenir", "rounded", "noteworthy", "chalkboard")
@@ -149,7 +150,8 @@ class Appearance(BaseModel):
     icon_color: str | None = None
     response_font: str | None = None
     question_font: str | None = None
-    eli_font: str | None = None
+    eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
+    comment_words: int | None = None   # the most words in Ibid.'s answer to a comment
     cite_color: str | None = None
     transcript_width: str | None = None
     icon_font: str | None = None
@@ -222,7 +224,7 @@ def slugify(name: str) -> str:
 # Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of Settings → Index's tabs.
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards")
 SYNCED_PREFS = {
-    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "cite_color",
+    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "cite_color",
     "transcript_width", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
@@ -535,55 +537,94 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except LibraryError as e:
             raise HTTPException(404, str(e))
 
-    # ---------- ELI and the scratch pad: one answer with no tools, streamed ----------
+    # ---------- comments in an answer's margin (as in Google Docs): a passage, then a thread ----------
 
-    @app.post("/api/explain")
-    async def explain(body: dict):
-        """ELI15 on a passage the researcher selected, streamed. The researcher's own skill named ELI15, if any,
-        replaces the built-in instructions."""
-        passage = str(body.get("text", "")).strip()[:6000]
-        if not passage:
-            raise HTTPException(400, "Select some text first.")
-        around = str(body.get("around", ""))[:4000]
-        mine = next((p for p in store.prompts() if p["name"].strip().lower().replace(" ", "") in ("eli15", "eli5")), None)
+    def comment_words() -> int:
         try:
-            age = int(body.get("age", 15))
+            return max(20, min(199, int(settings.get("comment_words") or 120)))
         except (TypeError, ValueError):
-            age = 15
-        age = age if age in (5, 10, 15, 20) else 15
+            return 120
+
+    @app.get("/api/conversations/{cid}/comments")
+    async def list_comments(cid: str):
+        return store.comments(cid)
+
+    @app.post("/api/conversations/{cid}/comments")
+    async def create_comment(cid: str, body: dict):
+        """A new comment on a passage of one of Ibid.'s answers; its first question comes with /ask."""
+        mid = str(body.get("message_id") or "")
+        quote = str(body.get("quote") or "").strip()[:4000]
+        msg = next((m for m in store.messages(cid) if m["id"] == mid), None)
+        if not msg or msg["role"] == "user":
+            raise HTTPException(400, "Comments go on Ibid.'s answers.")
+        if not quote:
+            raise HTTPException(400, "Select the words to comment on first.")
+        rid = "c_" + uuid.uuid4().hex[:12]
+        store.append("comment.created", {"id": rid, "conversation_id": cid, "message_id": mid, "quote": quote,
+                                         "start": int(body.get("start") or 0), "length": int(body.get("length") or len(quote))})
+        return store.comment(rid)
+
+    @app.post("/api/comments/{rid}/ask")
+    async def ask_comment(rid: str, body: dict):
+        """The researcher's question on a comment, then Ibid.'s answer, streamed: at most the word limit in
+        Settings → Appearance, cut at a whole sentence if it runs over."""
+        c = store.comment(rid)
+        if not c:
+            raise HTTPException(404, "That comment is gone.")
+        text = str(body.get("text") or "").strip()[:4000]
+        if not text:
+            raise HTTPException(400, "Write a question first.")
+        mine = {"id": "e_" + uuid.uuid4().hex[:12], "role": "user", "text": text}
+        store.append("comment.entry", {"comment_id": rid, "entry": mine})
+        msgs = store.messages(c["conversation_id"])
+        i = next((k for k, m in enumerate(msgs) if m["id"] == c["message_id"]), None)
+        answer = msgs[i]["content"] if i is not None else ""
+        question = next((m["content"] for m in reversed(msgs[:i]) if m["role"] == "user"), "") if i else ""
+        thread = (store.comment(rid) or c)["thread"]
+        words = comment_words()
 
         async def gen():
+            got = ""
+            yield _sse({"type": "entry", "entry": mine})
             try:
-                async for piece in explain_stream(settings, passage, around, mine["body"] if mine else "", age):
+                async for piece in comment_stream(settings, c["quote"], answer, question, thread, words):
+                    got += piece
                     yield _sse({"type": "text", "text": piece})
-                yield _sse({"type": "done"})
+                final = fit_words(got, words)
+                entry = {"id": "e_" + uuid.uuid4().hex[:12], "role": "ibid", "text": final}
+                store.append("comment.entry", {"comment_id": rid, "entry": entry})
+                yield _sse({"type": "done", "entry": entry})
             except Exception as e:
-                log("explain.error", f"ELI{age} failed: {e}", level="error")
-                yield _sse({"type": "error", "text": f"Couldn't explain it: {e}"})
-        log("explain", f"ELI{age} on {len(passage)} characters")
+                log("comment.error", f"A comment's answer failed: {e}", level="error")
+                yield _sse({"type": "error", "text": f"Couldn't answer: {e}"})
+        log("comment", f"Comment on {len(c['quote'])} characters")
         return StreamingResponse(gen(), media_type="text/event-stream")
 
-    @app.post("/api/scratchpad")
-    async def scratchpad(body: dict):
-        """/scratchpad <instruction>: text to append to a conversation's scratch pad, streamed. The pad itself lives in
-        the app; the conversation so far is read here."""
-        instruction = str(body.get("instruction", "")).strip()[:4000]
-        if not instruction:
-            raise HTTPException(400, "Say what to put in the scratch pad, e.g. /scratchpad list what I still need to read.")
-        cid = str(body.get("conversation_id") or "")
-        transcript = [{"role": m["role"], "content": m["content"]} for m in store.messages(cid)] if cid and store.conversation(cid) else []
-        pad = str(body.get("pad", ""))[:20000]
+    @app.patch("/api/comments/{rid}")
+    async def update_comment(rid: str, body: dict):
+        if not store.comment(rid):
+            raise HTTPException(404, "That comment is gone.")
+        if "resolved" in body:
+            store.append("comment.resolved", {"id": rid, "resolved": bool(body["resolved"])})
+        return store.comment(rid)
 
-        async def gen():
-            try:
-                async for piece in scratchpad_stream(settings, instruction, transcript, pad):
-                    yield _sse({"type": "text", "text": piece})
-                yield _sse({"type": "done"})
-            except Exception as e:
-                log("scratchpad.error", f"Scratch pad failed: {e}", level="error")
-                yield _sse({"type": "error", "text": f"Couldn't write to the scratch pad: {e}"})
-        log("scratchpad", "Scratch pad: " + instruction[:80])
-        return StreamingResponse(gen(), media_type="text/event-stream")
+    @app.patch("/api/comments/{rid}/entries/{eid}")
+    async def edit_comment_entry(rid: str, eid: str, body: dict):
+        c = store.comment(rid)
+        e = next((e for e in (c or {}).get("thread", []) if e["id"] == eid), None)
+        if not e or e["role"] != "user":
+            raise HTTPException(404, "Only your own words in a comment can be edited.")
+        text = str(body.get("text") or "").strip()[:4000]
+        if not text:
+            raise HTTPException(400, "A comment can't be empty: delete it instead.")
+        store.append("comment.edited", {"comment_id": rid, "entry_id": eid, "text": text})
+        return store.comment(rid)
+
+    @app.delete("/api/comments/{rid}")
+    async def delete_comment(rid: str):
+        if store.comment(rid):
+            store.append("comment.deleted", {"id": rid})
+        return {"ok": True}
 
     # ---------- whether each source can be used right now ----------
 
@@ -1210,7 +1251,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right"}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words()}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1244,8 +1285,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             settings.save(question_font=body.question_font)
         if body.eli_font is not None:
             if body.eli_font not in ELI_FONTS:
-                raise HTTPException(400, "The ELI font is one of: " + ", ".join(ELI_FONTS) + ".")
+                raise HTTPException(400, "The comments' font is one of: " + ", ".join(ELI_FONTS) + ".")
             settings.save(eli_font=body.eli_font)
+        if body.comment_words is not None:
+            if not 20 <= body.comment_words <= 199:
+                raise HTTPException(400, "An answer to a comment can be 20 to 199 words long.")
+            settings.save(comment_words=body.comment_words)
         if body.transcript_width is not None:
             if body.transcript_width not in ("narrow", "wide"):
                 raise HTTPException(400, "The transcript width is narrow or wide.")

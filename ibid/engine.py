@@ -761,30 +761,43 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
     yield {"type": "done", "answer": answer, "run": rec}
 
 
-ELI15 = ("Explain the passage you are given to a curious, bright 15-year-old. Plain words; define any term you have "
-         "to keep; one concrete example from everyday life; short paragraphs; about 120 to 220 words. Stay faithful "
-         "to what the passage means, including what it doesn't claim. No preamble: start with the explanation. "
-         "Markdown shows: bold a key term where you define it, and use a short list only for steps or parts.")
-
-# How each ELI age changes the reader the explanation is written for.
-ELI_READERS = {
-    5: "a curious 5-year-old: the simplest words, very short sentences, one picture from a child's everyday life, about 60 to 120 words",
-    10: "a bright 10-year-old: simple words, short sentences, one everyday example, about 100 to 180 words",
-    15: "a curious, bright 15-year-old",
-    20: "an intelligent 20-year-old undergraduate outside this field: name the field's terms and define them, "
-        "say where the idea sits in the wider debate, about 150 to 260 words",
-}
+COMMENT = ("You answer a researcher's comment in the margin of an answer they are reading: a question about one "
+           "passage of it. Write complete sentences, at most {words} words, and stop when the point is made. Start with "
+           "the substance: never describe what the author, the answer or the passage is doing (no \"The author "
+           "explains…\", no \"This passage…\"). Give what makes it click: a concrete example, a contrast with a nearby "
+           "idea, how it relates to something else in the conversation, or a plain simplification. One idea made well "
+           "beats several. Plain prose: no headings, no lists, no preamble or closing remark; bold only a key term. Stay "
+           "faithful to the passage, including what it doesn't claim. When the thread goes on, answer the latest "
+           "question in its light.")
 
 
-def eli_prompt(age: int, skill: str = "") -> str:
-    """The instructions for an ELI at `age` (5, 10, 15 or 20). The researcher's own ELI skill, if any, is kept and
-    told the age."""
-    age = age if age in ELI_READERS else 15
-    if skill.strip():
-        return skill.strip() + f"\n\nWrite this explanation for a {age}-year-old reader."
-    if age == 15:
-        return ELI15
-    return ELI15.replace("a curious, bright 15-year-old", ELI_READERS[age]).replace("; about 120 to 220 words", "")
+def fit_words(text: str, words: int) -> str:
+    """At most `words` words, ending on a whole sentence (an answer that ran long is cut at the last full stop)."""
+    parts = text.split()
+    if len(parts) <= words:
+        return text.strip()
+    cut = " ".join(parts[:words])
+    if cut.endswith((".", "?", "!")):
+        return cut
+    end = max(cut.rfind(". "), cut.rfind("? "), cut.rfind("! "))
+    return cut[:end + 1] if end > len(cut) // 3 else cut.rstrip(",;:") + "."
+
+
+async def comment_stream(settings, quote: str, answer: str, question: str, thread: list[dict], words: int) -> AsyncIterator[str]:
+    """Ibid.'s answer to the latest question of a margin comment, piece by piece."""
+    ask = thread[-1]["text"] if thread else ""
+    if _fake():
+        for w in f"(Test engine) {quote[:80]} is like a map, not the territory: {ask[:60]}.".split(" "):
+            yield w + " "
+            await asyncio.sleep(0.02)
+        return
+    earlier = "\n".join(f"{'RESEARCHER' if e['role'] == 'user' else 'IBID.'}: {e['text']}" for e in thread[:-1])
+    prompt = (f"THE PASSAGE:\n{quote[:3000]}\n\nTHE ANSWER IT IS PART OF:\n{answer[:8000]}"
+              + (f"\n\nTHE QUESTION THAT ANSWER WAS FOR:\n{question[:2000]}" if question else "")
+              + (f"\n\nTHE THREAD SO FAR:\n{earlier[-6000:]}" if earlier else "")
+              + f"\n\nTHE RESEARCHER'S COMMENT:\n{ask[:2000]}")
+    async for piece in stream_text(settings, COMMENT.format(words=words), prompt):
+        yield piece
 
 
 async def stream_text(settings, system: str, prompt: str) -> AsyncIterator[str]:
@@ -833,35 +846,3 @@ def _explain_problem(p: str) -> str:
     return p or "Claude sent nothing back."
 
 
-async def explain_stream(settings, passage: str, around: str = "", skill: str = "", age: int = 15) -> AsyncIterator[str]:
-    """ELI: an explanation of a passage for a reader of `age`, yielded piece by piece as it is written. `skill`
-    overrides the built-in instructions (the researcher's own skill called ELI15 or ELI5, if there is one)."""
-    if _fake():
-        for w in (f"(Test engine, ELI{age}) Put simply: " + passage[:200]).split(" "):
-            yield w + " "
-            await asyncio.sleep(0.02)
-        return
-    prompt = (f"PASSAGE:\n{passage}" + (f"\n\nWHERE IT COMES FROM (for context only):\n{around[:4000]}" if around else ""))
-    async for piece in stream_text(settings, eli_prompt(age, skill), prompt):
-        yield piece
-
-
-SCRATCHPAD = ("You keep the researcher's scratch pad for one conversation. They give you an instruction, the "
-              "conversation so far and what the pad already holds. Write ONLY the text to add to the end of the pad: "
-              "plain Markdown (lists with '- ', short headings with '## ' if useful), no preamble, no closing remark, "
-              "nothing about what you are doing. Don't repeat what the pad already has. Keep the researcher's citations "
-              "as they appear in the conversation, e.g. (Goffman 1959, p. 22).")
-
-
-async def scratchpad_stream(settings, instruction: str, transcript: list[dict], pad: str = "") -> AsyncIterator[str]:
-    """What to append to a conversation's scratch pad, following the researcher's /scratchpad instruction."""
-    if _fake():
-        for w in f"- (Test engine) {instruction[:80]}\n- second item\n".split(" "):
-            yield w + " "
-            await asyncio.sleep(0.02)
-        return
-    convo = "\n\n".join(f"{'RESEARCHER' if t.get('role') == 'user' else 'IBID.'}: {t.get('content', '')}" for t in transcript)
-    prompt = (f"INSTRUCTION:\n{instruction}\n\nTHE CONVERSATION:\n{convo[-30000:] or '(nothing yet)'}"
-              f"\n\nTHE PAD NOW:\n{pad[-8000:] or '(empty)'}")
-    async for piece in stream_text(settings, SCRATCHPAD, prompt):
-        yield piece

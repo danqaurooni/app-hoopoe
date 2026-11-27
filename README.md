@@ -72,16 +72,12 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 - Depth, length and language are the conversation's defaults. Saying "go deeper", "briefly" or "elaborate" in a question changes that one answer.
 - `/voice deleuze` at the start of a question switches the voice (`/voice neutral` switches back).
-- `/scratchpad list what I still need to read` writes into the scratch pad instead of the conversation.
 - A citation opens its source at the page, with a button to open it in Zotero. **Sources (n)** under an answer lists what it drew on.
-- Select text in an answer for **Copy · Quote · ELI15**. From the keyboard: Tab into the pop-up, ← → to choose, ↑ ↓ on ELI to change the age (5, 10, 15, 20), Return.
+- Select text for **Copy · Quote**, and in an answer **Comment** (or ⌥⌘M). From the keyboard: Tab into the pop-up, ← → to choose, Return.
 
-**Right sidebar** (⌥⌘I), four tabs:
+**Comments**, as in Google Docs: select words in an answer and choose **Comment**; the passage stays highlighted and a card opens in the margin beside it for your question. Ibid. answers in complete sentences, briefly (at most the length set in Settings → Appearance → Answers to comments): an example, a contrast, a relationship or a simplification, never a description of what the author is doing. Reply in the card to go on; ✓ resolves a comment (its highlight goes; View → Show Resolved Comments brings it back to reopen); right-click a card to edit your question, copy the thread or delete it. Click a highlight to bring its card to the front; ⌥⌘] ⌥⌘[ go to the next and previous comment; ⌥⌘I (or the bubble in the header, with the count) shows or hides the margin. Comments are kept with the conversation and follow you to your other Mac.
 
-- **ELI**: the selected passage explained; the 5 · 10 · 15 · 20 switch explains it again for another age.
-- **Scratch Pad**: notes for this conversation, kept on this Mac as you type.
-- **Attachments**: files and notes attached to this conversation.
-- **Memory**: notes Ibid. keeps from answers for later ones (findings with sources, syntheses, your interpretations, open questions). Interpretations and open questions are used only once you approve them; "remember that …" saves one directly. Approve, pin, edit or delete each. A context has its own memory, shared by the conversations that use it.
+**Attachments**: a paperclip tab on the right edge, with how many there are (none: no tab). Point at it and the list slides out over the conversation; move away and it goes.
 
 **Bottom bar**: sync, index and Claude status on the left (click for the activity log); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Ibid. reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
 
@@ -98,13 +94,14 @@ The keys Ibid. starts with. Change any of them in Settings → Hotkeys.
 | ⌘1 … ⌘9 | Open a conversation (hold ⌘ to see the numbers) |
 | ⌃Tab, ⌃⇧Tab | Next, previous Ibid. window (main window, Settings, Feedback, a citation preview) |
 | ⌘[ · ⌘] | Back · Forward |
-| ⌃⌘ + arrows | ← → between the left sidebar, the question box and the right sidebar; from the question box ↑ to the conversation, ↓ to the options under it |
+| ⌃⌘ + arrows | ← to the sidebar, → to the question box; from the question box ↑ to the conversation, ↓ to the options under it |
 | ⌥⌘1 … ⌥⌘4 | Conversations · Contexts · Voices · Skills |
-| ⌃⌘S · ⌥⌘I | Show or hide the left · right sidebar |
+| ⌃⌘S · ⌥⌘I | Show or hide the sidebar · the comments |
+| ⌥⌘M · ⌥⌘] · ⌥⌘[ | Comment on the selection · next comment · previous comment |
 | ⌘B · ⌘I · ⌘E · ⇧⌘X · ⌘K | In the question box: Markdown bold · italic · code · strikethrough · link (again to take it off) |
 | ⇧⌘A | Attach a file (dictate with your Mac's dictation key, or the microphone under the box) |
 | ⌘⌫ | Move this conversation to the trash (Undo in the note that follows) |
-| Esc | One step back toward the conversation (not while a question is half written; in the scratch pad: back to the question box) |
+| Esc | One step back toward the conversation (not while a question is half written; a comment being written is dropped first) |
 
 In a palette: ↑↓ move, ↵ acts, Space or a click checks, ⇧↑↓ or ⌘-click select several, ⌘K shows what can be done, Esc clears the selection or closes. In the sources palette, filters narrow the search: `/author: guattari`, `/year: 1980` or `/year: 1975-1985`, `/title: plateaus`, `/context: ATP`, `/type: book`.
 

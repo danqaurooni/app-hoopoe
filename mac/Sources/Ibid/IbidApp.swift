@@ -80,9 +80,18 @@ struct IbidCommands: Commands {
         FormatCommands(model: model)
         SidebarCommands()
         CommandGroup(after: .sidebar) {
-            Button(model.showInspector ? "Hide Right Sidebar" : "Show Right Sidebar") { model.showInspector.toggle() }
+            // Comments in the margin of the answers (as in Google Docs).
+            Button(model.commentsShown ? "Hide Comments" : "Show Comments") { model.commentsShown.toggle() }
                 .disabled(model.screen != .chat)
-                .keyboardShortcut(model.hotkeys.shortcut("rightSidebar"))   // ⌥⌘I: the Mac's inspector shortcut
+                .keyboardShortcut(model.hotkeys.shortcut("rightSidebar"))
+            Button(model.showResolved ? "Hide Resolved Comments" : "Show Resolved Comments") { model.showResolved.toggle(); model.commentsShown = true }
+                .disabled(model.screen != .chat)
+            Button("Comment on the Selection") { model.commentOnSelection(in: NSApp.keyWindow) }
+                .keyboardShortcut(model.hotkeys.shortcut("comment")).disabled(model.screen != .chat)
+            Button("Next Comment") { model.stepComment(1) }
+                .keyboardShortcut(model.hotkeys.shortcut("nextComment")).disabled(model.comments.isEmpty)
+            Button("Previous Comment") { model.stepComment(-1) }
+                .keyboardShortcut(model.hotkeys.shortcut("previousComment")).disabled(model.comments.isEmpty)
         }
         CommandMenu("Go") {
             Button("Back") { model.goBack() }.keyboardShortcut(model.hotkeys.shortcut("back")).disabled(!model.canGoBack)
@@ -108,7 +117,7 @@ struct IbidCommands: Commands {
                 .keyboardShortcut(model.hotkeys.shortcut("focusDown"))
             Button("Go Left: the Sidebar, or the Question Box") { _ = model.moveFocus("left", window: NSApp.keyWindow) }
                 .keyboardShortcut(model.hotkeys.shortcut("focusLeft"))
-            Button("Go Right: the Right Sidebar, or the Question Box") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
+            Button("Go Right: the Question Box") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
                 .keyboardShortcut(model.hotkeys.shortcut("focusRight"))
             Divider()
             Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut(model.hotkeys.shortcut("addSources"))
@@ -209,10 +218,12 @@ struct RootView: View {
                     if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
                     // View all's filter: Esc clears what's typed first.
                     if model.screen == .allConversations, let tv = fr as? NSTextView, tv.isFieldEditor, !tv.string.isEmpty { return e }
+                    // A comment being written is dropped; the comment in front steps back.
+                    if model.commentDraft != nil { model.commentDraft = nil; return nil }
+                    if model.focusedComment != nil, !model.composerFocused { model.focusedComment = nil; return nil }
                     // Typing: Esc never leaves the conversation. In the question box with a question half written it
-                    // does nothing; in the scratch pad it goes back to the question box.
+                    // does nothing.
                     if let tv = fr as? NSTextView, tv.isEditable {
-                        if model.inspectorFocused { model.focusAsk += 1; return nil }
                         if model.composerFocused, !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return nil }
                     }
                     if model.escape() { return nil }
@@ -250,65 +261,25 @@ struct RootView: View {
         }
         .onChange(of: model.focusAsk) { model.tintCaret() }
         .onChange(of: model.accent) { model.tintCaret() }
-        .onChange(of: model.showInspector) { _, v in UserDefaults.standard.set(v, forKey: "showInspector") }
         .onChange(of: model.view) { _, _ in model.saveView() }
     }
 }
 
-/// The middle and the right sidebar under one opaque header.
+/// The middle under one opaque header; on a conversation, its attachments as a tab on the right edge.
 struct MainView: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("scopeWidth") private var sideWidth = 300.0   // (the key is from when this pane was called Scope)
-    @Local private var dragStart: Double? = nil
-    @Local private var total: CGFloat = 0          // the middle and the right sidebar together
     static let middleMin: CGFloat = 440            // the conversation never gets narrower than this
-    static let sideMin: CGFloat = 240, sideMax: CGFloat = 480
-
-    /// The right sidebar's width: as set, but never so wide that the middle drops under its minimum.
-    private var sideShown: CGFloat {
-        guard total > 0 else { return sideWidth }
-        return max(Self.sideMin, min(sideWidth, total - Self.middleMin - 1))
-    }
 
     var body: some View {
         VStack(spacing: 0) {
             PaneHeader()
             Divider()
-            HStack(spacing: 0) {
-                content
-                    .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Surface.middle)
-                if model.inspectorVisible {
-                    Divider()
-                        .overlay {
-                            // Drag the divider to resize the right sidebar.
-                            Color.clear.frame(width: 8).contentShape(Rectangle())
-                                .pointerStyle(.columnResize)
-                                .gesture(DragGesture()
-                                    .onChanged { g in
-                                        let start = dragStart ?? sideShown
-                                        dragStart = start
-                                        let room = total > 0 ? total - Self.middleMin - 1 : Self.sideMax
-                                        sideWidth = min(Self.sideMax, room, max(Self.sideMin, start - g.translation.width))
-                                    }
-                                    .onEnded { _ in dragStart = nil })
-                        }
-                    Inspector()
-                        .frame(width: sideShown)
-                        .transition(.move(edge: .trailing))
-                }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { total = $0 }
+            content
+                .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
+                .background(Surface.middle)
+                .overlay(alignment: .topTrailing) { if model.screen == .chat { AttachmentsTab() } }
         }
         .ignoresSafeArea(.container, edges: .top)
-        .animation(.snappy(duration: 0.2), value: model.inspectorVisible)
-        // Opening the right sidebar in a window too narrow for it and the conversation: the window widens, as a
-        // Mac app's inspector does, rather than squeezing the conversation.
-        .onChange(of: model.showInspector) { _, shown in
-            guard shown, total > 0 else { return }
-            let need = Self.middleMin + 1 + max(Self.sideMin, min(sideWidth, Self.sideMax)) - total
-            if need > 0 { model.widenWindow(by: need) }
-        }
     }
 
     @ViewBuilder private var content: some View {
@@ -353,8 +324,7 @@ struct WindowControls: View {
     }
 }
 
-/// One opaque header across the middle and the right sidebar, level with the traffic lights: the title, and the
-/// right sidebar's toggle.
+/// One opaque header across the middle, level with the traffic lights: the title, and the comments' toggle.
 struct PaneHeader: View {
     @Environment(AppModel.self) private var model
 
@@ -366,12 +336,17 @@ struct PaneHeader: View {
             }
             Text(model.screenTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
-            if model.screen == .chat {   // the right sidebar belongs to conversations; other pages don't offer it
-                Button { model.showInspector.toggle() } label: {
-                    ToggleTile(on: model.showInspector) { Image(systemName: "sidebar.right") }
+            if model.screen == .chat, !model.comments.isEmpty {   // the comments' margin: shown or hidden, with how many are open
+                Button { model.commentsShown.toggle() } label: {
+                    ToggleTile(on: model.commentsShown) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "text.bubble")
+                            if model.openCommentCount > 0 { Text("\(model.openCommentCount)").font(.caption.monospacedDigit()) }
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
-                .help(model.hotkeys.hint(model.showInspector ? "Hide the right sidebar" : "Show the right sidebar", "rightSidebar"))
+                .help(model.hotkeys.hint(model.commentsShown ? "Hide comments" : "Show comments", "rightSidebar"))
             }
         }
         .font(.system(size: 13))

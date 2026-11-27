@@ -81,7 +81,10 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "newContext", group: "File", title: "New Context…", initial: .cmd("n", option: true)),
         .init(id: "openConversation", group: "File", title: "Open Conversation…", initial: .cmd("o")),
         .init(id: "find", group: "Edit", title: "Find in Conversations…", initial: .cmd("f")),
-        .init(id: "rightSidebar", group: "View", title: "Show or Hide the Right Sidebar", initial: .cmd("i", option: true)),
+        .init(id: "rightSidebar", group: "View", title: "Show or Hide Comments", initial: .cmd("i", option: true)),   // id kept: saved hotkeys
+        .init(id: "comment", group: "View", title: "Comment on the Selection", initial: .cmd("m", option: true)),   // as in Google Docs
+        .init(id: "nextComment", group: "View", title: "Next Comment", initial: .cmd("]", option: true)),
+        .init(id: "previousComment", group: "View", title: "Previous Comment", initial: .cmd("[", option: true)),
         .init(id: "back", group: "Go", title: "Back", initial: .cmd("[")),
         .init(id: "forward", group: "Go", title: "Forward", initial: .cmd("]")),
         .init(id: "goConversations", group: "Go", title: "Conversations", initial: .cmd("1", option: true)),

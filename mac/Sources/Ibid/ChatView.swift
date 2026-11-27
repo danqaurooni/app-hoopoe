@@ -22,11 +22,17 @@ struct ChatView: View {
                     }
                     .padding(.horizontal, 28)
                     .padding(.vertical, 20)
-                    .frame(maxWidth: model.transcriptWidth + 56)
+                    .frame(maxWidth: model.transcriptWidth + 56 + (model.commentsShown && model.conversationHasMargin ? MessageRow.marginWidth + 18 : 0))
                     .frame(maxWidth: .infinity)
                 }
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
                 .onChange(of: model.busy) { proxy.scrollTo("bottom", anchor: .bottom) }
+                // ⌥⌘] ⌥⌘[: the answer with the comment now in front comes into view.
+                .onChange(of: model.scrollToComment) {
+                    if let id = model.focusedComment, let c = model.comments.first(where: { $0.id == id }) {
+                        withAnimation(.snappy) { proxy.scrollTo(c.message_id, anchor: .center) }
+                    }
+                }
             }
             Composer()
                 .padding(.horizontal, 20)
@@ -107,17 +113,33 @@ struct MessageRow: View {
                 if let v = message.run?.voice, !v.isEmpty {
                     Label(model.voiceName(v), systemImage: "person.wave.2").font(.caption).foregroundStyle(.secondary)
                 }
-                // AppKit-drawn, so the pointer turns into a hand over citations and note links.
+                // AppKit-drawn, so the pointer turns into a hand over citations and note links. Its comments sit in a
+                // margin beside it, each card level with its passage.
                 let af = ConversationFont.resolve(model.answerFont, size: model.respSize)
-                LinkText(text: Self.render(message.content), size: af.size, design: af.design,
-                         linkColor: model.citeColor ?? model.accent, index: index, family: af.family) { url in
+                let text = LinkText(text: Self.render(message.content), size: af.size, design: af.design,
+                                    linkColor: model.citeColor ?? model.accent, index: index, family: af.family,
+                                    messageID: message.id, highlights: model.highlights(on: message.id),
+                                    onHighlight: { model.focusedComment = $0 }) { url in
                     if !handle(url) { NSWorkspace.shared.open(url) }
+                }
+                let cards = model.comments(on: message.id)
+                let draft = model.commentDraft.flatMap { $0.messageID == message.id ? $0 : nil }
+                if model.commentsShown && (!cards.isEmpty || draft != nil) {
+                    MarginLayout(index: index, margin: Self.marginWidth) {
+                        text
+                        ForEach(cards) { c in CommentCard(comment: c).layoutValue(key: MarginLayout.Anchor.self, value: NSRange(location: c.start, length: c.length)) }
+                        if let draft { CommentDraftCard(draft: draft).layoutValue(key: MarginLayout.Anchor.self, value: NSRange(location: draft.start, length: draft.length)) }
+                    }
+                } else {
+                    text
                 }
                 if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
             }
-            .padding(.trailing, 40)
+            .padding(.trailing, model.commentsShown && model.conversationHasMargin ? 0 : 40)
         }
     }
+
+    static let marginWidth: CGFloat = 250
 
     /// Ibid.'s own links (citations, notes); false for any other, which the system opens.
     private func handle(_ url: URL) -> Bool {
@@ -539,7 +561,7 @@ struct VoiceMenu: View {
     }
 }
 
-/// Skills and referenced conversations, above the question: × removes one. Attached files are in the right sidebar.
+/// Skills and referenced conversations, above the question: × removes one. Attached files are under the paperclip tab on the right edge.
 struct AttachedChips: View {
     @Environment(AppModel.self) private var model
 
