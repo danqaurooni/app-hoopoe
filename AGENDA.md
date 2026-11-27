@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.13, 2026-11-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.20.14, 2026-11-26.)
 
 ## To do
 
@@ -54,6 +54,7 @@ What's still open, newest state on top of each section. Updated with every chang
 41. Snapshot files (0.20.11): no labeled button repeated per row; each file has a small Show in Finder icon (as Safari's Downloads list). The file an export is writing says "being exported · N GB so far" (it said "unfinished" in red); a .partial left by a stopped export says "stopped before the end". Not seen on a Mac.
 42. Settings → Index, top and Log (0.20.12): the card on top holds only the version line (its arrow folds the detail cards, remembered on this Mac), the cards (Items and Passages added), then Update index / Pause / Cancel, Repeat (its rule as the label) and the retry box, with one line on the running task linking to Log. History and the running task's box became one tab, **Log**: the running task open at the top with its live log, then every past task as a row (what, when, how long, how it ended) that opens to its steps and log. "Every item's status" removed (button and /api/index/status). Not seen on a Mac.
 43. Settings → Index sections (0.20.13): no tabs (inside a settings pane macOS uses grouped rows, not tab views). Sources, Model, Snapshots, Log are rows under the index card, each with a one-line summary ("Zotero, Obsidian, 1 site"; "bge-m3 · reranking"; "2 files"; "last: …"), that unfold in place; several can be open; which are open is remembered on this Mac. Drag a heading, or ⌥↑ ⌥↓ on it, to reorder (synced); ↑↓ between headings, ← → fold. Save changes shows only when something is unsaved. Not seen on a Mac.
+44. Repeat's icon is a calendar (0.20.14); it was a circular arrow almost the same as Update index's.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
