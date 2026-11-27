@@ -45,6 +45,9 @@ const P = {
   chevronDown: '<path d="M6 9l6 6 6-6"/>',
   chevronRight: '<path d="M9 6l6 6-6 6"/>',
   archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-10M10 12.5h4"/>',
+  lay4: '<rect x="3" y="7" width="3.5" height="10" rx="1"/><rect x="8" y="7" width="3.5" height="10" rx="1"/><rect x="13" y="7" width="3.5" height="10" rx="1"/><rect x="18" y="7" width="3" height="10" rx="1"/>',
+  lay2: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  lay1: '<rect x="4" y="3.5" width="16" height="3.5" rx="1"/><rect x="4" y="8.5" width="16" height="3.5" rx="1"/><rect x="4" y="13.5" width="16" height="3.5" rx="1"/><rect x="4" y="18.5" width="16" height="2.5" rx="1"/>',
   repeat: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M9 14.5h2M13 14.5h2M9 17h2"/>',   // a calendar: Repeat is a schedule (Update index has the circular arrow)
 };
 function icon(name, size = 16) {
@@ -198,7 +201,7 @@ function registerCommands() {
   cmd("sources.open", "Sources: search, add, remove, open", "books", "⌘R", () => openPalette(sourcesProvider()),
     {when: () => S.pickFor === "sheet" || (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
   cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
-  cmd("index.update", "Update index (OCR, references, notes)", "refresh", "", () => startUpdate());
+  cmd("index.update", "Update Index (OCR, references, notes)", "refresh", "", () => startUpdate());
   cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
 }
@@ -607,7 +610,7 @@ async function openCtxView(wid) {
   let mems = []; try { mems = await api(`/api/workspaces/${wid}/memory`, {quiet: true}); } catch (e) {}
   $("cxBody").dataset.wid = wid;
   $("cxBody").innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px">
-      <button class="btn" data-cmd="sources.open">${icon("books", 14)}Edit sources<kbd data-key="sources.open"></kbd></button></div>
+      <button class="btn" data-cmd="sources.open">${icon("books", 14)}Edit Sources<kbd data-key="sources.open"></kbd></button></div>
     <h2>Zotero tags</h2><div class="chips">${(d && d.rule.tags || []).map(t => `<span class="chip">${icon("tag", 13)}${esc(t)}</span>`).join("") || `<span class="muted">None: its sources were picked one by one.</span>`}</div>
     <h2>Sources (${d ? d.items.length : 0})</h2><div class="cxlist">${d ? d.items.map(it => srcRow(it, wid, true)).join("") : ""}</div>
     <h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">None yet.</p>`}
@@ -916,7 +919,7 @@ async function loadIndexSettings() {
   S.idxOrig = {}; idxDirty();
   try {
     const d = await api("/api/index/settings");
-    try { S.tabOrder = (await api("/api/prefs", {quiet: true})).index_tabs || S.tabOrder; } catch (e) { /* the default order */ }
+    try { const pr = await api("/api/prefs", {quiet: true}); S.tabOrder = pr.index_tabs || S.tabOrder; S.cardLayout = pr.index_cards || S.cardLayout; } catch (e) { /* the defaults */ }
     const by = Object.fromEntries((d.settings || []).map(x => [x.key, x]));
     const val = k => (by[k] || {}).value ?? "";
     const rb = k => (by[k] || {}).needs_rebuild ? ' <span class="muted">(rebuild)</span>' : "";
@@ -960,7 +963,7 @@ async function loadIndexSettings() {
       S.cardNames.map(n => `<section class="ipanel" data-g="${n}" role="tabpanel" hidden>
           <div class="iphead">${icon(CARD_ICON[n], 16)}<b>${esc(n)}</b><button class="btn ib" aria-label="Close" title="Close (Esc)" onclick="openCard(null)">${icon("x", 13)}</button></div>
           <div class="ipbody">${TABS[n]}</div></section>`).join("")
-      + `<div id="idxSaveRow" hidden style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
+      + `<div id="idxSaveRow" hidden style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save Changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
     S.idxVals = {web: val("WEB_DOMAINS"), embed: val("EMBED_MODEL"), rerank: val("RERANK") === "yes" ? val("RERANK_MODEL") : "", ocr: val("OCR_ENABLED") === "yes" ? val("OCR_LANGS") : ""};
     renderCards();
     if (!d.available) return;
@@ -1142,7 +1145,7 @@ function renderSnapInfo(s) {
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update index gives it one.</div>`);
+    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update Index gives it one.</div>`);
   renderCards();
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
@@ -1290,6 +1293,44 @@ async function loadRunLog(d) {
 }
 function showIdxTab(n) { openCard(n); }
 const CARD_ICON = {Sources: "books", Model: "sparkle", Snapshots: "archive", Log: "history"};
+/* Card layout: four across, two by two, or one under another (never three and one), with column widths you drag
+   (the handles between columns); both kept on both Macs. */
+function cardLayout() { const l = S.cardLayout || {}; const cols = [1, 2, 4].includes(l.cols) ? l.cols : 4; return {cols, w: (l.w && l.w[cols]) || Array(cols).fill(1)}; }
+function applyCardLayout() {
+  const box = $("icards"); if (!box) return;
+  const {cols, w} = cardLayout();
+  box.style.gridTemplateColumns = w.map(x => `minmax(0, ${x}fr)`).join(" ");
+  document.querySelectorAll(".iclayout button").forEach(b => b.setAttribute("aria-checked", String(+b.dataset.cols === cols)));
+}
+function placeGrips() {
+  const box = $("icards"); if (!box) return;
+  const {cols} = cardLayout(), cards = [...box.querySelectorAll(".icard")].slice(0, cols);
+  box.querySelectorAll(".icgrip").forEach((g, k) => {
+    g.hidden = k >= cols - 1 || !cards[k + 1];
+    if (!g.hidden) g.style.left = (cards[k].offsetLeft + cards[k].offsetWidth + (cards[k + 1].offsetLeft - cards[k].offsetLeft - cards[k].offsetWidth) / 2 - 4) + "px";
+  });
+}
+function saveCardLayout() { api("/api/prefs", {method: "POST", body: JSON.stringify({index_cards: S.cardLayout}), quiet: true}).catch(e => errN(e.message)); }
+document.addEventListener("pointerdown", e => {
+  const g = e.target.closest && e.target.closest(".icgrip"); if (!g) return;
+  e.preventDefault(); g.setPointerCapture(e.pointerId);
+  const box = $("icards"), k = +g.dataset.k, {cols, w} = cardLayout(), total = w.reduce((a, b) => a + b, 0);
+  const x0 = e.clientX, width = box.clientWidth, a0 = w[k], b0 = w[k + 1], min = total * 120 / width;   // no card under 120 px
+  const move = ev => {
+    const d = (ev.clientX - x0) / width * total, a = Math.max(min, Math.min(a0 + b0 - min, a0 + d));
+    const nw = [...w]; nw[k] = a; nw[k + 1] = a0 + b0 - a;
+    S.cardLayout = {cols, w: {...((S.cardLayout || {}).w || {}), [cols]: nw.map(x => Math.round(x * 100) / 100)}};
+    applyCardLayout(); placeGrips();
+  };
+  const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); saveCardLayout(); };
+  g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest(".iclayout button"); if (!b) return;
+  S.cardLayout = {...(S.cardLayout || {}), cols: +b.dataset.cols};
+  applyCardLayout(); placeGrips(); saveCardLayout();
+});
+addEventListener("resize", () => placeGrips());
 /* Open a card's settings in the panel under the cards (a second click, ×, or Esc closes it). */
 function openCard(n) {
   S.openCard = n;
@@ -1305,21 +1346,30 @@ function renderCards() {
   const gb = b => b == null ? "" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   const day = t => t ? new Date(t * 1000).toLocaleDateString([], {month: "short", day: "numeric"}) : "";
   const sites = (v.web || "").split(";").filter(x => x.trim()).length;
-  const last = (S.lastHistory || []).find(h => h.kind === "update");
+  // Every line is "What: value", the same way on every card, so a figure never stands without its name. A line whose
+  // value is unknown says so (–); one about something that never happened (no import yet) is left out.
+  const L = (k, v) => `<span class="ick">${k}</span> ${v}`;
+  const n0 = x => x == null ? "–" : num(x);
+  const lastRun = (S.lastHistory || [])[0];
   const lines = {
-    Sources: [i.items != null ? `${num(i.items)} references` : "", i.notes ? `${num(i.notes.notes)} notes` : "no notes",
-              i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "web pages: next update" : "no web pages"],
-    Model: [v.embed || i.embedding_model || "", v.rerank ? `reranking: ${v.rerank.split("/").pop()}` : "no reranking", v.ocr ? `OCR: ${v.ocr}` : "no OCR"],
-    Snapshots: [s.size ? gb(s.size) : "", s.last_import ? `imported ${day(s.last_import)}` : "", s.last_export ? `exported ${day(s.last_export)}` : ""],
-    Log: j ? [`${esc(j.title)}${p.pct != null ? ` · ${Math.floor(p.pct)}%` : ""}`, p.eta != null ? `about ${fmtDur(p.eta)} left` : "running"]
-           : last ? [`last update ${fmtFull(last.started)}`, {ok: "done", warnings: "done, with warnings"}[last.result] || last.result] : ["no update yet"],
+    Sources: [L("References", n0(i.items)), L("Notes", i.notes ? num(i.notes.notes) : "none"),
+              L("Web pages", i.web && i.web.pages ? num(i.web.pages) : sites ? "at the next update" : "none")],
+    Model: [L("Embedding", esc(v.embed || i.embedding_model || "–")), L("Reranking", v.rerank ? esc(v.rerank.split("/").pop()) : "off"),
+            L("OCR", v.ocr ? esc(v.ocr) : "off")],
+    Snapshots: [L("Size", s.size ? gb(s.size) : "–"), s.last_import ? L("Imported", day(s.last_import)) : "", s.last_export ? L("Exported", day(s.last_export)) : ""],
+    // The date of the last task; its result only when it didn't simply finish. While a task runs: its progress.
+    Log: j ? [esc(j.title), `${p.pct != null ? Math.floor(p.pct) + "%" : "running"}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""}`]
+           : lastRun ? [fmtFull(lastRun.started), ...(["ok", "warnings"].includes(lastRun.result) ? [] : [`<span class="err">${esc(lastRun.result)}</span>`])] : ["–"],
   };
+  applyCardLayout();
   const html = S.cardNames.map(n => `<button class="icard ${S.openCard === n ? "on" : ""}" role="tab" aria-selected="${S.openCard === n}" data-g="${n}" draggable="true">
       <span class="ict">${icon(CARD_ICON[n], 14)}${esc(n)}</span>
       ${lines[n].filter(Boolean).map(l => `<span class="icl">${l}</span>`).join("")}
-      ${n === "Log" && j ? `<span class="icbar"><i style="width:${p.pct || 0}%"></i></span>` : ""}</button>`).join("");
-  if (box._h === html) return;
+      ${n === "Log" && j ? `<span class="icbar"><i style="width:${p.pct || 0}%"></i></span>` : ""}</button>`).join("")
+    + `<span class="icgrip" data-k="0" title="Drag to resize the columns"></span><span class="icgrip" data-k="1"></span><span class="icgrip" data-k="2"></span>`;
+  if (box._h === html) { placeGrips(); return; }
   setHTML(box, html);
+  placeGrips();
   box.querySelectorAll(".icard").forEach(c => {
     c.onclick = () => openCard(S.openCard === c.dataset.g ? null : c.dataset.g);
     c.ondragstart = e => { e.dataTransfer.setData("text/plain", c.dataset.g); c.classList.add("dragging"); };
@@ -1373,9 +1423,9 @@ function renderStopped(u) {
   const when = u.at ? new Date(u.at * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
   setHTML(box, `<div class="stopbox"><div><b>Index update ${esc(how)}</b>${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${when ? ` · ${esc(when)}` : ""}
       <div class="muted">${esc((u.text || "").replace(/corpus-query/g, "ibid"))}</div>
-      <div class="note">Continue picks up where it stopped. Start over checks every file again. Either way, the index keeps what's already done.</div></div>
+      <div class="note">Continue picks up where it stopped. Start Over checks every file again. Either way, the index keeps what's already done.</div></div>
     <div class="stopbtns"><button class="btn primary" onclick="continueUpdate()">${icon("play")}Continue</button>
-      <button class="btn" onclick="startOver()">${icon("refresh")}Start over</button>
+      <button class="btn" onclick="startOver()">${icon("refresh")}Start Over</button>
       <button class="btn danger" onclick="cancelJob()">${icon("x")}Cancel</button></div></div>`);
 }
 async function continueUpdate() {
@@ -1563,7 +1613,7 @@ function renderRepeat(r) {
   if (k === "after") line = `${num} <select class="f" id="rpUnit">${["hours", "days", "weeks", "months"].map(u => opt(u, every == 1 ? u.slice(0, -1) : u, r.unit || "days")).join("")}</select> after the last update finished`;
   $("repeatPop").innerHTML = `<div class="rprow"><span style="display:inline-flex">${icon("repeat", 16)}</span><b>Repeat</b>
       <select class="f" id="rpKind">${[["never", "never"], ["daily", "daily"], ["weekly", "weekly"], ["monthly", "monthly"], ["after", "after completion"]].map(([v, l]) => opt(v, l, k)).join("")}</select></div>
-    ${k === "never" ? `<div class="sdesc">Only when you press Update index.</div>` : `<div class="rpbox"><div class="rpline">${line}</div><div class="rpline" id="rpNext"></div></div>
+    ${k === "never" ? `<div class="sdesc">Only when you press Update Index.</div>` : `<div class="rpbox"><div class="rpline">${line}</div><div class="rpline" id="rpNext"></div></div>
       <label class="check" style="margin-top:8px"><input type="checkbox" id="rpLogin" ${r.login ? "checked" : ""}> Also when I log in</label>`}
     <div class="sdesc err" id="rpErr"></div>`;
   const pop = $("repeatPop");

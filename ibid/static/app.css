@@ -310,10 +310,15 @@ details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 /* Settings → Index: the version with its buttons across from it, then four cards; a card opens its panel below. */
 .idxhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.idxhead #snapInfo{flex:1;min-width:220px}
 .idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
-/* Cards as wide as their text: they share a row while it fits, wrap to the next row when not, and a line wraps only
-   when its card can't grow. */
-.icards{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
-.icard{position:relative;flex:1 1 auto;min-width:130px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:96px;text-align:left;font:inherit;color:inherit;cursor:pointer;
+/* Cards in a grid you choose (four across, two by two, one under another) with columns you resize; a line wraps
+   when its card is too narrow, never cut off. */
+.icards{position:relative;display:grid;gap:10px;margin-top:14px}
+.icgrip{position:absolute;top:0;bottom:0;width:8px;cursor:col-resize;border-radius:4px;z-index:1}
+.icgrip:hover{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+.iclayout{display:flex;gap:2px;justify-content:flex-end;margin-top:6px}
+.iclayout button{border:none;background:none;color:var(--muted);padding:3px 5px;border-radius:6px;cursor:pointer;display:inline-flex}
+.iclayout button[aria-checked=true]{color:var(--text);background:color-mix(in srgb,currentColor 10%,transparent)}
+.icard{position:relative;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:96px;text-align:left;font:inherit;color:inherit;cursor:pointer;
   background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 .icard:hover{border-color:color-mix(in srgb,currentColor 30%,transparent)}
 .icard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
@@ -325,3 +330,4 @@ details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .ipanel{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .iphead{display:flex;align-items:center;gap:8px;margin-bottom:10px}.iphead b{flex:1}
 .ipbody{display:grid;gap:10px}
+.icard .ick{color:var(--text)}

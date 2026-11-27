@@ -13,7 +13,7 @@
 <main id="main">
   <section class="view" id="settings">
     <div class="pane on" id="pane-appearance">
-      <h2>General</h2>
+      <h2>Window</h2>
       <div class="prefs">
         <div class="pref"><span>Theme</span>
           <div class="seg" id="themeSeg" role="radiogroup" aria-label="Theme">
@@ -22,24 +22,28 @@
             <button role="radio" data-v="dark" data-tip="Dark"><i data-i="moon"></i></button></div></div>
         <div class="pref"><label for="prefFont">Interface font</label>
           <select id="prefFont"><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospaced</option></select></div>
+        <div class="pref"><label for="prefNotices">Notifications</label>
+          <select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div>
+      </div>
+      <h2>Colors</h2>
+      <div class="sdesc">Accent</div><div class="swatches" id="swatches"></div>
+      <div class="sdesc">Citations</div><div class="swatches" id="citeSwatches"></div>
+      <h2>Conversation</h2>
+      <div class="prefs">
         <div class="pref"><label for="prefQFont">Your questions</label>
           <select id="prefQFont"><option value="sfpro">SF Pro</option><option value="artisan">The Artisan</option><option value="noteworthy">Noteworthy</option><option value="helvetica">Helvetica Neue</option><option value="sfmono">SF Mono</option></select></div>
         <div class="pref"><label for="prefRespFont">Ibid.'s answers</label>
           <select id="prefRespFont"><option value="sfpro">SF Pro</option><option value="sfmono">SF Mono</option><option value="menlo">Menlo</option><option value="monaco">Monaco</option><option value="andale">Andale Mono</option></select></div>
-        <div class="pref"><label for="prefEliFont">ELI</label>
+        <div class="pref"><label for="prefEliFont">ELI pane</label>
           <select id="prefEliFont"><option value="helvetica">Helvetica Neue</option><option value="avenir">Avenir Next</option><option value="rounded">SF Rounded</option><option value="noteworthy">Noteworthy</option><option value="chalkboard">Chalkboard SE</option></select></div>
-        <div class="pref"><label for="prefSize">Transcript text size</label>
+        <div class="pref"><label for="prefSize">Text size</label>
           <select id="prefSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div>
-        <div class="pref"><label for="prefNotices">Notifications</label>
-          <select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div>
-        <div class="pref"><label for="prefWidth">Transcript width</label>
+        <div class="pref"><label for="prefWidth">Width</label>
           <select id="prefWidth"><option value="narrow">Narrow</option><option value="wide">Wide</option></select></div>
       </div>
       <h2>Question box</h2>
       <label class="check"><input type="checkbox" id="prefOptions"> Always show the options under the question box</label>
       <div class="note" style="margin-top:4px">Off: they stay hidden until you ask for them with ⌃⌘↓ in the question box (or point at the space under it).</div>
-      <h2>Accent color</h2><div class="swatches" id="swatches"></div>
-      <h2>Citation color</h2><div class="swatches" id="citeSwatches"></div>
       <h2>App icon</h2>
       <div class="note" style="margin-top:0">The Mac app's icon in the Dock. Pick a color and a font.</div>
       <div class="icons" id="iconColors"></div>
@@ -53,7 +57,7 @@
         <div class="idxhead">
           <div id="snapInfo">…</div>
           <div class="idxacts">
-            <button class="btn primary" id="btnUpdate" data-cmd="index.update"><i data-i="refresh"></i>Update index</button>
+            <button class="btn primary" id="btnUpdate" data-cmd="index.update"><i data-i="refresh"></i>Update Index</button>
             <button class="btn" id="btnPause" onclick="pauseJob()" hidden><i data-i="pause"></i>Pause</button>
             <button class="btn danger" id="btnCancel" onclick="cancelJob()" hidden><i data-i="x"></i>Cancel</button>
             <button class="btn" id="btnRepeat" onclick="toggleRepeat()"><i data-i="repeat"></i><span id="repeatText">Repeat</span></button>
@@ -63,6 +67,10 @@
         <div id="stopped" hidden></div>
         <div id="jobsBox"></div>
         <div class="icards" id="icards" role="tablist"></div>
+        <div class="iclayout" role="radiogroup" aria-label="Card layout">
+          <button role="radio" data-cols="4" title="Four across"><i data-i="lay4"></i></button>
+          <button role="radio" data-cols="2" title="Two by two"><i data-i="lay2"></i></button>
+          <button role="radio" data-cols="1" title="One under another"><i data-i="lay1"></i></button></div>
       </div>
       <div id="slist"></div>
     </div>
@@ -70,8 +78,8 @@
       <div class="card" style="margin-top:14px">
         <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
           <div id="updState" style="flex:1;min-width:220px">…</div>
-          <button class="btn" id="btnUpdCheck" onclick="checkUpdate(true)"><i data-i="refresh"></i>Check now</button>
-          <button class="btn primary" id="btnUpdInstall" onclick="installUpdate()" hidden><i data-i="download"></i>Update now</button>
+          <button class="btn" id="btnUpdCheck" onclick="checkUpdate(true)"><i data-i="refresh"></i>Check Now</button>
+          <button class="btn primary" id="btnUpdInstall" onclick="installUpdate()" hidden><i data-i="download"></i>Update Now</button>
         </div>
         <details id="updNotesBox" hidden style="margin-top:8px"><summary class="lnk">What's new</summary><pre id="updNotes" class="log" style="height:auto;max-height:220px;overflow:auto"></pre></details>
       </div>
@@ -98,11 +106,11 @@
     <div class="pane" id="pane-feedback">
       <p class="muted" style="margin:14px 0 8px">Your problem reports, each with the app's logs. Tick the ones to send, then export them as one document and a zip.</p>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
-        <button class="btn" data-cmd="feedback.new"><i data-i="plus"></i>New report</button>
+        <button class="btn" data-cmd="feedback.new"><i data-i="plus"></i>New Report</button>
         <label class="chk"><input type="checkbox" id="fbAll"> Select all</label>
         <label class="chk"><input type="checkbox" id="fbLogs" checked> Include logs</label>
-        <button class="btn primary" id="fbExport" onclick="exportFeedback()" disabled><i data-i="export"></i>Export selected</button>
-        <button class="btn danger" id="fbDelete" onclick="deleteFeedback()" disabled><i data-i="trash"></i>Delete selected…</button></div>
+        <button class="btn primary" id="fbExport" onclick="exportFeedback()" disabled><i data-i="export"></i>Export Selected</button>
+        <button class="btn danger" id="fbDelete" onclick="deleteFeedback()" disabled><i data-i="trash"></i>Delete Selected…</button></div>
       <div id="fblist"></div>
     </div>
   </section>
@@ -121,12 +129,12 @@
       <label for="vSlug">Command</label><div style="display:flex;align-items:center;gap:6px"><code>/voice</code><input class="f" id="vSlug" style="width:200px"><span class="muted" style="font-size:12px">type it before a question</span></div>
       <label>Authors</label><div class="ac" id="vAuthorsAC"></div>
     </div>
-    <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap"><span class="muted" id="vSaved" style="align-self:center;font-size:12px;min-width:5em">Saved</span><button class="btn" onclick="useVoice()"><i data-i="voice"></i>Talk with this voice</button><span style="flex:1"></span><button class="btn danger" onclick="deleteVoice()"><i data-i="trash"></i>Delete voice…</button></div>
+    <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap"><span class="muted" id="vSaved" style="align-self:center;font-size:12px;min-width:5em">Saved</span><button class="btn" onclick="useVoice()"><i data-i="voice"></i>Talk with This Voice</button><span style="flex:1"></span><button class="btn danger" onclick="deleteVoice()"><i data-i="trash"></i>Delete Voice…</button></div>
     <h2 id="vWorksHead">Works</h2>
     <div class="note" style="margin:-4px 0 8px">Untick a work to leave it out. Add other works with <kbd data-key="sources.open"></kbd>.</div>
     <div class="works" id="vWorks" style="max-width:860px;max-height:none"></div>
     <h2>Profile <span class="muted" style="font-weight:400">(Markdown: concepts, style, moves, periods, speaking rules)</span></h2>
-    <div style="display:flex;gap:8px;margin-bottom:6px;align-items:center"><button class="btn" id="vDraft" onclick="draftVoice()"><i data-i="sparkle"></i>Draft from the texts</button><span class="muted" style="font-size:12px">Reads a spread of the works and writes a first profile to edit. Uses your Claude plan; a few minutes.</span></div>
+    <div style="display:flex;gap:8px;margin-bottom:6px;align-items:center"><button class="btn" id="vDraft" onclick="draftVoice()"><i data-i="sparkle"></i>Draft from the Texts</button><span class="muted" style="font-size:12px">Reads a spread of the works and writes a first profile to edit. Uses your Claude plan; a few minutes.</span></div>
     <textarea class="f" id="vProfile" dir="auto" spellcheck="false"></textarea>
     <h2>Notes <span class="muted" style="font-weight:400">(yours; not given to the voice)</span></h2>
     <textarea class="f" id="vNotes" dir="auto" rows="4"></textarea>
@@ -146,7 +154,7 @@
   <input class="f" id="wtitle" placeholder="Name, e.g. Interaction order" autofocus>
   <div class="muted" style="font-size:12px;margin-top:-4px">The name is yours. Zotero tags and items decide which sources it holds.</div>
   <div class="ac" id="wsTagsAC"></div>
-  <div style="display:flex;align-items:center;gap:8px"><button class="btn" id="wsPick" onclick="pickForSheet()"><i data-i="books"></i>Pick items one by one…</button><kbd data-key="sources.open"></kbd><span class="muted" style="font-size:12px" id="pickedN"></span></div>
+  <div style="display:flex;align-items:center;gap:8px"><button class="btn" id="wsPick" onclick="pickForSheet()"><i data-i="books"></i>Pick Items One by One…</button><kbd data-key="sources.open"></kbd><span class="muted" style="font-size:12px" id="pickedN"></span></div>
   <div id="wprev" class="muted" style="font-size:12px;max-height:180px;overflow:auto">Add Zotero tags or items to see what the context holds.</div>
   <div class="foot"><span class="hint">↵ create · Esc cancel</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="wsCreate" onclick="createWs()" disabled>Create</button></div>
 </div></div>
@@ -164,7 +172,7 @@
   <h3 id="fbH"><i data-i="flag"></i>Report a problem</h3>
   <textarea class="f" id="fbText" rows="5" dir="auto" placeholder="What happened? e.g. “text doesn't appear until I switch conversations”, “the app is slow”"></textarea>
   <div class="muted" style="font-size:12px">The app's recent logs, timings and errors are attached. Nothing is sent anywhere: it's saved under Help → Your Feedback Reports.</div>
-  <div class="foot"><span class="hint">⌘↵ save</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="sendFeedback()">Save report</button></div>
+  <div class="foot"><span class="hint">⌘↵ save</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="sendFeedback()">Save Report</button></div>
 </div></div>
 
 <div id="tip"></div>
