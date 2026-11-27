@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let url = Bundle.main.url(forResource: "EBGaramond_500Medium", withExtension: "ttf") {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
+        // Scroll bars show only while scrolling, whatever System Settings → Appearance says (before any window).
+        NSScroller.useOverlayScrollers()
         // The chosen Dock icon and color mode at once (from the copy kept at the last quit), not after the window.
         MainActor.assumeIsolated { AppModel.live?.applyToApp() }
     }
@@ -407,5 +409,16 @@ struct FormatCommands: Commands {
             Divider()
             Button("Link") { model.format(.link) }.keyboardShortcut(model.hotkeys.shortcut("link")).disabled(off)
         }
+    }
+}
+
+extension NSScroller {
+    @objc class var ibidOverlayStyle: NSScroller.Style { .overlay }
+    /// Every scroll view in Ibid. (they ask NSScroller which style to use) gets overlay scroll bars: hidden until you
+    /// scroll, drawn over the content.
+    static func useOverlayScrollers() {
+        guard let a = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle)),
+              let b = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.ibidOverlayStyle)) else { return }
+        method_exchangeImplementations(a, b)
     }
 }

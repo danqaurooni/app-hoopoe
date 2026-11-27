@@ -1700,3 +1700,12 @@ $("cmWords").addEventListener("change", e => {
 let cmTimer;
 $("cmGuide").addEventListener("input", e => { $("cmSaved").textContent = ""; clearTimeout(cmTimer); cmTimer = setTimeout(() => saveCommentary({comment_guide: e.target.value}), 700); });
 $("cmReset").addEventListener("click", () => { if (!S.cmDefault) return; $("cmGuide").value = S.cmDefault; saveCommentary({comment_guide: S.cmDefault}); });
+
+// Scroll bars only while scrolling (see app.css): whatever is scrolling gets .scrolling, gone a moment after it stops.
+document.addEventListener("scroll", e => {
+  const el = e.target === document ? document.documentElement : e.target;
+  if (!el.classList) return;
+  el.classList.add("scrolling");
+  clearTimeout(el._scrollEnd);
+  el._scrollEnd = setTimeout(() => el.classList.remove("scrolling"), 900);
+}, true);

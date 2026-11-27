@@ -6,29 +6,42 @@ struct ChatView: View {
     @Environment(AppModel.self) private var model
     static let inset: CGFloat = 20   // above the first message (and the comment column's first card)
 
+    /// The messages. Laid out all at once while comments are on show (each card needs its passage's place, and a
+    /// lazy stack only knows the places of what is on screen); lazily otherwise.
+    @ViewBuilder private var messages: some View {
+        if model.commentsShown && model.conversationHasMargin {
+            VStack(alignment: .leading, spacing: 14) { rows }
+        } else {
+            LazyVStack(alignment: .leading, spacing: 14) { rows }
+        }
+    }
+
+    @ViewBuilder private var rows: some View {
+        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
+        if model.showsBusy {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(model.step).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.leading, 4)
+        }
+        Color.clear.frame(height: 1).id("bottom")
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            // The conversation, and to its right, while there are comments and they're shown, a column of them with its
-            // own scroll (as in Google Docs): as a commented passage comes into view, the column brings its card level with it.
-            HStack(alignment: .top, spacing: 0) {
-              ScrollViewReader { proxy in
+        // The conversation with its question box, and to its right, while there are comments and they're shown, a
+        // column of them with its own scroll (as in Google Docs). The question box stays under the conversation: it
+        // narrows when the column opens and widens again when it closes.
+        HStack(alignment: .top, spacing: 0) {
+          VStack(spacing: 0) {
+            ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
-                        if model.showsBusy {
-                            HStack(spacing: 8) {
-                                ProgressView().controlSize(.small)
-                                Text(model.step).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            .padding(.leading, 4)
-                        }
-                        Color.clear.frame(height: 1).id("bottom")
-                    }
-                    .frame(minWidth: 340, maxWidth: model.transcriptWidth)
-                    .coordinateSpace(name: "transcript")
-                    .padding(.horizontal, 28)
-                    .padding(.vertical, ChatView.inset)
-                    .frame(maxWidth: .infinity)
+                    messages
+                        .frame(minWidth: 340, maxWidth: model.transcriptWidth)
+                        .coordinateSpace(name: "transcript")
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, ChatView.inset)
+                        .frame(maxWidth: .infinity)
                 }
                 .onScrollGeometryChange(for: TranscriptScroll.self) {
                     TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
@@ -41,23 +54,23 @@ struct ChatView: View {
                         withAnimation(.snappy) { proxy.scrollTo(c.message_id, anchor: .center) }
                     }
                 }
-              }
-              if model.commentsShown && model.conversationHasMargin {
-                  CommentColumn()
-                      .frame(width: MessageRow.marginWidth + 28)
-                      .transition(.move(edge: .trailing).combined(with: .opacity))
-              }
-            }
-            .animation(.snappy(duration: 0.2), value: model.commentsShown && model.conversationHasMargin)
-            .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
-                model.commentColumnSelected = false
-                model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
             }
             Composer()
                 .padding(.horizontal, 20)
                 .padding(.bottom, 14)
                 .frame(maxWidth: model.transcriptWidth + 40)
                 .frame(maxWidth: .infinity)
+          }
+          if model.commentsShown && model.conversationHasMargin {
+              CommentColumn()
+                  .frame(width: MessageRow.marginWidth + 28)
+                  .transition(.move(edge: .trailing).combined(with: .opacity))
+          }
+        }
+        .animation(.snappy(duration: 0.2), value: model.commentsShown && model.conversationHasMargin)
+        .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
+            model.commentColumnSelected = false
+            model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
         }
         .overlay {
             if model.messages.isEmpty && !model.showsBusy {

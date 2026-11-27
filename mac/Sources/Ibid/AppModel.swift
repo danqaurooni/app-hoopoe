@@ -179,6 +179,7 @@ final class AppModel {
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var commentTops: [String: CGFloat] = [:]       // where each card is in the comment column
+    var commentFolded: [String: Bool] = [:]        // folded or unfolded by hand (otherwise: folded when not in front, if several)
     var commentColumnSelected = false              // clicked into: its Show Resolved checkbox appears
     var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
     static weak var live: AppModel?      // for the app delegate (quitting)

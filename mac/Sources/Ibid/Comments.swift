@@ -196,7 +196,7 @@ struct CommentColumn: View {
         ScrollView {
             CommentStack {
                 ForEach(shown) { c in
-                    CommentCard(comment: c, compact: compact && model.focusedComment != c.id)
+                    CommentCard(comment: c, compact: model.commentFolded[c.id] ?? (compact && model.focusedComment != c.id))
                         .layoutValue(key: CommentStack.Want.self, value: y(c.message_id, c.start, c.length, order))
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops[c.id] = $0 }
                 }
@@ -236,25 +236,30 @@ struct CommentColumn: View {
         .onAppear { follow(shown, order, force: true) }
     }
 
-    /// Brings the column level with the conversation: with the comment in front (or the one being written) if its
-    /// passage is in view, otherwise with the first commented passage in view, if it is a new one.
+    /// Keeps the column moving with the conversation, as in Google Docs: the card of the comment in front (or of the
+    /// one being written, or else of the first commented passage on screen) stays level with its passage. When that
+    /// card changes, the column glides to it; while it stays the same, the column scrolls along with the conversation.
+    /// Scrolling the column by hand holds until the conversation moves again.
     private func follow(_ shown: [Comment], _ order: [String: Int], force: Bool) {
         let t = model.transcriptScroll
-        func screenY(_ mid: String, _ start: Int, _ length: Int) -> CGFloat { y(mid, start, length, order) + ChatView.inset - t.offset }
-        func inView(_ v: CGFloat) -> Bool { v >= -10 && v <= t.height - 30 }
+        func passage(_ mid: String, _ start: Int, _ length: Int) -> CGFloat { y(mid, start, length, order) }   // in the conversation
+        func inView(_ v: CGFloat) -> Bool { let s = v + ChatView.inset - t.offset; return s >= -10 && s <= t.height - 30 }
         var pick: (id: String, passage: CGFloat)? = nil
-        if let d = model.commentDraft { pick = ("draft", screenY(d.messageID, d.start, d.length)) }
-        else if let f = model.focusedComment, let c = shown.first(where: { $0.id == f }), inView(screenY(c.message_id, c.start, c.length)) {
-            pick = (f, screenY(c.message_id, c.start, c.length))
-        } else if let c = shown.first(where: { inView(screenY($0.message_id, $0.start, $0.length)) }) {
-            pick = (c.id, screenY(c.message_id, c.start, c.length))
+        if let d = model.commentDraft { pick = ("draft", passage(d.messageID, d.start, d.length)) }
+        else if let f = model.focusedComment, let c = shown.first(where: { $0.id == f }), inView(passage(c.message_id, c.start, c.length)) {
+            pick = (f, passage(c.message_id, c.start, c.length))
+        } else if let c = shown.first(where: { inView(passage($0.message_id, $0.start, $0.length)) }) {
+            pick = (c.id, passage(c.message_id, c.start, c.length))
         }
-        guard let p = pick, force || p.id != anchor, let top = model.commentTops[p.id] else { return }
+        guard let p = pick, let top = model.commentTops[p.id] else { return }
+        // The card is `top - passage` lower in its column than the passage is in the conversation (cards above can push
+        // it down): scroll the column that much further than the conversation.
+        let target = max(0, t.offset + top - p.passage + 6)
+        let changed = p.id != anchor
         anchor = p.id
-        // The card's top on screen is its place in the column, less how far the column is scrolled: put it where the passage is.
-        let target = max(0, top + ChatView.inset - p.passage + 6)
-        guard abs(target - offset) > 2 else { return }
-        withAnimation(.snappy(duration: 0.3)) { position.scrollTo(y: target) }
+        guard abs(target - offset) > 0.5 else { return }
+        if changed || force { withAnimation(.snappy(duration: 0.3)) { position.scrollTo(y: target) } }
+        else { position.scrollTo(y: target) }
     }
 
     /// Where a passage is, down from the top of the conversation: its answer's top, plus the passage's line in it.
@@ -298,6 +303,7 @@ struct CommentCard: View {
     @Environment(AppModel.self) private var model
     let comment: Comment
     var compact = false   // several comments on show and this one not in front: its first question and answer, shortened
+    @Local private var hovering = false
     @Local private var reply = ""
     @Local private var editing: String? = nil
     @Local private var editText = ""
@@ -346,6 +352,7 @@ struct CommentCard: View {
         .animation(.snappy(duration: 0.18), value: focused)
         .contentShape(Rectangle())
         .onTapGesture { model.focusedComment = comment.id }
+        .onHover { hovering = $0 }
         .contextMenu { actions }
     }
 
@@ -374,14 +381,30 @@ struct CommentCard: View {
                         Button("Copy") { copyText(e.text) }
                     }
             }
-            if first && !comment.resolved && model.focusedComment == comment.id {
-                IconButton("checkmark", help: "Resolve (the passage's highlight goes; the comment can be reopened)") {
-                    model.resolveComment(comment.id)
+            if first {
+                // Every card has its controls (Fold, Resolve, More), faint until the pointer is over it or it is in front.
+                HStack(spacing: 2) {
+                    if foldable {
+                        IconButton(compact ? "chevron.down" : "chevron.up", help: compact ? "Unfold" : "Fold") {
+                            model.commentFolded[comment.id] = !compact
+                        }
+                    }
+                    if !comment.resolved {
+                        IconButton("checkmark", help: "Resolve (the passage's highlight goes; the comment can be reopened)") {
+                            model.resolveComment(comment.id)
+                        }
+                    }
+                    Menu { actions } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18) }
+                        .plainMenu().menuIndicator(.hidden).frame(width: 18).help("More")
                 }
-                Menu { actions } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18) }
-                    .plainMenu().menuIndicator(.hidden).frame(width: 18).help("More")
+                .opacity(hovering || model.focusedComment == comment.id ? 1 : 0.45)
             }
         }
+    }
+
+    /// Long enough to be worth folding: more than one question, or an answer past a few lines.
+    private var foldable: Bool {
+        comment.thread.count > 2 || comment.thread.contains { $0.role == "ibid" && $0.text.count > 220 } || comment.thread.first.map { $0.text.count > 90 } == true
     }
 
     @ViewBuilder private var actions: some View {

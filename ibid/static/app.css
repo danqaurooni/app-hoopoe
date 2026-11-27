@@ -336,3 +336,9 @@ details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 html,body,#main{scrollbar-gutter:stable}
 /* A voice's or a context's page: its name is already the window's header; the page doesn't repeat it. */
 body.embed #vTitle,body.embed #cxTitle{display:none}
+
+/* Scroll bars only while scrolling (as the app's own views): a thin thumb that shows during a scroll and fades after. */
+::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:transparent;border-radius:5px;border:2px solid transparent;background-clip:padding-box}
+.scrolling::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,currentColor 35%,transparent)}
