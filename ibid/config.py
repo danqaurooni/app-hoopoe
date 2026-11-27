@@ -19,7 +19,6 @@ DEFAULTS: dict = {
     # Synced: one immutable JSON file per change. Set the folder to "Keep Downloaded".
     "sync_dir": "~/Library/Mobile Documents/com~apple~CloudDocs/Ibid",
     "zotero_mcp_config": "~/.config/zotero-mcp/config.json",
-    "corpus_query": "~/.local/bin/corpus-query",
     "zotero_cli": "~/.local/bin/zotero-cli",
     # Empty: use the `claude` command found on PATH (your signed-in Claude Code).
     "claude_cli": "",

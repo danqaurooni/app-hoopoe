@@ -10,7 +10,7 @@ OLD="$HOME/.local/share/research-companion/venv"
 if [ ! -x "$VENV/bin/python" ] && [ -x "$OLD/bin/python" ]; then VENV="$OLD"; echo "Reusing the existing environment in $OLD"; fi
 
 ZM="$(command -v zotero-mcp || echo "$HOME/.local/bin/zotero-mcp")"
-[ -f "$ZM" ] || { echo "zotero-mcp not found. Set up the index first (corpus-query setup)."; exit 1; }
+[ -f "$ZM" ] || { echo "zotero-mcp not found. Install it first: uv tool install 'zotero-mcp-server[semantic,pdf]' (then: ibid index setup)."; exit 1; }
 ZPY="$(head -1 "$ZM" | sed 's/^#![[:space:]]*//' | awk '{print $1}')"
 [ -x "$ZPY" ] || { echo "Can't find zotero-mcp's Python ($ZPY)."; exit 1; }
 read -r ZV CV PV <<< "$("$ZPY" -c 'import importlib.metadata as m, sys; print(m.version("zotero-mcp-server"), m.version("chromadb"), "%d.%d" % sys.version_info[:2])')"
@@ -40,12 +40,17 @@ fi
 
 mkdir -p "$HOME/.local/bin"
 ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/ibid"
-# Ibid.'s index tool (OCR, Zotero and notes indexes, snapshots) ships inside Ibid.: install or update it.
-NEW_CQ="$HERE/ibid/bin/corpus-query"; OLD_CQ="$HOME/.local/bin/corpus-query"
-if [ -f "$NEW_CQ" ] && ! cmp -s "$NEW_CQ" "$OLD_CQ" 2>/dev/null; then
-  [ -f "$OLD_CQ" ] && cp "$OLD_CQ" "$OLD_CQ.previous"
-  cp "$NEW_CQ" "$OLD_CQ" && chmod +x "$OLD_CQ" && echo "Index tool updated ($("$OLD_CQ" version 2>/dev/null))."
-fi
+# The index is Ibid.'s own Python since 0.22 (ibid index …, ibid snapshot …). corpus-query stays as a thin
+# shim so skills and agents that call it keep working: `agent …` runs the old tool's agent module (until it's
+# ported or dropped), everything else runs Ibid.'s index.
+OLD_CQ="$HOME/.local/bin/corpus-query"
+if [ -f "$OLD_CQ" ] && ! grep -q "ibid-shim" "$OLD_CQ" 2>/dev/null; then cp "$OLD_CQ" "$OLD_CQ.previous"; fi
+cat > "$OLD_CQ" <<SHIM
+#!/bin/sh
+# ibid-shim: corpus-query is Ibid.'s own index since 0.22.
+CQ_PROG=ibid exec "$VENV/bin/python" -m ibid.indexer "\$@"
+SHIM
+chmod +x "$OLD_CQ"
 # The app was called Research Companion before 0.3; keep the old command working.
 [ -L "$HOME/.local/bin/research-companion" ] && ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/research-companion"
 echo

@@ -1638,10 +1638,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         settings.save(**{key: value})
         return {"ok": True}
 
-    # ---------- index settings (corpus-query is the source of truth) ----------
-
-    def cq() -> str:
-        return settings.tool_path("corpus_query")
+    # ---------- index settings (index.conf is the source of truth; see indexer.conf) ----------
 
     @app.get("/api/index/settings")
     async def index_settings():
@@ -1650,7 +1647,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
                    "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes"}
-        return {"available": conf.exists() and Path(cq()).exists(),
+        return {"available": conf.exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
                              for k, (lbl, kind, opts, rb) in INDEX_KEYS.items()]}
@@ -1752,15 +1749,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 library.reranker.unload()
             log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
             return {"ok": True, "output": "", "needs_rebuild": False}
-        try:
-            p = await asyncio.to_thread(subprocess.run, [cq(), "index", "set", body.key, body.value], capture_output=True,
-                                        text=True, env={**os.environ, "CQ_ASSUME_YES": "1", "CQ_PROG": "ibid"}, timeout=120)
-        except subprocess.TimeoutExpired:
-            raise HTTPException(504, "Saving the setting took too long; check Settings → Activity.")
+        from .indexer.conf import set_key
+        ok, out = await asyncio.to_thread(set_key, body.key, body.value)
         log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
-        if p.returncode != 0:
-            raise HTTPException(400, (p.stderr or p.stdout).strip()[:500])
-        return {"ok": True, "output": p.stdout.strip()[-1000:], "needs_rebuild": INDEX_KEYS[body.key][3]}
+        if not ok:
+            raise HTTPException(400, out.strip()[:500])
+        return {"ok": True, "output": out.strip()[-1000:], "needs_rebuild": INDEX_KEYS[body.key][3]}
 
     return app
 

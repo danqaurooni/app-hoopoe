@@ -298,7 +298,7 @@ class Library:
         m["include"], m["exclude"] = include, sorted(exclude)
         return m
 
-    # ---------- Obsidian notes (corpus-query's notes index) ----------
+    # ---------- Obsidian notes (the index's notes index: indexer.notes_index) ----------
 
     def notes_dir(self) -> str | None:
         for p in (read_copy_dir() / "notes_db", paths.index_conf_dir() / "notes_db"):
@@ -650,6 +650,9 @@ def short_command(args: str) -> str:
     "zotero-mcp update-db --fulltext": the program by name, without the interpreter or folders before it."""
     words = args.split()
     for i, w in enumerate(words):
+        if w == "-m" and i + 1 < len(words) and words[i + 1].startswith("ibid.indexer"):   # Ibid.'s index, run as a module
+            return " ".join(["ibid", *[x for x in words[i + 2:] if x not in ("zotero-mcp",)]]) if words[i + 1] == "ibid.indexer" \
+                else " ".join(["zotero-mcp", *words[i + 3:]])
         name = w.rsplit("/", 1)[-1]
         if name in ("zotero-mcp", "ocrmypdf") or name.startswith("corpus-query"):
             return " ".join([name, *words[i + 1:]])

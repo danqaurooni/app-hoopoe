@@ -1,9 +1,9 @@
-"""Update All, snapshot export/import, run history. Wraps corpus-query; one job at a time.
+"""Update All, snapshot export/import, run history. Runs the index's commands (indexer); one job at a time.
 
 Stages of an update (specification section 11):
   1. sync     ingest record files that arrived from the other Mac
-  2. ocr      corpus-query (only where OCR is on)
-  3. index    corpus-query index update, then a new version and Ibid.'s copy
+  2. ocr      the index's OCR (only where OCR is on)
+  3. index    the index update, then a new version and Ibid.'s copy
   4. refresh  re-resolve every context's tags; flag memory whose sources left
   5. health   Zotero, Ollama, Ibid.'s copy, failed-extraction count, local database
 """
@@ -14,6 +14,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -62,12 +63,13 @@ class Maintenance:
 
     # ---------- info ----------
 
-    def cq(self) -> str:
-        return self.settings.tool_path("corpus_query")
+    def cq(self) -> list[str]:
+        """The index's commands, run in this Python (see indexer; until 0.22, the bash tool corpus-query)."""
+        return [sys.executable, "-m", "ibid.indexer"]
 
     def snapshot_info(self) -> dict:
         try:
-            p = subprocess.run([self.cq(), "snapshot", "info", "--json"], capture_output=True, text=True, timeout=60)
+            p = subprocess.run([*self.cq(), "snapshot", "info", "--json"], capture_output=True, text=True, timeout=60)
         except FileNotFoundError:
             return {"error": "Ibid.'s index tool isn't installed. Run Ibid.'s install.sh again."}
         except subprocess.TimeoutExpired:
@@ -81,7 +83,7 @@ class Maintenance:
             return {"error": "Couldn't read the index version: " + (out.splitlines()[-1] if out else "no output")[:300]}
 
     def inspect(self, file: str) -> dict:
-        p = subprocess.run([self.cq(), "snapshot", "inspect", file, "--json"], capture_output=True, text=True,
+        p = subprocess.run([*self.cq(), "snapshot", "inspect", file, "--json"], capture_output=True, text=True,
                            timeout=300)
         try:
             return json.loads(p.stdout)
@@ -153,7 +155,7 @@ class Maintenance:
     def _stamp(self) -> None:
         try:
             for step in (["snapshot", "stamp"], ["snapshot", "publish"]):
-                p = subprocess.run([self.cq(), *step], capture_output=True, text=True, timeout=900)
+                p = subprocess.run([*self.cq(), *step], capture_output=True, text=True, timeout=900)
                 out = (p.stdout + p.stderr).strip()
                 self.log("maintenance.stamp", out.splitlines()[-1] if out else " ".join(step),
                          "info" if p.returncode == 0 else "warn")
@@ -344,7 +346,7 @@ class Maintenance:
         if stage:
             self._set("tags", "running")
         try:
-            p = subprocess.run([self.cq(), "index", "notext-keys"], capture_output=True, text=True, timeout=300)
+            p = subprocess.run([*self.cq(), "index", "notext-keys"], capture_output=True, text=True, timeout=300)
             if p.returncode != 0:
                 return say("warning", "Couldn't list the items without text: " + (p.stderr or p.stdout).strip()[-200:])
             keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k)]
@@ -360,7 +362,7 @@ class Maintenance:
         """How many items the index has marked "text extraction failed" (skipped until they change), read from the
         index itself, so it's right whoever ran the last update. None if it couldn't be read."""
         try:
-            p = subprocess.run([self.cq(), "index", "failed-count"], capture_output=True, text=True, timeout=180)
+            p = subprocess.run([*self.cq(), "index", "failed-count"], capture_output=True, text=True, timeout=180)
             return int(p.stdout.strip().splitlines()[-1]) if p.returncode == 0 and p.stdout.strip() else None
         except (OSError, subprocess.SubprocessError, ValueError):
             return None
@@ -374,7 +376,7 @@ class Maintenance:
 
     def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None) -> int:
         env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "ibid", **(extra_env or {})}
-        self.proc = subprocess.Popen([self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        self.proc = subprocess.Popen([*self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, env=env, start_new_session=True)
         self._keep_awake()
         buf = ""

@@ -56,7 +56,7 @@ def doctor(settings: Settings, engine: bool) -> int:
                         "re-run install.sh so the versions match")
         else:
             _ok(f"{pkg} {mine}" + (" (matches your zotero-mcp install)" if tool_v.get(pkg) else ""))
-    for key in ("zotero_cli", "corpus_query"):
+    for key in ("zotero_cli",):
         p = settings.tool_path(key)
         _ok(f"{key}: {p}") if Path(p).exists() else (bad := bad | _bad(f"{key} not found ({p})", f"set \"{key}\" in {SETTINGS_PATH}"))
     cfg = Path(settings["zotero_mcp_config"])
@@ -282,11 +282,12 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
     return 0
 
 
-# The index tool's commands, run as Ibid.'s own: `ibid index update`, `ibid snapshot export FOLDER`, `ibid notes status`…
+# The index's commands (indexer): `ibid index update`, `ibid snapshot export FOLDER`, `ibid notes status`…
 INDEX_COMMANDS = {
     "index": "the full-text index: setup, test, status, update, ocr, failed, retry-failed, rebuild, config, set KEY VALUE",
     "snapshot": "the index as one versioned file: info, export FOLDER, inspect FILE, import FILE, publish",
     "notes": "the Obsidian notes index: update, status, search QUERY",
+    "web": "the websites index: update, status, search QUERY",
     "search": "search the library: ibid search \"QUERY\" --tags \"t1, t*\" [--limit N] [--keyword]",
     "scope": "the items some tags cover: ibid scope --tags \"…\"",
     "tags": "list Zotero tags: ibid tags [PATTERN]",
@@ -294,11 +295,10 @@ INDEX_COMMANDS = {
 
 
 def index_tool(args: list[str]) -> int:
-    tool = Settings().tool_path("corpus_query")
-    if not Path(tool).exists():
-        print("Ibid.'s index tool isn't installed. Run: ibid update --server-only", file=sys.stderr)
-        return 1
-    os.execve(tool, [tool, *args], {**os.environ, "CQ_PROG": "ibid"})
+    """The index's commands, run here (see indexer)."""
+    os.environ["CQ_PROG"] = "ibid"
+    from .indexer.cli import main as run_index
+    return run_index(args)
 
 
 def repeat_check(settings: Settings) -> int:
@@ -315,7 +315,7 @@ def repeat_check(settings: Settings) -> int:
                 last = datetime.fromtimestamp(r["finished"])
     except (OSError, ValueError):
         pass
-    running = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|corpus-query index (update|scheduled)"],
+    running = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|ibid.indexer index (update|scheduled)|corpus-query index (update|scheduled)"],
                              capture_output=True).returncode == 0
 
     def start() -> str:
@@ -329,11 +329,13 @@ def repeat_check(settings: Settings) -> int:
             stopped = None
         if stopped and stopped.get("state") == "paused":
             return "due, but the last update is paused: waiting for Continue"
-        tool = settings.tool_path("corpus_query")
         awake = ["/usr/bin/caffeinate", "-i"] if os.path.exists("/usr/bin/caffeinate") else []   # no idle sleep meanwhile
-        subprocess.Popen([*awake, tool, "index", "scheduled"], env={**os.environ, "CQ_PROG": "ibid", "CQ_ASSUME_YES": "1",
-                                                                   **({"CQ_CONTINUE": "1"} if stopped else {})},
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        from . import paths
+        paths.INDEX_LOG.parent.mkdir(parents=True, exist_ok=True)
+        log = open(paths.INDEX_LOG, "a")   # what it does goes into the index log (Settings → Index → Log reads Ibid.'s own runs)
+        subprocess.Popen([*awake, sys.executable, "-m", "ibid.indexer", "index", "scheduled"],
+                         env={**os.environ, "CQ_PROG": "ibid", "CQ_ASSUME_YES": "1", **({"CQ_CONTINUE": "1"} if stopped else {})},
+                         stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         return "started by itself (Ibid. isn't running)"
 
     msg = repeat.check(rule, last, running, start)
