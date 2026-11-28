@@ -69,7 +69,6 @@ struct ChatView: View {
         }
         .animation(.snappy(duration: 0.2), value: model.commentsShown && model.conversationHasMargin)
         .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
-            model.commentColumnSelected = false
             model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
         }
         .overlay {

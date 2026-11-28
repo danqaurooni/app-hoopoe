@@ -42,7 +42,7 @@ struct Highlight: Equatable {
 extension AppModel {
     /// The open comments on one answer (and the resolved ones too, when they are shown), in the order of their passages.
     func comments(on messageID: String) -> [Comment] {
-        comments.filter { $0.message_id == messageID && (showResolved || !$0.resolved) }.sorted { $0.start < $1.start }
+        comments.filter { $0.message_id == messageID }.sorted { $0.start < $1.start }
     }
 
     /// The passages to mark in an answer.
@@ -59,7 +59,7 @@ extension AppModel {
     var openCommentCount: Int { comments.filter { !$0.resolved }.count }
 
     /// Whether the conversation needs the margin: a comment on show, or one being written.
-    var conversationHasMargin: Bool { commentDraft != nil || comments.contains { showResolved || !$0.resolved } }
+    var conversationHasMargin: Bool { commentDraft != nil || !comments.isEmpty }
 
     func loadComments() async {
         guard let api, let id = currentID else { comments = []; return }
@@ -120,8 +120,11 @@ extension AppModel {
 
     func resolveComment(_ id: String, _ resolved: Bool = true) {
         guard let api, let i = comments.firstIndex(where: { $0.id == id }) else { return }
-        comments[i].resolved = resolved
-        if resolved, focusedComment == id { focusedComment = nil }
+        withAnimation(.smooth(duration: 0.32)) {   // resolved: it folds to its question; reopened: it unfolds
+            comments[i].resolved = resolved
+            commentFolded[id] = nil
+            if resolved, focusedComment == id { focusedComment = nil }
+        }
         Task { do { _ = try await api.call("/api/comments/\(id)", method: "PATCH", body: ["resolved": resolved]) } catch { fail(error) } }
     }
 
@@ -178,93 +181,57 @@ extension CommentEntry {
 /// Where the conversation is scrolled: the comment column follows it.
 struct TranscriptScroll: Equatable { var offset: CGFloat = 0; var height: CGFloat = 0; var content: CGFloat = 0 }
 
-/// The comments' column, right of the conversation, with its own scroll: every comment on show (and one being
-/// written), each card as near its passage as the cards above let it be. When a commented passage comes into view in
-/// the conversation (or a comment is brought to the front), the column scrolls to put its card level with it; in
-/// between, it scrolls by itself. Clicked into, it shows Show Resolved at its top.
+/// The comments' column, right of the conversation, moving with it as in Google Docs: each card sits level with its
+/// passage (pushed down only as far as the card above needs), slides with the text as it scrolls, and is out of view
+/// when its passage is. The comment in front is brought level with its passage if cards above pushed it down.
+/// Resolved comments stay, folded to their question.
 struct CommentColumn: View {
     @Environment(AppModel.self) private var model
-    @Local private var position = ScrollPosition(edge: .top)
-    @Local private var offset: CGFloat = 0
-    @Local private var anchor: String? = nil   // the comment the column was last brought level with
-    private var lead: CGFloat { max(400, model.transcriptScroll.height) }
-
-    private func draftCard(_ d: CommentDraft) -> some View {
-        CommentDraftCard(draft: d)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops["draft"] = $0 }
-    }
+    @Local private var shift: CGFloat = 0   // how far the cards are raised so the comment in front meets its passage
 
     var body: some View {
         let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
-        let shown = model.comments.filter { model.showResolved || !$0.resolved }
-            .sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
-        let compact = shown.count + (model.commentDraft == nil ? 0 : 1) > 1
-        let draftAt = model.commentDraft.map { d in shown.firstIndex { (order[$0.message_id] ?? 0, $0.start) > (order[d.messageID] ?? 0, d.start) } ?? shown.count }
-        ScrollView {
-            // The cards one after another, in the order of their passages, a little apart. Blank space above and below
-            // (a screen's height) lets the column scroll any card level with its passage.
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(shown.enumerated()), id: \.element.id) { i, c in
-                    if i == draftAt, let d = model.commentDraft { draftCard(d) }
-                    CommentCard(comment: c, compact: model.commentFolded[c.id] ?? (compact && model.focusedComment != c.id))
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops[c.id] = $0 }
-                }
-                if draftAt == shown.count, let d = model.commentDraft { draftCard(d) }
+        let shown = model.comments.sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
+        let compact = shown.filter { !$0.resolved }.count + (model.commentDraft == nil ? 0 : 1) > 1
+        let wants = Dictionary(uniqueKeysWithValues: shown.map { ($0.id, y($0.message_id, $0.start, $0.length, order)) })
+        CommentStack {
+            ForEach(shown) { c in
+                CommentCard(comment: c, compact: model.commentFolded[c.id] ?? (c.resolved || (compact && model.focusedComment != c.id)))
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops[c.id] = $0 }
+                    // Last, so the stack sees it (a modifier after it would hide it).
+                    .layoutValue(key: CommentStack.Want.self, value: wants[c.id] ?? 0)
             }
-            .coordinateSpace(name: "comments")
-            .padding(.vertical, lead)
-            .padding(.horizontal, 12)
-            .contentShape(Rectangle())
-            .onTapGesture { model.commentColumnSelected = true }
-        }
-        .scrollPosition($position)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, new in offset = new }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if model.commentColumnSelected && model.comments.contains(where: \.resolved) {
-                HStack {
-                    Toggle("Show Resolved", isOn: Binding(get: { model.showResolved }, set: { model.showResolved = $0 }))
-                        .toggleStyle(.checkbox).controlSize(.small)
-                    Spacer()
-                }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(.bar)
-                .transition(.opacity)
+            if let d = model.commentDraft {
+                CommentDraftCard(draft: d)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops["draft"] = $0 }
+                    .layoutValue(key: CommentStack.Want.self, value: y(d.messageID, d.start, d.length, order))
             }
         }
-        .animation(.easeOut(duration: 0.15), value: model.commentColumnSelected)
+        .coordinateSpace(name: "comments")
+        .padding(.horizontal, 12)
+        // The stack's top is the conversation's top: it moves exactly as far as the conversation is scrolled.
+        .offset(y: ChatView.inset - model.transcriptScroll.offset - shift)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .contentShape(Rectangle())
         .animation(.smooth(duration: 0.32), value: model.focusedComment)   // cards fold and unfold as another comes to the front
-        .onChange(of: model.transcriptScroll) { follow(shown, order, force: false) }
-        .onChange(of: model.commentTops) { follow(shown, order, force: false) }   // a card folded, opened or was added
-        .onChange(of: model.focusedComment) { follow(shown, order, force: true) }
-        .onChange(of: model.commentDraft) { follow(shown, order, force: true) }
-        .onChange(of: model.focusedComment) { if model.focusedComment != nil { model.commentColumnSelected = true } }
-        .onAppear { follow(shown, order, force: true) }
+        .onChange(of: model.focusedComment) { raise(wants, animated: true) }
+        .onChange(of: model.commentDraft) { raise(wants, animated: true) }
+        .onChange(of: model.commentTops) { raise(wants, animated: false) }
     }
 
-    /// Keeps the column moving with the conversation, as in Google Docs: the card of the comment in front (or of the
-    /// one being written, or else of the first commented passage on screen) stays level with its passage. When that
-    /// card changes, the column glides to it; while it stays the same, the column scrolls along with the conversation.
-    /// Scrolling the column by hand holds until the conversation moves again.
-    private func follow(_ shown: [Comment], _ order: [String: Int], force: Bool) {
-        let t = model.transcriptScroll
-        func passage(_ mid: String, _ start: Int, _ length: Int) -> CGFloat { y(mid, start, length, order) }   // in the conversation
-        func inView(_ v: CGFloat) -> Bool { let s = v + ChatView.inset - t.offset; return s >= -10 && s <= t.height - 30 }
-        var pick: (id: String, passage: CGFloat)? = nil
-        if let d = model.commentDraft { pick = ("draft", passage(d.messageID, d.start, d.length)) }
-        else if let f = model.focusedComment, let c = shown.first(where: { $0.id == f }), inView(passage(c.message_id, c.start, c.length)) {
-            pick = (f, passage(c.message_id, c.start, c.length))
-        } else if let c = shown.first(where: { inView(passage($0.message_id, $0.start, $0.length)) }) {
-            pick = (c.id, passage(c.message_id, c.start, c.length))
+    /// If cards above pushed the comment in front (or the one being written) below its passage, raise them all by that
+    /// much; otherwise none.
+    private func raise(_ wants: [String: CGFloat], animated: Bool) {
+        var pushed: CGFloat = 0
+        if model.commentDraft != nil, let top = model.commentTops["draft"], let d = model.commentDraft {
+            let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
+            pushed = max(0, top - (y(d.messageID, d.start, d.length, order) - 6))
+        } else if let f = model.focusedComment, let top = model.commentTops[f], let want = wants[f] {
+            pushed = max(0, top - (want - 6))
         }
-        guard let p = pick, let top = model.commentTops[p.id] else { return }
-        // Put the card's top where its passage is on screen (a little above): the card sits `lead + top` down the
-        // column's content, the passage `passage + inset - offset` down the screen.
-        let target = max(0, lead + top - (p.passage + ChatView.inset - t.offset) + 6)
-        let changed = p.id != anchor
-        anchor = p.id
-        guard abs(target - offset) > 0.5 else { return }
-        if changed || force { withAnimation(.snappy(duration: 0.3)) { position.scrollTo(y: target) } }
-        else { position.scrollTo(y: target) }
+        guard abs(pushed - shift) > 0.5 else { return }
+        if animated { withAnimation(.smooth(duration: 0.3)) { shift = pushed } } else { shift = pushed }
     }
 
     /// Where a passage is, down from the top of the conversation: its answer's top, plus the passage's line in it.
@@ -272,6 +239,34 @@ struct CommentColumn: View {
         let top = model.textTops[mid] ?? 0
         let inside = order[mid].flatMap { Transcript.shared.top(of: NSRange(location: start, length: length), at: $0) } ?? 0
         return top + inside
+    }
+}
+
+/// Cards stacked down a column, each as near as it can be to where it wants to be (its passage), 12 pt apart at least.
+struct CommentStack: Layout {
+    var spacing: CGFloat = 12
+    struct Want: LayoutValueKey { static let defaultValue: CGFloat = 0 }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? 250
+        return CGSize(width: w, height: places(w, subviews).map { $0.y + $0.h }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (v, p) in zip(subviews, places(bounds.width, subviews)) {
+            v.place(at: CGPoint(x: bounds.minX, y: bounds.minY + p.y), proposal: ProposedViewSize(width: bounds.width, height: p.h))
+        }
+    }
+
+    private func places(_ w: CGFloat, _ subviews: Subviews) -> [(y: CGFloat, h: CGFloat)] {
+        var floor: CGFloat = 0, out: [(y: CGFloat, h: CGFloat)] = []
+        for v in subviews {
+            let h = v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+            let y = max(floor, v[Want.self] - 6)
+            out.append((y, h))
+            floor = y + h + spacing
+        }
+        return out
     }
 }
 
@@ -289,14 +284,15 @@ struct CommentCard: View {
     var body: some View {
         let focused = model.focusedComment == comment.id
         let font = ConversationFont.swiftUI(model.eliFont, size: max(11, model.respSize - 2))
-        let thread = compact ? Array(comment.thread.prefix(2)) : comment.thread
+        // Folded: a resolved comment shows only its question; an open one its first question and answer, shortened.
+        let thread = compact ? Array(comment.thread.prefix(comment.resolved ? 1 : 2)) : comment.thread
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(thread.enumerated()), id: \.element.id) { i, e in
                 if i > 0 { Divider() }
                 entry(e, font: font, first: i == 0)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            if compact && comment.thread.count > 2 {
+            if compact && !comment.resolved && comment.thread.count > 2 {
                 let n = (comment.thread.count - 2 + 1) / 2
                 Text(n == 1 ? "1 more reply" : "\(n) more replies").font(.caption).foregroundStyle(.secondary)
             }
@@ -305,7 +301,7 @@ struct CommentCard: View {
                 if partial.isEmpty { ProgressView().controlSize(.small) }
                 else { Text(markdown(partial)).font(font).fixedSize(horizontal: false, vertical: true) }
             }
-            if comment.resolved {
+            if comment.resolved && !compact {
                 HStack {
                     Label("Resolved", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
                     Spacer()
@@ -325,7 +321,7 @@ struct CommentCard: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(focused ? model.accent.opacity(0.6) : Color.primary.opacity(0.1), lineWidth: focused ? 1.5 : 1))
         .shadow(color: .black.opacity(focused ? 0.14 : 0), radius: 10, y: 3)
-        .opacity(comment.resolved ? 0.65 : 1)
+        .opacity(comment.resolved && !focused ? 0.7 : 1)
 
         .animation(.snappy(duration: 0.18), value: focused)
         .contentShape(Rectangle())
@@ -374,8 +370,11 @@ struct CommentCard: View {
                             withAnimation(.smooth(duration: 0.32)) { model.commentFolded[comment.id] = !compact }
                         }
                     }
-                    if !comment.resolved {
-                        IconButton("checkmark", help: "Resolve (the passage's highlight goes; the comment can be reopened)") {
+                    if comment.resolved {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).frame(width: 18, height: 18)
+                            .help("Resolved (⋯ → Reopen)")
+                    } else {
+                        IconButton("checkmark", help: "Resolve (the answer folds away; unfold to read it, ⋯ → Reopen)") {
                             model.resolveComment(comment.id)
                         }
                     }
@@ -398,7 +397,7 @@ struct CommentCard: View {
 
     /// Long enough to be worth folding: more than one question, or an answer past a few lines.
     private var foldable: Bool {
-        comment.thread.count > 2 || comment.thread.contains { $0.role == "ibid" && $0.text.count > 220 } || comment.thread.first.map { $0.text.count > 90 } == true
+        comment.resolved || comment.thread.count > 2 || comment.thread.contains { $0.role == "ibid" && $0.text.count > 220 } || comment.thread.first.map { $0.text.count > 90 } == true
     }
 
     @ViewBuilder private var actions: some View {

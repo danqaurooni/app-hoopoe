@@ -341,7 +341,6 @@ extension AppModel {
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Start dictation", "mic", { self.dictate(); return .close }),
             (commentsShown ? "Hide comments" : "Show comments", "text.bubble", { self.commentsShown.toggle(); return .close }),
-            (showResolved ? "Hide resolved comments" : "Show resolved comments", "checkmark.bubble", { self.showResolved.toggle(); self.commentsShown = true; return .close }),
             ("All conversations", "list.bullet", { self.go(.allConversations); return .close }),
             ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
             ("Show contexts", KindIcon.context, { self.focusSection("contexts"); return .close }),
