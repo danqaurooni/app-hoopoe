@@ -197,13 +197,14 @@ struct CommentColumn: View {
             CommentStack {
                 ForEach(shown) { c in
                     CommentCard(comment: c, compact: model.commentFolded[c.id] ?? (compact && model.focusedComment != c.id))
-                        .layoutValue(key: CommentStack.Want.self, value: y(c.message_id, c.start, c.length, order))
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops[c.id] = $0 }
+                        // Last, so the stack sees it (a modifier after it would hide it: every card then wanted the top).
+                        .layoutValue(key: CommentStack.Want.self, value: y(c.message_id, c.start, c.length, order))
                 }
                 if let d = model.commentDraft {
                     CommentDraftCard(draft: d)
-                        .layoutValue(key: CommentStack.Want.self, value: y(d.messageID, d.start, d.length, order))
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops["draft"] = $0 }
+                        .layoutValue(key: CommentStack.Want.self, value: y(d.messageID, d.start, d.length, order))
                 }
             }
             .coordinateSpace(name: "comments")
