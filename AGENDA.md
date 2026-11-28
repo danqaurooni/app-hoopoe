@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.22.8, 2026-11-28.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.22.9, 2026-11-28.)
 
 ## To do
 
@@ -66,6 +66,7 @@ What's still open, newest state on top of each section. Updated with every chang
 57. (0.22.3–0.22.5) Answers overlapped each other in 0.22.2 (seen by the researcher): answer text was measured by narrowing its own text view for each trial width SwiftUI asked about, so it stayed wrapped at a trial width; now measured on a copy. The comment in front no longer shifts left out of the column (it was clipped). Comments fold and unfold by an animated height with a faded foot instead of a line limit. Cards were all at the top of the column: the position each card wants was set before another modifier, which hid it from the column's layout; now set last. 0.22.3 seen on the researcher's Mac (no overlap); 0.22.5 not yet seen.
 58. Comment cards in sequence (0.22.6; at the researcher's request): one after another in the order of their passages, 12 pt apart; the column scrolls (it has a screen's height of blank space above and below) to bring the card of the comment in front, or of the first commented passage on screen, level with its passage. Built; not yet seen on a Mac.
 59. Comments move with the text (0.22.7–0.22.8; at the researcher's request): the column is in the conversation's own scroll again, each card level with its passage and pushed down only by the card above (12 pt apart), so it slides in step and leaves view with its passage; scrolling over the column scrolls the conversation. If cards above push the comment in front below its passage, they all rise to meet it. Resolved comments stay in the column, folded to their question with a filled check; unfold to read the answer; ⋯ → Reopen. Show Resolved (column checkbox and palette entry) is gone. Built; not yet seen on a Mac.
+60. Question box options (0.22.9): always shown (Settings → Appearance "Always show the options…" removed). Attach and dictate on the left; on the right, right-aligned, the groups voice, depth, length, language, model, sources (sources right-most by default). Each group can be dragged before another (a line marks where it lands); the order is kept and synced (app pref option_order). On a narrow window the groups wrap onto more right-aligned rows. The keyboard's stops (⌃⌘↓) follow the shown order. The citation preview has the red close button (Esc still closes it). Built; not yet seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
