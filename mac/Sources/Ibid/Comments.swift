@@ -187,30 +187,32 @@ struct CommentColumn: View {
     @Local private var position = ScrollPosition(edge: .top)
     @Local private var offset: CGFloat = 0
     @Local private var anchor: String? = nil   // the comment the column was last brought level with
+    private var lead: CGFloat { max(400, model.transcriptScroll.height) }
+
+    private func draftCard(_ d: CommentDraft) -> some View {
+        CommentDraftCard(draft: d)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops["draft"] = $0 }
+    }
 
     var body: some View {
         let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
         let shown = model.comments.filter { model.showResolved || !$0.resolved }
             .sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
         let compact = shown.count + (model.commentDraft == nil ? 0 : 1) > 1
+        let draftAt = model.commentDraft.map { d in shown.firstIndex { (order[$0.message_id] ?? 0, $0.start) > (order[d.messageID] ?? 0, d.start) } ?? shown.count }
         ScrollView {
-            CommentStack {
-                ForEach(shown) { c in
+            // The cards one after another, in the order of their passages, a little apart. Blank space above and below
+            // (a screen's height) lets the column scroll any card level with its passage.
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, c in
+                    if i == draftAt, let d = model.commentDraft { draftCard(d) }
                     CommentCard(comment: c, compact: model.commentFolded[c.id] ?? (compact && model.focusedComment != c.id))
                         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops[c.id] = $0 }
-                        // Last, so the stack sees it (a modifier after it would hide it: every card then wanted the top).
-                        .layoutValue(key: CommentStack.Want.self, value: y(c.message_id, c.start, c.length, order))
                 }
-                if let d = model.commentDraft {
-                    CommentDraftCard(draft: d)
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops["draft"] = $0 }
-                        .layoutValue(key: CommentStack.Want.self, value: y(d.messageID, d.start, d.length, order))
-                }
+                if draftAt == shown.count, let d = model.commentDraft { draftCard(d) }
             }
             .coordinateSpace(name: "comments")
-            // As tall as the conversation, at least, so the column can scroll as far as it does.
-            .frame(minHeight: max(0, model.transcriptScroll.content - 2 * ChatView.inset), alignment: .top)
-            .padding(.vertical, ChatView.inset)
+            .padding(.vertical, lead)
             .padding(.horizontal, 12)
             .contentShape(Rectangle())
             .onTapGesture { model.commentColumnSelected = true }
@@ -232,6 +234,7 @@ struct CommentColumn: View {
         .animation(.easeOut(duration: 0.15), value: model.commentColumnSelected)
         .animation(.smooth(duration: 0.32), value: model.focusedComment)   // cards fold and unfold as another comes to the front
         .onChange(of: model.transcriptScroll) { follow(shown, order, force: false) }
+        .onChange(of: model.commentTops) { follow(shown, order, force: false) }   // a card folded, opened or was added
         .onChange(of: model.focusedComment) { follow(shown, order, force: true) }
         .onChange(of: model.commentDraft) { follow(shown, order, force: true) }
         .onChange(of: model.focusedComment) { if model.focusedComment != nil { model.commentColumnSelected = true } }
@@ -254,9 +257,9 @@ struct CommentColumn: View {
             pick = (c.id, passage(c.message_id, c.start, c.length))
         }
         guard let p = pick, let top = model.commentTops[p.id] else { return }
-        // The card is `top - passage` lower in its column than the passage is in the conversation (cards above can push
-        // it down): scroll the column that much further than the conversation.
-        let target = max(0, t.offset + top - p.passage + 6)
+        // Put the card's top where its passage is on screen (a little above): the card sits `lead + top` down the
+        // column's content, the passage `passage + inset - offset` down the screen.
+        let target = max(0, lead + top - (p.passage + ChatView.inset - t.offset) + 6)
         let changed = p.id != anchor
         anchor = p.id
         guard abs(target - offset) > 0.5 else { return }
@@ -269,34 +272,6 @@ struct CommentColumn: View {
         let top = model.textTops[mid] ?? 0
         let inside = order[mid].flatMap { Transcript.shared.top(of: NSRange(location: start, length: length), at: $0) } ?? 0
         return top + inside
-    }
-}
-
-/// Cards stacked down a column, each as near as it can be to where it wants to be.
-struct CommentStack: Layout {
-    var spacing: CGFloat = 8
-    struct Want: LayoutValueKey { static let defaultValue: CGFloat = 0 }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = proposal.width ?? 250
-        return CGSize(width: w, height: places(w, subviews).map { $0.y + $0.h }.max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (v, p) in zip(subviews, places(bounds.width, subviews)) {
-            v.place(at: CGPoint(x: bounds.minX, y: bounds.minY + p.y), proposal: ProposedViewSize(width: bounds.width, height: p.h))
-        }
-    }
-
-    private func places(_ w: CGFloat, _ subviews: Subviews) -> [(y: CGFloat, h: CGFloat)] {
-        var floor: CGFloat = 0, out: [(y: CGFloat, h: CGFloat)] = []
-        for v in subviews {
-            let h = v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
-            let y = max(floor, v[Want.self] - 6)
-            out.append((y, h))
-            floor = y + h + spacing
-        }
-        return out
     }
 }
 
