@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.22.5, 2026-11-28.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.22.6, 2026-11-28.)
 
 ## To do
 
@@ -64,6 +64,7 @@ What's still open, newest state on top of each section. Updated with every chang
 55. Comment column (0.22.1): its own scroll; as a commented passage comes into view (or a comment comes to the front, or one is being written) it scrolls to put the card level with the passage. With more than one comment, the cards not in front shrink to their first question (2 lines) and answer (4 lines), with "N more replies". The new comment is just a question box that grows (Return asks, ⌥Return a new line, Esc cancels): no quote, no word count, no buttons. Resolve and ⋯ show only on the card in front; no names or times. Show Resolved is a checkbox at the column's top, shown only after clicking into the column (and only if something is resolved); the View menu item is gone. Built; not yet seen on a Mac.
 56. Comment column fixes (0.22.2): the column now moves with the conversation continuously (the card of the comment in front, or else of the first commented passage on screen, stays level with its passage; changing to another card glides). Cause of 0.22.1 not following: it scrolled only when the first visible comment changed, and the conversation's lazy stack didn't know where off-screen answers were, so their cards stacked at the top; the messages are now laid out all at once while comments show. Every card has Fold/Unfold (when long), Resolve and ⋯, faint until hovered or in front (0.22.1 showed them only on the card in front). The question box sits under the conversation only, narrowing when the column opens. Scroll bars only while scrolling, in the app's views (overlay style forced) and its web pages (thumb shown during a scroll). Built; not yet seen on a Mac.
 57. (0.22.3–0.22.5) Answers overlapped each other in 0.22.2 (seen by the researcher): answer text was measured by narrowing its own text view for each trial width SwiftUI asked about, so it stayed wrapped at a trial width; now measured on a copy. The comment in front no longer shifts left out of the column (it was clipped). Comments fold and unfold by an animated height with a faded foot instead of a line limit. Cards were all at the top of the column: the position each card wants was set before another modifier, which hid it from the column's layout; now set last. 0.22.3 seen on the researcher's Mac (no overlap); 0.22.5 not yet seen.
+58. Comment cards in sequence (0.22.6; at the researcher's request): one after another in the order of their passages, 12 pt apart; the column scrolls (it has a screen's height of blank space above and below) to bring the card of the comment in front, or of the first commented passage on screen, level with its passage. Built; not yet seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
