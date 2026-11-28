@@ -229,6 +229,7 @@ struct CommentColumn: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.commentColumnSelected)
+        .animation(.smooth(duration: 0.32), value: model.focusedComment)   // cards fold and unfold as another comes to the front
         .onChange(of: model.transcriptScroll) { follow(shown, order, force: false) }
         .onChange(of: model.focusedComment) { follow(shown, order, force: true) }
         .onChange(of: model.commentDraft) { follow(shown, order, force: true) }
@@ -317,6 +318,7 @@ struct CommentCard: View {
             ForEach(Array(thread.enumerated()), id: \.element.id) { i, e in
                 if i > 0 { Divider() }
                 entry(e, font: font, first: i == 0)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if compact && comment.thread.count > 2 {
                 let n = (comment.thread.count - 2 + 1) / 2
@@ -372,10 +374,17 @@ struct CommentCard: View {
                     .onKeyPress(.escape) { editing = nil; return .handled }
             } else {
                 Text(markdown(e.text)).font(font).fontWeight(e.role == "user" ? .semibold : .regular)
-                    .lineLimit(compact ? (e.role == "user" ? 2 : 4) : nil)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    // Folded: the text is cut to a few lines by its frame, fading out at the foot, rather than
+                    // truncated, so folding and unfolding glide (a line limit can only jump).
+                    .frame(maxHeight: compact ? foldedHeight(e) : nil, alignment: .top)
+                    .clipped()
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0),
+                                                 .init(color: .black, location: cut(e) ? 0.6 : 1),
+                                                 .init(color: cut(e) ? .clear : .black, location: 1)],
+                                         startPoint: .top, endPoint: .bottom))
                     .contextMenu {
                         if e.role == "user" { Button("Edit") { editText = e.text; editing = e.id } }
                         Button("Copy") { copyText(e.text) }
@@ -386,7 +395,7 @@ struct CommentCard: View {
                 HStack(spacing: 2) {
                     if foldable {
                         IconButton(compact ? "chevron.down" : "chevron.up", help: compact ? "Unfold" : "Fold") {
-                            model.commentFolded[comment.id] = !compact
+                            withAnimation(.smooth(duration: 0.32)) { model.commentFolded[comment.id] = !compact }
                         }
                     }
                     if !comment.resolved {
@@ -400,6 +409,15 @@ struct CommentCard: View {
                 .opacity(hovering || model.focusedComment == comment.id ? 1 : 0.45)
             }
         }
+    }
+
+    /// Whether folding cuts this entry short (only then does its foot fade).
+    private func cut(_ e: CommentEntry) -> Bool { compact && e.text.count > (e.role == "user" ? 55 : 170) }
+
+    /// A folded question shows two lines, a folded answer four.
+    private func foldedHeight(_ e: CommentEntry) -> CGFloat {
+        let size = max(11, model.respSize - 2)
+        return ceil(size * 1.32) * (e.role == "user" ? 2 : 4)
     }
 
     /// Long enough to be worth folding: more than one question, or an answer past a few lines.
