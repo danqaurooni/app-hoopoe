@@ -105,6 +105,7 @@ final class AppModel {
         defer { applyingPrefs = false }
         if let v = p["pinned_projects"] as? [String], v != pinnedProjects { pinnedProjects = v }
         if let v = p["pin_order"] as? [String], v != pinOrder { pinOrder = v }
+        if let v = p["option_order"] as? [String], AppModel.validOrder(v) != optionOrder { optionOrder = AppModel.validOrder(v) }
         if let v = p["hotkeys"] as? [String: Any] { hotkeys.adopt(v) }
         else if !hotkeys.overrides.isEmpty {
             sharePrefNow("hotkeys", hotkeys.exported)   // this Mac's hotkeys, the first time
@@ -155,16 +156,37 @@ final class AppModel {
     var composerFocused = false
     var sidebarFocused = false
 
-    // The options under the question box (attach, dictate, sources, voice, answer settings, model). Hidden unless
-    // Settings → Appearance says always, the keyboard is in them (⌃⌘↓ from the question box), or the pointer is.
-    var optionsAlways = false
+    // The options under the question box, always shown: attach and dictate on the left; on the right, groups in the
+    // order chosen by dragging them (voice, depth, length, language, model, sources by default). ⌃⌘↓ from the
+    // question box puts the keyboard in them.
+    var optionsAlways = true
     var optionsFocused = false { didSet { if optionsFocused { optionsHover = false } } }
     var optionsHover = false
     var optionIndex = 0
     var cheatSheetShown = false        // the ⓘ card, opened from the keyboard
-    var optionsShown: Bool { optionsAlways || optionsFocused || optionsHover }
-    static let optionStops = ["attach", "mic", "vault", "library", "web", "voice", "depth", "length", "language", "model", "effort", "info"]
-    var optionStop: String? { optionsFocused ? Self.optionStops[optionIndex] : nil }
+    var optionsShown: Bool { true }
+    static let optionGroups = ["voice", "depth", "length", "language", "model", "sources"]
+    var optionOrder: [String] = AppModel.validOrder(UserDefaults.standard.stringArray(forKey: "optionOrder")) {
+        didSet { UserDefaults.standard.set(optionOrder, forKey: "optionOrder"); sharePref("option_order", optionOrder) }
+    }
+    static func validOrder(_ v: [String]?) -> [String] {
+        let known = (v ?? []).filter { optionGroups.contains($0) }
+        return known + optionGroups.filter { !known.contains($0) }
+    }
+    /// Moves a group of options to just before another (dragged onto it), or to the end.
+    func moveOptionGroup(_ id: String, before target: String?) {
+        guard id != target, var o = Optional(optionOrder), let i = o.firstIndex(of: id) else { return }
+        o.remove(at: i)
+        if let target, let j = o.firstIndex(of: target) { o.insert(id, at: j) } else { o.append(id) }
+        withAnimation(.snappy(duration: 0.25)) { optionOrder = o }
+    }
+    /// The keyboard's stops through the options, in the order they're shown.
+    var optionStops: [String] {
+        ["attach", "mic"] + optionOrder.flatMap { g -> [String] in
+            switch g { case "sources": ["vault", "library", "web"]; case "model": ["model", "effort", "info"]; default: [g] }
+        }
+    }
+    var optionStop: String? { optionsFocused && optionIndex < optionStops.count ? optionStops[optionIndex] : nil }
     var voiceSearches = 40             // library searches per round when drafting a voice's profile
     // Comments in the margin of Ibid.'s answers (see Comments.swift).
     var comments: [Comment] = []
@@ -1133,7 +1155,7 @@ final class AppModel {
     /// a setting, the model, the effort). Return or Space: do it (attach, dictate, switch a source on or off, open ⓘ).
     func optionKey(_ e: NSEvent) -> Bool {
         let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
-        let n = Self.optionStops.count
+        let n = optionStops.count
         switch (e.keyCode, mods) {
         case (123, []), (48, .shift): cheatSheetShown = false; optionIndex = (optionIndex + n - 1) % n
         case (124, []), (48, []): cheatSheetShown = false; optionIndex = (optionIndex + 1) % n
@@ -1318,7 +1340,6 @@ final class AppModel {
         eliFont = a["eli_font"] as? String ?? "helvetica"
         commentWords = a["comment_words"] as? Int ?? 200
         if let n = a["voice_searches"] as? Int { voiceSearches = n }
-        optionsAlways = a["show_options"] as? Bool ?? false
         noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720

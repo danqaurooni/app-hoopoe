@@ -224,7 +224,7 @@ def slugify(name: str) -> str:
 # token, the index's own settings) belong to each Mac. The app's own (hotkeys, pinned projects and their order) are
 # kept here too, as JSON, through /api/prefs.
 # Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of Settings → Index's tabs.
-APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards")
+APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order")
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color",
     "transcript_width", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",

@@ -558,10 +558,6 @@ $("prefNotices").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({notice_position: e.target.value}), quiet: true}); tell("appearance"); }
   catch (x) { errN(x.message); }
 });
-$("prefOptions").addEventListener("change", async e => {
-  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({show_options: e.target.checked}), quiet: true}); tell("appearance"); }
-  catch (x) { errN(x.message); e.target.checked = !e.target.checked; }
-});
 async function setAccent(h) { applyAccent(h); try { await api("/api/appearance", {method: "POST", body: JSON.stringify({accent: h}), quiet: true}); } catch (e) { errN(e.message); } }
 /* =====================================================================
    dates and durations
@@ -1548,7 +1544,6 @@ async function deleteFeedback() {
     if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices();
-    $("prefOptions").checked = !!a.show_options;
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);

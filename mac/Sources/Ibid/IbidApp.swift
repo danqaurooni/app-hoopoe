@@ -173,7 +173,7 @@ struct RootView: View {
             else { Panels.shared.close("palette") }
         }
         .onChange(of: model.citePreview?.id) { _, _ in
-            if let c = model.citePreview { Panels.shared.show("cite", model: model, onClose: { model.citePreview = nil }) { CitePreviewView(cite: c) } }
+            if let c = model.citePreview { Panels.shared.show("cite", model: model, closeButton: true, onClose: { model.citePreview = nil }) { CitePreviewView(cite: c) } }
             else { Panels.shared.close("cite") }
         }
         .onChange(of: model.settingsTab != nil) { _, open in

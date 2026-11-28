@@ -301,26 +301,16 @@ struct Composer: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .fieldBox(radius: 16)
 
-            // Under the box: attach and dictate on the left; Vault, Library and Web in the middle; the voice, the
-            // answer settings and the model on the right. Hidden unless asked for (⌃⌘↓, or the pointer under the box)
-            // or Settings → Appearance says always; showing them lifts the box.
-            ZStack(alignment: .top) {
-                Color.clear.frame(height: model.optionsShown ? 0 : 10)   // where the pointer reveals them
-                if model.optionsShown {
-                    VStack(spacing: 4) {
-                        ComposerOptions()
-                        if model.optionsFocused {
-                            Text(model.optionCaption).font(.caption).foregroundStyle(.secondary)
-                                .transition(.opacity)
-                        }
-                    }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            // Under the box, always: attach and dictate on the left; the groups of options right-aligned, in the
+            // order chosen by dragging them.
+            VStack(spacing: 4) {
+                ComposerOptions()
+                if model.optionsFocused {
+                    Text(model.optionCaption).font(.caption).foregroundStyle(.secondary)
+                        .transition(.opacity)
                 }
             }
-            .contentShape(Rectangle())
-            .onHover { model.optionsHover = $0 }
         }
-        .animation(.spring(duration: 0.35, bounce: 0.12), value: model.optionsShown)
         .animation(.easeOut(duration: 0.15), value: model.optionsFocused)
         .onChange(of: model.focusAsk) { focused = true }
         .onChange(of: focused) { _, f in model.composerFocused = f; if f { model.leaveOptions() } }
@@ -330,15 +320,15 @@ struct Composer: View {
     private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
-/// The row of options under the question box. Each stop has a ring while the keyboard is on it.
+/// The row of options under the question box: attach and dictate on the left; to the right, right-aligned, the groups
+/// (voice, depth, length, language, model, sources by default), which can be dragged into another order. Each stop has
+/// a ring while the keyboard is on it.
 struct ComposerOptions: View {
     @Environment(AppModel.self) private var model
+    @Local private var target: String? = nil   // the group a dragged group would go before
 
     var body: some View {
-        // Three groups side by side, never on top of each other: the middle stays centred while the sides have room,
-        // and a chip opening on the right pushes its neighbors along instead of sliding under Vault, Library and Web.
-        // When the column is too narrow for one row, they go on two (Vault, Library and Web above), then three.
-        OptionsLayout(spacing: 8, slack: 100) {
+        OptionsRow(spacing: 10) {
             HStack(spacing: 6) {
                 IconButton("plus", help: model.hotkeys.hint("Attach a file…", "attach")) { model.attachFiles() }.optionRing("attach")
                 IconButton("mic", help: "Dictate (or press your Mac's dictation key in the box)") { model.dictate() }.optionRing("mic")
@@ -352,76 +342,81 @@ struct ComposerOptions: View {
                     .help("Dictation options")
             }
             .fixedSize()
-            SourceToggles().fixedSize()
-            HStack(spacing: 6) {
-                VoiceMenu().optionRing("voice")
-                AnswerChip(key: "depth").optionRing("depth")
-                AnswerChip(key: "length").optionRing("length")
-                AnswerChip(key: "language").optionRing("language")
-                ModelMenu()
-                ModelInfo().optionRing("info")
+            ForEach(model.optionOrder, id: \.self) { g in
+                group(g)
+                    .fixedSize()
+                    .padding(.horizontal, 2)
+                    // Where a dragged group would land: a line on this one's left.
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(model.accent).frame(width: 2).padding(.vertical, -2).offset(x: -6)
+                            .opacity(target == g ? 1 : 0)
+                    }
+                    .draggable(g) { group(g).fixedSize().padding(4).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6)) }
+                    .dropDestination(for: String.self) { items, _ in
+                        guard let id = items.first else { return false }
+                        model.moveOptionGroup(id, before: g)
+                        return true
+                    } isTargeted: { on in target = on ? g : (target == g ? nil : target) }
+                    .help(model.optionsFocused ? "" : "Drag to move")
             }
-            .fixedSize()
         }
         .padding(.horizontal, 8)
         .foregroundStyle(.secondary)
     }
+
+    @ViewBuilder private func group(_ g: String) -> some View {
+        switch g {
+        case "sources": SourceToggles()
+        case "voice": VoiceMenu().optionRing("voice")
+        case "model":
+            HStack(spacing: 6) {
+                ModelMenu()
+                ModelInfo().optionRing("info")
+            }
+        default: AnswerChip(key: g).optionRing(g)
+        }
+    }
 }
 
-/// The options under the question box: [left] [middle] [right] in one row, the middle centred when the sides allow
-/// (else just between them); on two rows when one is too tight (the middle on top, centred; left and right below);
-/// on three when even that is too tight (middle, then left, then right, right-aligned). `slack` keeps room for a chip
-/// that opens on hover, so opening one never flips the layout under the pointer.
-struct OptionsLayout: Layout {
-    var spacing: CGFloat = 8
-    var slack: CGFloat = 0
+/// Attach and dictate at the left; the rest right-aligned at the right, in order. When they don't fit on one row, the
+/// right-hand groups wrap onto more rows below, each right-aligned.
+struct OptionsRow: Layout {
+    var spacing: CGFloat = 10
     var rowSpacing: CGFloat = 6
 
-    private func sizes(_ s: Subviews) -> [CGSize] { s.map { $0.sizeThatFits(.unspecified) } }
-
-    private func rows(_ z: [CGSize], width: CGFloat) -> Int {
-        guard z.count == 3 else { return 1 }
-        if z[0].width + z[1].width + z[2].width + 2 * spacing + slack <= width { return 1 }
-        if z[0].width + z[2].width + spacing + slack <= width { return 2 }
-        return 3
+    private func rows(_ z: [CGSize], width: CGFloat) -> [[Int]] {
+        guard z.count > 1 else { return [] }
+        var out: [[Int]] = [[]], used = z[0].width + spacing   // the first row also holds attach and dictate
+        for i in 1..<z.count {
+            let w = z[i].width + (out[out.count - 1].isEmpty ? 0 : spacing)
+            if used + w > width, !out[out.count - 1].isEmpty { out.append([i]); used = z[i].width }
+            else { out[out.count - 1].append(i); used += w }
+        }
+        return out
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let z = sizes(subviews)
-        guard z.count == 3 else { return .zero }
-        let w = proposal.width ?? (z[0].width + z[1].width + z[2].width + 2 * spacing)
-        switch rows(z, width: w) {
-        case 1: return CGSize(width: w, height: z.map(\.height).max() ?? 0)
-        case 2: return CGSize(width: w, height: z[1].height + rowSpacing + max(z[0].height, z[2].height))
-        default: return CGSize(width: w, height: z[1].height + z[0].height + z[2].height + 2 * rowSpacing)
-        }
+        let z = subviews.map { $0.sizeThatFits(.unspecified) }
+        let w = proposal.width ?? z.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, z.count - 1))
+        let r = rows(z, width: w)
+        let hs = r.enumerated().map { k, row in (row.map { z[$0].height } + (k == 0 && !z.isEmpty ? [z[0].height] : [])).max() ?? 0 }
+        return CGSize(width: w, height: hs.reduce(0, +) + rowSpacing * CGFloat(max(0, hs.count - 1)))
     }
 
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let z = sizes(subviews)
-        guard z.count == 3 else { return }
-        func put(_ i: Int, x: CGFloat, y: CGFloat, h: CGFloat) {
-            subviews[i].place(at: CGPoint(x: x, y: y + (h - z[i].height) / 2), proposal: ProposedViewSize(z[i]))
-        }
-        switch rows(z, width: b.width) {
-        case 1:
-            let h = z.map(\.height).max() ?? 0
-            // Centred if both sides fit beside it; else halfway between them.
-            var mid = b.midX - z[1].width / 2
-            let lo = b.minX + z[0].width + spacing, hi = b.maxX - z[2].width - spacing - z[1].width
-            if mid < lo || mid > hi { mid = (lo + hi) / 2 }
-            put(0, x: b.minX, y: b.minY, h: h)
-            put(1, x: mid, y: b.minY, h: h)
-            put(2, x: b.maxX - z[2].width, y: b.minY, h: h)
-        case 2:
-            put(1, x: b.midX - z[1].width / 2, y: b.minY, h: z[1].height)
-            let y = b.minY + z[1].height + rowSpacing, h = max(z[0].height, z[2].height)
-            put(0, x: b.minX, y: y, h: h)
-            put(2, x: max(b.minX, b.maxX - z[2].width), y: y, h: h)
-        default:
-            put(1, x: b.midX - z[1].width / 2, y: b.minY, h: z[1].height)
-            put(0, x: b.minX, y: b.minY + z[1].height + rowSpacing, h: z[0].height)
-            put(2, x: max(b.minX, b.maxX - z[2].width), y: b.minY + z[1].height + z[0].height + 2 * rowSpacing, h: z[2].height)
+        let z = subviews.map { $0.sizeThatFits(.unspecified) }
+        guard !z.isEmpty else { return }
+        var y = b.minY
+        for (k, row) in rows(z, width: b.width).enumerated() {
+            let h = (row.map { z[$0].height } + (k == 0 ? [z[0].height] : [])).max() ?? 0
+            if k == 0 { subviews[0].place(at: CGPoint(x: b.minX, y: y + (h - z[0].height) / 2), proposal: ProposedViewSize(z[0])) }
+            var x = b.maxX
+            for i in row.reversed() {
+                x -= z[i].width
+                subviews[i].place(at: CGPoint(x: x, y: y + (h - z[i].height) / 2), proposal: ProposedViewSize(z[i]))
+                x -= spacing
+            }
+            y += h + rowSpacing
         }
     }
 }

@@ -276,7 +276,7 @@ struct AppIconView: View {
 
     /// guardClose: called instead of closing at once (a click on the main window, the red button); it calls its
     /// argument when the panel may close (e.g. after Save / Don't Save), or leaves the panel open.
-    func show<V: View>(_ id: String, model: AppModel, windowButtons: Bool = false, onClose: @escaping () -> Void,
+    func show<V: View>(_ id: String, model: AppModel, windowButtons: Bool = false, closeButton: Bool = false, onClose: @escaping () -> Void,
                        guardClose: ((@escaping () -> Void) -> Void)? = nil, @ViewBuilder content: () -> V) {
         close(id, notify: false)
         guard let parent = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible && $0.contentView != nil && $0.canBecomeMain }) else { return }
@@ -288,7 +288,8 @@ struct AppIconView: View {
         panel.titlebarAppearsTransparent = true
         panel.titleVisibility = .hidden
         // Settings and Feedback have the traffic lights (only the red one acts); the quick pickers have none.
-        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { panel.standardWindowButton(b)?.isHidden = !windowButtons }
+        // The citation preview has them too, for its red button (closeButton), without Settings' blurred backdrop.
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { panel.standardWindowButton(b)?.isHidden = !(windowButtons || closeButton) }
         panel.standardWindowButton(.miniaturizeButton)?.isEnabled = false
         panel.standardWindowButton(.zoomButton)?.isEnabled = false
         panel.isMovableByWindowBackground = true
