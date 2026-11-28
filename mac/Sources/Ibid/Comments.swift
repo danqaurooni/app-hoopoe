@@ -181,9 +181,9 @@ extension CommentEntry {
 /// Where the conversation is scrolled: the comment column follows it.
 struct TranscriptScroll: Equatable { var offset: CGFloat = 0; var height: CGFloat = 0; var content: CGFloat = 0 }
 
-/// The comments' column, right of the conversation, moving with it as in Google Docs: each card sits level with its
-/// passage (pushed down only as far as the card above needs), slides with the text as it scrolls, and is out of view
-/// when its passage is. The comment in front is brought level with its passage if cards above pushed it down.
+/// The comments' column, right of the conversation and in its scroll, as in Google Docs: each card sits level with its
+/// passage (pushed down only as far as the card above needs), so it slides with the text and is out of view when its
+/// passage is. The comment in front is brought level with its passage if cards above pushed it down.
 /// Resolved comments stay, folded to their question.
 struct CommentColumn: View {
     @Environment(AppModel.self) private var model
@@ -209,11 +209,7 @@ struct CommentColumn: View {
         }
         .coordinateSpace(name: "comments")
         .padding(.horizontal, 12)
-        // The stack's top is the conversation's top: it moves exactly as far as the conversation is scrolled.
-        .offset(y: ChatView.inset - model.transcriptScroll.offset - shift)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .clipped()
-        .contentShape(Rectangle())
+        .offset(y: -shift)
         .animation(.smooth(duration: 0.32), value: model.focusedComment)   // cards fold and unfold as another comes to the front
         .onChange(of: model.focusedComment) { raise(wants, animated: true) }
         .onChange(of: model.commentDraft) { raise(wants, animated: true) }

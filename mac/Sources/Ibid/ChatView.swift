@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct ChatView: View {
     @Environment(AppModel.self) private var model
     static let inset: CGFloat = 20   // above the first message (and the comment column's first card)
+    static let columnWidth = MessageRow.marginWidth + 28
 
     /// The messages. Laid out all at once while comments are on show (each card needs its passage's place, and a
     /// lazy stack only knows the places of what is on screen); lazily otherwise.
@@ -29,19 +30,27 @@ struct ChatView: View {
     }
 
     var body: some View {
-        // The conversation with its question box, and to its right, while there are comments and they're shown, a
-        // column of them with its own scroll (as in Google Docs). The question box stays under the conversation: it
-        // narrows when the column opens and widens again when it closes.
-        HStack(alignment: .top, spacing: 0) {
-          VStack(spacing: 0) {
+        // The conversation, and to its right, while there are comments and they're shown, a column of them in the same
+        // scroll (as in Google Docs): each comment slides with its passage, in step, and leaves view with it. The
+        // question box stays under the conversation: it narrows when the column opens and widens when it closes.
+        let margin = model.commentsShown && model.conversationHasMargin
+        VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    messages
-                        .frame(minWidth: 340, maxWidth: model.transcriptWidth)
-                        .coordinateSpace(name: "transcript")
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, ChatView.inset)
-                        .frame(maxWidth: .infinity)
+                    HStack(alignment: .top, spacing: 0) {
+                        messages
+                            .frame(minWidth: 340, maxWidth: model.transcriptWidth)
+                            .coordinateSpace(name: "transcript")
+                            .padding(.horizontal, 28)
+                            .padding(.vertical, ChatView.inset)
+                            .frame(maxWidth: .infinity)
+                        if margin {
+                            CommentColumn()
+                                .padding(.top, ChatView.inset)   // its top is the conversation's top
+                                .frame(width: ChatView.columnWidth)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                        }
+                    }
                 }
                 .onScrollGeometryChange(for: TranscriptScroll.self) {
                     TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
@@ -60,12 +69,7 @@ struct ChatView: View {
                 .padding(.bottom, 14)
                 .frame(maxWidth: model.transcriptWidth + 40)
                 .frame(maxWidth: .infinity)
-          }
-          if model.commentsShown && model.conversationHasMargin {
-              CommentColumn()
-                  .frame(width: MessageRow.marginWidth + 28)
-                  .transition(.move(edge: .trailing).combined(with: .opacity))
-          }
+                .padding(.trailing, margin ? ChatView.columnWidth : 0)
         }
         .animation(.snappy(duration: 0.2), value: model.commentsShown && model.conversationHasMargin)
         .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
