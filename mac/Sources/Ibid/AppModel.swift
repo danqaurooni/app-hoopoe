@@ -1433,7 +1433,9 @@ final class AppModel {
         }
     }
 
+    var cmdDown = false         // ⌘ held now: the option groups under the question box can be dragged
     func cmdChanged(_ down: Bool) {
+        cmdDown = down
         if !down { cmdHeld = false; return }
         Task {
             try? await Task.sleep(for: .milliseconds(350))

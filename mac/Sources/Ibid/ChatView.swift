@@ -321,11 +321,15 @@ struct Composer: View {
 }
 
 /// The row of options under the question box: attach and dictate on the left; to the right, right-aligned, the groups
-/// (voice, depth, length, language, model, sources by default), which can be dragged into another order. Each stop has
+/// (voice, depth, length, language, model, sources by default), which ⌘-drag puts in another order. Each stop has
 /// a ring while the keyboard is on it.
 struct ComposerOptions: View {
     @Environment(AppModel.self) private var model
-    @Local private var target: String? = nil   // the group a dragged group would go before
+    // ⌘-drag moves a group, as with the icons in the menu bar (a plain drag would fight the menus and buttons in them).
+    @Local private var dragging: String? = nil
+    @Local private var dragX: CGFloat = 0
+    @Local private var target: String? = nil      // the group the dragged one would go before ("" : the end)
+    @Local private var frames: [String: CGRect] = [:]
 
     var body: some View {
         OptionsRow(spacing: 10) {
@@ -346,22 +350,48 @@ struct ComposerOptions: View {
                 group(g)
                     .fixedSize()
                     .padding(.horizontal, 2)
-                    // Where a dragged group would land: a line on this one's left.
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(model.accent).frame(width: 2).padding(.vertical, -2).offset(x: -6)
-                            .opacity(target == g ? 1 : 0)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("options")) } action: { frames[g] = $0 }
+                    // Where the dragged group would land: a line on this one's left (or the last one's right).
+                    .overlay(alignment: .leading) { marker.offset(x: -7).opacity(target == g ? 1 : 0) }
+                    .overlay(alignment: .trailing) { marker.offset(x: 7).opacity(target == "" && g == model.optionOrder.last ? 1 : 0) }
+                    .overlay {
+                        // While ⌘ is held, a cover takes the drag from the menus and buttons beneath.
+                        if model.cmdDown || dragging == g {
+                            Color.clear.contentShape(Rectangle())
+                                .onHover { $0 ? NSCursor.openHand.push() : NSCursor.pop() }
+                                .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("options"))
+                                    .onChanged { v in
+                                        if dragging == nil { NSCursor.closedHand.push() }
+                                        dragging = g; dragX = v.translation.width
+                                        target = landing(at: v.location.x, moving: g)
+                                    }
+                                    .onEnded { _ in
+                                        if let t = target { model.moveOptionGroup(g, before: t.isEmpty ? nil : t) }
+                                        NSCursor.pop()
+                                        withAnimation(.snappy(duration: 0.2)) { dragging = nil; dragX = 0; target = nil }
+                                    })
+                        }
                     }
-                    .draggable(g) { group(g).fixedSize().padding(4).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6)) }
-                    .dropDestination(for: String.self) { items, _ in
-                        guard let id = items.first else { return false }
-                        model.moveOptionGroup(id, before: g)
-                        return true
-                    } isTargeted: { on in target = on ? g : (target == g ? nil : target) }
-                    .help(model.optionsFocused ? "" : "Drag to move")
+                    .offset(x: dragging == g ? dragX : 0)
+                    .zIndex(dragging == g ? 1 : 0)
+                    .shadow(color: .black.opacity(dragging == g ? 0.18 : 0), radius: 4, y: 1)
             }
         }
+        .coordinateSpace(name: "options")
         .padding(.horizontal, 8)
         .foregroundStyle(.secondary)
+        .help(model.cmdDown ? "Drag to move" : "")
+    }
+
+    private var marker: some View { Capsule().fill(model.accent).frame(width: 2).padding(.vertical, -2) }
+
+    /// The group a dragged one would go before, at this x: the first other group whose middle is right of it ("" for
+    /// the end); nil where it would stay put.
+    private func landing(at x: CGFloat, moving g: String) -> String? {
+        let others = model.optionOrder.filter { $0 != g }
+        let before = others.first { (frames[$0]?.midX ?? .infinity) > x } ?? ""
+        let now = model.optionOrder.firstIndex(of: g).flatMap { i in i + 1 < model.optionOrder.count ? model.optionOrder[i + 1] : "" }
+        return before == now ? nil : before
     }
 
     @ViewBuilder private func group(_ g: String) -> some View {
