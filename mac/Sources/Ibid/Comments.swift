@@ -210,7 +210,7 @@ struct CommentColumn: View {
             // As tall as the conversation, at least, so the column can scroll as far as it does.
             .frame(minHeight: max(0, model.transcriptScroll.content - 2 * ChatView.inset), alignment: .top)
             .padding(.vertical, ChatView.inset)
-            .padding(.trailing, 14)
+            .padding(.horizontal, 12)
             .contentShape(Rectangle())
             .onTapGesture { model.commentColumnSelected = true }
         }
@@ -348,7 +348,7 @@ struct CommentCard: View {
             .strokeBorder(focused ? model.accent.opacity(0.6) : Color.primary.opacity(0.1), lineWidth: focused ? 1.5 : 1))
         .shadow(color: .black.opacity(focused ? 0.14 : 0), radius: 10, y: 3)
         .opacity(comment.resolved ? 0.65 : 1)
-        .offset(x: focused ? -8 : 0)
+
         .animation(.snappy(duration: 0.18), value: focused)
         .contentShape(Rectangle())
         .onTapGesture { model.focusedComment = comment.id }
@@ -445,7 +445,7 @@ struct CommentDraftCard: View {
         .background(Surface.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(model.accent.opacity(0.6), lineWidth: 1.5))
         .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
-        .offset(x: -8)
+
         .onAppear { DispatchQueue.main.async { focused = true } }
     }
 }

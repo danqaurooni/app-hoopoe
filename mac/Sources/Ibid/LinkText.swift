@@ -78,10 +78,21 @@ struct LinkText: NSViewRepresentable {
                                                             options: [.usesLineFragmentOrigin, .usesFontLeading])
             return CGSize(width: min(width, ceil(r.width) + 2), height: ceil(r.height))
         }
-        guard let container = tv.textContainer, let layout = tv.layoutManager else { return nil }
-        container.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        // Measured on a copy of the text, never on the view's own layout: SwiftUI asks for several widths before it
+        // settles on one, and narrowing the view's container for a trial width left the text wrapped at that width
+        // (and overlapping what follows) when the view itself ended up wider.
+        return CGSize(width: width, height: Self.height(of: tv.textStorage ?? build(), width: width))
+    }
+
+    static func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
+        let storage = NSTextStorage(attributedString: text)
+        let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        let layout = NSLayoutManager()
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
         layout.ensureLayout(for: container)
-        return CGSize(width: width, height: ceil(layout.usedRect(for: container).height))
+        return ceil(layout.usedRect(for: container).height)
     }
 
     private func build() -> NSAttributedString {
@@ -217,6 +228,11 @@ final class TranscriptTextView: NSTextView {
     override func mouseDown(with event: NSEvent) {
         NotificationCenter.default.post(name: .transcriptClicked, object: self)
         super.mouseDown(with: event)
+    }
+    /// The text wraps at the view's own width, whatever width it was last measured at.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        if let c = textContainer, c.containerSize.width != newSize.width { c.containerSize = NSSize(width: newSize.width, height: .greatestFiniteMagnitude) }
     }
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool { false }
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [] }
