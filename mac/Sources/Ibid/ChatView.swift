@@ -55,7 +55,13 @@ struct ChatView: View {
                 .onScrollGeometryChange(for: TranscriptScroll.self) {
                     TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
                 } action: { _, new in model.transcriptScroll = new }
+                .defaultScrollAnchor(.bottom)
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
+                // A conversation opens at its end, at once; again once long answers have been laid out.
+                .onChange(of: model.conversationLoaded) {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                    Task { try? await Task.sleep(for: .milliseconds(250)); proxy.scrollTo("bottom", anchor: .bottom) }
+                }
                 .onChange(of: model.busy) { proxy.scrollTo("bottom", anchor: .bottom) }
                 // ⌥⌘] ⌥⌘[: the answer with the comment now in front comes into view.
                 .onChange(of: model.scrollToComment) {

@@ -209,7 +209,8 @@ final class AppModel {
         didSet { UserDefaults.standard.set(projectsSectionOpen, forKey: "projectsSectionOpen") }
     }
     var newConversationProject: String? = nil
-    var newProjectSheet = false      // the New conversation sheet opened from a project
+    var newProjectSheet = false
+    var conversationLoaded = 0      // each time a conversation's messages arrive: the transcript opens at its end      // the New conversation sheet opened from a project
     var formOpen = false                           // New voice / New context, in a window over the app
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
     var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there
@@ -607,7 +608,7 @@ final class AppModel {
             guard let api else { return }
             do {
                 let msgs = try await api.get("/api/conversations/\(id)/messages", as: [ChatMessage].self)
-                if currentID == id { withAnimation(.easeOut(duration: 0.18)) { messages = msgs } }
+                if currentID == id { withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1 }
             } catch { fail(error) }
             if loadingConversation == id { loadingConversation = nil }
             await loadComments()
