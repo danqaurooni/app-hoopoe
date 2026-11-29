@@ -10,7 +10,7 @@ Two parts, installed together:
 ## Before installing
 
 - The index set up (zotero-mcp, Ollama, the index built). Ibid.'s index tool ships inside Ibid. and is installed with it.
-- Claude Code installed and signed in with your Claude plan: run `claude` once in Terminal.
+- Claude Code installed and signed in with your Claude plan: run `claude` once in Terminal. When that sign-in lapses, Ibid. asks you to sign in again (a sheet, then your browser) and from then on keeps its own one-year token from `claude setup-token` in your Keychain ("Ibid Claude token"), warning you a week before it runs out.
 - Zotero open, with "Allow other applications on this computer to communicate with Zotero" ticked.
 - For your notes: Obsidian running, with its command line on (Obsidian → Settings → General → Command line interface).
 
