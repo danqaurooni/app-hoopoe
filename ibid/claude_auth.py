@@ -17,7 +17,15 @@ SERVICE, ACCOUNT = "Ibid Claude token", "ibid"
 YEAR = 365 * 86400
 TOKEN_RE = re.compile(r"sk-ant-oat\d\d-[A-Za-z0-9_\-]*")
 URL_RE = re.compile(r"https://\S*(?:claude\.ai|anthropic\.com)/\S*oauth\S*")
-ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]|\r")
+# Claude Code draws its screen with Ink: words are placed by cursor moves (ESC[<n>G) rather than spaces, so a move
+# becomes a space; every other control sequence goes.
+MOVE = re.compile(r"\x1b\[\d*[GC]")
+ANSI = re.compile(r"\x1b\[[0-9;?<>=]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][A-Za-z0-9]|\x1b[78=>]|\r")
+BOX = "│┃║╭╮╰╯─━┌┐└┘├┤"
+
+
+def clean(raw: str) -> str:
+    return ANSI.sub("", MOVE.sub(" ", raw))
 
 _cache: dict = {"tok": None, "t": 0.0}
 
@@ -25,22 +33,24 @@ _cache: dict = {"tok": None, "t": 0.0}
 def find_token(text: str, final: bool = False) -> str:
     """The token in Claude Code's output. A long one may be wrapped: lines right after it that hold nothing but token
     characters are its continuation (a line with other words is not)."""
-    lines = text.split("\n")
+    lines = [ln.strip().strip(BOX).strip() for ln in text.split("\n")]   # a token may sit in a box: │ sk-ant-… │
     for i, line in enumerate(lines):
         m = TOKEN_RE.search(line)
         if not m:
             continue
         tok = m.group(0)
-        at_end = m.end() == len(line.rstrip())
+        at_end = m.end() == len(line)
+        last = i
         if at_end:   # it reaches the line's end: it may go on below
-            for nxt in lines[i + 1:]:
-                part = nxt.strip()
-                if part and re.fullmatch(r"[A-Za-z0-9_\-]+", part):
-                    tok += part
+            for j in range(i + 1, len(lines)):
+                if lines[j] and re.fullmatch(r"[A-Za-z0-9_\-]+", lines[j]):
+                    tok += lines[j]
+                    last = j
                 else:
                     break
-        # Done only once a line after it has started (the rest may still be on its way), and long enough to be one.
-        return tok if len(tok) >= 40 and (not at_end or final or any(x.strip() and not re.fullmatch(r"[A-Za-z0-9_\-]+", x.strip()) for x in lines[i + 1:])) else ""
+        # Done once a complete line follows it (the last piece of the output may still be arriving), or at the end.
+        complete = len(lines) - 1 > last + 1 or (not at_end and len(lines) - 1 > i)
+        return tok if len(tok) >= 40 and (final or complete) else ""
     return ""
 
 
@@ -137,7 +147,9 @@ class SignIn:
         would otherwise send every answer back to signing in."""
         ok, why = verify(cli, tok)
         if not ok:
-            self.state, self.error = "failed", "Claude didn't accept the new sign-in: " + why
+            # The token's shape (never the token) helps tell a misread from a refusal.
+            self.state, self.error = "failed", (f"Claude didn't accept the new sign-in: {why} "
+                                                f"(read a token of {len(tok)} characters, …{tok[-4:]})")
             return
         save(tok)
         self.state = "done"
@@ -147,6 +159,10 @@ class SignIn:
     def _run(self, cli: str, on_done) -> None:
         import pty
         master, slave = pty.openpty()
+        import fcntl
+        import struct
+        import termios
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 500, 0, 0))   # wide: the token on one line
         self._fd = master
         out, opened = "", False
         try:
@@ -165,26 +181,26 @@ class SignIn:
                     except OSError:
                         chunk = ""
                     out += chunk
-                    clean = ANSI.sub("", out)
-                    if not self.needs_code and re.search(r"paste\s+(the\s+)?code|authorization code", clean, re.I):
+                    clean_ = clean(out)
+                    if not self.needs_code and re.search(r"paste\s+(the\s+)?code|authorization code", clean_, re.I):
                         self.needs_code = True
-                    tok = find_token(clean)
+                    tok = find_token(clean_)
                     if tok:
                         self._accept(cli, tok, on_done)
                         break
-                    u = URL_RE.search(clean)
+                    u = URL_RE.search(clean_)
                     if u and not opened:   # Claude Code opens the browser itself; this is in case it couldn't
                         self.url = u.group(0)
                         opened = True
                 if self._proc.poll() is not None and not r:
-                    clean = ANSI.sub("", out).strip()
-                    tok = find_token(clean + "\n", final=True)
+                    clean_ = clean(out).strip()
+                    tok = find_token(clean_ + "\n", final=True)
                     if tok and self.state == "waiting":
                         self._accept(cli, tok, on_done)
                         break
                     if self.state == "waiting":
                         self.state = "failed"
-                        self.error = "Sign-in didn't finish." + (f" Claude Code said: {clean[-300:]}" if clean else "")
+                        self.error = "Sign-in didn't finish." + (f" Claude Code said: {clean_[-300:]}" if clean_ else "")
                     break
             else:
                 self.state, self.error = "failed", "Sign-in took too long (15 minutes). Try again."
