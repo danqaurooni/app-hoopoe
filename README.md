@@ -1,6 +1,6 @@
 # Ibid.
 
-A research assistant over your Zotero library, as a Mac app. It answers from your index through your signed-in Claude Code, drawing on what each conversation is given (the library, the web, your Obsidian vault, contexts, attached files), with citations you can open at the page.
+A research assistant over your Zotero library, as a Mac app. It answers from your index through your signed-in Claude Code, drawing on what each conversation is given (the library, the web, your Obsidian vaults, a folder of your files, saved contexts that take in all or part of each, attached files), with citations you can open at the page.
 
 Two parts, installed together:
 
