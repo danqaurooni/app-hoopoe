@@ -700,7 +700,7 @@ struct AnswerChip: View {
         .focusEffectDisabled()
         .onKeyPress(.leftArrow) { step(-1, choice) }
         .onKeyPress(.rightArrow) { step(1, choice) }
-        .help("\(choice.title): \(Controls.label(key, current)), this conversation's default. Ask for more or less in a question to change one answer.")
+        .help("\(choice.title): \(Controls.label(key, current))")
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(choice.title): \(Controls.label(key, current))")
     }
@@ -775,7 +775,7 @@ struct AnswerActions: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
             }
             if last && !model.busy {
-                IconButton("arrow.clockwise", help: "Regenerate: the same question, answered again (this answer goes)") {
+                IconButton("arrow.clockwise", help: "Regenerate") {
                     model.regenerate(message.id)
                 }
             }
@@ -863,7 +863,7 @@ struct CitePreviewView: View {
                 if !cite.quote.isEmpty, found == false {
                     Label("Quotation not found in this file", systemImage: "text.badge.xmark")
                         .font(.caption).foregroundStyle(.secondary)
-                        .help("The answer's words don't appear in this PDF's text (a scanned page without OCR, or a paraphrase): it opens at the cited page.")
+                        .help("Not found in the PDF's text; opens at the cited page")
                 }
                 ZoteroButton { model.showInZotero(cite.key, page: info?.kind == "pdf" ? currentPDFPage : "\(passagePage)") }
             }

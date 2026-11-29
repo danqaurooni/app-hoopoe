@@ -63,7 +63,7 @@ struct UsageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(label): \(Int(b.used.rounded()))% used\n\(resets(b.resets))\nClick to refresh.")
+        .help("\(label): \(Int(b.used.rounded()))% used\n\(resets(b.resets))\nClick to refresh")
     }
 
     /// "Resets in 2 hours (today at 23:30)", "Resets in 3 days (Thu 18 Nov at 09:00)".
