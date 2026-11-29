@@ -345,7 +345,7 @@ struct ComposerOptions: View {
                 .plainMenu()
                 .help(model.hotkeys.hint("Attach a file, a conversation’s memory or a reference", "attach"))
                 .optionRing("attach")
-                IconButton("mic", help: "Dictate (or press your Mac's dictation key in the box)") { model.dictate() }.optionRing("mic")
+                IconButton("mic", help: "Dictate") { model.dictate() }.optionRing("mic")
                 Menu {
                     Button("Start Dictation") { model.dictate() }
                     Button("Dictation Language and Shortcut…") {

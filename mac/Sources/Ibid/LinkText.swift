@@ -400,7 +400,7 @@ private struct SelectionActions: View {
             .contentShape(RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
-        .help("Tab: choose with the keyboard (← → to move, Return to do it)")
+        .help("Tab to choose with the keyboard")
     }
 }
 

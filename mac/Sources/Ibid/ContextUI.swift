@@ -567,7 +567,7 @@ struct ProjectFolder: View {
                 .padding(.horizontal, -8).padding(.vertical, -4)
         }
         .onTapGesture { model.openProject(p.id) }
-        .help("Open the project “\(p.name)”; right-click for more")
+        .help("Open “\(p.name)”")
         .contextMenu {
             Button("Open") { model.openProject(p.id) }
             Button("New Conversation in This Project") { model.askNewConversation(project: p.id) }

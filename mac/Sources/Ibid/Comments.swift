@@ -372,7 +372,7 @@ struct CommentCard: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).frame(width: 18, height: 18)
                             .help("Resolved (⋯ → Reopen)")
                     } else {
-                        IconButton("checkmark", help: "Resolve (the answer folds away; unfold to read it, ⋯ → Reopen)") {
+                        IconButton("checkmark", help: "Resolve") {
                             model.resolveComment(comment.id)
                         }
                     }

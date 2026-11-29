@@ -101,7 +101,7 @@ struct Tile<Menu: View>: View {
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
-        .help(dashed ? title : "Open “\(title)”; right-click for more")
+        .help(dashed ? title : "Open “\(title)”")
         .onHover { hover = $0 }
         .contextMenu { menu() }
     }
