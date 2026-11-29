@@ -293,6 +293,9 @@ struct MainView: View {
             PaneHeader()
             if model.screen == .chat, model.summaryOpen, let s = model.summary {
                 SummaryPanel(s: s).transition(.opacity.combined(with: .move(edge: .top)))
+            } else if model.screen == .chat, model.summaryOpen, model.summarizing {
+                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Summarizing…").foregroundStyle(.secondary) }
+                    .padding(.leading, 22).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
             content
@@ -377,10 +380,12 @@ struct PaneHeader: View {
                         .help("Open the project")
                     Text("/").foregroundStyle(.tertiary)
                 }
-                if model.screen == .chat, model.summary != nil {
+                if model.screen == .chat, model.summary != nil || model.messages.contains(where: { $0.role == "assistant" }) {
                     // The title unfolds the conversation's summary (Abstract, Structure) under the ribbon.
                     Button {
                         withAnimation(.easeOut(duration: 0.2)) { model.summaryOpen.toggle() }
+                        // A conversation from before summaries: written now, the first time it is unfolded.
+                        if model.summaryOpen, model.summary == nil { model.resummarize() }
                     } label: {
                         HStack(spacing: 6) {
                             Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)

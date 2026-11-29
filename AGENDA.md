@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.2, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.3, 2026-11-29.)
 
 ## To do
 
@@ -106,6 +106,7 @@ What's still open, newest state on top of each section. Updated with every chang
 82. Esc closes what is on top first (0.25.1; at the researcher's request): a sheet (New conversation, New project, sign-in) and a popover close themselves; a panel (Settings, a form, a palette) still open behind the main window closes before anything in the window. Not seen on a Mac.
 83. Stop the answer (0.25.1; at the researcher's request): ⌃C (Settings → Hotkeys: Stop the Answer), Conversation → Stop the Answer, or the send button, which becomes a stop button while the answer is written. The request is dropped, so the server stops Claude; the question stays. Not tried against a real answer: that the server stops Claude Code when the app drops the request is the web server's behavior, unchecked here.
 84. A conversation that sometimes didn't load on a click (0.25.2; at the researcher's request). Likely causes, not reproduced: two loads of the same conversation racing (the list's selection and the row's click both open it), or a request that failed quietly. Now each opening has its own token, so only the latest fills the transcript; a failed load is tried once more after 0.4 s, then reported; and clicking the conversation on screen while it is empty opens it again.
+85. A conversation's summary under the ribbon (0.25.3; at the researcher's request): the title (with a chevron) unfolds two pages, Abstract (as for a paper: what is examined, with which sources, what it finds, what it leaves open) and Structure (Problem, Progress, Edge on a path down the margin, the edge in the accent). Swiped with two fingers or a drag, or chosen with the dots; the page and open/closed are remembered. Written about the subject, never the turns, by the title model (Haiku) after each answer and kept with the conversation (record conversation.updated "summary"); ↻ rewrites it now; a conversation from before is summarized the first time it is unfolded. Tested here: storing and serving it, the event after an answer, ↻ (with the test engine). Not seen on a Mac; the real summaries' quality untried.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
