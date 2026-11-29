@@ -1,0 +1,52 @@
+import SwiftUI
+
+/// The sheet that drops from the title bar when Claude's sign-in has expired: Sign In opens Claude's page in your
+/// browser; once you approve, Ibid. keeps its own one-year sign-in and sends the question that failed. Later closes it.
+struct SignInSheet: View {
+    @Environment(AppModel.self) private var model
+    @Local private var code = ""
+
+    var body: some View {
+        let s = model.signIn ?? SignInState()
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "person.badge.key").font(.system(size: 26)).foregroundStyle(model.accent)
+                Text("Sign in to Claude again").font(.headline)
+            }
+            Text("Claude's sign-in has expired. " + (model.signInRetry == nil ? "" : "Your question is kept and sent once you're signed in. ")
+                 + "Ibid. then keeps its own sign-in, good for a year.")
+                .fixedSize(horizontal: false, vertical: true)
+            switch s.phase {
+            case .waiting:
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for your browser: approve on Claude's page.").foregroundStyle(.secondary)
+                }
+                if let url = URL(string: s.url), !s.url.isEmpty {
+                    Link("Browser didn't open? Open Claude's page", destination: url).font(.callout)
+                }
+                // Some sign-ins end with a code on Claude's page instead of coming back by themselves.
+                HStack(spacing: 6) {
+                    TextField("If Claude's page shows a code, paste it here", text: $code)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { model.sendSignInCode(code); code = "" }
+                    Button("Send") { model.sendSignInCode(code); code = "" }.disabled(code.isEmpty)
+                }
+            case .failed:
+                Label(s.error, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+            case .idle:
+                EmptyView()
+            }
+            HStack {
+                Spacer()
+                Button("Later") { model.cancelSignIn() }.keyboardShortcut(.cancelAction)
+                if s.phase != .waiting {
+                    Button(s.phase == .failed ? "Try Again" : "Sign In") { model.startSignIn() }.keyboardShortcut(.defaultAction)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 400)
+    }
+}

@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Str
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__
+from . import __version__, claude_auth
 from .config import Settings
 from .engine import (COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
                      fallback_title, make_title, run_turn)
@@ -119,6 +119,7 @@ class AskConv(BaseModel):
     voice: str = ""
     model: str = ""
     effort: str = ""
+    retry: bool = False   # the same question again after it failed (signing in again): not added a second time
 
 
 class PromptIn(BaseModel):
@@ -630,6 +631,44 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             store.append("comment.deleted", {"id": rid})
         return {"ok": True}
 
+    # ---------- Ibid.'s own sign-in to Claude (see claude_auth) ----------
+
+    signin = claude_auth.SignIn()
+
+    def auth_state() -> dict:
+        tok = claude_auth.token()
+        since = settings.get("claude_token_at") or 0
+        out = {"source": "ibid" if tok else "claude-code", "signin": signin.status()}
+        if tok and since:
+            out |= {"since": since, "expires": since + claude_auth.YEAR,
+                    "days_left": max(0, int((since + claude_auth.YEAR - time.time()) // 86400))}
+        return out
+
+    @app.get("/api/claude/auth")
+    async def claude_auth_state():
+        return await asyncio.to_thread(auth_state)
+
+    @app.post("/api/claude/signin")
+    async def claude_signin(body: dict | None = None):
+        """Starts Claude's sign-in (your browser opens Claude's page); {"code"} passes on a code Claude's page shows."""
+        if body and body.get("code"):
+            signin.send(str(body["code"]))
+            return signin.status()
+        def done():
+            settings.save(claude_token_at=int(time.time()))
+            usage_cache["t"] = 0
+            log("claude.signin", "Signed in to Claude: Ibid.'s own token, good for a year.")
+        return signin.start(settings.claude_cli, done)
+
+    @app.get("/api/claude/signin")
+    async def claude_signin_state():
+        return signin.status()
+
+    @app.delete("/api/claude/signin")
+    async def claude_signin_cancel():
+        signin.cancel()
+        return signin.status()
+
     # ---------- whether each source can be used right now ----------
 
     @app.get("/api/sources/status")
@@ -973,7 +1012,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         store.update_conversation(cid, controls=clean_controls(saved_controls))
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
         history = store.messages(cid)
-        store.add_message(cid, "user", q, {**controls, "context": ctx})
+        if body.retry and history and history[-1]["role"] == "user" and history[-1]["content"].strip() == q:
+            history = history[:-1]   # asked already, unanswered: answered now
+        else:
+            store.add_message(cid, "user", q, {**controls, "context": ctx})
         log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]),
             no_library=bc["no_library"])
 

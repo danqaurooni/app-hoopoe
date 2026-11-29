@@ -45,6 +45,7 @@ DEFAULTS: dict = {
     "voice_searches": 40,
     "show_options": False,
     "notext_tag": "ibid_notext",
+    "claude_token_at": 0,
     "notext_tag_prev": None,
     "comment_words": 200,      # about how many words Ibid.'s answer to a margin comment has (Settings → Commentary)
     "comment_guide": "",       # what the researcher wants from those answers ("" : the built-in guidance)

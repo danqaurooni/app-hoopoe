@@ -200,6 +200,8 @@ final class AppModel {
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var commentTops: [String: CGFloat] = [:]       // where each card is in the comment column
+    var signIn: SignInState? = nil                 // the Sign In to Claude sheet, while it's open
+    var signInRetry: (question: String, conversation: String)? = nil
     var commentFolded: [String: Bool] = [:]        // folded or unfolded by hand (otherwise: folded when not in front, if several)
     var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
     static weak var live: AppModel?      // for the app delegate (quitting)
@@ -850,17 +852,20 @@ final class AppModel {
 
     // MARK: - asking
 
-    func send() {
-        let q = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Asks the question in the box; or, with `again`, the question that failed for want of Claude's sign-in, which is
+    /// already in the conversation (the server doesn't add it a second time).
+    func send(again: String? = nil) {
+        let q = (again ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy, let api else { return }
-        draft = ""; busy = true; step = "Thinking…"
-        messages.append(ChatMessage(role: "user", content: q))
+        if again == nil { draft = ""; messages.append(ChatMessage(role: "user", content: q)) }
+        busy = true; step = "Thinking…"
         let sentFrom = currentID
         var convID = currentID ?? ""
         busyIn = convID
         var body: [String: Any] = ["question": q, "context": env.map(\.dict)]
         body.merge(controls.dict) { _, b in b }
         if let id = currentID { body["conversation_id"] = id }
+        if again != nil { body["retry"] = true }
         Task {
             do {
                 for try await ev in api.stream("/api/ask", body: body) {
@@ -888,7 +893,12 @@ final class AppModel {
                         }
                     case "tool": step = stepText(ev)
                     case "status": if let t = ev["text"] as? String { step = t }
-                    case "error": notify("The answer failed: \(ev["text"] as? String ?? "")", .error)
+                    case "error":
+                        if ev["kind"] as? String == "auth" {   // Claude's sign-in lapsed: sign in, then this question again
+                            needSignIn(retry: (q, convID))
+                        } else {
+                            notify("The answer failed: \(ev["text"] as? String ?? "")", .error)
+                        }
                     case "done":
                         let answer = ev["answer"] as? String ?? ""
                         let run: RunInfo? = decodeJSON(ev["run"])
@@ -1463,3 +1473,70 @@ final class AppModel {
     /// what it does ("Delete", "Clear"); Cancel (or Esc) backs out.
     func confirm(_ message: String, _ info: String = "") -> Bool { NSAlert.confirm(message, info) }
 }
+
+// MARK: - Claude's sign-in
+
+extension AppModel {
+    static let signedOut = "Claude's sign-in has expired."
+
+    /// Opens the Sign In to Claude sheet (once), keeping the question to send again afterwards.
+    func needSignIn(retry: (question: String, conversation: String)? = nil) {
+        if let retry { signInRetry = retry }
+        if signIn == nil { signIn = SignInState() }
+    }
+
+    /// Sign In: Claude Code's `setup-token` runs on the server (your browser opens Claude's page); this waits for it.
+    func startSignIn() {
+        guard let api else { return }
+        signIn = SignInState(phase: .waiting)
+        Task {
+            _ = try? await api.call("/api/claude/signin", body: [String: Any]())
+            while let s = signIn, s.phase == .waiting {
+                try? await Task.sleep(for: .seconds(1))
+                guard let st = try? await api.json("/api/claude/signin") as? [String: Any] else { continue }
+                signIn?.url = st["url"] as? String ?? ""
+                switch st["state"] as? String {
+                case "done": signedIn(); return
+                case "failed": signIn = SignInState(phase: .failed, error: st["error"] as? String ?? "Sign-in didn't finish.")
+                case "idle": if signIn?.phase == .waiting { signIn = SignInState() }
+                default: break
+                }
+            }
+        }
+    }
+
+    func sendSignInCode(_ code: String) {
+        guard let api, !code.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        Task { _ = try? await api.call("/api/claude/signin", body: ["code": code]) }
+    }
+
+    /// Later: the sheet goes; the question stays unanswered in its conversation.
+    func cancelSignIn() {
+        if signIn?.phase == .waiting, let api { Task { _ = try? await api.call("/api/claude/signin", method: "DELETE") } }
+        signIn = nil
+        signInRetry = nil
+    }
+
+    private func signedIn() {
+        signIn = nil
+        notify("Signed in to Claude. Ibid.'s sign-in lasts a year.")
+        Task { await loadUsage(force: true) }
+        guard let r = signInRetry else { return }
+        signInRetry = nil
+        Task {
+            if currentID != r.conversation, !r.conversation.isEmpty {
+                open(r.conversation)
+                try? await Task.sleep(for: .milliseconds(900))
+            }
+            send(again: r.question)
+        }
+    }
+}
+
+struct SignInState: Equatable {
+    enum Phase { case idle, waiting, failed }
+    var phase: Phase = .idle
+    var error = ""
+    var url = ""
+}
+

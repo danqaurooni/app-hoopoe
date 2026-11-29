@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import AsyncIterator
 
-from . import vault
+from . import claude_auth, vault
 from .library import Library, LibraryError
 
 DEPTHS = ("fast", "standard", "deep")
@@ -35,6 +35,7 @@ EFFORTS = ("", "low", "medium", "high", "xhigh", "max")
 # What Claude Code is asked for under each name. Opus, Sonnet and Haiku are Claude Code's own aliases (they follow new
 # versions); Fable goes by its full name, which `"model_ids": {"fable": "…"}` in settings.json can change.
 MODEL_IDS = {"fable": "claude-fable-5-2"}
+SIGNED_OUT = "Claude's sign-in has expired."   # the app knows this one: it opens Sign In to Claude
 
 
 def model_options(settings, model: str = "", effort: str = "") -> dict:
@@ -590,6 +591,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     workdir.mkdir(parents=True, exist_ok=True)
     web = ["WebSearch", "WebFetch"] if scope == "web" else []
     options = ClaudeAgentOptions(
+        env=claude_auth.env(),
         system_prompt=sys_prompt,
         mcp_servers={"library": build_tools(run)},
         tools=web,                                   # no shell, no file access; web only when allowed
@@ -604,6 +606,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     started = time.time()
     text_parts: list[str] = []
     result = None
+    auth_failed = False
     queue: asyncio.Queue = asyncio.Queue()
 
     async def pump():
@@ -628,7 +631,11 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
             if kind == "end":
                 break
             if kind == "error":
-                yield {"type": "error", "text": f"Engine error: {payload}"}
+                if claude_auth.is_auth_problem(str(payload)):
+                    auth_failed = True
+                    yield {"type": "error", "kind": "auth", "text": SIGNED_OUT}
+                else:
+                    yield {"type": "error", "text": f"Engine error: {payload}"}
                 continue
             msg = payload
             if isinstance(msg, AssistantMessage):
@@ -644,6 +651,11 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
         task.cancel()
 
     answer = (result.result if result is not None and result.result else "") or (text_parts[-1] if text_parts else "")
+    if result is not None and result.is_error and claude_auth.is_auth_problem(result.result or ""):
+        answer = ""   # Claude Code's sign-in message is not an answer: kept out of the conversation
+        if not auth_failed:
+            yield {"type": "error", "kind": "auth", "text": SIGNED_OUT}
+        auth_failed = True
     rec = run.record()
     rec["memory_proposals"] = run.memory
     if voice:
@@ -653,7 +665,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     if result is not None:
         rec.update({"num_turns": result.num_turns, "usage": result.usage, "is_error": result.is_error,
                     "stop": result.subtype})
-        if result.is_error and not answer:
+        if result.is_error and not answer and not auth_failed:
             yield {"type": "error", "text": f"The engine stopped: {result.subtype}. {result.result or ''}".strip()}
     yield {"type": "done", "answer": answer, "run": rec}
 
@@ -680,6 +692,7 @@ async def make_title(settings, messages: list[dict]) -> str:
     convo = "\n\n".join(f"{'Researcher' if m['role'] == 'user' else 'Assistant'}: {m['content'][:800]}"
                          for m in messages[-8:])
     options = ClaudeAgentOptions(
+        env=claude_auth.env(),
         system_prompt=("Name the topic of the conversation you are given in one to three words, in the language "
                        "of the conversation. Reply with the words only, without quotes or a full stop; keep apostrophes "
                        "(\"Goffman's sociology\")."),
@@ -716,7 +729,7 @@ Rules: paraphrase; quotations at most eight words and only for coined terms, alw
 
 Works:
 {titles}"""
-    options = ClaudeAgentOptions(system_prompt=system, mcp_servers={"library": build_tools(run)}, tools=[],
+    options = ClaudeAgentOptions(env=claude_auth.env(), system_prompt=system, mcp_servers={"library": build_tools(run)}, tools=[],
                                  allowed_tools=["mcp__library__*"], setting_sources=[], max_turns=searches * 2 + 20,
                                  model=settings["model"] or None, cli_path=settings.claude_cli,
                                  cwd=str(Path(settings["data_dir"]) / "engine"))
@@ -805,7 +818,7 @@ async def stream_text(settings, system: str, prompt: str) -> AsyncIterator[str]:
         StreamEvent = None
     workdir = Path(settings["data_dir"]).expanduser() / "engine"
     workdir.mkdir(parents=True, exist_ok=True)
-    options = ClaudeAgentOptions(system_prompt=system, tools=[], setting_sources=[], max_turns=1,
+    options = ClaudeAgentOptions(env=claude_auth.env(), system_prompt=system, tools=[], setting_sources=[], max_turns=1,
                                  include_partial_messages=StreamEvent is not None,
                                  model=settings["model"] or None,
                                  cli_path=settings.claude_cli, cwd=str(workdir))
@@ -834,8 +847,8 @@ async def stream_text(settings, system: str, prompt: str) -> AsyncIterator[str]:
 
 def _explain_problem(p: str) -> str:
     low = (p or "").lower()
-    if "401" in low or "authentication" in low or "oauth" in low or "login" in low:
-        return "Claude's sign-in has expired. Run `claude` in Terminal and sign in again (/login)."
+    if claude_auth.is_auth_problem(p) or "authentication" in low or "login" in low:
+        return SIGNED_OUT
     if "rate" in low or "limit" in low or "429" in low:
         return "Claude's usage limit is reached for now. " + p
     return p or "Claude sent nothing back."

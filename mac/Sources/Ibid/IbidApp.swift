@@ -280,6 +280,10 @@ struct MainView: View {
                 .overlay(alignment: .topTrailing) { if model.screen == .chat { AttachmentsTab() } }
         }
         .ignoresSafeArea(.container, edges: .top)
+        // Claude's sign-in expired: a sheet from the title bar (see SignIn.swift).
+        .sheet(isPresented: Binding(get: { model.signIn != nil }, set: { if !$0 { model.cancelSignIn() } })) {
+            SignInSheet().environment(model).tint(model.accent)
+        }
     }
 
     @ViewBuilder private var content: some View {

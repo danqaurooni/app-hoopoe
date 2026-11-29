@@ -109,7 +109,9 @@ extension AppModel {
                         }
                         if ev["type"] as? String == "done" { commentAnswering[commentID] = nil }
                     case "text": commentAnswering[commentID, default: ""] += ev["text"] as? String ?? ""
-                    case "error": notify(ev["text"] as? String ?? "Couldn't answer the comment.", .error)
+                    case "error":
+                        if (ev["text"] as? String)?.hasPrefix(AppModel.signedOut) == true { needSignIn() }   // ask the comment again after
+                        else { notify(ev["text"] as? String ?? "Couldn't answer the comment.", .error) }
                     default: break
                     }
                 }
