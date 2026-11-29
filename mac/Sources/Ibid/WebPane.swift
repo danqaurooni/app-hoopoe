@@ -95,6 +95,7 @@ struct WebPane: NSViewRepresentable {
                 case "idle": model.webTyping = false
                 case let s where s.hasPrefix("settings:"): model.showSettings(String(s.dropFirst(9)))
                 case let s where s.hasPrefix("usevoice:"): model.talk(withVoice: String(s.dropFirst(9)))
+                case let s where s.hasPrefix("contextSaved:"): model.contextSaved(String(s.dropFirst(13)))
                 case let s where s.hasPrefix("nav:"):
                     let parts = s.dropFirst(4).split(separator: ":", maxSplits: 1).map(String.init)
                     if parts.count == 2 { model.pageNavigates(parts[0], parts[1]) }

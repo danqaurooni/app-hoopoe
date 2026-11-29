@@ -34,6 +34,7 @@ struct Attachment: Codable, Hashable {
     var path: String? = nil
     var title: String? = nil
     var name: String? = nil
+    var text: String? = nil   // a "brief": the conversation's description, as written in New conversation
 
     var key: String { "\(type):\(id ?? path ?? "")" }
     var dict: [String: Any] {
@@ -42,6 +43,7 @@ struct Attachment: Codable, Hashable {
         if let path { d["path"] = path }
         if let title { d["title"] = title }
         if let name { d["name"] = name }
+        if let text { d["text"] = text }
         return d
     }
     static let library = Attachment(type: "library")

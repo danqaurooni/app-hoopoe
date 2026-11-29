@@ -19,6 +19,9 @@ const P = {
   minus: '<path d="M5 12h14"/>',
   flag: '<path d="M5 21V4h12l-2 4 2 4H5"/>',
   books: '<path d="M5 4h3v16H5zM10 4h3v16h-3zM15.2 5.2l2.9-.8 3.6 14.6-2.9.8z"/>',
+  library: '<path d="M4 20h16M5 17V9M9 17V9M15 17V9M19 17V9M3.5 8 12 3.5 20.5 8z"/>',
+  vault: '<path d="M12 3 5 8l1.5 10L12 21l5.5-3L19 8z"/><path d="M12 3v18M5 8l7 4 7-4"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.5 2.6 14.5 0 17M12 3.5c-2.6 2.5-2.6 14.5 0 17"/>',
   note: '<path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5"/>',
   folder: '<path d="M3 6.5C3 5.7 3.7 5 4.5 5H9l2 2.2h8.5c.8 0 1.5.7 1.5 1.5v8.8c0 .8-.7 1.5-1.5 1.5h-15c-.8 0-1.5-.7-1.5-1.5z"/>',
   voice: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M17 6.5a4 4 0 0 1 0 5M19.5 4a7.5 7.5 0 0 1 0 10"/>',
@@ -596,24 +599,114 @@ async function ctxItems(wid, force) {
  
 /* a context: its Zotero tags, sources, conversations and memory. Renaming and deleting it are on its tile in the Mac
    app (Configure → Contexts); ⌘R or the button here edits its sources. */
+/* ---------- a context: four sources (Library, Vault, Web, Folder), each a tile (on or off) and a line of + and −.
+   On with nothing in its line: all of it. "+x" takes in only such things, "−x" leaves them out. Typing + or − opens
+   what that source has. An existing context saves as you change it; a new one with Save (or Save and Use, when it was
+   opened from the New conversation sheet, which then gets it). ---------- */
+const CX_SRC = [["library", "Library", "library"], ["vault", "Vault", "vault"], ["web", "Web", "globe"], ["folder", "Folder", "folder"]];
+const CX_HINT = {library: "a tag or an item", vault: "a vault or a folder", web: "a site", folder: "a subfolder or a kind of file"};
 async function openCtxView(wid) {
   S.cxView = wid; showView("ctxView");
-  const w = S.wss.find(x => x.id === wid); if (!w) { $("cxTitle").textContent = "This context is gone"; $("cxBody").innerHTML = ""; return; }
-  $("cxTitle").textContent = w.title;
-  if (!$("cxBody").dataset.wid) $("cxBody").innerHTML = `<p class="muted">Reading…</p>`;
-  const d = await ctxItems(wid, true);
-  try { S.convs = await api("/api/conversations", {quiet: true}); } catch (e) {}
-  const convs = S.convs.filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
-  let mems = []; try { mems = await api(`/api/workspaces/${wid}/memory`, {quiet: true}); } catch (e) {}
-  $("cxBody").dataset.wid = wid;
-  $("cxBody").innerHTML = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px">
-      <button class="btn" data-cmd="sources.open">${icon("books", 14)}Edit Sources<kbd data-key="sources.open"></kbd></button></div>
-    <h2>Zotero tags</h2><div class="chips">${(d && d.rule.tags || []).map(t => `<span class="chip">${icon("tag", 13)}${esc(t)}</span>`).join("") || `<span class="muted">None: its sources were picked one by one.</span>`}</div>
-    <h2>Sources (${d ? d.items.length : 0})</h2><div class="cxlist">${d ? d.items.map(it => srcRow(it, wid, true)).join("") : ""}</div>
-    <h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">None yet.</p>`}
-    <h2>Memory (${mems.filter(m => m.state !== "archived").length})</h2><div class="note" style="margin:-4px 0 8px">Approve, edit or delete entries in the Memory tab of a conversation that uses this context.</div>${mems.filter(m => m.state !== "archived").map(m => `<div class="mem"><div class="tx" dir="auto">${esc(m.text)}</div></div>`).join("") || `<p class="muted">Nothing yet.</p>`}`;
-  paintKeys($("cxBody"));
+  let d;
+  if (wid === "new") d = {id: "new", title: "", sources: {library: {on: true, rules: []}, vault: {on: false, rules: []}, web: {on: false, rules: []}, folder: {on: false, rules: [], path: ""}}};
+  else { try { d = await api(`/api/contexts/${wid}`); } catch (e) { $("cxTitle").textContent = "This context is gone"; $("cxBody").innerHTML = ""; return; } }
+  S.cx = d;
+  $("cxTitle").textContent = d.title || "New context";
+  let convs = [], mems = [];
+  if (wid !== "new") {
+    try { S.convs = await api("/api/conversations", {quiet: true}); } catch (e) {}
+    convs = (S.convs || []).filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
+    try { mems = await api(`/api/workspaces/${wid}/memory`, {quiet: true}); } catch (e) {}
+  }
+  const back = new URLSearchParams(location.search).get("return");
+  $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the context" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
+    ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Save and Use" : "Save"}</button></div>` : ""}
+    ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">None yet.</p>`}
+    <h2>Memory (${mems.filter(m => m.state !== "archived").length}) ${info("Approve, edit or delete entries in the Memory tab of a conversation that uses this context.")}</h2>${mems.filter(m => m.state !== "archived").map(m => `<div class="mem"><div class="tx" dir="auto">${esc(m.text)}</div></div>`).join("") || `<p class="muted">Nothing yet.</p>`}`}`;
+  $("cxName").addEventListener("input", () => cxChanged());
+  cxDraw();
+  if (wid === "new") $("cxName").focus();
 }
+function cxDraw() {
+  const d = S.cx;
+  $("cxSrcs").innerHTML = CX_SRC.map(([k, n, ic]) => {
+    const s = d.sources[k];
+    const chips = s.rules.map((r, i) => `<span class="${r[0] === "+" ? "p" : "m"}" title="${r[0] === "+" ? "Only" : "Not"}: ${esc(r[3] || r[2])}">${r[0] === "+" ? "+" : "−"}${esc(r[3] || r[2])}<i onclick="cxDrop('${k}',${i})">✕</i></span>`).join("");
+    return `<div class="cxrow ${s.on ? "" : "off"}">
+      <button class="cxtile ${s.on ? "on" : ""}" onclick="cxToggle('${k}')" aria-pressed="${s.on}" data-tip="${s.on ? "On: click to turn off" : "Off: click to turn on"}">${icon(ic, 22)}<b>${n}</b><small>${s.on ? (s.rules.length ? "curated" : "everything") : "off"}</small></button>
+      <div class="cxright">${k === "folder" ? `<div class="cxpath"><code id="cxPath">${esc(s.path || "No folder chosen")}</code><button class="btn" ${s.on ? "" : "disabled"} onclick="cxPickFolder()">${icon("folder", 14)}Choose…</button></div>` : ""}
+        <div class="cxline" onclick="this.querySelector('input') && this.querySelector('input').focus()">${chips}<input data-k="${k}" ${s.on ? "" : "disabled"} spellcheck="false" placeholder="${s.rules.length ? "" : s.on ? `Everything. Type + or − and ${CX_HINT[k]}` : "Off"}"></div>
+        <div class="cxac" id="cxac-${k}" hidden></div></div></div>`;
+  }).join("");
+  document.querySelectorAll(".cxline input").forEach(inp => {
+    inp.addEventListener("input", () => cxSuggest(inp));
+    inp.addEventListener("keydown", e => cxKey(e, inp));
+    inp.addEventListener("blur", () => setTimeout(() => { const b = $("cxac-" + inp.dataset.k); if (b) b.hidden = true; }, 150));
+  });
+  iconize($("cxSrcs"));
+  const on = CX_SRC.filter(([k]) => d.sources[k].on);
+  $("cxSum").innerHTML = "<b>Takes in:</b> " + (on.map(([k, n]) => {
+    const r = d.sources[k].rules, plus = r.filter(x => x[0] === "+").map(x => x[3] || x[2]), minus = r.filter(x => x[0] !== "+").map(x => "not " + (x[3] || x[2]));
+    return `<b>${n}</b> ${esc([...(plus.length ? plus : [k === "folder" ? (d.sources.folder.path || "no folder yet") : "everything"]), ...minus].join(", "))}`;
+  }).join(" · ") || "nothing: answers from Claude alone");
+}
+function cxToggle(k) { S.cx.sources[k].on = !S.cx.sources[k].on; cxDraw(); cxChanged(); if (k === "folder" && S.cx.sources.folder.on && !S.cx.sources.folder.path) cxPickFolder(); }
+function cxDrop(k, i) { S.cx.sources[k].rules.splice(i, 1); cxDraw(); cxChanged(); }
+async function cxPickFolder() {
+  try { const p = await pickPath("folder", "Folder (full path):"); if (p) { S.cx.sources.folder.path = p.replace(/\/$/, ""); S.cx.sources.folder.on = true; cxDraw(); cxChanged(); } }
+  catch (e) { errN(e.message); }
+}
+let cxAC = {k: null, i: 0, list: [], sign: "+"}, cxT;
+async function cxSuggest(inp) {
+  const k = inp.dataset.k, box = $("cxac-" + k), m = inp.value.match(/^([+\-−])(.*)$/);
+  if (!m) { box.hidden = true; return; }
+  const q = m[2], sign = m[1] === "+" ? "+" : "-";
+  clearTimeout(cxT);
+  cxT = setTimeout(async () => {
+    let list = [];
+    try { list = await api(`/api/contexts-suggest?source=${k}&q=${encodeURIComponent(q)}&path=${encodeURIComponent(S.cx.sources.folder.path || "")}`, {quiet: true}); } catch (e) {}
+    const have = new Set(S.cx.sources[k].rules.map(r => r[1] + "|" + r[2]));
+    list = list.filter(o => !have.has(o.kind + "|" + o.value));
+    cxAC = {k, i: 0, list, sign};
+    box.innerHTML = `<div class="hd">${sign === "+" ? "Take in only…" : "Leave out…"}</div>` + (list.map((o, i) => `<div class="o ${i ? "" : "hi"}" onmousedown="cxPick(${i})"><span class="k">${esc(o.kind)}</span><span class="v">${esc(o.label)}</span><span class="c">${esc(String(o.count || ""))}</span></div>`).join("") || `<div class="hd">Nothing matches.</div>`);
+    box.hidden = false;
+  }, 120);
+}
+function cxKey(e, inp) {
+  const k = inp.dataset.k, box = $("cxac-" + k);
+  if (e.key === "Backspace" && !inp.value && S.cx.sources[k].rules.length) { S.cx.sources[k].rules.pop(); cxDraw(); cxChanged(); cxFocus(k); return; }
+  if (box.hidden) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!cxAC.list.length) return; cxAC.i = (cxAC.i + (e.key === "ArrowDown" ? 1 : cxAC.list.length - 1)) % cxAC.list.length; box.querySelectorAll(".o").forEach((o, i) => o.classList.toggle("hi", i === cxAC.i)); }
+  else if (e.key === "Enter") { e.preventDefault(); cxPick(cxAC.i); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); inp.value = ""; box.hidden = true; }
+}
+function cxPick(i) {
+  const o = cxAC.list[i]; if (!o) return;
+  S.cx.sources[cxAC.k].rules.push([cxAC.sign, o.kind, o.value, o.label]);
+  const k = cxAC.k; cxDraw(); cxChanged(); cxFocus(k);
+}
+function cxFocus(k) { const i = document.querySelector(`.cxline input[data-k="${k}"]`); if (i) i.focus(); }
+let cxSaveT;
+function cxChanged() {
+  if (S.cx.id === "new") return;   // a new context: Save
+  clearTimeout(cxSaveT);
+  cxSaveT = setTimeout(async () => {
+    try {
+      S.cx = {...S.cx, ...(await api(`/api/contexts/${S.cx.id}`, {method: "PUT", body: JSON.stringify({title: $("cxName").value.trim() || S.cx.title, sources: S.cx.sources}), quiet: true}))};
+      tell("contexts");   // the app's lists and title bar read it again
+    } catch (e) { errN(e.message); }
+  }, 500);
+}
+async function cxSave() {
+  const title = $("cxName").value.trim();
+  if (!title) { $("cxName").focus(); errN("Give the context a name."); return; }
+  try {
+    const d = await api("/api/contexts", {method: "POST", body: JSON.stringify({title, sources: S.cx.sources})});
+    tell("contextSaved:" + d.id);   // the New conversation sheet takes it; the app's lists read it again
+    if (!new URLSearchParams(location.search).get("return")) { await loadContexts(); openCtxView(d.id); }
+  } catch (e) { errN(e.message); }
+}
+function cxCancel() { tell("close"); }
 
 /* one line per source; actions on hover */
 function srcRow(s, wid, inside) {
@@ -1689,7 +1782,7 @@ async function deleteFeedback() {
   else if (embed === "voice" && id) openVoice(id);
   else if (embed === "context" && id) openCtxView(id);
   else if (embed === "newvoice") openVoiceSheet();
-  else if (embed === "newcontext") openWsSheet();
+  else if (embed === "newcontext") openCtxView("new");
   S.embedReady = true;   // from here on, a sheet closing over nothing means "go back" in the Mac app
   requestAnimationFrame(() => document.body.classList.add("ready"));
 })();

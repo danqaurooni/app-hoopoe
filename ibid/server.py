@@ -24,7 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Str
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import __version__, claude_auth
+from . import __version__, claude_auth, folder_source
 from .config import Settings
 from .engine import (COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
                      fallback_title, make_title, run_turn)
@@ -69,6 +69,18 @@ INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RER
                   "SCHEDULE": "manual"}
 
 
+class ContextIn(BaseModel):
+    title: str
+    sources: dict
+
+
+class NewConv(BaseModel):
+    title: str = ""
+    description: str = ""
+    context: list = []
+    controls: dict = {}
+
+
 class NewWorkspace(BaseModel):
     title: str
     tags: list[str] = []
@@ -103,10 +115,6 @@ class ConvUpdate(BaseModel):
 
 class Rename(BaseModel):
     title: str
-
-
-class NewConv(BaseModel):
-    context: list = []
 
 
 class AskConv(BaseModel):
@@ -215,6 +223,8 @@ def clean_controls(c: dict | None) -> dict:
                                       ("model", MODELS), ("effort", EFFORTS)) if c.get(k) in allowed}
     if isinstance(c.get("voice"), str):
         out["voice"] = c["voice"]
+    if c.get("named"):   # named by the researcher (New conversation): Ibid. doesn't retitle it
+        out["named"] = True
     return out
 
 
@@ -467,6 +477,144 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(502, str(e))
         log("workspace.sources", workspace=wid, add=len(body.add), remove=len(body.remove), restore=body.restore, **r)
         return r
+
+    # ---------- contexts of sources (0.24): library, vault, web, folder; each whole, or curated with + and − ----------
+
+    SOURCE_KINDS = {"library": {"tag", "item"}, "vault": {"vault", "folder", "tag"}, "web": {"site"}, "folder": {"subfolder", "kind"}}
+
+    def clean_sources(src: dict) -> dict:
+        out = {}
+        for name, kinds in SOURCE_KINDS.items():
+            s = (src or {}).get(name) or {}
+            rules = []
+            for r in s.get("rules", []):
+                if isinstance(r, (list, tuple)) and len(r) >= 3 and r[0] in ("+", "-", "−") and r[1] in kinds and str(r[2]).strip():
+                    rules.append(["+" if r[0] == "+" else "-", r[1], str(r[2]).strip()[:300], str(r[3])[:300] if len(r) > 3 else ""])
+            out[name] = {"on": bool(s.get("on")), "rules": rules}
+            if name == "folder":
+                out[name]["path"] = str(s.get("path") or "")[:1000]
+        return out
+
+    def resolve_sources(src: dict) -> dict:
+        """The context's library part as a manifest: its items (curated), or "whole" with the items left out."""
+        lib = src.get("library") or {}
+        if not lib.get("on"):
+            return {"tags": [], "items": {}, "off": True}
+        rules = lib.get("rules", [])
+        tags = [v.lstrip("#") for s, k, v, *_ in rules if s == "+" and k == "tag"]
+        inc = [v for s, k, v, *_ in rules if s == "+" and k == "item"]
+        out_items = [v for s, k, v, *_ in rules if s == "-" and k == "item"]
+        out_tags = [v.lstrip("#") for s, k, v, *_ in rules if s == "-" and k == "tag"]
+        left_out = set(out_items)
+        if out_tags:
+            left_out |= set(library.resolve_tags(out_tags)["items"])
+        if not tags and not inc:
+            return {"tags": [], "items": {}, "whole": True, "out": sorted(left_out)}
+        m = library.resolve({"tags": tags, "include": inc, "exclude": sorted(left_out)})
+        m["out"] = sorted(left_out)
+        return m
+
+    def ctx_view(w: dict) -> dict:
+        src = w["rule"].get("sources")
+        if not src:   # a context from before 0.24: the library, curated by its tags and items
+            r = w["rule"]
+            items = w["manifest"].get("items", {})
+            rules = [["+", "tag", t, "#" + t] for t in r.get("tags", [])] + \
+                    [["+", "item", k, _item_label(items.get(k) or {}) or k] for k in r.get("include", [])] + \
+                    [["-", "item", k, k] for k in r.get("exclude", [])]
+            src = clean_sources({"library": {"on": True, "rules": rules}})
+        m = w["manifest"]
+        return {"id": w["id"], "title": w["title"], "sources": src,
+                "counts": {"items": None if m.get("whole") else len(m.get("items", {})), "whole": bool(m.get("whole")),
+                           "left_out": len(m.get("out", []))}}
+
+    def _item_label(v: dict) -> str:
+        return " ".join(x for x in [(v.get("authors") or "").split(",")[0].strip(), f"({v['year']})" if v.get("year") else "",
+                                    (v.get("title") or "")[:60]] if x)
+
+    @app.get("/api/contexts/{wid}")
+    async def context_get(wid: str):
+        return ctx_view(store.workspace(wid) or _404())
+
+    @app.post("/api/contexts")
+    async def context_new(body: ContextIn):
+        title = body.title.strip()[:80]
+        if not title:
+            raise HTTPException(400, "A context needs a name.")
+        src = clean_sources(body.sources)
+        try:
+            m = await asyncio.to_thread(resolve_sources, src)
+        except LibraryError as e:
+            raise HTTPException(502, str(e))
+        ws = store.create_workspace(title, {"tags": [], "include": [], "exclude": [], "sources": src}, m)
+        log("context.created", f"Context “{title}” made", workspace=ws["id"])
+        return ctx_view(store.workspace(ws["id"]))
+
+    @app.put("/api/contexts/{wid}")
+    async def context_save(wid: str, body: ContextIn):
+        w = store.workspace(wid) or _404()
+        title = body.title.strip()[:80] or w["title"]
+        src = clean_sources(body.sources)
+        try:
+            m = await asyncio.to_thread(resolve_sources, src)
+        except LibraryError as e:
+            raise HTTPException(502, str(e))
+        store.update_workspace(wid, title=title, rule={**w["rule"], "sources": src}, manifest=m)
+        return ctx_view(store.workspace(wid))
+
+    @app.get("/api/contexts-suggest")
+    async def context_suggest(source: str, q: str = "", path: str = ""):
+        """What a source has, for the + and − list: [{kind, value, label, count}]."""
+        q = q.strip().lstrip("#")
+        def run() -> list:
+            out = []
+            if source == "library":
+                try:
+                    for t in library.list_tags(f"*{q}*" if q else "*")[:12]:
+                        out.append({"kind": "tag", "value": t["tag"], "label": "#" + t["tag"], "count": t.get("count") or ""})
+                except LibraryError:
+                    pass
+                if len(q) >= 2:
+                    try:
+                        for it in library.search_items(q, 8):
+                            out.append({"kind": "item", "value": it["key"], "label": _item_label(it), "count": ""})
+                    except LibraryError:
+                        pass
+            elif source == "vault":
+                try:
+                    names = vault.vaults() if vault.cli() else []
+                except vault.VaultError:
+                    names = []
+                for n in names:
+                    if q.lower() in n.lower():
+                        out.append({"kind": "vault", "value": n, "label": n, "count": ""})
+                for n in names:
+                    root = vault.path(n)
+                    for sub in folder_source.subfolders(root, q, depth=2)[:30] if root else []:
+                        out.append({"kind": "folder", "value": f"{n}/{sub}", "label": f"{n}/{sub}", "count": ""})
+            elif source == "web":
+                conf = paths.index_conf_dir() / "index.conf"
+                sites = _read_shell_conf(conf, ["WEB_DOMAINS"]).get("WEB_DOMAINS", "") if conf.exists() else ""
+                known = [x.strip() for x in sites.split(";") if x.strip()]
+                if q and re.fullmatch(r"[\w.-]+\.[a-z]{2,}(/\S*)?", q, re.I) and q not in known:
+                    out.append({"kind": "site", "value": q, "label": q, "count": ""})
+                out += [{"kind": "site", "value": s, "label": s, "count": "indexed"} for s in known if q.lower() in s.lower()]
+            elif source == "folder":
+                out += [{"kind": "subfolder", "value": d, "label": d, "count": ""} for d in folder_source.subfolders(path, q)[:30]]
+                out += [{"kind": "kind", "value": k, "label": k, "count": ""} for k in folder_source.KINDS if q.lower() in k]
+            return out[:40]
+        return await asyncio.to_thread(run)
+
+    @app.post("/api/conversations")
+    async def conversation_new(body: NewConv):
+        """A conversation made before its first question (the New conversation sheet)."""
+        title = body.title.strip()[:120] or "New conversation"
+        ctx = clean_context(body.context) or [{"type": "library"}]
+        if body.description.strip():
+            ctx = [a for a in ctx if a["type"] != "brief"] + [{"type": "brief", "id": "brief", "text": body.description.strip()[:4000]}]
+        c = store.create_conversation("", title)
+        store.update_conversation(c["id"], context=ctx, controls=clean_controls({**body.controls, "named": bool(body.title.strip())}))
+        return store.conversation(c["id"])
 
     @app.get("/api/collections/items")
     async def collection_items(tag: str):
@@ -840,14 +988,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # =====================================================================
 
     att_dir = Path(settings["sync_dir"]) / "attachments"
-    KINDS = {"context", "collection", "library", "web", "vault", "note", "conversation", "prompt", "file"}
+    KINDS = {"context", "collection", "library", "web", "vault", "note", "conversation", "prompt", "file", "brief"}
 
     def clean_context(ctx: list) -> list:
         out, seen = [], set()
         for a in ctx or []:
             if not isinstance(a, dict) or a.get("type") not in KINDS:
                 continue
-            a = {k: v for k, v in a.items() if k in ("type", "id", "path", "title", "name")}
+            a = {k: v for k, v in a.items() if k in ("type", "id", "path", "title", "name", "text")}
+            if a["type"] == "brief":   # the conversation's description, as the researcher wrote it
+                a = {"type": "brief", "id": "brief", "text": str(a.get("text") or "")[:4000]}
             key = (a["type"], a.get("id") or a.get("path") or "")
             if key not in seen:
                 seen.add(key)
@@ -882,12 +1032,43 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         ctx_ids = [a["id"] for a in ctx if a["type"] == "context"]
         others = [c for c in store.all_conversations() if c["id"] != cid]
         readable = set()
+        spec = {"exclude": set(), "vaults": [], "vault_in": [], "vault_out": [], "web_in": [], "web_out": [], "folder": None}
         for wid in ctx_ids:
             w = store.workspace(wid)
             if not w:
                 continue
             labels.append(w["title"])
-            items.update(w["manifest"].get("items", {}))
+            src = w["rule"].get("sources")
+            if src:   # a context of sources (0.24): library, vault, web, folder, each whole or curated with + and −
+                lib = src.get("library") or {}
+                if lib.get("on"):
+                    if w["manifest"].get("whole"):
+                        has = has | {"library"}
+                    else:
+                        items.update(w["manifest"].get("items", {}))
+                    spec["exclude"] |= set(w["manifest"].get("out", []))
+                v = src.get("vault") or {}
+                if v.get("on"):
+                    has = has | {"vault"}
+                    for s, k, val, *_ in v.get("rules", []):
+                        if k == "vault" and s == "+":
+                            spec["vaults"].append(val)
+                            spec["vault_in"].append(val)
+                        elif k == "vault":
+                            spec["vault_out"].append(val)
+                        elif k == "folder":
+                            spec["vault_in" if s == "+" else "vault_out"].append(val.strip("/"))
+                wb = src.get("web") or {}
+                if wb.get("on"):
+                    has = has | {"web"}
+                    for s, k, val, *_ in wb.get("rules", []):
+                        spec["web_in" if s == "+" else "web_out"].append(val)
+                fo = src.get("folder") or {}
+                if fo.get("on") and fo.get("path"):
+                    spec["folder"] = {"path": fo["path"], "rules": [tuple(r[:3]) for r in fo.get("rules", [])]}
+                    has = has | {"folder"}
+            else:
+                items.update(w["manifest"].get("items", {}))
             mems += store.memories(wid, include_archived=False)
             linked = [c for c in others if any(a.get("type") == "context" and a.get("id") == wid for a in c["context"])][:12]
             if linked:
@@ -934,19 +1115,34 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             ok_ids = {a["id"] for a in files}
             readers["file"] = lambda fid, start=0: (file_text(fid)[start:start + 20000] if fid in ok_ids else "")
         for a in ctx:
+            if a["type"] == "brief" and a.get("text", "").strip():
+                extra.append("WHAT THE RESEARCHER SAID THIS CONVERSATION IS FOR:\n" + a["text"].strip())
+        if spec["web_in"] or spec["web_out"]:
+            extra.append("WEB SEARCH IN THIS CONTEXT: " + ("search only these sites (use site: in your queries): " + ", ".join(spec["web_in"]) + ". " if spec["web_in"] else "")
+                         + ("never use or cite these sites: " + ", ".join(spec["web_out"]) + "." if spec["web_out"] else ""))
+        if spec["folder"]:
+            fo = spec["folder"]
+            readers["folder"] = fo
+            extra.append(f"A FOLDER OF THE RESEARCHER'S FILES is part of this context ({fo['path']}): search it with search_folder, "
+                         "read a file with read_folder_file. Cite as (folder: relative/path).")
+        for a in ctx:
             if a["type"] == "prompt":
                 pr = store.prompt(a.get("id", ""))
                 if pr:
                     extra.append(f"INSTRUCTIONS FROM THE RESEARCHER — “{pr['name']}” (follow them unless they conflict with the rules above):\n{pr['body']}")
         scope = "web" if "web" in has else "library" if "library" in has else "workspace"
-        zotero = bool({"web", "library"} & has or ctx_ids or cols)
+        lib_ctx = any((store.workspace(w) or {}).get("rule", {}).get("sources", {"library": {"on": True}}).get("library", {}).get("on")
+                      for w in ctx_ids)
+        zotero = bool({"web", "library"} & has or lib_ctx or cols)
         if {"library", "web"} & has:
             labels.insert(0, "Library" + (" + web" if "web" in has else ""))
         if "vault" in has:
             labels.append("Vault")
         ws = {"id": ctx_ids[0] if ctx_ids else (cid or "conversation"), "title": " + ".join(labels) or "this conversation",
-              "manifest": {"tags": [], "items": items}, "rule": {}, "defaults": {}}
-        return {"ws": ws, "scope": scope, "notes": "vault" in has, "notes_only": has <= {"vault", "note", "prompt", "file", "conversation"} and "vault" in has,
+              "manifest": {"tags": [], "items": items}, "rule": {}, "defaults": {},
+              "exclude": sorted(spec["exclude"]), "vaults": spec["vaults"], "vault_in": spec["vault_in"], "vault_out": spec["vault_out"]}
+        return {"ws": ws, "scope": scope, "notes": "vault" in has,
+                "notes_only": has <= {"vault", "note", "prompt", "file", "conversation", "brief", "context", "folder"} and "vault" in has and not zotero,
                 "extra": "\n\n".join(extra), "readers": readers, "no_library": not zotero,
                 "brief": brief(mems, question), "memory_home": ctx_ids[0] if ctx_ids else cid}
 
@@ -958,12 +1154,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.get("/api/conversations/search")
     async def conv_search(q: str = ""):
         return store.search_all(q.strip()) if q.strip() else []
-
-    @app.post("/api/conversations")
-    async def conv_new(body: NewConv):
-        c = store.create_conversation("", "New conversation")
-        store.update_conversation(c["id"], context=clean_context(body.context) or [{"type": "library"}])
-        return store.conversation(c["id"])
 
     @app.get("/api/conversations/{cid}/memory")
     async def conv_memory(cid: str):
@@ -1009,7 +1199,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             cid = store.create_conversation("", fallback_title(q))["id"]
             store.update_conversation(cid, context=clean_context(body.context) or [{"type": "library"}])
         ctx = clean_context(store.conversation(cid)["context"])
-        store.update_conversation(cid, controls=clean_controls(saved_controls))
+        store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": (store.conversation(cid) or {}).get("controls", {}).get("named")}))
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
         history = store.messages(cid)
         if body.retry and history and history[-1]["role"] == "user" and history[-1]["content"].strip() == q:
@@ -1057,6 +1247,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 yield _sse({"type": "status", "text": "No answer was saved for this question."})
                 return
             try:
+                if (store.conversation(cid) or {}).get("controls", {}).get("named"):
+                    return   # named by the researcher: kept
                 title = await make_title(settings, store.messages(cid))
                 c2 = store.conversation(cid)
                 if title and c2 and title != c2["title"]:

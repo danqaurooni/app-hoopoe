@@ -16,16 +16,21 @@ struct Sidebar: View {
             }
             .frame(height: model.headerHeight)
             .dragsWindow()
-            VStack(spacing: 1) {
-                NavRow(symbol: "plus", title: "New conversation", key: model.hotkeys.key("newConversation")?.display, active: model.screen == .chat && model.currentID == nil) { model.newConversation() }
-                NavRow(symbol: "magnifyingglass", title: "Search", key: model.hotkeys.key("find")?.display, active: false) { model.palette = .conversations }
-                NavRow(symbol: KindIcon.context, title: "Contexts", key: nil, active: { if case .project = model.screen { return true }; return model.screen == .projects || model.isContextPage }()) { model.go(.projects) }
-                NavRow(symbol: "slider.horizontal.3", title: "Configure", key: nil, active: { if case .configure = model.screen { return true }; return model.isVoicePage || { if case .skill = model.screen { return true }; return false }() }()) {
-                    model.go(.configure("voices"))
+            // The top row: three tiles (as in Arc and Dia). Contexts, voices and skills are under Configure.
+            HStack(spacing: 6) {
+                SideTile(symbol: "plus", help: "New conversation", key: model.hotkeys.key("newConversation")?.display,
+                         active: model.newConversationSheet) { model.askNewConversation() }
+                SideTile(symbol: "magnifyingglass", help: "Search", key: model.hotkeys.key("find")?.display, active: false) { model.palette = .conversations }
+                SideTile(symbol: "slider.horizontal.3", help: "Configure: contexts, voices, skills", key: nil,
+                         active: { if case .configure = model.screen { return true }
+                                   if case .project = model.screen { return true }
+                                   return model.screen == .projects || model.isContextPage || model.isVoicePage || { if case .skill = model.screen { return true }; return false }() }()) {
+                    model.go(.configure("contexts"))
                 }
             }
             .padding(.horizontal, 10)
             .padding(.top, 4)
+            .padding(.bottom, 6)
             SidebarList()
                 .focused($listFocused)
                 .onKeyPress(.escape) { model.focusAsk += 1; return .handled }

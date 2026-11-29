@@ -165,7 +165,8 @@ final class AppModel {
     var optionIndex = 0
     var cheatSheetShown = false        // the ⓘ card, opened from the keyboard
     var optionsShown: Bool { true }
-    static let optionGroups = ["voice", "depth", "length", "language", "model", "sources"]
+    // Voice and sources moved to the title bar (0.24): the conversation's, not each answer's.
+    static let optionGroups = ["depth", "length", "language", "model"]
     var optionOrder: [String] = AppModel.validOrder(UserDefaults.standard.stringArray(forKey: "optionOrder")) {
         didSet { UserDefaults.standard.set(optionOrder, forKey: "optionOrder"); sharePref("option_order", optionOrder) }
     }
@@ -200,6 +201,9 @@ final class AppModel {
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var commentTops: [String: CGFloat] = [:]       // where each card is in the comment column
+    var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
+    var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there
+    var contextSavedThen: ((String) -> Void)? = nil   // New context… from a popover: what to do with the context once saved
     var signIn: SignInState? = nil                 // the Sign In to Claude sheet, while it's open
     var signInRetry: (question: String, conversation: String)? = nil
     var commentFolded: [String: Bool] = [:]        // folded or unfolded by hand (otherwise: folded when not in front, if several)
@@ -552,7 +556,7 @@ final class AppModel {
     /// A new conversation in a project: the library and the project's context.
     func newConversation(inProject wid: String) {
         newConversation()
-        env = [.library, Attachment(type: "context", id: wid)]
+        env = [Attachment(type: "context", id: wid)]
     }
     /// The sidebar's rows from top to bottom, each once: what ⌘1–⌘9 go by.
     var sidebarOrder: [String] {

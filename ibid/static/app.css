@@ -366,3 +366,27 @@ h2 .info{vertical-align:2px}
 .vf .bang{display:none;position:absolute;right:7px;top:calc(50% - 7.5px);width:15px;height:15px;border-radius:50%;background:var(--err);color:#fff;font-family:inherit;font-size:10.5px;font-weight:700;align-items:center;justify-content:center;cursor:default;outline:none}
 .vf.bad .bang{display:inline-flex}
 .vf.bad > input{padding-right:28px}
+
+/* A context (openCtxView): four rows, each a tile (on or off) beside its line of + and −. */
+input.cxname{font-size:19px;font-weight:600;line-height:1.3;font-family:inherit;border:0;outline:0;background:transparent;width:100%;color:inherit;padding:4px 0;margin:2px 0 12px}
+input.cxname::placeholder{color:var(--muted)}
+.cxrow{display:grid;grid-template-columns:118px 1fr;gap:12px;align-items:stretch;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
+.cxrow.off{background:transparent}
+.cxtile{border-radius:10px;border:1.5px solid var(--line);background:var(--hover);color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 6px;cursor:pointer;font:inherit;min-height:88px}
+.cxtile b{font-weight:500;font-size:12.5px}.cxtile small{font-size:11px}
+.cxtile.on{background:var(--field);border-color:var(--accent);color:var(--text)}.cxtile.on svg{color:var(--accent)}
+.cxright{display:flex;flex-direction:column;gap:7px;min-width:0;position:relative}
+.cxline{flex:1;display:flex;flex-wrap:wrap;gap:5px;align-content:flex-start;border:1px solid var(--line);border-radius:8px;padding:6px 7px;background:var(--field);font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;cursor:text;min-height:60px}
+.cxline:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.cxrow.off .cxline{opacity:.5}
+.cxline span{border-radius:5px;padding:2px 4px 2px 7px;display:inline-flex;gap:5px;align-items:center;height:22px}
+.cxline .p{background:color-mix(in srgb,var(--ok) 16%,transparent)}.cxline .m{background:color-mix(in srgb,var(--err) 14%,transparent)}
+.cxline span i{font-style:normal;opacity:.45;cursor:pointer;padding:0 3px}
+.cxline input{border:0;outline:0;flex:1;min-width:180px;font:inherit;background:transparent;color:inherit}
+.cxpath{display:flex;gap:6px;align-items:center}.cxpath code{flex:1;background:var(--hover);border-radius:6px;padding:6px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cxac{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--field);border-radius:9px;box-shadow:var(--shadow);z-index:50;padding:5px;max-height:260px;overflow:auto}
+.cxac .o{display:flex;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;align-items:center}.cxac .o.hi{background:var(--sel)}
+.cxac .k{font-size:11px;color:var(--muted);width:68px;flex:none}.cxac .v{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cxac .c{color:var(--muted);font-size:11.5px}
+.cxac .hd{font-size:11px;color:var(--muted);padding:4px 8px}
+.cxsum{background:var(--hover);border-radius:8px;padding:9px 12px;margin:4px 0 14px;font-size:12.5px}
+.cxfoot{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}

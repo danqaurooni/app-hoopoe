@@ -151,6 +151,9 @@ class ResearchRun:
         self.no_library = False
         self.notes_only = False
         self.voice_items: dict = {}
+        self.exclude: set = set()        # items a context leaves out (− in Configure → Contexts)
+        self.vault_in: list[str] = []    # "Vault/folder" a context takes in only; or leaves out
+        self.vault_out: list[str] = []
 
     def _note(self, kind: str, **info):
         entry = {"t": round(time.time(), 2), "kind": kind, **info}
@@ -168,7 +171,17 @@ class ResearchRun:
             s["snippets"].append({"page": page, "text": snippet[:400]})
 
     def in_scope(self, key: str) -> bool:
+        if key in self.exclude and key not in self.voice_keys:
+            return False
         return self.scope_set is None or key in self.scope_set or key in self.voice_keys
+
+    def note_ok(self, vault_name: str, path: str) -> bool:
+        """Whether a note is in the context's part of the vaults ("Vault/folder" rules)."""
+        full = f"{vault_name}/{path.lstrip('/')}" if vault_name else path
+        under = lambda p: full == p or full.startswith(p.rstrip("/") + "/")   # noqa: E731
+        if self.vault_in and not any(under(p) for p in self.vault_in):
+            return False
+        return not any(under(p) for p in self.vault_out)
 
     async def search_sites(self, args: dict) -> dict:
         if not self.sites_on:
@@ -218,6 +231,11 @@ class ResearchRun:
                             hits.append({"path": pid(v, h["path"]), "title": h["title"], "heading": "", "text": h["text"]})
                 except vault.VaultError as e:
                     problems.append(str(e))
+        if self.vault_in or self.vault_out:
+            def vp(h):
+                v, _, rest = h["path"].partition(":") if several else ("", "", h["path"])
+                return (v or h.get("vault") or self.vault_name, rest or h["path"])
+            hits = [h for h in hits if self.note_ok(*vp(h))]
         if not hits and problems:
             return self._err("; ".join(problems))
         self._note("notes", query=q, results=len(hits))
@@ -255,6 +273,33 @@ class ResearchRun:
         text = f(cid)
         self._note("conversation", key=cid[:8])
         return self._text(text) if text else self._err("That conversation isn't attached to this one.")
+
+    async def search_folder(self, args: dict) -> dict:
+        fo = self.readers.get("folder")
+        if not fo:
+            return self._err("No folder is part of this conversation's context.")
+        if self.searches >= self.search_budget:
+            return self._err("Search budget for this depth is used up.")
+        self.searches += 1
+        from . import folder_source
+        q = str(args.get("query", "")).strip()
+        hits = await asyncio.to_thread(folder_source.search, fo["path"], fo["rules"], q, 8)
+        self._note("folder", query=q, results=len(hits))
+        if not hits:
+            return self._text("No files in the folder match this query.")
+        return self._text("\n\n---\n\n".join(f"(folder: {h['path']})\n" + "\n…\n".join(h["passages"]) for h in hits))
+
+    async def read_folder_file(self, args: dict) -> dict:
+        fo = self.readers.get("folder")
+        if not fo:
+            return self._err("No folder is part of this conversation's context.")
+        from . import folder_source
+        rel, start = str(args.get("path", "")).strip().lstrip("/"), int(args.get("start", 0) or 0)
+        if rel not in await asyncio.to_thread(folder_source.files, fo["path"], fo["rules"]):
+            return self._err("That file isn't in the context's part of the folder.")
+        text = await asyncio.to_thread(folder_source.text, fo["path"], rel)
+        self._note("folder_file", path=rel)
+        return self._text(text[start:start + 20000] or "(empty)")
 
     async def read_file(self, args: dict) -> dict:
         f = self.readers.get("file")
@@ -498,6 +543,10 @@ CONV_TOOL = ("read_conversation", "Read an attached earlier conversation in full
              {"conversation_id": str})
 FILE_TOOL = ("read_file", "Read more of an attached file (id given in the context), from character `start`.",
              {"file_id": str, "start": int})
+FOLDER_TOOL = ("search_folder", "Search the researcher's folder of files (part of this context) by words. Returns "
+               "passages with each file's path; cite as (folder: path).", {"query": str})
+READ_FOLDER_TOOL = ("read_folder_file", "Read a file from the context's folder by its path (as search_folder gives it), "
+                    "from character `start`.", {"path": str, "start": int})
 NOTES_TOOL = ("search_notes", "Search the researcher's own Obsidian notes by meaning. Returns note passages as "
               "[[Note title#Heading]]. These are the researcher's thinking, not literature.", {"query": str})
 READ_NOTE_TOOL = ("read_note", "Read one of the researcher's Obsidian notes in full, by its path (as search_notes gives it).",
@@ -512,12 +561,13 @@ def build_tools(run: ResearchRun):
     from claude_agent_sdk import tool, create_sdk_mcp_server
     tools = []
     specs = TOOL_SPECS + ([VOICE_TOOL] if run.voice_keys else []) + ([NOTES_TOOL] + ([READ_NOTE_TOOL] if vault.cli() else []) if run.notes_on else []) \
-        + ([SITES_TOOL] if run.sites_on else []) + ([CONV_TOOL] if "conversation" in run.readers else []) + ([FILE_TOOL] if "file" in run.readers else [])
+        + ([SITES_TOOL] if run.sites_on else []) + ([CONV_TOOL] if "conversation" in run.readers else []) + ([FILE_TOOL] if "file" in run.readers else []) \
+        + ([FOLDER_TOOL, READ_FOLDER_TOOL] if "folder" in run.readers else [])
     if run.no_library:  # nothing from Zotero attached: no library tools
         specs = [t for t in specs if t[0] not in ("search_library", "search_exact", "find_in_item", "read_pages",
                                                   "item_metadata", "list_scope")]
     if run.notes_only:  # only the vault is on: the researcher's notes (and memory), nothing from Zotero
-        specs = [t for t in specs if t[0] in ("search_notes", "read_note", "propose_memory")]
+        specs = [t for t in specs if t[0] in ("search_notes", "read_note", "propose_memory", "search_folder", "read_folder_file")]
     for name, desc, schema in specs:
         tools.append(tool(name, desc, schema)(getattr(run, name)))
     return create_sdk_mcp_server(name="library", version="0.1.0", tools=tools)
@@ -554,6 +604,10 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
         run.search_budget += max(2, budget["searches"] // 2)  # room to consult the author's own works
     run.vault_name = settings.get("vault_name") or ""
     run.vaults = [v for v in (settings.get("vaults") or []) if v]
+    run.exclude = set(ws.get("exclude") or [])
+    if ws.get("vaults"):   # a context that takes in only some vaults
+        run.vaults = [v for v in run.vaults if v in ws["vaults"]] or list(ws["vaults"])
+    run.vault_in, run.vault_out = list(ws.get("vault_in") or []), list(ws.get("vault_out") or [])
     run.notes_on = bool(notes and (library.notes_dir() or vault.cli()))
     run.notes_only = notes_only and run.notes_on
     run.readers = readers or {}

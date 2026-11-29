@@ -115,12 +115,26 @@ struct ConfigurePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            TabPills(tabs: [.init(id: "voices", title: "Voices"), .init(id: "skills", title: "Skills")],
+            TabPills(tabs: [.init(id: "contexts", title: "Contexts"), .init(id: "voices", title: "Voices"), .init(id: "skills", title: "Skills")],
                      selection: Binding(get: { tab }, set: { model.screen = .configure($0) }))
             if tab == "voices" { VoiceDraftSetting() }
             ScrollView {
                 LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
                     switch tab {
+                    case "contexts":
+                        Tile(symbol: "plus", title: "New context", sub: "Library, vaults, web, a folder: whole or in part", dashed: true, open: { model.newContext() }) { EmptyView() }
+                        ForEach(model.contexts) { w in
+                            let n = model.projectConversations(w.id).count
+                            Tile(symbol: KindIcon.context, title: w.title, sub: n == 1 ? "1 conversation" : "\(n) conversations", open: { model.openContext(w.id) }) {
+                                Button("Open") { model.openContext(w.id) }
+                                Button("New Conversation Here") { model.newConversation(inProject: w.id) }
+                                Button("Use in This Conversation") { model.setEnv(ContextChoice.use(model.env, context: w.id)) }
+                                Button(model.isPinned(project: w.id) ? "Unpin from the Sidebar" : "Pin to the Sidebar") { model.togglePin(project: w.id) }
+                                Divider()
+                                Button("Rename…") { model.renameContext(w.id) }
+                                Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
+                            }
+                        }
                     case "skills":
                         Tile(symbol: "plus", title: "New skill", sub: "Write one, or import a SKILL.md", dashed: true,
                              open: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }

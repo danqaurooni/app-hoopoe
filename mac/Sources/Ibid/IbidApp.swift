@@ -70,7 +70,7 @@ struct IbidCommands: Commands {
             Button("Settings…") { model.showSettings() }.keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Conversation") { model.newConversation() }.keyboardShortcut(model.hotkeys.shortcut("newConversation"))
+            Button("New Conversation…") { model.askNewConversation() }.keyboardShortcut(model.hotkeys.shortcut("newConversation"))
             Button("New Voice…") { model.newVoice() }.keyboardShortcut(model.hotkeys.shortcut("newVoice"))
             Button("New Context…") { model.newContext() }.keyboardShortcut(model.hotkeys.shortcut("newContext"))
             Divider()
@@ -280,6 +280,10 @@ struct MainView: View {
                 .overlay(alignment: .topTrailing) { if model.screen == .chat { AttachmentsTab() } }
         }
         .ignoresSafeArea(.container, edges: .top)
+        // New conversation: the window in miniature (see ContextUI.swift).
+        .sheet(isPresented: Binding(get: { model.newConversationSheet }, set: { model.newConversationSheet = $0 })) {
+            NewConversationSheet().environment(model).tint(model.accent)
+        }
         // Claude's sign-in expired: a sheet from the title bar (see SignIn.swift).
         .sheet(isPresented: Binding(get: { model.signIn != nil }, set: { if !$0 { model.cancelSignIn() } })) {
             SignInSheet().environment(model).tint(model.accent)
@@ -340,6 +344,10 @@ struct PaneHeader: View {
             }
             Text(model.screenTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
+            if model.screen == .chat {   // the conversation's voice and context, set for the whole conversation
+                VoiceButton(voice: model.controls.voice) { model.setControl("voice", $0) }
+                ContextButton(env: model.env) { model.setEnv($0) }
+            }
             if model.screen == .chat, !model.comments.isEmpty {   // the comments' margin: shown or hidden, with how many are open
                 Button { model.commentsShown.toggle() } label: {
                     ToggleTile(on: model.commentsShown) {
