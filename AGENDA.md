@@ -1,11 +1,12 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.22.12, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.23.0, 2026-11-29.)
 
 ## To do
 
 1. **opencode.** Put Ibid.'s one call to Claude Code behind a switch, with opencode as the second engine, so other models can answer.
 2. **The old index tool's agent module** (`corpus-query agent setup|test|sync-chats|subset|scope-skill…`: MCP entries and skills for Claude Code, Claudian, Claude Desktop). Not ported; it still runs from the old script (`ibid/legacy/corpus-query`) through the `corpus-query` shim. Waiting on the researcher: port as `ibid agent …`, or drop.
+3. **Onboarding.** A first-run walk-through: sign in to Claude (Ibid.'s own token), find Zotero and its folder, choose vaults, build the index (or import a snapshot), then a first question. Each step checks itself (Zotero running, Obsidian's command line on) and can be skipped or done later from Settings.
 
 ## Built, not yet seen on a Mac
 
@@ -70,6 +71,7 @@ What's still open, newest state on top of each section. Updated with every chang
 61. Moving option groups (0.22.10; at the researcher's request): a plain drag never reached the groups, because their menus and buttons take the mouse first. Now ⌘-drag, as with menu bar icons: while ⌘ is held a cover over each group takes the drag (open-hand cursor), the group follows the pointer, a line marks where it will land. Built; not yet seen on a Mac (I can't hold ⌘ during a drag from here).
 62. Settings (0.22.11): explanations are an ⓘ beside their setting (hover or focus shows them), not grey text under it, across Appearance, Index, Commentary and Updates. Sources: the Obsidian card shows only what's wrong while Obsidian isn't running or its command line is off (no vault instructions, no folders to skip), and fills in by itself once Obsidian answers (asked every 3 s while the card is open); the References card says when Zotero isn't running, likewise live. "Tag Zotero items with no text with [ibid_notext]": the tag's name can be changed; the next tagging moves items from the old name. "Retry items that gave no text (662 last time)". Websites: "Semicolon-separated list". Rendered in a headless browser here (Sources, Model, Updates, Commentary; no page errors); not yet seen in the app.
 63. Checking Settings boxes as you type (0.22.12; at the researcher's request): a wavy red line under just the entry that's wrong and a red ! at the box's right whose explanation shows on hover (one sentence for several). Websites (each must be a domain, optionally with a path), folders to skip (names, no /), the no-text tag (a name, ≤100 characters), OCR languages (Tesseract codes), the model names typed in by hand (Ollama; Hugging Face owner/name), comment length (50–600). A marked box isn't saved (Save Changes leaves it out and says why); Esc in it puts the saved value back. The ⓘ and its explanation use the interface font (the i was Georgia). Tested in a headless browser here; not yet seen in the app.
+64. Claude's sign-in (0.23.0; at the researcher's request): when an answer or a comment fails because the sign-in expired, a sheet drops from the title bar ("Sign in to Claude again", Later / Sign In). Sign In runs `claude setup-token` behind a pseudo-terminal on the server; your browser opens Claude's page; the printed token goes into the Keychain ("Ibid Claude token") and every Claude Code run gets it (CLAUDE_CODE_OAUTH_TOKEN). The sheet then closes and the question that failed is sent again (not added twice). If Claude's page shows a code, the sheet takes it. The expired sign-in's message is no longer saved as an answer. A note from a week before the year runs out (once a day, with Sign In). Usage in the status bar still reads Claude Code's own sign-in. Tested here with a fake Claude Code (URL, code, wrapped token, Keychain call); the real `claude setup-token` and the sheet not yet run on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

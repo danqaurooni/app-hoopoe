@@ -403,6 +403,15 @@ final class AppModel {
     func loadUsage(force: Bool = false) async {
         guard let api else { return }
         usage = try? await api.get("/api/usage" + (force ? "?force=1" : ""), as: Usage.self)
+        // Ibid.'s own sign-in runs out after a year: from a week before, once a day, a note with Sign In.
+        if let a = try? await api.json("/api/claude/auth") as? [String: Any], let left = a["days_left"] as? Int, left <= 7 {
+            let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+            if UserDefaults.standard.double(forKey: "signInWarned") < day {
+                UserDefaults.standard.set(day, forKey: "signInWarned")
+                notify(left == 0 ? "Ibid.'s sign-in to Claude has run out." : "Ibid.'s sign-in to Claude runs out in \(left) day\(left == 1 ? "" : "s").",
+                       .info, action: (label: "Sign In", run: { [weak self] in self?.needSignIn() }), sticky: true)
+            }
+        }
     }
 
     // MARK: - notices
