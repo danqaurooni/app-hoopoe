@@ -375,7 +375,10 @@ struct ConvRow: View {
         .help(c.title)               // the full name, when the row cuts it short
         .onHover { hover = $0 }
         // Opens on a click even if the list's own selection has lost track (see SidebarList's .id).
-        .simultaneousGesture(TapGesture().onEnded { if model.currentID != c.id || model.screen != .chat { model.open(c.id) } })
+        // …and opens it again if it is on screen but empty (a load that never arrived).
+        .simultaneousGesture(TapGesture().onEnded {
+            if model.currentID != c.id || model.screen != .chat || (model.messages.isEmpty && model.loadingConversation == nil) { model.open(c.id) }
+        })
         .contextMenu { ConvActions(c: c) }
         // The conversation on screen, marked like the rows above (New conversation, Contexts…). Drawn behind the row's
         // own content: as a list row background (.chosen) it often kept the previous conversation's mark.

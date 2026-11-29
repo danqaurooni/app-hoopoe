@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.1, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.2, 2026-11-29.)
 
 ## To do
 
@@ -105,6 +105,7 @@ What's still open, newest state on top of each section. Updated with every chang
 81. New conversation and New project trimmed to their Context row (362 pt wide); in New project, Tab goes from Description to the context's tiles (Description is a field, not an editor, so Tab no longer types a tab); the strip's tiles take Tab and Space (0.25.1; at the researcher's request).
 82. Esc closes what is on top first (0.25.1; at the researcher's request): a sheet (New conversation, New project, sign-in) and a popover close themselves; a panel (Settings, a form, a palette) still open behind the main window closes before anything in the window. Not seen on a Mac.
 83. Stop the answer (0.25.1; at the researcher's request): ⌃C (Settings → Hotkeys: Stop the Answer), Conversation → Stop the Answer, or the send button, which becomes a stop button while the answer is written. The request is dropped, so the server stops Claude; the question stays. Not tried against a real answer: that the server stops Claude Code when the app drops the request is the web server's behavior, unchecked here.
+84. A conversation that sometimes didn't load on a click (0.25.2; at the researcher's request). Likely causes, not reproduced: two loads of the same conversation racing (the list's selection and the row's click both open it), or a request that failed quietly. Now each opening has its own token, so only the latest fills the transcript; a failed load is tried once more after 0.4 s, then reported; and clicking the conversation on screen while it is empty opens it again.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

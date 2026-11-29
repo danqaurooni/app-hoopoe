@@ -606,19 +606,31 @@ final class AppModel {
         comments = []; commentDraft = nil; focusedComment = nil
         screen = .chat
         loadingConversation = id   // the transcript says "Opening …" until the messages are here, instead of a blank
+        // Each opening has its own token: only the latest one fills the transcript, so a slower, earlier load (the same
+        // conversation clicked twice, or another in between) can't empty it or leave it blank.
+        let token = UUID()
+        openToken = token
         Task {
-            guard let api else { return }
-            do {
-                let msgs = try await api.get("/api/conversations/\(id)/messages", as: [ChatMessage].self)
-                if currentID == id { withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1 }
-            } catch { fail(error) }
-            if loadingConversation == id { loadingConversation = nil }
+            guard let api else { loadingConversation = nil; return }
+            var msgs: [ChatMessage]? = nil
+            for attempt in 0..<2 {   // once more after a short pause: a first request can fail while the server is busy
+                do { msgs = try await api.get("/api/conversations/\(id)/messages", as: [ChatMessage].self); break }
+                catch {
+                    if attempt == 1 { fail(error) }
+                    else { try? await Task.sleep(for: .milliseconds(400)) }
+                }
+                if openToken != token { return }
+            }
+            guard openToken == token, currentID == id else { return }
+            if let msgs { withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1 }
+            loadingConversation = nil
             await loadComments()
             await loadMemory()
         }
     }
     /// The conversation whose messages are on their way (see open).
     var loadingConversation: String?
+    var openToken = UUID()
 
     func newConversation(record: Bool = true) {
         if record { remember(.conversation(nil)) }
