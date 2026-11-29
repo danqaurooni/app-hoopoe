@@ -344,10 +344,10 @@ body.embed #vTitle,body.embed #cxTitle{display:none}
 .scrolling::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,currentColor 35%,transparent)}
 
 /* ⓘ beside a setting: its explanation on hover or focus (placed by placeTip, over everything). */
-.info{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1.2px solid var(--muted);color:var(--muted);font:600 9.5px Georgia,"Times New Roman",serif;font-style:italic;vertical-align:1px;margin-left:3px;cursor:default;flex:none;position:relative}
+.info{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1.2px solid var(--muted);color:var(--muted);font-family:inherit;font-size:9.5px;font-weight:700;font-style:normal;line-height:1;vertical-align:1px;margin-left:3px;cursor:default;flex:none;position:relative}
 .info:hover,.info:focus{color:var(--accent);border-color:var(--accent);outline:none}
-.info .tip{display:none;position:fixed;z-index:1000;background:var(--field);color:var(--text);font:400 12.5px/1.45 -apple-system,system-ui;font-style:normal;text-align:left;padding:9px 11px;border-radius:9px;box-shadow:0 6px 22px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.12);white-space:normal;pointer-events:none}
-.info:hover .tip,.info:focus .tip{display:block}
+.info .tip,.bang .tip{display:none;position:fixed;z-index:1000;background:var(--field);color:var(--text);font-family:inherit;font-size:12.5px;line-height:1.45;font-weight:400;font-style:normal;text-align:left;padding:9px 11px;border-radius:9px;box-shadow:0 6px 22px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.12);white-space:normal;pointer-events:none}
+.info:hover .tip,.info:focus .tip,.bang:hover .tip,.bang:focus .tip{display:block}
 h2 .info{vertical-align:2px}
 /* A source that can't be reached right now (Zotero or Obsidian not running): what to do, in place of its settings. */
 .srcstate{margin-top:6px;color:var(--err,#c4302b);font-size:12.5px}
@@ -356,3 +356,13 @@ h2 .info{vertical-align:2px}
 .tagrow label{font-weight:400;cursor:pointer}
 .tagrow input.tagname{width:11em;margin:0;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;padding:3px 7px}
 .loghead{display:flex;justify-content:flex-end;margin:-4px 0 6px}
+
+/* A box with a mistake (see attachChecks): a wavy red line under just the wrong entry, drawn by a transparent copy of
+   the text laid over the box, and a red ! at the right with the explanation on hover. */
+.vf{position:relative;display:block}
+.vf.inline{display:inline-block}
+.vf .mirror{position:absolute;inset:0;box-sizing:border-box;color:transparent;white-space:pre;overflow:hidden;pointer-events:none}
+.vf .mirror u{text-decoration:underline wavy var(--err);text-decoration-thickness:1.2px;text-underline-offset:3px}
+.vf .bang{display:none;position:absolute;right:7px;top:calc(50% - 7.5px);width:15px;height:15px;border-radius:50%;background:var(--err);color:#fff;font-family:inherit;font-size:10.5px;font-weight:700;align-items:center;justify-content:center;cursor:default;outline:none}
+.vf.bad .bang{display:inline-flex}
+.vf.bad > input{padding-right:28px}

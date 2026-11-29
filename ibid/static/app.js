@@ -913,8 +913,8 @@ $("updDaily").addEventListener("change", async e => {
 /* ⓘ beside a setting: its explanation, shown while the pointer (or the keyboard) is on it. */
 const info = html => `<span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">${html}</span></span>`;
 // The explanation floats over everything (fixed), so a card's edge never cuts it off; it stays on screen.
-document.addEventListener("mouseover", e => placeTip(e.target.closest && e.target.closest(".info")));
-document.addEventListener("focusin", e => placeTip(e.target.closest && e.target.closest(".info")));
+document.addEventListener("mouseover", e => placeTip(e.target.closest && e.target.closest(".info, .bang")));
+document.addEventListener("focusin", e => placeTip(e.target.closest && e.target.closest(".info, .bang")));
 function placeTip(el) {
   if (!el) return;
   const t = el.querySelector(".tip"); if (!t) return;
@@ -923,6 +923,84 @@ function placeTip(el) {
   t.style.left = Math.max(12, Math.min(r.left - 12, innerWidth - w - 12)) + "px";
   const below = r.bottom + 8, h = t.offsetHeight || 80;
   t.style.top = (below + h > innerHeight - 8 ? Math.max(8, r.top - h - 8) : below) + "px";
+}
+
+/* ---------- checking what's typed in Settings ----------
+   Every editable box with a rule: a wavy red line under just the entry that's wrong (as the spell checker does) and a
+   red ! at the box's right whose explanation shows on hover. A box with a mistake isn't saved: it keeps its last good
+   value, and Esc puts that back. */
+const okSite = s => /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(:\d+)?(\/[^\s;]*)?$/i.test(s.replace(/^https?:\/\//i, ""));
+// Entries separated by `sep`, each tested: [{start, end, why}] for the ones that fail.
+// `many` words it once for several (“a” and “b” aren't sites…) instead of repeating the sentence.
+const eachEntry = (sep, test, many) => v => {
+  const out = []; let at = 0;
+  for (const part of v.split(sep)) {
+    const lead = part.length - part.trimStart().length, t = part.trim();
+    const why = t ? test(t) : "";
+    if (why) out.push({start: at + lead, end: at + lead + t.length, why});
+    at += part.length + sep.length;
+  }
+  if (out.length > 1 && many) {
+    const names = out.map(b => `“${v.slice(b.start, b.end)}”`);
+    out.forEach(b => b.why = many(names.slice(0, -1).join(", ") + " and " + names[names.length - 1]));
+    out.joined = true;
+  }
+  return out;
+};
+const wholeBox = test => v => { const why = test(v); return why ? [{start: 0, end: v.length || 0, why}] : []; };
+const RULES = {
+  "set-WEB_DOMAINS": eachEntry(";", s => okSite(s) ? "" : `“${s}” isn't a site: use a domain like iep.utm.edu, optionally with a path.`,
+                               l => `${l} aren't sites: use domains like iep.utm.edu, optionally with a path.`),
+  "set-NOTES_EXCLUDE": eachEntry(",", s => s.includes("/") ? `“${s}” has a /: give folder names, not paths.` : "",
+                                 l => `${l} have a /: give folder names, not paths.`),
+  "set-NOTEXT_TAG": wholeBox(v => !v.trim() ? "The tag needs a name." : v.trim().length > 100 ? "At most 100 characters." : ""),
+  "set-OCR_LANGS": eachEntry("+", s => /^[a-z]{3}(_[a-z]+)*$/i.test(s) ? "" : `“${s}” isn't a Tesseract language code (like eng, fra, fas, chi_sim).`,
+                             l => `${l} aren't Tesseract language codes (like eng, fra, fas, chi_sim).`),
+  "set-EMBED_MODEL-other": wholeBox(v => !v.trim() || /^[\w.\-\/]+(:[\w.\-]+)?$/.test(v.trim()) ? "" : "An Ollama model name, like bge-m3 or nomic-embed-text."),
+  "set-RERANK_MODEL-other": wholeBox(v => !v.trim() || /^[\w.-]+\/[\w.-]+$/.test(v.trim()) ? "" : "A Hugging Face name, like BAAI/bge-reranker-v2-m3."),
+  "cmWords": wholeBox(v => { const n = Number(v); return v !== "" && Number.isInteger(n) && n >= 50 && n <= 600 ? "" : "A whole number of words, from 50 to 600."; }),
+};
+const isBad = el => !!(el && el.dataset.bad);
+function attachChecks(root = document) {
+  for (const [id, rule] of Object.entries(RULES)) {
+    const el = root.querySelector ? root.querySelector("#" + CSS.escape(id)) : null;
+    if (!el || el.dataset.checked) continue;
+    el.dataset.checked = "1";
+    el.dataset.good = el.value;
+    const wrap = document.createElement("span");
+    wrap.className = "vf" + (el.classList.contains("tagname") ? " inline" : "");
+    if (el.style.marginTop) { wrap.style.marginTop = el.style.marginTop; el.style.marginTop = "0"; }
+    el.parentNode.insertBefore(wrap, el);
+    wrap.appendChild(el);
+    const mirror = document.createElement("span"); mirror.className = "mirror"; mirror.setAttribute("aria-hidden", "true");
+    const bang = document.createElement("span"); bang.className = "bang"; bang.tabIndex = 0;
+    bang.innerHTML = `!<span class="tip" role="tooltip"></span>`;
+    wrap.append(mirror, bang);
+    const cs = getComputedStyle(el);
+    for (const p of ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderLeftWidth", "fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight"]) mirror.style[p] = cs[p];
+    mirror.style.borderStyle = "solid"; mirror.style.borderColor = "transparent";
+    const run = () => {
+      const v = el.value, bad = rule(v);
+      wrap.classList.toggle("bad", bad.length > 0);
+      if (bad.length) el.dataset.bad = "1"; else delete el.dataset.bad;
+      bang.querySelector(".tip").textContent = bad.length === 1 || bad.joined ? (bad[0] || {}).why || "" : bad.map(b => b.why).join(" ");
+      let html = "", at = 0;
+      for (const b of bad) { html += esc(v.slice(at, b.start)) + `<u>${esc(v.slice(b.start, b.end)) || "&nbsp;&nbsp;"}</u>`; at = b.end; }
+      mirror.innerHTML = html + esc(v.slice(at));
+      mirror.scrollLeft = el.scrollLeft;
+      el.setAttribute("aria-invalid", bad.length ? "true" : "false");
+      if (typeof idxDirty === "function") idxDirty();
+    };
+    el.addEventListener("input", run);
+    el.addEventListener("scroll", () => { mirror.scrollLeft = el.scrollLeft; });
+    el.addEventListener("keyup", () => { mirror.scrollLeft = el.scrollLeft; });
+    // Esc in a box with a mistake: its saved value back (and Settings stays open).
+    el.addEventListener("keydown", e => {
+      if (e.key === "Escape" && isBad(el)) { e.preventDefault(); e.stopPropagation(); el.value = el.dataset.good || ""; run(); }
+    });
+    el._check = run;
+    run();
+  }
 }
 
 /* ---------- index settings ---------- */
@@ -983,6 +1061,7 @@ async function loadIndexSettings() {
       + `<div id="idxSaveRow" hidden style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save Changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
     S.idxVals = {web: val("WEB_DOMAINS"), embed: val("EMBED_MODEL"), rerank: val("RERANK") === "yes" ? val("RERANK_MODEL") : "", ocr: val("OCR_ENABLED") === "yes" ? val("OCR_LANGS") : ""};
     renderCards();
+    attachChecks($("slist"));
     if (!d.available) return;
     iconize($("slist"));
     if (S.snapFiles) renderSnapFiles(S.snapFiles);
@@ -1110,10 +1189,14 @@ async function loadModels(sel) {
   sel.onchange = () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); idxDirty(); };
   note.textContent = d.errors && d.errors.length ? d.errors.join(" · ") + ". The list shows what could be found." : "";
 }
-const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && idxVal($("set-" + k)) !== S.idxOrig[k]);
+const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && !isBad($("set-" + k)) && !isBad($("set-" + k + "-other")) && idxVal($("set-" + k)) !== S.idxOrig[k]);
 function idxDirty() {
   const n = $("idxSave") ? idxChanged().length : 0;
-  if ($("idxSave")) { $("idxSave").disabled = !n; $("idxSaveRow").hidden = !n; $("idxDirty").textContent = n ? `${n} unsaved change${n > 1 ? "s" : ""}` : ""; }
+  const bad = $("slist") ? $("slist").querySelectorAll("[data-bad]").length : 0;
+  if ($("idxSave")) {
+    $("idxSave").disabled = !n; $("idxSaveRow").hidden = !n && !bad;
+    $("idxDirty").textContent = [n ? `${n} unsaved change${n > 1 ? "s" : ""}` : "", bad ? (bad > 1 ? `${bad} boxes have a mistake (marked): fix them to save them, or Esc in each for its saved value.` : "A box has a mistake (marked): fix it to save it, or Esc for its saved value.") : ""].filter(Boolean).join(" · ");
+  }
   if (n !== S.toldDirty) { S.toldDirty = n; tell("dirty:" + n); }   // the app asks before closing with unsaved changes
 }
 async function saveIndexSettings() {
@@ -1121,7 +1204,7 @@ async function saveIndexSettings() {
   if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nSome of these only affect existing passages after a full rebuild of the index, which takes many hours.")) return;
   for (const key of keys) {
     const value = idxVal($("set-" + key));
-    try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; }
+    try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; $("set-" + key).dataset.good = value; }
     catch (e) { errN(`${key}: ${e.message}`); break; }
   }
   idxDirty(); ok(`Saved ${keys.length} setting${keys.length > 1 ? "s" : ""}.`, true);
@@ -1580,7 +1663,7 @@ async function deleteFeedback() {
     const a = await api("/api/appearance", {quiet: true});
     applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
     $("prefEliFont").value = a.eli_font || "helvetica";
-    if (document.activeElement !== $("cmWords")) $("cmWords").value = a.comment_words || 200;
+    if (document.activeElement !== $("cmWords")) { $("cmWords").value = a.comment_words || 200; if ($("cmWords")._check) $("cmWords")._check(); }
     if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
     S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices();
@@ -1729,9 +1812,11 @@ async function saveCommentary(change) {
   catch (e) { $("cmSaved").textContent = ""; errN(e.message); }
 }
 $("cmWords").addEventListener("change", e => {
-  const n = Math.max(50, Math.min(600, Math.round(+e.target.value / 10) * 10 || 200));
-  e.target.value = n; saveCommentary({comment_words: n});
+  if (isBad(e.target)) return;   // marked: kept unsaved until it's fixed (Esc puts the last good one back)
+  e.target.dataset.good = e.target.value;
+  saveCommentary({comment_words: Number(e.target.value)});
 });
+attachChecks(document);
 let cmTimer;
 $("cmGuide").addEventListener("input", e => { $("cmSaved").textContent = ""; clearTimeout(cmTimer); cmTimer = setTimeout(() => saveCommentary({comment_guide: e.target.value}), 700); });
 $("cmReset").addEventListener("click", () => { if (!S.cmDefault) return; $("cmGuide").value = S.cmDefault; saveCommentary({comment_guide: S.cmDefault}); });
