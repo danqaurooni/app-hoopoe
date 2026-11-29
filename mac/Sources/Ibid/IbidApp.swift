@@ -221,6 +221,14 @@ struct RootView: View {
                 if model.optionsFocused, !sheetOpen, !(NSApp.keyWindow is NSPanel), model.optionKey(e) { return nil }
                 // Esc in the main window: a step back toward the conversation. Pages from the server handle it
                 // themselves (they close their own sheets first, then send "close"); the separate windows close.
+                // Esc closes what is on top first, never the conversation under it: a sheet (New conversation, New
+                // project, sign-in) and a popover close themselves; a panel (Settings, a form, a palette) left open
+                // behind the main window closes before anything in the window does.
+                if e.keyCode == 53, mods.isEmpty, let w = NSApp.keyWindow {
+                    if w.sheetParent != nil || w.attachedSheet != nil { return e }
+                    if NSApp.windows.contains(where: { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }) { return e }
+                    if !(w is NSPanel), Panels.shared.anyOpen { Panels.shared.closeTop(); return nil }
+                }
                 if e.keyCode == 53, mods.isEmpty, !sheetOpen, let w = NSApp.keyWindow, !(w is NSPanel) {
                     let fr = w.firstResponder
                     if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK") { return e }

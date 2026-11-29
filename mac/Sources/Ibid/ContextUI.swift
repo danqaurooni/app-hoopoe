@@ -242,7 +242,7 @@ private struct NewTile: View {
 /// New conversation, step by step (prototype newsheets4.html): Name, Project (optional), Voice, Context.
 /// Choosing a project sets the context to the project's; it can still be changed.
 /// Both sheets are as wide as their Context row (label, then the strip's tiles), nothing more.
-let sheetWidth: CGFloat = 16 + 84 + 10 + (3 * 38 + 1 + 50 + 1 + 38 + 6 * 5) + 16
+let sheetWidth: CGFloat = 362   // 16 + 84 label + 10 + 234 strip (3×38 + 1 + 50 + 1 + 38 + 6×5) + 16
 
 struct NewConversationSheet: View {
     static let width = sheetWidth

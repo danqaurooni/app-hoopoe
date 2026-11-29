@@ -259,6 +259,10 @@ struct AppIconView: View {
         func windowShouldClose(_ sender: NSWindow) -> Bool { ask?() ?? true }
     }
     private var open: [String: Open] = [:]
+    private var order: [String] = []      // the most recently shown last: Esc closes that one first
+    var anyOpen: Bool { !open.isEmpty }
+    /// Esc with the main window in front while panels are up: the newest one closes (asking first if it guards changes).
+    func closeTop() { if let id = order.last(where: { open[$0] != nil }) { request(id) } }
 
     /// guardClose: called instead of closing at once (a click on the main window, the red button); it calls its
     /// argument when the panel may close (e.g. after Save / Don't Save), or leaves the panel open.
@@ -332,6 +336,7 @@ struct AppIconView: View {
         }
         open[id] = Open(panel: panel, onClose: onClose, observer: obs, closing: closing, guardClose: guardClose, delegate: asker,
                         backdrop: backdrop)
+        order.removeAll { $0 == id }; order.append(id)
     }
 
     /// Close, through the panel's guard when it has one.
@@ -345,6 +350,7 @@ struct AppIconView: View {
 
     func close(_ id: String, notify: Bool = false) {
         guard let o = open.removeValue(forKey: id) else { return }
+        order.removeAll { $0 == id }
         NotificationCenter.default.removeObserver(o.observer)
         NotificationCenter.default.removeObserver(o.closing)
         if let b = o.backdrop {   // fade out together: panel and backdrop
