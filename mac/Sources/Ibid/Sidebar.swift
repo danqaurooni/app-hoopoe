@@ -399,6 +399,7 @@ struct ConvActions: View {
             Button("Move Down (⌥⌘↓)") { model.movePinned(c.id, by: 1) }.disabled(i == model.pinnedItems.count - 1)
         }
         Button("Rename…") { model.rename(c.id) }
+        Button("Export as Markdown…") { model.exportMarkdown(c.id) }
         Menu("Move to Project") {
             ForEach(model.projects) { p in
                 Button { model.move(c.id, toProject: p.id) } label: { if c.project == p.id { Label(p.name, systemImage: "checkmark") } else { Text(p.name) } }

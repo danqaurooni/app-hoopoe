@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 
 // The conversation's voice and context, at the top right of the window (and in the New conversation sheet):
 // the voice as its icon and name; the context as a lopsided spiderweb, with a small dot when it isn't simply the
@@ -576,5 +578,47 @@ struct ProjectFolder: View {
             Button("Delete…", role: .destructive) { model.deleteProject(p.id) }
         }
         .dropDestination(for: String.self) { ids, _ in ids.forEach { model.move($0, toProject: p.id) }; return !ids.isEmpty }
+    }
+}
+
+
+// MARK: - Markdown export
+
+extension AppModel {
+    /// The conversation as a Markdown file: its name, project and date, each question and answer, each answer's sources.
+    func exportMarkdown(_ cid: String) {
+        guard let c = conversations.first(where: { $0.id == cid }), let api else { return }
+        Task {
+            do {
+                let msgs = try await api.get("/api/conversations/\(cid)/messages", as: [ChatMessage].self)
+                let date = DateFormatter.localizedString(from: Date(timeIntervalSince1970: c.time), dateStyle: .long, timeStyle: .none)
+                var md = "# \(c.title)\n\n"
+                var meta: [String] = []
+                if let pid = c.project, let p = projects.first(where: { $0.id == pid }) { meta.append("Project: \(p.name)") }
+                meta.append(date)
+                md += "*" + meta.joined(separator: " · ") + "*\n\n"
+                for m in msgs {
+                    if m.role == "user" {
+                        md += "---\n\n## " + m.content.replacingOccurrences(of: "\n", with: " ") + "\n\n"
+                    } else {
+                        md += m.content.trimmingCharacters(in: .whitespacesAndNewlines) + "\n\n"
+                        if let src = m.run?.sources, !src.isEmpty {
+                            md += "**Sources**\n\n" + src.map { s in
+                                let who = [s.authors, s.year].filter { !$0.isEmpty }.joined(separator: " ")
+                                let pages = s.pages.isEmpty ? "" : ", p. " + s.pages.joined(separator: ", ")
+                                return "- " + (who.isEmpty ? "" : who + ", ") + "*\(s.title)*" + pages
+                            }.joined(separator: "\n") + "\n\n"
+                        }
+                    }
+                }
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = c.title.replacingOccurrences(of: "/", with: "-") + ".md"
+                panel.allowedContentTypes = [.init(filenameExtension: "md") ?? .plainText]
+                panel.message = "Export the conversation as Markdown"
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                try md.write(to: url, atomically: true, encoding: .utf8)
+                notify("Exported “\(c.title)” to \(url.lastPathComponent)", .ok)
+            } catch { fail(error) }
+        }
     }
 }
