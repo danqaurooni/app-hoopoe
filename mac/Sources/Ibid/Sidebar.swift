@@ -170,10 +170,12 @@ struct SidebarList: View {
             }
         }
         .listStyle(.sidebar)
+        // A fresh list whenever the pins change. Pinning or unpinning moves rows between sections, and the list's own
+        // selection then pointed at the wrong row: a click on that row "was already selected" and did nothing.
+        .id(model.pinnedItems.joined(separator: "|"))
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
             if abs(h - model.sidebarHeight) > 1 { model.sidebarHeight = h }
         }
-        .animation(.snappy, value: model.pinnedItems)
         .animation(.snappy, value: model.draggingConversation)
         // The archive row waits above the top of the list: pull down past the top to reveal it.
         .onScrollGeometryChange(for: CGFloat.self) { g in g.contentOffset.y + g.contentInsets.top } action: { _, y in
@@ -333,6 +335,8 @@ struct ConvRow: View {
                 .overlay { if let n = badge { ShortcutBadge(text: "\(n)") } }
         }
         .onHover { hover = $0 }
+        // Opens on a click even if the list's own selection has lost track (see SidebarList's .id).
+        .simultaneousGesture(TapGesture().onEnded { if model.currentID != c.id || model.screen != .chat { model.open(c.id) } })
         .contextMenu { ConvActions(c: c) }
         // The conversation on screen, marked like the rows above (New conversation, Contexts…). Drawn behind the row's
         // own content: as a list row background (.chosen) it often kept the previous conversation's mark.
