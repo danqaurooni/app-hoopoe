@@ -210,6 +210,8 @@ final class AppModel {
     }
     var newConversationProject: String? = nil
     var newProjectSheet = false
+    var askTask: Task<Void, Never>? = nil   // the answer being written: Stop (⌃C) cancels it
+    var stopped = false
     var conversationLoaded = 0      // each time a conversation's messages arrive: the transcript opens at its end      // the New conversation sheet opened from a project
     var formOpen = false                           // New voice / New context, in a window over the app
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
@@ -922,6 +924,14 @@ final class AppModel {
 
     // MARK: - asking
 
+    /// Stops the answer being written: the request is dropped, so the server stops Claude; the question stays.
+    func stopAnswer() {
+        guard busy, let t = askTask else { return }
+        stopped = true
+        t.cancel()
+        notify("Stopped. The question stays; ask again or change it.")
+    }
+
     /// Asks the question in the box; or, with `again`, the question that failed for want of Claude's sign-in, which is
     /// already in the conversation (the server doesn't add it a second time).
     func send(again: String? = nil) {
@@ -936,9 +946,11 @@ final class AppModel {
         body.merge(controls.dict) { _, b in b }
         if let id = currentID { body["conversation_id"] = id }
         if again != nil { body["retry"] = true }
-        Task {
+        stopped = false
+        askTask = Task {
             do {
                 for try await ev in api.stream("/api/ask", body: body) {
+                    if Task.isCancelled { break }
                     switch ev["type"] as? String ?? "" {
                     case "conversation":
                         if let id = ev["id"] as? String {
@@ -983,9 +995,12 @@ final class AppModel {
                     }
                 }
             } catch {
-                fail(error)
-                if (currentID ?? "") == convID { messages.append(ChatMessage(role: "assistant", content: "No answer: \(error.localizedDescription)")) }
+                if !stopped {
+                    fail(error)
+                    if (currentID ?? "") == convID { messages.append(ChatMessage(role: "assistant", content: "No answer: \(error.localizedDescription)")) }
+                }
             }
+            askTask = nil
             busy = false; busyIn = nil; step = ""
             await loadConversations(); await loadMemory(); await loadUsage(force: true)
         }

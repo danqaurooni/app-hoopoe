@@ -125,6 +125,7 @@ struct IbidCommands: Commands {
             Button("Use a Conversation…") { model.palette = .reference }.keyboardShortcut(model.hotkeys.shortcut("reference"))
             Button("Add a Skill…") { model.palette = .skills }.keyboardShortcut(model.hotkeys.shortcut("addSkill"))
             Button("Attach a File…") { model.attachFiles() }.keyboardShortcut(model.hotkeys.shortcut("attach"))
+            Button("Stop the Answer") { model.stopAnswer() }.keyboardShortcut(model.hotkeys.shortcut("stop")).disabled(!model.busy)
             Divider()
             Button("New Skill…") { model.newSkill() }.keyboardShortcut(model.hotkeys.shortcut("newSkill"))
             Button("Import Skill…") { model.importSkills() }.keyboardShortcut(model.hotkeys.shortcut("importSkill"))

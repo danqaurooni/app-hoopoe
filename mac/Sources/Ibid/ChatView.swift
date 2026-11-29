@@ -293,16 +293,29 @@ struct Composer: View {
                         .focused($focused)
                         .onSubmit { model.send() }
                         .padding(.vertical, 4)
-                    Button { model.send() } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 26, height: 26)
-                            .background(Circle().fill(canSend ? model.accent : Color.secondary.opacity(0.4)))
+                    if model.busy && model.busyIn == (model.currentID ?? "") {
+                        // While the answer is being written, the send button stops it.
+                        Button { model.stopAnswer() } label: {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(model.accent))
+                        }
+                        .buttonStyle(.plain)
+                        .help(model.hotkeys.hint("Stop", "stop"))
+                    } else {
+                        Button { model.send() } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(canSend ? model.accent : Color.secondary.opacity(0.4)))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canSend)
+                        .help("Send (↵)")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!canSend)
-                    .help("Send (↵)")
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
