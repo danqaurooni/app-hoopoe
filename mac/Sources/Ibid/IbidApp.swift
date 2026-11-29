@@ -331,16 +331,19 @@ struct MainView: View {
 struct WindowControls: View {
     @Environment(AppModel.self) private var model
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 4) {
             Button { model.toggleSidebar() } label: { Image(systemName: "sidebar.left") }
+                .buttonStyle(HoverStyle(width: 32, height: 28))
                 .help(model.columns == .detailOnly ? "Show the sidebar (⌃⌘S)" : "Hide the sidebar (⌃⌘S)")
             Button { model.goBack() } label: { Image(systemName: "chevron.left") }
+                .buttonStyle(HoverStyle(width: 28, height: 28))
                 .disabled(!model.canGoBack).help(model.hotkeys.hint("Back", "back"))
             Button { model.goForward() } label: { Image(systemName: "chevron.right") }
+                .buttonStyle(HoverStyle(width: 28, height: 28))
                 .disabled(!model.canGoForward).help(model.hotkeys.hint("Forward", "forward"))
         }
-        .buttonStyle(.borderless)
-        .font(.system(size: 13))
+        .font(.system(size: 15))
+        .foregroundStyle(.secondary)
     }
 }
 
@@ -354,7 +357,17 @@ struct PaneHeader: View {
                 Color.clear.frame(width: max(0, model.trafficRight - 2))
                 WindowControls()
             }
-            Text(model.screenTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+            // A conversation in a project: "Project / Conversation" (the project's name opens its page).
+            HStack(spacing: 5) {
+                if model.screen == .chat, let pid = model.current?.project, let p = model.projects.first(where: { $0.id == pid }) {
+                    Button(p.name) { model.openProject(pid) }
+                        .buttonStyle(HoverStyle(height: 26)).foregroundStyle(.secondary)
+                        .help("Open the project")
+                    Text("/").foregroundStyle(.tertiary)
+                }
+                Text(model.screenTitle).lineLimit(1).truncationMode(.tail)
+            }
+            .font(.system(size: 15, weight: .semibold))
             Spacer(minLength: 8)
             if model.screen == .chat {   // the conversation's voice and context, set for the whole conversation
                 VoiceButton(voice: model.controls.voice) { model.setControl("voice", $0) }
@@ -374,7 +387,7 @@ struct PaneHeader: View {
             }
         }
         .font(.system(size: 13))
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .frame(height: model.mainHeaderHeight)
         .background(Surface.middle)
         .dragsWindow()

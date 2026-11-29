@@ -226,9 +226,12 @@ final class AppModel {
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
     var iconColor = "#7a2a24"   // "accent" follows the accent color
     var iconFont = "serif"
-    var headerHeight: CGFloat = 28   // the title-bar band the traffic lights sit in (measured)
+    /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
+    /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
+    let ribbon: CGFloat = 52
+    var headerHeight: CGFloat { ribbon }
     /// The conversation header: the traffic-light band plus half again below it, for breathing room.
-    var mainHeaderHeight: CGFloat { (headerHeight * 1.5).rounded() }
+    var mainHeaderHeight: CGFloat { ribbon }
     var trafficRight: CGFloat = 76   // where the traffic lights end
 
     init() {
@@ -1445,13 +1448,29 @@ final class AppModel {
     func toggleSidebar() { columns = columns == .detailOnly ? .all : .detailOnly }
 
     /// Where the traffic lights are: the pane headers are as tall as their band, and the left toggle sits just past them.
+    /// The traffic lights, moved to the ribbon's middle and drawn a little larger (macOS's own buttons, their bounds
+    /// scaled: apps can't choose their size). Redone after resizing and full screen, when AppKit lays them out again.
     func measureTitleBar(_ w: NSWindow) {
-        guard let close = w.standardWindowButton(.closeButton), let zoom = w.standardWindowButton(.zoomButton) else { return }
         let full = w.styleMask.contains(.fullScreen)
-        let c = close.convert(close.bounds, to: nil), z = zoom.convert(zoom.bounds, to: nil)   // window coordinates, origin bottom-left
-        let h = full ? 32 : max(24, ((w.frame.height - c.midY) * 2).rounded())
-        let r = full ? 4 : z.maxX.rounded()
-        if abs(h - headerHeight) > 0.5 { headerHeight = h }
+        let size: CGFloat = 16, gap: CGFloat = 8, left: CGFloat = 18
+        if !full, let close = w.standardWindowButton(.closeButton), let bar = close.superview, let container = bar.superview {
+            var f = container.frame
+            if abs(f.height - ribbon) > 0.5 || abs(f.maxY - w.frame.height) > 0.5 {
+                f.size.height = ribbon
+                f.origin.y = w.frame.height - ribbon
+                container.frame = f
+                bar.frame = container.bounds
+            }
+            for (i, t) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+                guard let b = w.standardWindowButton(t) else { continue }
+                let target = NSRect(x: left + CGFloat(i) * (size + gap), y: ((ribbon - size) / 2).rounded(), width: size, height: size)
+                if b.frame != target {
+                    b.frame = target
+                    b.bounds = NSRect(x: 0, y: 0, width: 14, height: 14)   // 16 pt drawn from the 14 pt button
+                }
+            }
+        }
+        let r: CGFloat = full ? 4 : left + 3 * size + 2 * gap
         if abs(r - trafficRight) > 0.5 { trafficRight = r }
     }
 

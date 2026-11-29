@@ -16,6 +16,8 @@ struct Sidebar: View {
             }
             .frame(height: model.headerHeight)
             .dragsWindow()
+            Divider()   // continues the pane header's line to the window's left edge
+            Color.clear.frame(height: 6)
             // The top row: three tiles (as in Arc and Dia). Contexts, voices and skills are under Configure.
             HStack(spacing: 6) {
                 SideTile(symbol: "plus", help: "New conversation", key: model.hotkeys.key("newConversation")?.display,

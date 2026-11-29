@@ -39,8 +39,8 @@ struct WebIcon: View {
             .frame(width: size, height: size)
             .overlay(alignment: .bottomTrailing) {
                 if dot {   // small, outside the web's lower-right corner, ringed so it never touches a thread
-                    Circle().fill(Color.accentColor).frame(width: 4, height: 4)
-                        .background(Circle().fill(Surface.middle).frame(width: 7, height: 7))
+                    Circle().fill(Color.accentColor).frame(width: size >= 20 ? 5 : 4, height: size >= 20 ? 5 : 4)
+                        .background(Circle().fill(Surface.middle).frame(width: size >= 20 ? 8 : 7, height: size >= 20 ? 8 : 7))
                         .offset(x: 3, y: 2)
                 }
             }
@@ -141,11 +141,11 @@ struct ContextButton: View {
 
     var body: some View {
         Button { shown.toggle() } label: {
-            WebIcon(dot: !ContextChoice.isDefault(env))
+            WebIcon(size: 20, dot: !ContextChoice.isDefault(env))
                 .foregroundStyle(.primary.opacity(0.8))
-                .frame(width: 30, height: 26)
+                .frame(width: 36, height: 30)
                 .background(RoundedRectangle(cornerRadius: 6).fill(shown ? Color.primary.opacity(0.08) : .clear))
-                .contentShape(Rectangle())
+                .hoverHighlight()
         }
         .buttonStyle(.plain)
         .help("Context: " + model.contextSummary(env))
@@ -166,11 +166,14 @@ struct VoiceButton: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Image(systemName: "person.wave.2")
                 Text(model.voiceName(voice)).lineLimit(1).truncationMode(.tail).frame(maxWidth: 160, alignment: .leading).fixedSize()
             }
+            .font(.system(size: 13.5))
             .foregroundStyle(.primary.opacity(0.8))
+            .padding(.horizontal, 7).frame(height: 30)
+            .hoverHighlight()
         }
         .plainMenu()
         .help("Voice: " + model.voiceName(voice))

@@ -423,6 +423,51 @@ struct TabPills: View {
 }
 
 /// A small button that is only an icon: the same 18-point square everywhere, so rows of them line up.
+/// Under the pointer, anything clickable gets a light grey tile; pressed, a darker one (as in Claude's desktop app).
+struct HoverStyle: ButtonStyle {
+    var width: CGFloat? = nil      // nil: as wide as the label, with a little room
+    var height: CGFloat = 28
+    var radius: CGFloat = 6
+    func makeBody(configuration: Configuration) -> some View {
+        HoverBody(label: configuration.label, pressed: configuration.isPressed, width: width, height: height, radius: radius)
+    }
+    private struct HoverBody<L: View>: View {
+        @Environment(\.isEnabled) private var enabled
+        @State private var hover = false
+        let label: L
+        let pressed: Bool
+        let width: CGFloat?
+        let height: CGFloat
+        let radius: CGFloat
+        var body: some View {
+            label
+                .padding(.horizontal, width == nil ? 7 : 0)
+                .frame(width: width, height: height)
+                .frame(minWidth: height)
+                .background(RoundedRectangle(cornerRadius: radius)
+                    .fill(Color.primary.opacity(!enabled ? 0 : pressed ? 0.12 : hover ? 0.065 : 0)))
+                .opacity(enabled ? 1 : 0.35)
+                .contentShape(Rectangle())
+                .onHover { hover = $0 }
+        }
+    }
+}
+
+/// The same light grey under the pointer, for things that aren't Buttons (a menu's label, a tile).
+private struct HoverHighlight: ViewModifier {
+    let radius: CGFloat
+    @State private var hover = false
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: radius).fill(Color.primary.opacity(hover ? 0.065 : 0)))
+            .contentShape(Rectangle())
+            .onHover { hover = $0 }
+    }
+}
+extension View {
+    func hoverHighlight(radius: CGFloat = 6) -> some View { modifier(HoverHighlight(radius: radius)) }
+}
+
 struct IconButton: View {
     let symbol: String
     let help: String
@@ -435,7 +480,7 @@ struct IconButton: View {
         Button(action: action) {
             Symbol(symbol).foregroundStyle(tint ?? .secondary).frame(width: 18, height: 18).contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(HoverStyle(width: 24, height: 24, radius: 5))
         .help(help)
         .accessibilityLabel(help)
     }
@@ -451,7 +496,7 @@ struct ToggleTile<Icon: View>: View {
             .padding(.horizontal, 6)
             .frame(minWidth: 28, minHeight: 24, maxHeight: 24)   // wider only when it carries a count
             .background(on ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
+            .hoverHighlight()
     }
 }
 
