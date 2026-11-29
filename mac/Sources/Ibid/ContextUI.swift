@@ -475,6 +475,7 @@ extension AppModel {
         if let list = try? await api.get("/api/projects", as: [Project].self) { projects = list }
     }
     func openProject(_ id: String) { go(.web("project&id=\(id)")) }
+    func isProjectPage(_ id: String) -> Bool { if case .web(let e) = screen { return e == "project&id=\(id)" }; return false }
     /// The New project sheet; Create opens the new project's page.
     func newProject() { newProjectSheet = true }
     func createProject(name: String, description: String, env: [Attachment]) async -> String? {
@@ -541,6 +542,7 @@ extension AppModel {
 struct ProjectFolder: View {
     @Environment(AppModel.self) private var model
     let p: Project
+    @Local private var hover = false
 
     var body: some View {
         let open = model.projectsOpen.contains(p.id)
@@ -557,6 +559,12 @@ struct ProjectFolder: View {
             Spacer(minLength: 4)
         }
         .contentShape(Rectangle())
+        .onHover { hover = $0 }
+        .background {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(model.isProjectPage(p.id) ? model.accent.opacity(0.3) : hover ? Color.primary.opacity(0.065) : .clear)
+                .padding(.horizontal, -8).padding(.vertical, -4)
+        }
         .onTapGesture { model.openProject(p.id) }
         .contextMenu {
             Button("Open") { model.openProject(p.id) }

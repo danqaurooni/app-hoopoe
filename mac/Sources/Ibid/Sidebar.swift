@@ -365,6 +365,7 @@ struct ConvRow: View {
                 .help("More")
                 .overlay { if let n = badge { ShortcutBadge(text: "\(n)") } }
         }
+        .contentShape(Rectangle())   // the whole row, gaps included, answers the pointer
         .onHover { hover = $0 }
         // Opens on a click even if the list's own selection has lost track (see SidebarList's .id).
         .simultaneousGesture(TapGesture().onEnded { if model.currentID != c.id || model.screen != .chat { model.open(c.id) } })
@@ -373,7 +374,8 @@ struct ConvRow: View {
         // own content: as a list row background (.chosen) it often kept the previous conversation's mark.
         .background {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill((highlighted ?? (model.screen == .chat && model.currentID == c.id)) ? model.accent.opacity(0.3) : Color.clear)
+                .fill((highlighted ?? (model.screen == .chat && model.currentID == c.id)) ? model.accent.opacity(0.3)
+                      : hover ? Color.primary.opacity(0.065) : Color.clear)   // under the pointer: a light grey
                 .padding(.horizontal, -8).padding(.vertical, -4)
         }
     }
