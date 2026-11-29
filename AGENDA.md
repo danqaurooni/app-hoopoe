@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.5, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.6, 2026-11-29.)
 
 ## To do
 
@@ -93,6 +93,9 @@ What's still open, newest state on top of each section. Updated with every chang
     - Tested here: the project endpoints, a project's instructions reaching the answer's context, regenerate's removal (only the last answer) and the project page in a headless browser. The Mac side builds; not seen on a Mac: the sidebar folders, dragging onto them, the + menu, the answer buttons, the badges, Back/Forward.
 70. The old index tool's agent module dropped (0.24.5; at the researcher's request): the old script (`ibid/legacy/corpus-query`), the `corpus-query` shim (removed by `ibid update` if Ibid. put it there) and `ibid index scope-skill` are gone. Nothing in Ibid. used them: its search goes through `zotero-cli`, installed separately; contexts replace subsets; conversations already sync between Macs.
 71. Signing in again and again: fixed by 0.24.3 (seen by the researcher).
+72. New conversation and New project, step by step (0.24.6; at the researcher's request): labeled rows built from the context popover's tiles. New conversation: 1 Name, 2 Project (a menu tile, None by default, and a dashed + for a new project), 3 Voice (a menu tile), 4 Context (the popover's strip); no description. Choosing a project sets the context to the project's (noted under the strip), still changeable. New project: 1 Name, 2 Description, 3 Context; a project now keeps a context, where its new conversations start. The New project button under Projects is gone (the + in the heading stays). Not seen on a Mac; not done: changing a project's context after it's made (its page doesn't show it yet).
+73. Where an answer's time goes (0.24.6; at the researcher's request): Ibid. searches its index (embeddings, then the reranker) and reads at most 5 pages of a PDF at a time, only when Claude asks; it never reads whole texts for each question. Each answer's Activity entry now says where the time went: gathering the context, Claude (and its turns, with when its first reply came), and each kind of tool (searches, page reads…) with how many and how long. Waiting on the researcher's next slow answers to see which it is.
+74. Asking a first question without a conversation failed on the server (0.24.6): a new conversation's controls were empty and reading its "named" flag crashed. Found while testing 73; fixed in both places it was read.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

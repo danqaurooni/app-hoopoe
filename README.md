@@ -81,7 +81,9 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **Attachments**: a paperclip tab on the right edge, with how many there are (none: no tab). Point at it and the list slides out over the conversation; move away and it goes.
 
-**Bottom bar**: sync, index and Claude status on the left (click for the activity log); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Ibid. reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
+**New conversation** (⌘N) asks, in order: a name, a project (optional; its context comes with it), a voice and a context. **New project** (the + by Projects): a name, a description and a context.
+
+**Bottom bar**: sync, index and Claude status on the left (click for the activity log, where each answer says where its time went: context, Claude, searches, page reads); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Ibid. reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
 
 ## Keys
 

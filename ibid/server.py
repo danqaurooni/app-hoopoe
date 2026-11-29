@@ -1288,7 +1288,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             cid = store.create_conversation("", fallback_title(q))["id"]
             store.update_conversation(cid, context=clean_context(body.context) or [{"type": "library"}])
         ctx = clean_context(store.conversation(cid)["context"])
-        store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": (store.conversation(cid) or {}).get("controls", {}).get("named")}))
+        store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": ((store.conversation(cid) or {}).get("controls") or {}).get("named")}))
         t_ctx = time.time()
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
         ctx_s = round(time.time() - t_ctx, 1)   # gathering the context (memory, notes, files, project) before Claude
@@ -1357,7 +1357,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 yield _sse({"type": "status", "text": "No answer was saved for this question."})
                 return
             try:
-                if (store.conversation(cid) or {}).get("controls", {}).get("named"):
+                if ((store.conversation(cid) or {}).get("controls") or {}).get("named"):
                     return   # named by the researcher: kept
                 title = await make_title(settings, store.messages(cid))
                 c2 = store.conversation(cid)
