@@ -32,24 +32,10 @@ struct Symbol: View {
     }
 }
 
-/// Contexts: a spider web hanging from a corner, drawn as a line icon to sit with Apple's symbols.
+/// Contexts: the lopsided spider web of the title bar (SpiderWeb, in ContextUI.swift), at symbol size.
 struct WebGlyph: View {
     var body: some View {
-        Canvas { ctx, size in
-            let s = min(size.width, size.height) / 16
-            let o = CGPoint(x: 1.5 * s, y: 1.5 * s), R = 13.0 * s
-            let angles = [0.0, 22.5, 45.0, 67.5, 90.0].map { $0 * .pi / 180 }
-            func at(_ r: CGFloat, _ a: Double) -> CGPoint { CGPoint(x: o.x + r * CGFloat(cos(a)), y: o.y + r * CGFloat(sin(a))) }
-            var p = Path()
-            for a in angles { p.move(to: o); p.addLine(to: at(R, a)) }
-            for k in 1...3 {
-                let r = R * CGFloat(k) / 3.4
-                p.move(to: at(r, angles[0]))
-                for a in angles.dropFirst() { p.addLine(to: at(r, a)) }
-            }
-            ctx.stroke(p, with: .foreground, style: StrokeStyle(lineWidth: max(1, 0.85 * s), lineCap: .round, lineJoin: .round))
-        }
-        .frame(width: 16, height: 16)
+        SpiderWeb().stroke(style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round)).frame(width: 16, height: 16)
     }
 }
 
