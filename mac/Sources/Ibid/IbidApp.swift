@@ -103,7 +103,7 @@ struct IbidCommands: Commands {
             Divider()
             Button("Voices") { model.focusSection("voices") }.keyboardShortcut(model.hotkeys.shortcut("goVoices"))
             Button("Skills") { model.focusSection("skills") }.keyboardShortcut(model.hotkeys.shortcut("goSkills"))
-            Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }.keyboardShortcut(model.hotkeys.shortcut("archived"))
+            Button("Archived Conversations") { model.showArchive() }.keyboardShortcut(model.hotkeys.shortcut("archived"))
             Button("Trash") { model.archiveMode = false; model.trashMode = true }.keyboardShortcut(model.hotkeys.shortcut("trashList"))
             Divider()
             Button("Command Palette…") { model.palette = .commands }.keyboardShortcut(model.hotkeys.shortcut("palette"))
@@ -196,6 +196,15 @@ struct RootView: View {
             SelectionMenu.shared.model = model
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
+                return e
+            }
+            // The ⌘ shortcuts on rows stayed up when ⌘ was let go elsewhere (⌘-Tab to another app, a menu, a sheet): the
+            // release never reached Ibid. They go when Ibid. loses focus, and whenever any key or click shows ⌘ is up.
+            NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { model.cmdChanged(false) }
+            }
+            _ = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel]) { e in
+                if !e.modifierFlags.contains(.command), model.cmdHeld || model.cmdDown { model.cmdChanged(false) }
                 return e
             }
             _ = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in

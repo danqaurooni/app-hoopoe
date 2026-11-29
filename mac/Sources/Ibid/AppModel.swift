@@ -201,6 +201,7 @@ final class AppModel {
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var commentTops: [String: CGFloat] = [:]       // where each card is in the comment column
+    var formOpen = false                           // New voice / New context, in a window over the app
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
     var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there
     var contextSavedThen: ((String) -> Void)? = nil   // New context… from a popover: what to do with the context once saved
@@ -638,18 +639,40 @@ final class AppModel {
         if currentID != nil { newConversation(); return true }
         return false
     }
-    func goBack() { if canGoBack { historyIndex -= 1; visit(history[historyIndex]) } }
-    func goForward() { if canGoForward { historyIndex += 1; visit(history[historyIndex]) } }
-    private func visit(_ n: Nav) {
+    /// Back and Forward skip, quietly, any step whose conversation or page has gone since (a deleted voice, the form
+    /// of a context that has been saved): they go on to the next one that's still there.
+    func goBack() {
+        while canGoBack {
+            historyIndex -= 1
+            if visit(history[historyIndex]) { return }
+            history.remove(at: historyIndex)
+        }
+    }
+    func goForward() {
+        while canGoForward {
+            historyIndex += 1
+            if visit(history[historyIndex]) { return }
+            history.remove(at: historyIndex)
+            historyIndex -= 1
+        }
+    }
+    private func visit(_ n: Nav) -> Bool {
         switch n {
         case .conversation(let id):
-            if let id, conversations.contains(where: { $0.id == id && !$0.isDeleted }) { open(id, record: false) }
-            else if id == nil { newConversation(record: false) }
-            else { history.remove(at: historyIndex); historyIndex = max(0, historyIndex - 1); notify("That conversation is gone.") }
+            if let id, conversations.contains(where: { $0.id == id && !$0.isDeleted }) { open(id, record: false); return true }
+            if id == nil { newConversation(record: false); return true }
+            return false
         case .page(let s):
-            if pageExists(s) { screen = s }
-            else { history.remove(at: historyIndex); historyIndex = max(0, min(historyIndex, history.count - 1)); notify("That page is gone.") }
+            guard pageExists(s) else { return false }
+            screen = s
+            return true
         }
+    }
+    /// The archive: shown over the conversation, which becomes the step in the history (not the page you were on).
+    func showArchive() {
+        if screen != .chat { if let id = currentID { open(id) } else { newConversation() } }
+        trashMode = false
+        archiveMode = true
     }
     /// Whether what a page shows is still there (a voice, context or skill may have been deleted since).
     private func pageExists(_ s: Screen) -> Bool {
@@ -716,8 +739,18 @@ final class AppModel {
     }
     func openVoice(_ id: String) { go(.web("voice&id=\(id)")) }
     func openContext(_ id: String) { go(.web("context&id=\(id)")) }
-    func newVoice() { go(.web("newvoice")) }
-    func newContext() { go(.web("newcontext")) }
+    /// New voice, New context: a form in a window of its own over the app, which blurs behind it. Cancel leaves you
+    /// where you were (Voices, Contexts); a voice or context made opens its page.
+    func showForm(_ embed: String, width: CGFloat = 560, height: CGFloat = 600) {
+        guard let url = webURL(embed + "&panel=1") else { return }
+        formOpen = true
+        Panels.shared.show("form", model: self, windowButtons: true, onClose: { [weak self] in self?.formOpen = false }) {
+            WebPane(url: url, model: self, onClose: { Panels.shared.close("form") })
+                .frame(width: width, height: min(height, (NSScreen.main?.visibleFrame.height ?? 800) - 80))
+        }
+    }
+    func newVoice() { showForm("newvoice", height: 560) }
+    func newContext() { showForm("newcontext", width: 660, height: 720) }
     /// Esc on a page from the server: back to where you were.
     func closePage() {
         guard case .web = screen else { return }
@@ -728,6 +761,12 @@ final class AppModel {
     func pageNavigates(_ kind: String, _ id: String) {
         Task {
             await reloadAll()
+            if formOpen, kind == "voice" || kind == "context" {   // made in the form: the form goes, its page opens
+                Panels.shared.close("form")
+                formOpen = false
+                go(.web("\(kind)&id=\(id)"))
+                return
+            }
             switch kind {
             case "voice": replacePage(.web("voice&id=\(id)"))
             case "context": replacePage(.web("context&id=\(id)"))
@@ -1463,7 +1502,8 @@ final class AppModel {
         if !down { cmdHeld = false; return }
         Task {
             try? await Task.sleep(for: .milliseconds(350))
-            if NSEvent.modifierFlags.contains(.command) { cmdHeld = true }
+            // Only if ⌘ is still down, Ibid. is in front, and no other key came with it (⌘C, ⌘-Tab…).
+            if NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, NSApp.isActive { cmdHeld = true }
         }
     }
 
@@ -1561,5 +1601,21 @@ struct SignInState: Equatable {
     var error = ""
     var url = ""
     var needsCode = false   // Claude's page shows a code to paste back (the browser couldn't hand it over)
+}
+
+extension AppModel {
+    /// Regenerate: the last answer goes, and its question is asked again.
+    func regenerate(_ mid: String) {
+        guard let api, let cid = currentID, !busy else { return }
+        Task {
+            do {
+                let r = try await api.call("/api/conversations/\(cid)/messages/\(mid)", method: "DELETE")
+                messages.removeAll { $0.id == mid }
+                if let q = r["question"] as? String, !q.isEmpty { send(again: q) }
+            } catch {
+                notify("Couldn't regenerate: \(error.localizedDescription)", .error)
+            }
+        }
+    }
 }
 

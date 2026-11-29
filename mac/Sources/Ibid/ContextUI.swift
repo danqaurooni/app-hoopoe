@@ -286,9 +286,9 @@ extension AppModel {
 
     /// New context… from a context popover: the editor opens over the window; Save and Use comes back here with it.
     func newContextThen(_ use: @escaping (String) -> Void) {
-        guard let url = webURL("newcontext&return=1") else { return }
+        guard let url = webURL("newcontext&return=1&panel=1") else { return }
         contextSavedThen = use
-        Panels.shared.show("newcontext", model: self, closeButton: true, onClose: { [weak self] in self?.contextSavedThen = nil }) {
+        Panels.shared.show("newcontext", model: self, windowButtons: true, onClose: { [weak self] in self?.contextSavedThen = nil }) {
             WebPane(url: url, model: self, onClose: { Panels.shared.close("newcontext") })
                 .frame(width: 640, height: min(700, (NSScreen.main?.visibleFrame.height ?? 800) - 80))
         }

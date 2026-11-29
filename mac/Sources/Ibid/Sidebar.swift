@@ -300,7 +300,7 @@ struct ViewMenu: View {
             }
             .pickerStyle(.inline)
             Divider()
-            Button("Archived Conversations") { model.screen = .chat; model.trashMode = false; model.archiveMode = true }
+            Button("Archived Conversations") { model.showArchive() }
             Button("Trash") { model.archiveMode = false; model.trashMode = true }
         } label: {
             Image(systemName: "line.3.horizontal.decrease")

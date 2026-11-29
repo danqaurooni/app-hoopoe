@@ -245,6 +245,8 @@ class Store:
             x("INSERT OR IGNORE INTO messages VALUES (?,?,?,?,?,?)",
               (d["id"], d["conversation_id"], d["role"], d["content"], ts,
                json.dumps(d.get("run")) if d.get("run") else None))
+        elif t == "message.removed":   # an answer regenerated: the old one goes
+            x("DELETE FROM messages WHERE id=?", (d["id"],))
         x("INSERT OR IGNORE INTO ingested VALUES (?)", (rec["id"],))
 
     # ---------- queries ----------
@@ -428,6 +430,9 @@ class Store:
     def trash_expired(self, days: int = 30) -> list[str]:
         cutoff = time.time() - days * 86400
         return [r[0] for r in self.db.execute("SELECT id FROM conversations WHERE deleted>0 AND deleted<?", (cutoff,))]
+
+    def remove_message(self, mid: str) -> None:
+        self.append("message.removed", {"id": mid})
 
     def add_message(self, cid: str, role: str, content: str, run: dict | None = None) -> dict:
         mid = str(uuid.uuid4())

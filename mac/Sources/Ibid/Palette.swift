@@ -347,7 +347,7 @@ extension AppModel {
             ("Show skills", KindIcon.skill, { self.focusSection("skills"); return .close }),
             ("New voice…", "person.wave.2", { self.newVoice(); return .close }),
             ("New context…", "folder.badge.plus", { self.newContext(); return .close }),
-            ("Show archived conversations", "archivebox", { self.screen = .chat; self.trashMode = false; self.archiveMode = true; return .close }),
+            ("Show archived conversations", "archivebox", { self.showArchive(); return .close }),
             ("Show the trash", "trash", { self.archiveMode = false; self.trashMode = true; return .close }),
             ("Empty the trash", "trash", { self.emptyTrash(); return .close }),
             ("Settings", "gearshape", { self.showSettings(); return .close }),

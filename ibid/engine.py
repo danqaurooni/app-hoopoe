@@ -767,7 +767,8 @@ async def draft_profile(settings, library: Library, voice: dict, previous: str =
         return (f"# {name}\n\n(Test engine: a template, not drawn from the texts.)\n\n## Concepts\n- …\n\n"
                 "## Style\n- …\n\n## Moves\n- …\n\n## Periods\n- …\n\n## Speaking rules\n- …\n"), not previous, 3
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
-    searches = max(5, int(settings.get("voice_searches") or 40))   # per round, set in Settings
+    # Enough to read every work, a few passages each (no setting: Ibid. keeps going while there are works to read).
+    searches = min(600, max(20, 4 * len(items)))
     run = ResearchRun(library, list(items), items, {"searches": searches, "max_turns": searches * 2 + 20})
     titles = "\n".join(f"- [{k}] {v.get('authors')} ({v.get('year')}). {v.get('title')}" for k, v in list(items.items())[:80])
     system = f"""You prepare a working profile of {name} for a research tool that will later answer "in {name}'s voice". Read a spread of passages from the works below (different periods and genres) with the library tools, then write the profile in Markdown with these sections:
@@ -778,7 +779,7 @@ One line: who, which works this profile rests on (originals or translations, wit
 ## Moves — characteristic ways of arguing (e.g. reversals, distinctions, lists of cases), with locators.
 ## Periods — how the work changes over time, if it does.
 ## Speaking rules — practical guidance for writing in this manner without caricature (e.g. when to say "we").
-Read at least one passage from every work listed before writing; you have {searches} library searches this round.
+Read at least one passage from every work listed before writing; you have {searches} library searches.
 Rules: paraphrase; quotations at most eight words and only for coined terms, always with a locator; never copy passages. Output only the Markdown.
 
 Works:

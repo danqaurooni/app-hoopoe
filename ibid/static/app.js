@@ -703,7 +703,7 @@ async function cxSave() {
   try {
     const d = await api("/api/contexts", {method: "POST", body: JSON.stringify({title, sources: S.cx.sources})});
     tell("contextSaved:" + d.id);   // the New conversation sheet takes it; the app's lists read it again
-    if (!new URLSearchParams(location.search).get("return")) { await loadContexts(); openCtxView(d.id); }
+    if (!new URLSearchParams(location.search).get("return")) tell(`nav:context:${d.id}`);   // the app shows its page, in the form's place
   } catch (e) { errN(e.message); }
 }
 function cxCancel() { tell("close"); }
@@ -923,14 +923,10 @@ async function draftVoice() {
   if ($("vProfile").value.trim() && !confirm("Replace the profile with a new draft?\n\nThe new draft is written from the texts. Copy the current profile first if you want to keep it.")) return;
   const b = $("vDraft"); b.disabled = true;
   try {
-    // A round stops when its searches (Configure → Voices) run out; then ask whether to go on from the draft so far.
-    let r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({})});
+    // The server reads on, round after round, until every work has been read (or five rounds).
+    const r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({})});
     $("vProfile").value = r.profile; await patchVoice({profile: r.profile});
-    while (r.exhausted && confirm(`Go on with another round?\n\nThe ${r.searches} library searches for this round ran out before every work was read. The draft so far is saved.`)) {
-      r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({previous: r.profile})});
-      $("vProfile").value = r.profile; await patchVoice({profile: r.profile});
-    }
-    ok(r.exhausted ? "Draft saved, with some works not yet read." : "Profile drafted and saved. Edit it as you like.", true);
+    ok(r.exhausted ? "Draft saved. Some works are still unread: Draft again to go on from it." : "Profile drafted and saved. Edit it as you like.", true);
   }
   catch (e) { errN(e.message); }
   b.disabled = false;
@@ -1784,6 +1780,7 @@ async function deleteFeedback() {
   else if (embed === "newvoice") openVoiceSheet();
   else if (embed === "newcontext") openCtxView("new");
   S.embedReady = true;   // from here on, a sheet closing over nothing means "go back" in the Mac app
+  if (Q.get("panel")) document.body.classList.add("inpanel");   // shown in a window of its own over the app (a form)
   requestAnimationFrame(() => document.body.classList.add("ready"));
 })();
 

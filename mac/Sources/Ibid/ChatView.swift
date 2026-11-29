@@ -160,6 +160,7 @@ struct MessageRow: View {
                 text
                     // Where this answer's text starts in the conversation: its comments' cards line up with it.
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.textTops[message.id] = $0 }
+                AnswerActions(message: message)
                 if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
             }
             .padding(.trailing, 40)
@@ -746,6 +747,44 @@ struct AnswerGlyph: View {
                     .frame(width: 20, height: 16)
             }
         }
+    }
+}
+
+/// Under each answer: Copy, Regenerate (the last answer only), and when it came, in words ("5 minutes ago"), with the
+/// date and time on hover.
+struct AnswerActions: View {
+    @Environment(AppModel.self) private var model
+    let message: ChatMessage
+    @Local private var copied = false
+
+    var body: some View {
+        let last = model.messages.last?.id == message.id
+        HStack(spacing: 2) {
+            IconButton(copied ? "checkmark" : "doc.on.doc", help: "Copy the answer") {
+                copyText(message.content)
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
+            }
+            if last && !model.busy {
+                IconButton("arrow.clockwise", help: "Regenerate: the same question, answered again (this answer goes)") {
+                    model.regenerate(message.id)
+                }
+            }
+            TimelineView(.periodic(from: .now, by: 60)) { _ in
+                Text(Self.ago(message.created)).font(.caption).foregroundStyle(.tertiary)
+                    .padding(.leading, 6)
+                    .help(Date(timeIntervalSince1970: message.created).formatted(date: .complete, time: .shortened))
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    static func ago(_ t: Double) -> String {
+        let s = Date().timeIntervalSince1970 - t
+        if s < 60 { return "just now" }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        return f.localizedString(for: Date(timeIntervalSince1970: t), relativeTo: Date())
     }
 }
 

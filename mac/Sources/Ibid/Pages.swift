@@ -116,8 +116,7 @@ struct ConfigurePage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             TabPills(tabs: [.init(id: "contexts", title: "Contexts"), .init(id: "voices", title: "Voices"), .init(id: "skills", title: "Skills")],
-                     selection: Binding(get: { tab }, set: { model.screen = .configure($0) }))
-            if tab == "voices" { VoiceDraftSetting() }
+                     selection: Binding(get: { tab }, set: { model.replacePage(.configure($0)) }))   // a tab is the same step: Back leaves Configure
             ScrollView {
                 LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
                     switch tab {
@@ -292,22 +291,3 @@ struct AllConversationsPage: View {
     }
 }
 
-/// Configure → Voices: how many library searches a round of drafting a voice's profile may use.
-/// (When a round runs out, Ibid. asks whether to go on.)
-struct VoiceDraftSetting: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let label = Text("Drafting a profile:").foregroundStyle(.secondary)
-        let stepper = Stepper(value: Binding(get: { model.voiceSearches }, set: { model.setVoiceSearches($0) }), in: 5...500, step: 5) {
-            Text("\(model.voiceSearches) library searches per round").monospacedDigit()
-        }
-        .fixedSize()
-        .help("When a round's searches run out before every work is read, Ibid. asks whether to go on.")
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { label; stepper }
-            VStack(alignment: .leading, spacing: 4) { label; stepper }
-        }
-        .font(.callout)
-    }
-}

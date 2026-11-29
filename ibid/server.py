@@ -1155,6 +1155,15 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def conv_search(q: str = ""):
         return store.search_all(q.strip()) if q.strip() else []
 
+    @app.delete("/api/conversations/{cid}/messages/{mid}")
+    async def message_remove(cid: str, mid: str):
+        """Regenerate: the conversation's last answer goes (the question stays, and is asked again)."""
+        msgs = store.messages(cid)
+        if not msgs or msgs[-1]["id"] != mid or msgs[-1]["role"] != "assistant":
+            raise HTTPException(400, "Only the last answer can be regenerated.")
+        store.remove_message(mid)
+        return {"ok": True, "question": next((m["content"] for m in reversed(msgs) if m["role"] == "user"), "")}
+
     @app.get("/api/conversations/{cid}/memory")
     async def conv_memory(cid: str):
         c = store.conversation(cid) or _404()
@@ -1489,7 +1498,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, "This voice has no works yet.")
         log("voice.draft", f"Drafting the profile of {v['name']} from {len(v['manifest'])} works", voice=v["id"], works=len(v["manifest"]))
         try:
+            # Round after round while works are left unread (each round goes on from the last), up to five.
             text, exhausted, used = await draft_profile(settings, library, v, previous=(body.previous if body else ""))
+            rounds = 1
+            while exhausted and text and rounds < 5:
+                more, exhausted, n = await draft_profile(settings, library, v, previous=text)
+                text, used, rounds = (more or text), used + n, rounds + 1
         except Exception as e:
             raise HTTPException(500, f"Drafting failed: {type(e).__name__}: {e}")
         if not text:
