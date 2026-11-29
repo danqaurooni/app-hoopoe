@@ -365,7 +365,7 @@ struct PaneHeader: View {
                         .help("Open the project")
                     Text("/").foregroundStyle(.tertiary)
                 }
-                Text(model.screenTitle).lineLimit(1).truncationMode(.tail)
+                Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
             }
             .font(.system(size: 15, weight: .semibold))
             Spacer(minLength: 8)

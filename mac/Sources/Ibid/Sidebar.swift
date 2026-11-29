@@ -356,7 +356,8 @@ struct ConvRow: View {
     var body: some View {
         HStack(spacing: 6) {
             if showIcon { Image(systemName: KindIcon.conversation).foregroundStyle(.secondary).frame(width: 18) }
-            Text(c.title).lineLimit(1)
+            // A long name wraps onto a second line (then a third, as needed): never cut short with "…".
+            Text(c.title).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             if let v = c.controls?.voice, !v.isEmpty { Image(systemName: KindIcon.voice).foregroundStyle(.secondary).font(.caption) }
             Spacer(minLength: 0)
             // Right: ⋯ on hover; its ⌘ number over the same spot while ⌘ is held. The ⋯ always keeps its place, so
