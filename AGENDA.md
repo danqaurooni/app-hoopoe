@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.1, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.2, 2026-11-29.)
 
 ## To do
 
@@ -81,6 +81,7 @@ What's still open, newest state on top of each section. Updated with every chang
     - Configure has Contexts (with Voices, Skills); the sidebar's Contexts row is gone; the sidebar's top row is three tiles: New conversation, Search, Configure.
     - A context is four sources, each a card: its tile (on or off) beside a line of + and −. On with an empty line: all of it. + takes in only those, − leaves them out; typing + or − opens what the source has (tags and items; vaults and folders; sites; a folder's subfolders and kinds of file). Library: + tags and items (− tags and items left out, also from the whole library). Vault: + vaults or folders, − folders. Web: the answer searches only the + sites, never the − ones (by instruction: site: in queries). Folder (new): the chosen folder's text files and PDFs, read at answer time (search_folder, read_folder_file), − subfolders or kinds left out. An existing context saves as you change it; a context from before 0.24 shows as its library tags and items.
     - Tested here: the server (contexts, suggestions, a conversation made up front with its name kept, folder search) and the editor in a headless browser (new context with web and folder rules; an existing one saving as it changes). The Mac side builds; not yet seen on a Mac. Not done: Zotero collections as + (only tags and items), − by note tag in vaults.
+67. Signing in again and again (0.24.2; at the researcher's request): the sheet came back after every sign-in. Likely causes, not confirmed on his Mac: Claude's page ending with a code to paste (the sheet's paste field was easy to miss, so each Try Again started over), or a token read wrongly from Claude Code's screen. Now: when Claude Code asks for the code, the sheet asks for it plainly; a new token is kept only after Claude Code answers a tiny request with it; a token Claude refuses is logged (Activity: claude.auth, with Claude's words) and dropped; refused again within five minutes of signing in, the sheet says what Claude said instead of asking again. Tested with a fake Claude Code (code prompt, a refused token, an accepted one).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
