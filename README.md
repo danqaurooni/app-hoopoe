@@ -68,7 +68,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 **Left sidebar**: New conversation (⌘N), Search (⌘F or ⌘O), Contexts, Configure; then **Projects** (folders of conversations that share instructions, files and memory; the chevron opens one, its name opens its page), your conversations, **Pinned** and **Recents**, and **View all**. Trash is at the bottom (30 days, then gone for good); the archive is above the top of the list (pull down), or in the Go menu.
 
 - **Contexts**: named sets of sources (Zotero tags and items picked one by one), each with the conversations that use it; pin one to the sidebar.
-- **Configure**: **Voices** (an author's manner, from their works) and **Skills** (SKILL.md-style instructions), as tiles. Right-click a tile for what else it can do.
+- **Configure**: **Voices** (an author's manner, from their works) and **Skills** (SKILL.md-style instructions), as tiles. Right-click a tile for what else it can do. A conversation's ⋯ (or right-click) has Export as Markdown….
 
 **Middle**: the conversation and the question box. Under the box (hidden until ⌃⌘↓ or the pointer asks for them, unless Settings → Appearance says always; with the keyboard: ← → or Tab to move, ↑ ↓ to change, Return to do), from the left: + (attach a file, add another conversation's memory, reference a conversation), dictate; in the middle **Vault · Library · Web** (what this conversation may draw on; greyed out with the reason when one can't be reached); on the right the voice, **depth · length · language** (hover a chip to change it), the **model and effort**, and ⓘ on which model to use.
 

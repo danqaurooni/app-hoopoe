@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.9, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.0, 2026-11-29.)
 
 ## To do
 
@@ -99,6 +99,9 @@ What's still open, newest state on top of each section. Updated with every chang
 75. One ribbon across the window, as in Claude's desktop app (0.24.7; at the researcher's request): the sidebar's band and the pane header are both 52 pt, with one line under them from the window's left edge; the traffic lights moved to its middle and drawn at 16 pt (macOS's own buttons with scaled bounds: apps can't size them, so this may look soft or misplace their hover ×−+); sidebar toggle, Back and Forward in 28 pt tiles with 15 pt glyphs; the title at 15 pt; a conversation in a project shows "Project / Conversation", the project's name opening its page; the voice at 13.5 pt; the spider web at 20 pt in a 36×30 tile. Hover: a light grey tile under the pointer on the title bar's buttons, every icon button (question box, answer actions, comments), the plain menus (model, depth, length, language, voice) and toggle tiles. Not seen on a Mac.
 76. Hover in the sidebar (0.24.8; at the researcher's request): conversation rows (Pinned, Recents, inside projects) and project folders get the same light grey under the pointer, across the whole row; Trash and the other rows use the same grey. A project's folder is marked like a conversation when its page is open. Not seen on a Mac.
 77. Tooltips and a consistency pass (0.24.9; at the researcher's request): the ribbon's buttons had tooltips that never showed: macOS's title-bar layer lay over the ribbon and took the pointer. It now covers only the traffic lights' corner (so hover and tooltips reach the sidebar toggle, Back, Forward and the title's buttons; whether double-clicking the ribbon still zooms the window is unchecked). Tooltips added where missing (sidebar rows with each conversation's full name, Trash, Archived, View all, Back from Trash and the archive, a project's folder and its chevron, the tiles on Configure's pages) and shortened to a few words (options, Regenerate, Resolve, Dictate, the PDF note). Consistency: the Projects + takes the hover like other buttons; the pages' hover grey matches the app's; "Out of the Project" is now "Remove from Project". Not seen on a Mac.
+78. A conversation opens at its end (0.25.0; at the researcher's request): the transcript is anchored at the bottom, and scrolls there when the messages arrive and again once long answers are laid out.
+79. Export as Markdown… in a conversation's ⋯ and right-click menus (0.25.0): its name, project and date, each question as a heading, each answer and its sources (authors, year, title, pages), to a .md file chosen in a save panel.
+80. Long names wrap instead of ending in "…" (0.25.0; at the researcher's request): conversation and project rows in the sidebar take as many lines as they need; the ribbon's title takes two.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
