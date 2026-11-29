@@ -27,7 +27,7 @@ from pydantic import BaseModel
 from . import __version__, claude_auth, folder_source
 from .config import Settings
 from .engine import (COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
-                     fallback_title, make_title, run_turn)
+                     fallback_title, make_summary, make_title, run_turn)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
@@ -1356,6 +1356,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not saved:
                 yield _sse({"type": "status", "text": "No answer was saved for this question."})
                 return
+            try:   # Abstract and Structure, rewritten with each answer (the ribbon's title unfolds them)
+                summ = await make_summary(settings, store.messages(cid))
+                if summ:
+                    store.update_conversation(cid, summary=summ)
+                    yield _sse({"type": "summary", "id": cid, "summary": summ})
+            except Exception as e:
+                log("summary.error", f"Couldn't summarize the conversation: {e}", "warn")
             try:
                 if ((store.conversation(cid) or {}).get("controls") or {}).get("named"):
                     return   # named by the researcher: kept
@@ -1369,6 +1376,23 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
         return StreamingResponse(stream(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.get("/api/conversations/{cid}/summary")
+    async def conv_summary(cid: str):
+        c = store.conversation(cid)
+        if not c:
+            raise HTTPException(404, "No such conversation")
+        return {"summary": c.get("summary")}
+
+    @app.post("/api/conversations/{cid}/summary")
+    async def conv_summarize(cid: str):
+        """↻: write the summary again now."""
+        if not store.conversation(cid):
+            raise HTTPException(404, "No such conversation")
+        summ = await make_summary(settings, store.messages(cid))
+        if summ:
+            store.update_conversation(cid, summary=summ)
+        return {"summary": summ}
 
     # ---------- prompts (skill.md-style instructions) ----------
 

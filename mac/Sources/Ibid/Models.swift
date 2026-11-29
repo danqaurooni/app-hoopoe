@@ -29,6 +29,16 @@ extension KeyedDecodingContainer {
 /// One thing a conversation draws on: Library, Web, the vault, a Zotero tag ("collection"), a context,
 /// a skill ("prompt"), an attachment (file or Obsidian note), or another conversation.
 /// A project: a folder of conversations sharing instructions, files and memory (as in Claude).
+/// A conversation's summary: Abstract, and Structure (problem, progress, edge). Rewritten after each answer.
+struct ConvSummary: Decodable, Equatable {
+    var abstract: String
+    var problem: String
+    var progress: String
+    var edge: String
+    var answers: Int?
+    var at: Double?
+}
+
 struct Project: Decodable, Identifiable, Hashable {
     struct File: Decodable, Hashable { var id: String; var name: String? }
     let id: String

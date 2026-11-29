@@ -210,6 +210,10 @@ final class AppModel {
     }
     var newConversationProject: String? = nil
     var newProjectSheet = false
+    var summary: ConvSummary? = nil          // the conversation on screen's Abstract and Structure
+    var summarizing = false
+    var summaryOpen = UserDefaults.standard.bool(forKey: "summaryOpen") { didSet { UserDefaults.standard.set(summaryOpen, forKey: "summaryOpen") } }
+    var summaryPage = UserDefaults.standard.integer(forKey: "summaryPage") { didSet { UserDefaults.standard.set(summaryPage, forKey: "summaryPage") } }
     var askTask: Task<Void, Never>? = nil   // the answer being written: Stop (⌃C) cancels it
     var stopped = false
     var conversationLoaded = 0      // each time a conversation's messages arrive: the transcript opens at its end      // the New conversation sheet opened from a project
@@ -603,6 +607,7 @@ final class AppModel {
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
+        summary = nil
         comments = []; commentDraft = nil; focusedComment = nil
         screen = .chat
         loadingConversation = id   // the transcript says "Opening …" until the messages are here, instead of a blank
@@ -623,6 +628,8 @@ final class AppModel {
             }
             guard openToken == token, currentID == id else { return }
             if let msgs { withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1 }
+            struct S: Decodable { let summary: ConvSummary? }
+            if let s = try? await api.get("/api/conversations/\(id)/summary", as: S.self), openToken == token { summary = s.summary }
             loadingConversation = nil
             await loadComments()
             await loadMemory()
@@ -1000,6 +1007,8 @@ final class AppModel {
                         guard (currentID ?? "") == convID else { break }
                         messages.append(ChatMessage(id: ev["message_id"] as? String ?? UUID().uuidString, role: "assistant",
                                                     content: answer.isEmpty ? "(no answer)" : answer, run: run))
+                    case "summary":
+                        if let id = ev["id"] as? String, id == currentID, let s: ConvSummary = decodeJSON(ev["summary"]) { summary = s }
                     case "title":
                         if let id = ev["id"] as? String, let t = ev["text"] as? String,
                            let i = conversations.firstIndex(where: { $0.id == id }) { conversations[i].title = t }

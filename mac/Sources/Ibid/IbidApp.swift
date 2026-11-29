@@ -291,6 +291,9 @@ struct MainView: View {
     var body: some View {
         VStack(spacing: 0) {
             PaneHeader()
+            if model.screen == .chat, model.summaryOpen, let s = model.summary {
+                SummaryPanel(s: s).transition(.opacity.combined(with: .move(edge: .top)))
+            }
             Divider()
             content
                 .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
@@ -374,7 +377,22 @@ struct PaneHeader: View {
                         .help("Open the project")
                     Text("/").foregroundStyle(.tertiary)
                 }
-                Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
+                if model.screen == .chat, model.summary != nil {
+                    // The title unfolds the conversation's summary (Abstract, Structure) under the ribbon.
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { model.summaryOpen.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                                .rotationEffect(.degrees(model.summaryOpen ? 180 : 0))
+                        }
+                    }
+                    .buttonStyle(HoverStyle(height: 30))
+                    .help(model.summaryOpen ? "Hide the summary" : "Show the summary")
+                } else {
+                    Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
+                }
             }
             .font(.system(size: 15, weight: .semibold))
             Spacer(minLength: 8)

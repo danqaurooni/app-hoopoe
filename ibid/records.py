@@ -73,7 +73,7 @@ class Store:
                           ("controls_ts", "REAL NOT NULL DEFAULT 0"), ("context", "TEXT"),
                           ("context_ts", "REAL NOT NULL DEFAULT 0"), ("archived", "INTEGER NOT NULL DEFAULT 0"), ("deleted", "REAL NOT NULL DEFAULT 0"),
                           ("deleted_ts", "REAL NOT NULL DEFAULT 0"), ("project", "TEXT"), ("project_ts", "REAL NOT NULL DEFAULT 0"),
-                          ("archived_ts", "REAL NOT NULL DEFAULT 0")):
+                          ("archived_ts", "REAL NOT NULL DEFAULT 0"), ("summary", "TEXT"), ("summary_ts", "REAL NOT NULL DEFAULT 0")):
             if col not in cols:  # cache made by 0.1.4 or earlier
                 self.db.execute(f"ALTER TABLE conversations ADD COLUMN {col} {decl}")
         self.pending_downloads = 0
@@ -168,6 +168,9 @@ class Store:
             if "context" in d:
                 x("UPDATE conversations SET context=?, context_ts=? WHERE id=? AND context_ts<=?",
                   (json.dumps(d["context"]), ts, d["id"], ts))
+            if "summary" in d:   # Abstract and Structure (problem, progress, edge), rewritten after each answer
+                x("UPDATE conversations SET summary=?, summary_ts=? WHERE id=? AND summary_ts<=?",
+                  (json.dumps(d["summary"]) if d["summary"] else None, ts, d["id"], ts))
             if "project" in d:   # the project (folder) it is in; "" for none
                 x("UPDATE conversations SET project=?, project_ts=? WHERE id=? AND project_ts<=?",
                   (d["project"] or None, ts, d["id"], ts))
@@ -379,6 +382,7 @@ class Store:
         d = dict(r)
         d["controls"] = json.loads(d["controls"]) if d.get("controls") else None
         d["context"] = json.loads(d["context"]) if d.get("context") else self.default_context(d.get("workspace_id"))
+        d["summary"] = json.loads(d["summary"]) if d.get("summary") else None
         return d
 
     # ---------- voices ----------

@@ -627,3 +627,142 @@ extension AppModel {
         }
     }
 }
+
+
+// MARK: - the conversation's summary (prototype summary5.html, layout C)
+
+extension AppModel {
+    /// ↻: write the summary again now.
+    func resummarize() {
+        guard let cid = currentID, let api, !summarizing else { return }
+        summarizing = true
+        Task {
+            struct S: Decodable { let summary: ConvSummary? }
+            if let s = try? await api.send("/api/conversations/\(cid)/summary", method: "POST", as: S.self), currentID == cid, let v = s.summary { summary = v }
+            summarizing = false
+        }
+    }
+}
+
+/// Under the ribbon: two pages, Abstract and Structure, swiped (two fingers or a drag) or chosen with the dots.
+struct SummaryPanel: View {
+    @Environment(AppModel.self) private var model
+    let s: ConvSummary
+    @Local private var drag: CGFloat = 0
+    @Local private var hovering = false
+    @Local private var monitor: Any? = nil
+    @Local private var swipe: CGFloat = 0
+    @Local private var locked = false
+
+    var body: some View {
+        let page = min(max(model.summaryPage, 0), 1)
+        HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 8) {
+                GeometryReader { g in
+                    HStack(alignment: .top, spacing: 0) {
+                        abstract.frame(width: g.size.width, alignment: .topLeading)
+                        structure.frame(width: g.size.width, alignment: .topLeading)
+                    }
+                    .offset(x: -CGFloat(page) * g.size.width + drag)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.9), value: page)
+                }
+                .frame(height: height(page))
+                .clipped()
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 12)
+                    .onChanged { drag = $0.translation.width }
+                    .onEnded { v in
+                        let dx = v.translation.width
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) {
+                            drag = 0
+                            if dx < -50 { model.summaryPage = 1 } else if dx > 50 { model.summaryPage = 0 }
+                        }
+                    })
+                HStack(spacing: 6) {
+                    ForEach(0..<2, id: \.self) { i in
+                        Circle().fill(Color.primary.opacity(i == page ? 0.55 : 0.18)).frame(width: 6, height: 6)
+                            .contentShape(Rectangle().inset(by: -4))
+                            .onTapGesture { withAnimation { model.summaryPage = i } }
+                            .help(i == 0 ? "Abstract" : "Structure")
+                    }
+                }
+                Text(footer).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 680)
+            IconButton(model.summarizing ? "hourglass" : "arrow.clockwise", help: "Summarize again") { model.resummarize() }
+                .disabled(model.summarizing)
+        }
+        .padding(.leading, 22).padding(.trailing, 16).padding(.top, 2).padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onHover { hovering = $0 }
+        .onAppear {
+            // A two-finger swipe over the panel turns the page: one page per gesture.
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+                guard hovering, abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) else { return e }
+                if e.phase == .began || e.momentumPhase == .began { swipe = 0 }
+                if e.phase == .ended { locked = false }
+                guard !locked else { return nil }
+                swipe += e.scrollingDeltaX
+                if abs(swipe) > 30 {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { model.summaryPage = swipe < 0 ? 1 : 0 }
+                    swipe = 0; locked = true
+                }
+                return nil
+            }
+        }
+        .onDisappear { if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil }
+    }
+
+    private var footer: String {
+        var parts: [String] = []
+        if let n = s.answers { parts.append("After \(n) answer\(n == 1 ? "" : "s")") }
+        if let t = s.at {
+            let f = RelativeDateTimeFormatter(); f.unitsStyle = .full
+            parts.append("updated " + f.localizedString(for: Date(timeIntervalSince1970: t), relativeTo: Date()))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    // The pages differ in height; the panel takes the one on screen's.
+    @Local private var heights: [CGFloat] = [60, 90]
+    private func height(_ p: Int) -> CGFloat { heights[p] }
+
+    private var abstract: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Abstract").font(.system(size: 15, weight: .semibold))
+            Text(s.abstract).font(.system(size: 13.5)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.trailing, 12)
+        .background(GeometryReader { g in Color.clear.onAppear { heights[0] = g.size.height }.onChange(of: g.size.height) { heights[0] = $1 } })
+    }
+
+    private var structure: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Structure").font(.system(size: 15, weight: .semibold))
+            VStack(alignment: .leading, spacing: 7) {
+                step("Problem", s.problem, last: false)
+                step("Progress", s.progress, last: false)
+                step("Edge", s.edge, last: true)
+            }
+        }
+        .padding(.trailing, 12)
+        .background(GeometryReader { g in Color.clear.onAppear { heights[1] = g.size.height }.onChange(of: g.size.height) { heights[1] = $1 } })
+    }
+
+    /// A step on the path: a ring on the line down the margin (the edge's in the accent), its name, its text.
+    private func step(_ name: String, _ text: String, last: Bool) -> some View {
+        HStack(alignment: .top, spacing: 9) {
+            VStack(spacing: 0) {
+                Circle().strokeBorder(last ? model.accent : Color.secondary, lineWidth: 1.5)
+                    .background(Circle().fill(last ? model.accent.opacity(0.12) : Color.clear))
+                    .frame(width: 9, height: 9).padding(.top, 4)
+                if !last { Rectangle().fill(Color.secondary.opacity(0.35)).frame(width: 1.5).padding(.top, 2).padding(.bottom, -9) }
+            }
+            .frame(width: 9)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                Text(text).font(.system(size: 13.5)).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}

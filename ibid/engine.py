@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import json
 import os
 import re
 import time
@@ -778,6 +779,47 @@ async def make_title(settings, messages: list[dict]) -> str:
         if isinstance(m, ResultMessage):
             result = m
     return _clean_title(result.result if result is not None and not result.is_error else "")
+
+
+SUMMARY_PROMPT = """You summarize a research conversation for the person who had it, so they can see its core at a glance.
+Write about the subject, never about the turns: no "you asked", "the assistant said", "the conversation began".
+Reply with JSON only, in the conversation's language, with these keys:
+"abstract": 2-3 sentences, as the abstract of a paper: what is examined, with which sources (authors, short titles, years) and against what; what it finds; what it leaves open.
+"problem": one sentence, the question the conversation is working on, put as a question.
+"progress": one or two sentences, how far it has got: what holds, what doesn't, and why.
+"edge": one sentence, where it stops: what is unresolved or where the sources run out."""
+
+
+async def make_summary(settings, messages: list[dict]) -> dict | None:
+    """Abstract and Structure of the whole conversation (re-done after each answer)."""
+    answers = sum(1 for m in messages if m["role"] == "assistant")
+    if not answers:
+        return None
+    if _fake():
+        first = next((m["content"] for m in messages if m["role"] == "user"), "")
+        return {"abstract": f"(Test engine.) A conversation about {first[:80]}.", "problem": first[:160] or "?",
+                "progress": "(Test engine.)", "edge": "(Test engine.)", "answers": answers, "at": time.time()}
+    from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+    convo = "\n\n".join(f"{'Researcher' if m['role'] == 'user' else 'Assistant'}: {m['content'][:2500]}" for m in messages[-24:])
+    options = ClaudeAgentOptions(
+        env=claude_auth.env(), system_prompt=SUMMARY_PROMPT, tools=[], setting_sources=[], max_turns=1,
+        model=settings["title_model"] or None, cli_path=settings.claude_cli, cwd=str(Path(settings["data_dir"]) / "engine"))
+    result = None
+    async for m in query(prompt=convo, options=options):
+        if isinstance(m, ResultMessage):
+            result = m
+    if result is None or result.is_error or not result.result:
+        return None
+    raw = result.result.strip()
+    raw = raw[raw.find("{"):raw.rfind("}") + 1] if "{" in raw else raw
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return None
+    out = {k: str(d.get(k) or "").strip() for k in ("abstract", "problem", "progress", "edge")}
+    if not out["abstract"]:
+        return None
+    return {**out, "answers": answers, "at": time.time()}
 
 
 async def draft_profile(settings, library: Library, voice: dict, previous: str = "") -> tuple[str, bool, int]:
