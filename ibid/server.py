@@ -87,6 +87,7 @@ class ProjectIn(BaseModel):
     description: str | None = None
     instructions: str | None = None
     files: list | None = None
+    context: list | None = None      # where its new conversations start (attachments, as a conversation's)
 
 
 class NewWorkspace(BaseModel):
@@ -1204,7 +1205,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         name = (body.name or "").strip()[:80]
         if not name:
             raise HTTPException(400, "A project needs a name.")
-        p = store.save_project(None, name=name, description=(body.description or "")[:4000], instructions=(body.instructions or "")[:20000])
+        p = store.save_project(None, name=name, description=(body.description or "")[:4000], instructions=(body.instructions or "")[:20000],
+                               context=clean_context(body.context or []) or [{"type": "library"}])
         log("project.created", f"Project “{name}” made", project=p["id"])
         return project_view(p)
 
@@ -1217,6 +1219,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if "files" in fields:
             fields["files"] = [{"id": str(f.get("id")), "name": str(f.get("name") or "")[:200]} for f in fields["files"]
                                if isinstance(f, dict) and re.fullmatch(r"[\w-]+", str(f.get("id") or ""))]
+        if "context" in fields:
+            fields["context"] = clean_context(fields["context"]) or [{"type": "library"}]
         return project_view(store.save_project(pid, **fields))
 
     @app.delete("/api/projects/{pid}")
@@ -1285,7 +1289,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             store.update_conversation(cid, context=clean_context(body.context) or [{"type": "library"}])
         ctx = clean_context(store.conversation(cid)["context"])
         store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": (store.conversation(cid) or {}).get("controls", {}).get("named")}))
+        t_ctx = time.time()
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
+        ctx_s = round(time.time() - t_ctx, 1)   # gathering the context (memory, notes, files, project) before Claude
         history = store.messages(cid)
         if body.retry and history and history[-1]["role"] == "user" and history[-1]["content"].strip() == q:
             history = history[:-1]   # asked already, unanswered: answered now
@@ -1308,10 +1314,21 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                          model=controls["model"], effort=controls["effort"]):
                     if ev["type"] == "done":
                         usage_cache["t"] = 0   # the answer may have renewed the sign-in: read usage afresh
+                        tm = ev["run"].get("timing") or {}
+                        names = {"search_library": "searches", "search_exact": "exact searches", "find_in_item": "finds",
+                                 "read_pages": "page reads", "search_notes": "note searches", "read_note": "note reads",
+                                 "search_sites": "site searches", "read_conversation": "conversation reads",
+                                 "read_file": "file reads", "search_folder": "folder searches", "read_folder_file": "folder reads",
+                                 "search_my_works": "voice searches", "item_metadata": "records", "list_scope": "scope lists"}
+                        parts = [f"context {ctx_s} s", f"Claude {tm.get('claude_s', 0)} s over {ev['run'].get('num_turns') or '?'} turns "
+                                 f"(first reply after {tm.get('first_s', 0)} s)"]
+                        parts += [f"{names.get(k, k)} {v[1]} s ×{v[0]}" for k, v in sorted((tm.get("tools") or {}).items(), key=lambda kv: -kv[1][1])
+                                  if k != "propose_memory"]
                         log("ask.done", f"Answered in {round(time.time() - t0)} s ({ev['run'].get('searches', 0)} searches, "
-                            f"{len(ev['run'].get('sources', []))} sources)" + ("" if ev["answer"] else " — no answer"),
+                            f"{len(ev['run'].get('sources', []))} sources): " + ", ".join(parts) + ("" if ev["answer"] else " — no answer"),
                             "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1),
-                            chars=len(ev["answer"] or ""), searches=ev["run"].get("searches"), stop=ev["run"].get("stop"))
+                            chars=len(ev["answer"] or ""), searches=ev["run"].get("searches"), stop=ev["run"].get("stop"),
+                            context_s=ctx_s, timing=tm, model=controls["model"], effort=controls["effort"], depth=controls.get("depth"))
                         if ev["answer"]:
                             mid = store.add_message(cid, "assistant", ev["answer"], ev["run"])["id"]
                             ev["message_id"] = mid

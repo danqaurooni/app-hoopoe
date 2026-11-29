@@ -69,6 +69,7 @@ enum ContextChoice {
 struct ContextStrip: View {
     @Environment(AppModel.self) private var model
     let env: [Attachment]
+    var padded = true        // in its popover; not in a sheet's row
     let set: ([Attachment]) -> Void
 
     var body: some View {
@@ -106,21 +107,24 @@ struct ContextStrip: View {
             .buttonStyle(.plain)
             .help("New context")
         }
-        .padding(7)
+        .padding(padded ? 7 : 0)
     }
 }
 
-private struct StripTile<C: View>: View {
+struct StripTile<C: View>: View {
     @Environment(AppModel.self) private var model
     let on: Bool
     var wide = false
     var dashed = false
+    var fit = false          // as wide as its content (an icon and a name, as in the Project and Voice menus)
     @ViewBuilder let content: () -> C
     var body: some View {
         content()
-            .font(.system(size: 15))
+            .font(.system(size: fit ? 12 : 15))
             .foregroundStyle(on ? model.accent : dashed ? model.accent : Color.secondary)
-            .frame(width: wide ? 50 : 38, height: 36)
+            .padding(.horizontal, fit ? 10 : 0)
+            .frame(width: fit ? nil : wide ? 50 : 38, height: 36)
+            .frame(minWidth: 38)
             .background(RoundedRectangle(cornerRadius: 9).fill(on || dashed ? Color(nsColor: .controlBackgroundColor) : Color.primary.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? model.accent : Color.primary.opacity(0.12),
                                                                      style: StrokeStyle(lineWidth: 1.5, dash: dashed ? [3, 2] : [])))
@@ -173,77 +177,193 @@ struct VoiceButton: View {
     }
 }
 
-/// New conversation: the window in miniature. The name where the title goes, the voice and the web at the top right,
-/// the description where the conversation goes; no labels, only grey text in the fields.
+/// A labeled step of the New conversation and New project sheets: "1 Name", then what it asks for.
+private struct SheetRow<C: View>: View {
+    let n: Int
+    let label: String
+    var top = false
+    @ViewBuilder let content: () -> C
+    var body: some View {
+        HStack(alignment: top ? .top : .center, spacing: 10) {
+            HStack(spacing: 6) {
+                Text("\(n)").monospacedDigit().frame(width: 10, alignment: .trailing)
+                Text(label)
+            }
+            .font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+            .padding(.top, top ? 4 : 0)
+            content()
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 7)
+    }
+}
+
+/// A menu drawn as one of the context strip's tiles (as its saved-contexts tile): an icon, a name, a chevron.
+private struct TileMenu<M: View>: View {
+    let on: Bool
+    let symbol: String
+    let title: String
+    let help: String
+    @ViewBuilder let items: () -> M
+    var body: some View {
+        Menu { items() } label: {
+            StripTile(on: on, fit: true) {
+                HStack(spacing: 5) {
+                    Image(systemName: symbol).font(.system(size: 13))
+                    Text(title).lineLimit(1).truncationMode(.tail).frame(maxWidth: 180, alignment: .leading).fixedSize()
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+                }
+            }
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .help(help)
+    }
+}
+
+/// The dashed + tile, as the strip's New context.
+private struct NewTile: View {
+    let help: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { StripTile(on: false, dashed: true) { Image(systemName: "plus") } }
+            .buttonStyle(.plain).help(help)
+    }
+}
+
+/// New conversation, step by step (prototype newsheets4.html): Name, Project (optional), Voice, Context.
+/// Choosing a project sets the context to the project's; it can still be changed.
 struct NewConversationSheet: View {
     @Environment(AppModel.self) private var model
     @Local private var name = ""
-    @Local private var about = ""
     @Local private var voice = ""
     @Local private var env: [Attachment] = [.library]
     @Local private var project: String? = nil
+    @Local private var fromProject = false
+    @Local private var makingProject = false
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
+        let p = model.projects.first { $0.id == project }
+        VStack(alignment: .leading, spacing: 0) {
+            SheetRow(n: 1, label: "Name") {
                 TextField("Name the conversation", text: $name)
                     .textFieldStyle(.plain).font(.system(size: 14, weight: .semibold))
-                    .focused($nameFocused)
-                    .onSubmit { start() }
-                // The project (folder) it goes in: none, or one of yours.
-                Menu {
-                    Button { project = nil } label: { if project == nil { Label("No Project", systemImage: "checkmark") } else { Text("No Project") } }
-                    if !model.projects.isEmpty { Divider() }
-                    ForEach(model.projects) { p in
-                        Button { project = p.id } label: { if project == p.id { Label(p.name, systemImage: "checkmark") } else { Text(p.name) } }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: project == nil ? "folder" : "folder.fill")
-                        if let p = model.projects.first(where: { $0.id == project }) { Text(p.name).lineLimit(1).frame(maxWidth: 120).fixedSize() }
-                    }
-                    .foregroundStyle(.primary.opacity(0.8))
-                }
-                .plainMenu()
-                .help(model.projects.first { $0.id == project }.map { "Project: \($0.name)" } ?? "Put it in a project")
-                VoiceButton(voice: voice) { voice = $0 }
-                ContextButton(env: env) { env = $0 }
+                    .focused($nameFocused).onSubmit { start() }
             }
-            .padding(.horizontal, 14).frame(height: 46)
             Divider()
-            ZStack(alignment: .topLeading) {
-                if about.isEmpty {
-                    Text("Description (optional): what you want to work out").foregroundStyle(.tertiary)
-                        .padding(.horizontal, 14).padding(.vertical, 12).allowsHitTesting(false)
+            SheetRow(n: 2, label: "Project") {
+                HStack(spacing: 5) {
+                    TileMenu(on: p != nil, symbol: p == nil ? "folder" : "folder.fill", title: p?.name ?? "None",
+                             help: p.map { "Project: \($0.name)" } ?? "Put it in a project") {
+                        Button { choose(nil) } label: { if project == nil { Label("None", systemImage: "checkmark") } else { Text("None") } }
+                        if !model.projects.isEmpty { Divider() }
+                        ForEach(model.projects) { q in
+                            Button { choose(q.id) } label: { if project == q.id { Label(q.name, systemImage: "checkmark") } else { Text(q.name) } }
+                        }
+                    }
+                    Divider().frame(height: 26)
+                    NewTile(help: "New project") { makingProject = true }
                 }
-                TextEditor(text: $about).scrollContentBackground(.hidden).font(.system(size: 13))
-                    .padding(.horizontal, 9).padding(.vertical, 12)
             }
-            .frame(height: 150)
             Divider()
+            SheetRow(n: 3, label: "Voice") {
+                TileMenu(on: !voice.isEmpty, symbol: "person.wave.2", title: model.voiceName(voice), help: "Voice: " + model.voiceName(voice)) {
+                    Picker("Voice", selection: $voice) {
+                        Text("Neutral").tag("")
+                        ForEach(model.voices) { v in Text(v.name).tag(v.id) }
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                }
+            }
+            Divider()
+            SheetRow(n: 4, label: "Context") {
+                ContextStrip(env: env, padded: false) { env = $0; fromProject = false }
+            }
+            if fromProject, let p {
+                Label("\(p.name)’s context", systemImage: "folder.fill").font(.caption).foregroundStyle(.secondary)
+                    .padding(.leading, 94).padding(.bottom, 4)
+            }
             HStack(spacing: 8) {
-                Text("\(model.voiceName(voice)) · \(model.contextSummary(env))").font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.tail)
                 Spacer()
                 Button("Cancel") { model.newConversationSheet = false }.keyboardShortcut(.cancelAction)
                 Button("Start") { start() }.keyboardShortcut(.defaultAction)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .padding(.top, 10)
         }
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(width: 480)
         .onAppear {
             env = model.lastNewEnv
             voice = model.controls.voice
-            project = model.newConversationProject
+            if let pid = model.newConversationProject { choose(pid) }
             nameFocused = true
         }
+        .sheet(isPresented: $makingProject) {
+            NewProjectSheet { id in makingProject = false; if let id { choose(id) } }.environment(model).tint(model.accent)
+        }
+    }
+
+    private func choose(_ pid: String?) {
+        project = pid
+        if let ctx = model.projects.first(where: { $0.id == pid })?.context, !ctx.isEmpty { env = ctx; fromProject = true }
+        else if pid == nil, fromProject { env = model.lastNewEnv; fromProject = false }
     }
 
     private func start() {
         model.newConversationSheet = false
-        model.lastNewEnv = env
-        model.startConversation(name: name, description: about, voice: voice, env: env, project: project)
+        if !fromProject { model.lastNewEnv = env }
+        model.startConversation(name: name, description: "", voice: voice, env: env, project: project)
+    }
+}
+
+/// New project: Name, Description, Context (its new conversations start there).
+struct NewProjectSheet: View {
+    @Environment(AppModel.self) private var model
+    let done: (String?) -> Void
+    @Local private var name = ""
+    @Local private var about = ""
+    @Local private var env: [Attachment] = [.library]
+    @Local private var busy = false
+    @FocusState private var nameFocused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetRow(n: 1, label: "Name") {
+                TextField("Name the project", text: $name)
+                    .textFieldStyle(.plain).font(.system(size: 14, weight: .semibold)).focused($nameFocused)
+            }
+            Divider()
+            SheetRow(n: 2, label: "Description", top: true) {
+                ZStack(alignment: .topLeading) {
+                    if about.isEmpty {
+                        Text("What it's about. Every conversation in it gets this.").foregroundStyle(.tertiary)
+                            .padding(.top, 4).padding(.leading, 5).allowsHitTesting(false)
+                    }
+                    TextEditor(text: $about).scrollContentBackground(.hidden).font(.system(size: 13)).frame(height: 54)
+                }
+            }
+            Divider()
+            SheetRow(n: 3, label: "Context") { ContextStrip(env: env, padded: false) { env = $0 } }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Cancel") { done(nil) }.keyboardShortcut(.cancelAction)
+                Button("Create") { create() }.keyboardShortcut(.defaultAction)
+                    .disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .padding(.top, 10)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(width: 480)
+        .onAppear { env = model.lastNewEnv; nameFocused = true }
+    }
+
+    private func create() {
+        busy = true
+        Task {
+            let id = await model.createProject(name: name, description: about, env: env)
+            busy = false
+            done(id)
+        }
     }
 }
 
@@ -352,15 +472,17 @@ extension AppModel {
         if let list = try? await api.get("/api/projects", as: [Project].self) { projects = list }
     }
     func openProject(_ id: String) { go(.web("project&id=\(id)")) }
-    func newProject() {
-        guard let name = ask("New project", value: "") else { return }
-        Task {
-            do {
-                let r = try await api?.call("/api/projects", body: ["name": name])
-                await loadProjects()
-                if let id = r?["id"] as? String { projectsOpen.insert(id); openProject(id) }
-            } catch { fail(error) }
-        }
+    /// The New project sheet; Create opens the new project's page.
+    func newProject() { newProjectSheet = true }
+    func createProject(name: String, description: String, env: [Attachment]) async -> String? {
+        do {
+            let r = try await api?.call("/api/projects", body: ["name": name, "description": description,
+                                                                "context": env.map(\.dict)] as [String: Any])
+            await loadProjects()
+            guard let id = r?["id"] as? String else { return nil }
+            projectsOpen.insert(id)
+            return id
+        } catch { fail(error); return nil }
     }
     func renameProject(_ id: String) {
         guard let p = projects.first(where: { $0.id == id }), let t = ask("Rename the project", value: p.name) else { return }

@@ -37,6 +37,7 @@ struct Project: Decodable, Identifiable, Hashable {
     var instructions: String?
     var files: [File]?
     var memory: Int?
+    var context: [Attachment]?    // where its new conversations start
 }
 
 struct Attachment: Codable, Hashable {

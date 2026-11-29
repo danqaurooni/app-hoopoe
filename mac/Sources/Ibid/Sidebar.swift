@@ -141,10 +141,6 @@ struct SidebarList: View {
                                 }
                             }
                         }
-                        if model.projects.isEmpty {
-                            Button { model.newProject() } label: { Label("New project", systemImage: "folder.badge.plus").foregroundStyle(.secondary) }
-                                .buttonStyle(.plain).selectionDisabled()
-                        }
                     }
                 }
                 let pinned = model.pinnedItems

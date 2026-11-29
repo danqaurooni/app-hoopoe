@@ -208,7 +208,8 @@ final class AppModel {
     var projectsSectionOpen = UserDefaults.standard.object(forKey: "projectsSectionOpen") as? Bool ?? true {
         didSet { UserDefaults.standard.set(projectsSectionOpen, forKey: "projectsSectionOpen") }
     }
-    var newConversationProject: String? = nil      // the New conversation sheet opened from a project
+    var newConversationProject: String? = nil
+    var newProjectSheet = false      // the New conversation sheet opened from a project
     var formOpen = false                           // New voice / New context, in a window over the app
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
     var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there

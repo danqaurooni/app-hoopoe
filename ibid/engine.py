@@ -154,6 +154,7 @@ class ResearchRun:
         self.exclude: set = set()        # items a context leaves out (− in Configure → Contexts)
         self.vault_in: list[str] = []    # "Vault/folder" a context takes in only; or leaves out
         self.vault_out: list[str] = []
+        self.tool_time: dict = {}        # tool name -> [calls, seconds]: where an answer's time went
 
     def _note(self, kind: str, **info):
         entry = {"t": round(time.time(), 2), "kind": kind, **info}
@@ -568,8 +569,18 @@ def build_tools(run: ResearchRun):
                                                   "item_metadata", "list_scope")]
     if run.notes_only:  # only the vault is on: the researcher's notes (and memory), nothing from Zotero
         specs = [t for t in specs if t[0] in ("search_notes", "read_note", "propose_memory", "search_folder", "read_folder_file")]
+    def timed(name, fn):
+        async def call(args):
+            t0 = time.monotonic()
+            try:
+                return await fn(args)
+            finally:
+                c = run.tool_time.setdefault(name, [0, 0.0])
+                c[0] += 1
+                c[1] += time.monotonic() - t0
+        return call
     for name, desc, schema in specs:
-        tools.append(tool(name, desc, schema)(getattr(run, name)))
+        tools.append(tool(name, desc, schema)(timed(name, getattr(run, name))))
     return create_sdk_mcp_server(name="library", version="0.1.0", tools=tools)
 
 
@@ -658,6 +669,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
         **model_options(settings, model, effort),
     )
     started = time.time()
+    first_msg: float | None = None     # Claude Code starting and the first reply arriving
     text_parts: list[str] = []
     result = None
     auth_failed = False
@@ -692,6 +704,8 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                     yield {"type": "error", "text": f"Engine error: {payload}"}
                 continue
             msg = payload
+            if first_msg is None and isinstance(msg, AssistantMessage):
+                first_msg = time.time() - started
             if isinstance(msg, AssistantMessage):
                 for block in msg.content:
                     if isinstance(block, TextBlock) and block.text.strip():
@@ -714,8 +728,15 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     rec["memory_proposals"] = run.memory
     if voice:
         rec["voice"] = {"id": voice["id"], "name": voice["name"], "works": len(run.voice_keys)}
+    total = time.time() - started
+    tools_s = sum(c[1] for c in run.tool_time.values())
     rec.update({"depth": depth, "language": language, "scope": scope, "length": length, "model": model, "effort": effort,
-                "duration_s": round(time.time() - started, 1)})
+                "duration_s": round(total, 1),
+                # Where the time went: Claude Code's start, Ibid.'s tools (searches, page reads…), and Claude itself.
+                # first_s: until Claude's first reply (Claude Code starting, and its first turn); claude_s: all but tools.
+                "timing": {"first_s": round(first_msg or 0, 1), "tools_s": round(tools_s, 1),
+                           "claude_s": round(max(0.0, total - tools_s), 1),
+                           "tools": {k: [c[0], round(c[1], 1)] for k, c in run.tool_time.items()}}})
     if result is not None:
         rec.update({"num_turns": result.num_turns, "usage": result.usage, "is_error": result.is_error,
                     "stop": result.subtype})

@@ -293,6 +293,9 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { model.newConversationSheet }, set: { model.newConversationSheet = $0 })) {
             NewConversationSheet().environment(model).tint(model.accent)
         }
+        .sheet(isPresented: Binding(get: { model.newProjectSheet }, set: { model.newProjectSheet = $0 })) {
+            NewProjectSheet { id in model.newProjectSheet = false; if let id { model.openProject(id) } }.environment(model).tint(model.accent)
+        }
         // Claude's sign-in expired: a sheet from the title bar (see SignIn.swift).
         .sheet(isPresented: Binding(get: { model.signIn != nil }, set: { if !$0 { model.cancelSignIn() } })) {
             SignInSheet().environment(model).tint(model.accent)
