@@ -46,7 +46,8 @@ INDEX_KEYS = {
     "EMBED_MODEL": ("Embedding model", "model", None, True),
     "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
-    "ZOTERO_TAGS": ("Tag items with no text ibid_notext in Zotero", "choice", ["yes", "no"], False),
+    "ZOTERO_TAGS": ("Tag Zotero items with no text", "choice", ["yes", "no"], False),
+    "NOTEXT_TAG": ("The tag for items with no text", "text", None, False),
     "FIX_EPUBS": ("Fix EPUBs Zotero can't open", "choice", ["yes", "no"], False),
     "RERANK_MODEL": ("Reranking model", "model", None, False),
     "NOTES_ENABLED": ("Index notes (set by the vaults ticked)", "choice", ["yes", "no"], False),
@@ -61,7 +62,8 @@ INDEX_KEYS = {
 }
 
 # Settings in the Index pane that are Ibid.'s own (kept in its settings, not the index tool's index.conf).
-IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs"}
+IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
+                   "NOTEXT_TAG": "notext_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
 INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
                   "SCHEDULE": "manual"}
@@ -1091,8 +1093,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         try:
             names = await asyncio.to_thread(vault.vaults)
         except vault.VaultError as e:
-            return {**base, "vaults": [], "error": str(e)}
-        return {**base, "vaults": names}
+            msg = str(e)
+            if re.search(r"unable to find obsidian|not running|ECONNREFUSED", msg, re.I):
+                return {**base, "vaults": [], "running": False, "error": "Obsidian isn't running. Open it to choose the vaults to index."}
+            return {**base, "vaults": [], "error": msg}
+        return {**base, "vaults": names, "running": True}
 
     @app.post("/api/vaults/select")
     async def vaults_select(body: dict):
@@ -1646,7 +1651,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         values = await asyncio.to_thread(_read_shell_conf, conf, [k for k in INDEX_KEYS if k not in IBID_INDEX_KEYS]) if conf.exists() else {}
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
-                   "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes"}
+                   "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes",
+                   "NOTEXT_TAG": settings.get("notext_tag") or "ibid_notext"}
         return {"available": conf.exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
@@ -1728,6 +1734,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.key == "FIX_EPUBS":
                 settings.save(fix_epubs=body.value == "yes")
                 log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
+                return {"ok": True, "output": "", "needs_rebuild": False}
+            if body.key == "NOTEXT_TAG":
+                tag = body.value.strip()
+                if not tag or len(tag) > 100:
+                    raise HTTPException(400, "The tag needs a name (at most 100 characters).")
+                old = settings.get("notext_tag") or "ibid_notext"
+                if tag != old:
+                    # The items keep the old tag until the next tagging moves them to the new one.
+                    settings.save(notext_tag=tag, notext_tag_prev=settings.get("notext_tag_prev") or old)
+                    if settings.get("zotero_tags"):
+                        threading.Thread(target=maint.tag_notext, daemon=True).start()
+                log("index.set", f"Index setting {body.key} set to {tag}", key=body.key)
                 return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key == "ZOTERO_TAGS":
                 settings.save(zotero_tags=body.value == "yes")

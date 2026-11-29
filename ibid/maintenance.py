@@ -331,7 +331,7 @@ class Maintenance:
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
 
     def tag_notext(self, stage: bool = False) -> dict:
-        """Put ibid_notext on exactly the items the index has no text for, through Zotero's Debug Bridge.
+        """Put the no-text tag (ibid_notext unless renamed) on exactly the items the index has no text for, through Zotero's Debug Bridge.
         Off unless Settings → Index → Sources says so. With stage, reports as the update's "tags" step."""
         from . import zotero_tags
         def say(status, msg, **counts):
@@ -350,11 +350,15 @@ class Maintenance:
             if p.returncode != 0:
                 return say("warning", "Couldn't list the items without text: " + (p.stderr or p.stdout).strip()[-200:])
             keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k)]
-            r = zotero_tags.sync_notext(keys, tok)
+            tag = self.settings.get("notext_tag") or zotero_tags.TAG
+            r = zotero_tags.sync_notext(keys, tok, tag, self.settings.get("notext_tag_prev"))
         except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
             self.log("zotero.tags", f"Couldn't tag items in Zotero: {e}", "warn")
             return say("warning", str(e))
-        msg = f"{count(r['tagged'], 'item')} tagged {zotero_tags.TAG}: {r['added']} added, {r['removed']} removed"
+        if self.settings.get("notext_tag_prev"):
+            self.settings.save(notext_tag_prev=None)   # moved to the new name
+        msg = f"{count(r['tagged'], 'item')} tagged {tag}: {r['added']} added, {r['removed']} removed" + \
+              (f", {r['renamed']} moved from the old name" if r.get("renamed") else "")
         self.log("zotero.tags", msg, "info", **r)
         return say("done", msg, **r)
 

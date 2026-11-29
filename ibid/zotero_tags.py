@@ -76,17 +76,24 @@ def run(js: str, tok: str, timeout: float = 600):
     raise BridgeError(f"Unexpected answer from Zotero: {body[:300]}")
 
 
-def sync_notext(keys: list[str], tok: str) -> dict:
-    """Make ibid_notext sit on exactly these items (in My Library): {added, removed, missing, tagged}."""
+def sync_notext(keys: list[str], tok: str, tag: str = TAG, old: str | None = None) -> dict:
+    """Make the tag (ibid_notext unless renamed) sit on exactly these items (in My Library): {added, removed, missing,
+    tagged}. With old (its previous name), that tag comes off every item first."""
     js = """
-const TAG = %s, want = new Set(%s);
+const TAG = %s, OLD = %s, want = new Set(%s);
 const lib = Zotero.Libraries.userLibraryID;
 const s = new Zotero.Search({ libraryID: lib });
 s.addCondition('tag', 'is', TAG);
 const tagged = await s.search();
-const r = { added: 0, removed: 0, missing: 0, tagged: 0 };
+const r = { added: 0, removed: 0, missing: 0, tagged: 0, renamed: 0 };
 const have = new Set();
+let before = [];
+if (OLD && OLD !== TAG) { const o = new Zotero.Search({ libraryID: lib }); o.addCondition('tag', 'is', OLD); before = await o.search(); }
 await Zotero.DB.executeTransaction(async () => {
+  for (const id of before) {   // the tag's old name comes off
+    const it = Zotero.Items.get(id);
+    if (it) { it.removeTag(OLD); await it.save(); r.renamed++; }
+  }
   for (const id of tagged) {
     const it = Zotero.Items.get(id);
     if (!it) continue;
@@ -102,7 +109,7 @@ await Zotero.DB.executeTransaction(async () => {
 });
 r.tagged = want.size - r.missing;
 return JSON.stringify(r);
-""" % (json.dumps(TAG), json.dumps(sorted(set(keys))))
+""" % (json.dumps(tag), json.dumps(old), json.dumps(sorted(set(keys))))
     out = run(js, tok)
     if not isinstance(out, dict) or "added" not in out:
         raise BridgeError(f"Unexpected answer from Zotero: {str(out)[:300]}")

@@ -910,6 +910,21 @@ $("updDaily").addEventListener("change", async e => {
   catch (x) { errN(x.message); e.target.checked = !e.target.checked; }
 });
 
+/* ⓘ beside a setting: its explanation, shown while the pointer (or the keyboard) is on it. */
+const info = html => `<span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">${html}</span></span>`;
+// The explanation floats over everything (fixed), so a card's edge never cuts it off; it stays on screen.
+document.addEventListener("mouseover", e => placeTip(e.target.closest && e.target.closest(".info")));
+document.addEventListener("focusin", e => placeTip(e.target.closest && e.target.closest(".info")));
+function placeTip(el) {
+  if (!el) return;
+  const t = el.querySelector(".tip"); if (!t) return;
+  const r = el.getBoundingClientRect(), w = Math.min(300, innerWidth - 24);
+  t.style.width = w + "px";
+  t.style.left = Math.max(12, Math.min(r.left - 12, innerWidth - w - 12)) + "px";
+  const below = r.bottom + 8, h = t.offsetHeight || 80;
+  t.style.top = (below + h > innerHeight - 8 ? Math.max(8, r.top - h - 8) : below) + "px";
+}
+
 /* ---------- index settings ---------- */
 async function loadIndexSettings() {
   $("slist").innerHTML = `<p class="muted">Reading…</p>`;
@@ -921,35 +936,39 @@ async function loadIndexSettings() {
     const val = k => (by[k] || {}).value ?? "";
     const rb = k => (by[k] || {}).needs_rebuild ? ' <span class="muted">(rebuild)</span>' : "";
     // A checkbox; what depends on it sits under it, shown only while it's ticked.
-    const check = (k, label, desc, under = "") => `<label class="check"><input type="checkbox" id="set-${k}" data-yn data-reveals="${under ? "under-" + k : ""}" ${val(k) === "yes" ? "checked" : ""}> ${label}${rb(k)}</label>
-      ${desc ? `<div class="sdesc" style="margin-left:22px">${esc(desc)}</div>` : ""}${under ? `<div class="under" id="under-${k}" ${val(k) === "yes" ? "" : "hidden"}>${under}</div>` : ""}`;
+    const check = (k, label, desc, under = "") => `<label class="check"><input type="checkbox" id="set-${k}" data-yn data-reveals="${under ? "under-" + k : ""}" ${val(k) === "yes" ? "checked" : ""}> ${label}${rb(k)}${desc ? " " + info(esc(desc)) : ""}</label>
+      ${under ? `<div class="under" id="under-${k}" ${val(k) === "yes" ? "" : "hidden"}>${under}</div>` : ""}`;
     const pathField = (k, pick = true) => `<div style="display:flex;gap:6px;min-width:0;align-items:flex-start;margin-top:6px"><textarea class="f path" id="set-${k}" readonly rows="1">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${icon("folder", 14)}Choose…</button>` : ""}</div>`;
     const text = (k, ph = "") => `<input class="f" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" style="margin-top:6px">`;
     const model = (k, kind, ph) => `<select class="f" id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}" style="margin-top:6px"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select>
         <input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden style="margin-top:6px"><div class="sdesc" id="set-${k}-note"></div>`;
     const TABS = {
-      Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero</label><div class="sdesc">The folder where Zotero keeps your PDFs and EPUBs.</div>${pathField("PDF_DIR")}
+      Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero ${info("The folder where Zotero keeps your PDFs and EPUBs. Zotero must be running for Update Index to read your library.")}</label>
+          <div class="srcstate" id="zoteroState" hidden></div>${pathField("PDF_DIR")}
           <div id="retryBox"></div>
           <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Ibid. reads the whole file instead.")}</div>
           <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update Index changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Ibid.'s data folder (epub-originals).")}</div>
-          <div style="margin-top:10px">${check("ZOTERO_TAGS", "Tag items with no text <code>ibid_notext</code> in Zotero", "Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text. Written through Zotero's Debug Bridge plugin; Zotero must be running.",
-            `<div class="sdesc">Debug Bridge token (the one in Zotero's Config Editor, extensions.zotero.debug-bridge.token)</div>
+          <div style="margin-top:10px"><div class="check tagrow"><input type="checkbox" id="set-ZOTERO_TAGS" data-yn data-reveals="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "checked" : ""}>
+            <label for="set-ZOTERO_TAGS">Tag Zotero items with no text with</label><input class="f tagname" id="set-NOTEXT_TAG" value="${esc(val("NOTEXT_TAG") || "ibid_notext")}" spellcheck="false" aria-label="Tag">
+            ${info("Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text, and moves to the new name if you change it. Written through Zotero's Debug Bridge plugin; Zotero must be running.")}</div>
+            <div class="under" id="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "" : "hidden"}>
+            <div class="flabel">Debug Bridge token ${info("The one in Zotero's Config Editor: extensions.zotero.debug-bridge.token.")}</div>
              <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…"><button class="btn" type="button" onclick="saveBridgeToken()">Save</button></div>
-             <div class="sdesc" id="bridgeState"></div>`)}</div></div>
-        <div class="scard"><label>Notes · Obsidian</label><div class="sdesc">Tick the vaults to index. None ticked: notes aren't indexed. Obsidian must be running, with its command line on (in Obsidian: Settings → General → Command line interface).</div>
+             <div class="sdesc" id="bridgeState"></div></div></div></div>
+        <div class="scard"><label>Notes · Obsidian</label>
           <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
-          <div class="sdesc" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div>
-        <div class="scard"><label for="set-WEB_DOMAINS">Websites</label><div class="sdesc">Sites to index, separated by semicolons; a path limits it to that part of the site. Read from each site's sitemap (or by following its links), as its robots.txt allows, one page a second at most. Searched with the whole library, not within a context.</div>
+          <div id="vaultMore" hidden><div class="flabel" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div></div>
+        <div class="scard"><label for="set-WEB_DOMAINS">Websites ${info("A path limits a site to that part of it. Read from each site's sitemap (or by following its links), as its robots.txt allows, one page a second at most. Searched with the whole library, not within a context.")}</label>
+          <div class="flabel">Semicolon-separated list</div>
           ${text("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/")}</div>`,
-      Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")}</label><div class="sdesc">Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the index.</div>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
+      Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")} ${info("Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the index.")}</label>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
         <div class="scard">${check("RERANK", "<b>Rerank search results</b>", "A second model rereads the 40–100 passages found beside the question and keeps the best. A second or two slower; runs on this Mac.",
           model("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3") + '<div class="sdesc" id="rerankState"></div>')}</div>
         <div class="scard">${check("OCR_ENABLED", "<b>Read the text of scanned PDFs (OCR)</b>", "On one Mac only.",
-          `<div class="sdesc" id="ocrCounts">${esc(S.ocrCounts || "")}</div><div class="sdesc">Languages, joined by + (Tesseract's codes)</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>`,
-      Snapshots: `<div class="sdesc" style="margin:0 0 10px">The whole index in one file: a backup, or the index for another Mac.</div>
-        <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button></div>
+          `<div class="sdesc" id="ocrCounts">${esc(S.ocrCounts || "")}</div><div class="flabel">Languages, joined by + ${info("Tesseract's language codes, e.g. eng+fra+fas.")}</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>`,
+      Snapshots: `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>${info("The whole index in one file: a backup, or the index for another Mac.")}</div>
         <div id="snapFiles" class="muted">…</div>`,
-      Log: `<div class="sdesc" style="margin:0 0 10px">Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.</div>
+      Log: `<div class="loghead">${info("Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.")}</div>
         <div id="job"></div><div id="hist" class="muted">…</div>`,
     };
     // Four cards in the index card (drawn by renderCards, in your order: drag a card, or ⌥← ⌥→ on it; kept on both
@@ -984,7 +1003,7 @@ async function loadIndexSettings() {
     };
     fitPaths($("slist"));
     document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
-    loadVaults(); rerankState(); bridgeState();
+    S.vaultSig = null; loadVaults(); zoteroState(); watchSources(); rerankState(); bridgeState();
     if (S.snapFiles) renderSnapFiles(S.snapFiles);
     setButtonsBusy();
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -1005,24 +1024,44 @@ async function saveBridgeToken() {
   try { bridgeState(await api("/api/zotero/bridge", {method: "POST", body: JSON.stringify({token: v}), quiet: true})); $("bridgeToken").value = ""; }
   catch (e) { errN(e.message); }
 }
-/* the vaults whose notes are indexed: a box for each vault Obsidian knows; ticking saves at once */
+/* Notes · Obsidian: a box for each vault Obsidian knows (ticking saves at once), and the folders to skip, shown only
+   while Obsidian answers; otherwise just what's wrong. Asked again every few seconds while the Sources card is open,
+   so opening Obsidian (or Zotero, for the References card) shows at once. */
 async function loadVaults() {
   const box = $("vaultList"); if (!box) return;
-  let v; try { v = await api("/api/vaults", {quiet: true}); } catch (e) { box.textContent = e.message; return; }
-  if (!v.cli) { box.textContent = "Obsidian's command line is off: turn it on in Obsidian, Settings → General → Command line interface."; return; }
-  if (v.error) { box.textContent = v.error; return; }
-  if (!v.vaults.length) { box.textContent = "Obsidian knows no vault."; return; }
+  let v; try { v = await api("/api/vaults", {quiet: true}); } catch (e) { v = {error: e.message, vaults: []}; }
+  const problem = !v.cli ? "Obsidian's command line is off. Turn it on in Obsidian: Settings → General → Command line interface."
+    : v.error ? v.error : !v.vaults.length ? "Obsidian knows no vault." : "";
+  const sig = problem || JSON.stringify([v.vaults, v.chosen]);
+  if (sig === S.vaultSig) return;   // unchanged: leave the boxes alone
+  S.vaultSig = sig;
+  if ($("vaultMore")) $("vaultMore").hidden = !!problem;
+  if (problem) { box.className = "srcstate"; box.textContent = problem; box.onchange = null; return; }
   const chosen = new Set(v.chosen || []);
-  box.classList.remove("muted");
-  box.innerHTML = v.vaults.map((n, i) => `<label class="check" style="margin:4px 0"><input type="checkbox" data-vault="${esc(n)}" ${chosen.has(n) ? "checked" : ""}> ${esc(n)}</label>`).join("");
+  box.className = "";
+  box.innerHTML = v.vaults.map(n => `<label class="check" style="margin:4px 0"><input type="checkbox" data-vault="${esc(n)}" ${chosen.has(n) ? "checked" : ""}> ${esc(n)}</label>`).join("");
   box.onchange = async e => {
     e.stopPropagation();   // not an unsaved setting: saved now
     const names = [...box.querySelectorAll("input[data-vault]")].filter(c => c.checked).map(c => c.dataset.vault);
     try {
       await api("/api/vaults/select", {method: "POST", body: JSON.stringify({names})});
+      S.vaultSig = JSON.stringify([v.vaults, names]);
       ok(names.length ? `Notes indexed from ${names.join(", ")}: at the next update.` : "Notes won't be indexed.", true);
-    } catch (x) { errN(x.message); loadVaults(); }
+    } catch (x) { errN(x.message); S.vaultSig = null; loadVaults(); }
   };
+}
+async function zoteroState() {
+  const el = $("zoteroState"); if (!el) return;
+  let s; try { s = (await api("/api/sources/status", {quiet: true})).library; } catch (e) { return; }
+  el.hidden = !!(s && s.ok);
+  el.textContent = s && !s.ok ? "Zotero isn't running. Open it so Update Index can read your library." : "";
+}
+function watchSources() {
+  clearInterval(S.srcT);
+  S.srcT = setInterval(() => {
+    if (!$("vaultList") || document.hidden || !$("vaultList").offsetParent) return;   // the Sources card is closed
+    loadVaults(); zoteroState();
+  }, 3000);
 }
 /* Under the reranking checkbox: whether the model is downloading, ready, or why it couldn't load. */
 async function rerankState() {
@@ -1138,7 +1177,7 @@ function renderSnapInfo(s) {
   // Items whose text extraction failed are skipped until they change; ticking this makes the next Update index try
   // them again. (Kept across redraws while the card refreshes.)
   setHTML("retryBox", S.skippedFailed ? `<label class="check retry"><input type="checkbox" id="retryChk" ${S.retryChecked ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="S.retryChecked = this.checked">
-      Retry the ${S.skippedFailed} item${S.skippedFailed > 1 ? "s" : ""} that gave no text last time</label>` : "");
+      Retry items that gave no text (${S.skippedFailed} last time)</label>` : "");
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
@@ -1422,10 +1461,11 @@ function renderStopped(u) {
   const when = u.at ? new Date(u.at * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
   setHTML(box, `<div class="stopbox"><div><b>Index update ${esc(how)}</b>${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${when ? ` · ${esc(when)}` : ""}
       <div class="muted">${esc((u.text || "").replace(/corpus-query/g, "ibid"))}</div>
-      <div class="note">Continue picks up where it stopped. Start Over checks every file again. Either way, the index keeps what's already done.</div></div>
+      </div>
     <div class="stopbtns"><button class="btn primary" onclick="continueUpdate()">${icon("play")}Continue</button>
       <button class="btn" onclick="startOver()">${icon("refresh")}Start Over</button>
-      <button class="btn danger" onclick="cancelJob()">${icon("x")}Cancel</button></div></div>`);
+      <button class="btn danger" onclick="cancelJob()">${icon("x")}Cancel</button>
+      ${info("Continue picks up where it stopped. Start Over checks every file again. Either way, the index keeps what's already done.")}</div></div>`);
 }
 async function continueUpdate() {
   await once("continue", null, async () => {
@@ -1616,7 +1656,7 @@ function renderRepeat(r) {
   if (k === "after") line = `${num} <select class="f" id="rpUnit">${["hours", "days", "weeks", "months"].map(u => opt(u, every == 1 ? u.slice(0, -1) : u, r.unit || "days")).join("")}</select> after the last update finished`;
   $("repeatPop").innerHTML = `<div class="rprow"><span style="display:inline-flex">${icon("repeat", 16)}</span><b>Repeat</b>
       <select class="f" id="rpKind">${[["never", "never"], ["daily", "daily"], ["weekly", "weekly"], ["monthly", "monthly"], ["after", "after completion"]].map(([v, l]) => opt(v, l, k)).join("")}</select></div>
-    ${k === "never" ? `<div class="sdesc">Only when you press Update Index.</div>` : `<div class="rpbox"><div class="rpline">${line}</div><div class="rpline" id="rpNext"></div></div>
+    ${k === "never" ? `<div class="rpline">Only when you press Update Index.</div>` : `<div class="rpbox"><div class="rpline">${line}</div><div class="rpline" id="rpNext"></div></div>
       <label class="check" style="margin-top:8px"><input type="checkbox" id="rpLogin" ${r.login ? "checked" : ""}> Also when I log in</label>`}
     <div class="sdesc err" id="rpErr"></div>`;
   const pop = $("repeatPop");

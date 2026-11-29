@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.22.10, 2026-11-28.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.22.11, 2026-11-29.)
 
 ## To do
 
@@ -68,6 +68,7 @@ What's still open, newest state on top of each section. Updated with every chang
 59. Comments move with the text (0.22.7–0.22.8; at the researcher's request): the column is in the conversation's own scroll again, each card level with its passage and pushed down only by the card above (12 pt apart), so it slides in step and leaves view with its passage; scrolling over the column scrolls the conversation. If cards above push the comment in front below its passage, they all rise to meet it. Resolved comments stay in the column, folded to their question with a filled check; unfold to read the answer; ⋯ → Reopen. Show Resolved (column checkbox and palette entry) is gone. Built; not yet seen on a Mac.
 60. Question box options (0.22.9): always shown (Settings → Appearance "Always show the options…" removed). Attach and dictate on the left; on the right, right-aligned, the groups voice, depth, length, language, model, sources (sources right-most by default). Each group can be dragged before another (a line marks where it lands); the order is kept and synced (app pref option_order). On a narrow window the groups wrap onto more right-aligned rows. The keyboard's stops (⌃⌘↓) follow the shown order. The citation preview has the red close button (Esc still closes it). Built; not yet seen on a Mac.
 61. Moving option groups (0.22.10; at the researcher's request): a plain drag never reached the groups, because their menus and buttons take the mouse first. Now ⌘-drag, as with menu bar icons: while ⌘ is held a cover over each group takes the drag (open-hand cursor), the group follows the pointer, a line marks where it will land. Built; not yet seen on a Mac (I can't hold ⌘ during a drag from here).
+62. Settings (0.22.11): explanations are an ⓘ beside their setting (hover or focus shows them), not grey text under it, across Appearance, Index, Commentary and Updates. Sources: the Obsidian card shows only what's wrong while Obsidian isn't running or its command line is off (no vault instructions, no folders to skip), and fills in by itself once Obsidian answers (asked every 3 s while the card is open); the References card says when Zotero isn't running, likewise live. "Tag Zotero items with no text with [ibid_notext]": the tag's name can be changed; the next tagging moves items from the old name. "Retry items that gave no text (662 last time)". Websites: "Semicolon-separated list". Rendered in a headless browser here (Sources, Model, Updates, Commentary; no page errors); not yet seen in the app. Pending: the researcher's pick of a way to flag bad entries (prototype sent: red text and !, underline the bad entry, tokens, red ring and message), then applied to every box in Settings.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

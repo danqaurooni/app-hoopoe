@@ -342,3 +342,17 @@ body.embed #vTitle,body.embed #cxTitle{display:none}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:transparent;border-radius:5px;border:2px solid transparent;background-clip:padding-box}
 .scrolling::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,currentColor 35%,transparent)}
+
+/* ⓘ beside a setting: its explanation on hover or focus (placed by placeTip, over everything). */
+.info{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;border:1.2px solid var(--muted);color:var(--muted);font:600 9.5px Georgia,"Times New Roman",serif;font-style:italic;vertical-align:1px;margin-left:3px;cursor:default;flex:none;position:relative}
+.info:hover,.info:focus{color:var(--accent);border-color:var(--accent);outline:none}
+.info .tip{display:none;position:fixed;z-index:1000;background:var(--field);color:var(--text);font:400 12.5px/1.45 -apple-system,system-ui;font-style:normal;text-align:left;padding:9px 11px;border-radius:9px;box-shadow:0 6px 22px rgba(0,0,0,.18),0 0 0 .5px rgba(0,0,0,.12);white-space:normal;pointer-events:none}
+.info:hover .tip,.info:focus .tip{display:block}
+h2 .info{vertical-align:2px}
+/* A source that can't be reached right now (Zotero or Obsidian not running): what to do, in place of its settings. */
+.srcstate{margin-top:6px;color:var(--err,#c4302b);font-size:12.5px}
+.flabel{margin-top:6px;font-size:12.5px}
+.tagrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tagrow label{font-weight:400;cursor:pointer}
+.tagrow input.tagname{width:11em;margin:0;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;padding:3px 7px}
+.loghead{display:flex;justify-content:flex-end;margin:-4px 0 6px}
