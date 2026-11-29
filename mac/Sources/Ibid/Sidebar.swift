@@ -73,7 +73,7 @@ struct NavRow: View {
             .overlay(alignment: .trailing) { if model.cmdHeld, let key { ShortcutBadge(text: key) } }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(active ? model.accent.opacity(0.3) : hover ? Color.primary.opacity(0.05) : .clear,
+            .background(active ? model.accent.opacity(0.3) : hover ? Color.primary.opacity(0.065) : .clear,
                         in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
