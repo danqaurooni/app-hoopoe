@@ -1,12 +1,11 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.4, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.5, 2026-11-29.)
 
 ## To do
 
 1. **opencode.** Put Ibid.'s one call to Claude Code behind a switch, with opencode as the second engine, so other models can answer.
-2. **The old index tool's agent module** (`corpus-query agent setup|test|sync-chats|subset|scope-skill…`: MCP entries and skills for Claude Code, Claudian, Claude Desktop). Not ported; it still runs from the old script (`ibid/legacy/corpus-query`) through the `corpus-query` shim. Waiting on the researcher: port as `ibid agent …`, or drop.
-3. **Onboarding.** A first-run walk-through: sign in to Claude (Ibid.'s own token), find Zotero and its folder, choose vaults, build the index (or import a snapshot), then a first question. Each step checks itself (Zotero running, Obsidian's command line on) and can be skipped or done later from Settings.
+2. **Onboarding.** A first-run walk-through: sign in to Claude (Ibid.'s own token), find Zotero and its folder, choose vaults, build the index (or import a snapshot), then a first question. Each step checks itself (Zotero running, Obsidian's command line on) and can be skipped or done later from Settings.
 
 ## Built, not yet seen on a Mac
 
@@ -92,6 +91,8 @@ What's still open, newest state on top of each section. Updated with every chang
     - **New voice and New context** open over the window with the blur (no grey sheet), and Cancel leaves you where you were. Reviewed the other forms and pages: the archive opens the conversation then shows the archive; the New conversation and sign-in sheets were already blurred.
     - **Voices**: "searches per round" is gone; drafting goes on, by itself, while there are works left (up to five rounds).
     - Tested here: the project endpoints, a project's instructions reaching the answer's context, regenerate's removal (only the last answer) and the project page in a headless browser. The Mac side builds; not seen on a Mac: the sidebar folders, dragging onto them, the + menu, the answer buttons, the badges, Back/Forward.
+70. The old index tool's agent module dropped (0.24.5; at the researcher's request): the old script (`ibid/legacy/corpus-query`), the `corpus-query` shim (removed by `ibid update` if Ibid. put it there) and `ibid index scope-skill` are gone. Nothing in Ibid. used them: its search goes through `zotero-cli`, installed separately; contexts replace subsets; conversations already sync between Macs.
+71. Signing in again and again: fixed by 0.24.3 (seen by the researcher).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

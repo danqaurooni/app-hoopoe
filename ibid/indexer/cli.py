@@ -20,8 +20,7 @@ USAGE = """The index:
   ibid web update | status [--json] | search "QUERY"
   ibid search "QUERY" --tags "t1, t*" [--limit N] [--keyword]
   ibid scope --tags "…"
-  ibid tags [PATTERN]
-  ibid index scope-skill                  print the zotero-scope skill (for an agent's skills folder)"""
+  ibid tags [PATTERN]"""
 
 
 def _opt(args: list[str], name: str, default: str = "") -> str:
@@ -39,11 +38,6 @@ def main(argv: list[str] | None = None) -> int:
     args = rest[1:]
     from . import check, notes, scope, snapshot, update, web, zmcp
     from .conf import set_key
-    if cmd == "agent":   # the old tool's agent module, not ported (AGENDA "To do" 2): run from the old script
-        import os
-        from pathlib import Path
-        old = Path(__file__).resolve().parent.parent / "legacy" / "corpus-query"
-        os.execve("/bin/bash", ["/bin/bash", str(old), *a], {**os.environ, "CQ_PROG": "corpus-query"})
     if cmd == "version":
         print(VERSION)
         return 0
@@ -90,9 +84,6 @@ def main(argv: list[str] | None = None) -> int:
                 return check.job_remove()
             print(f"The old tool's scheduled job can only be removed now ({prog()} index job remove): Settings → Index → Repeat schedules updates.")
             return 1
-        if sub == "scope-skill":
-            print(scope.SKILL)
-            return 0
     elif cmd == "snapshot":
         sub = sub or "info"
         if sub == "info":

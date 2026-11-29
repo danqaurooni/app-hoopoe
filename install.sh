@@ -40,17 +40,10 @@ fi
 
 mkdir -p "$HOME/.local/bin"
 ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/ibid"
-# The index is Ibid.'s own Python since 0.22 (ibid index …, ibid snapshot …). corpus-query stays as a thin
-# shim so skills and agents that call it keep working: `agent …` runs the old tool's agent module (until it's
-# ported or dropped), everything else runs Ibid.'s index.
+# corpus-query, the old index tool, is gone since 0.24.5 (its index is `ibid index …`; its agent module was dropped).
+# Remove the shim earlier installs left, only if it is ours.
 OLD_CQ="$HOME/.local/bin/corpus-query"
-if [ -f "$OLD_CQ" ] && ! grep -q "ibid-shim" "$OLD_CQ" 2>/dev/null; then cp "$OLD_CQ" "$OLD_CQ.previous"; fi
-cat > "$OLD_CQ" <<SHIM
-#!/bin/sh
-# ibid-shim: corpus-query is Ibid.'s own index since 0.22.
-CQ_PROG=ibid exec "$VENV/bin/python" -m ibid.indexer "\$@"
-SHIM
-chmod +x "$OLD_CQ"
+if [ -f "$OLD_CQ" ] && grep -q "ibid-shim" "$OLD_CQ" 2>/dev/null; then rm -f "$OLD_CQ"; fi
 # The app was called Research Companion before 0.3; keep the old command working.
 [ -L "$HOME/.local/bin/research-companion" ] && ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/research-companion"
 echo

@@ -48,7 +48,7 @@ fetches the newest Ibid. from GitHub, reinstalls the server and replaces the app
 | The index itself | `~/.config/zotero-mcp` (zotero-mcp's) |
 | Snapshot files | `ibid-index-<version>.ibidsnap`, in the folder you export to |
 
-The index's commands (`ibid index`, `ibid snapshot`, `ibid notes`, `ibid web`, `ibid search`) are Ibid.'s own since 0.22; `corpus-query` still works as another name for them.
+The index's commands (`ibid index`, `ibid snapshot`, `ibid notes`, `ibid web`, `ibid search`) are Ibid.'s own since 0.22. The old `corpus-query` command and its agent module are gone since 0.24.5.
 
 Folders with the old names (Research Companion, corpus-query) move here by themselves the first time 0.19.8 or later starts; the old places are left as links.
 
