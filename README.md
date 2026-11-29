@@ -72,6 +72,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **Middle**: the conversation and the question box. Under the box (hidden until ⌃⌘↓ or the pointer asks for them, unless Settings → Appearance says always; with the keyboard: ← → or Tab to move, ↑ ↓ to change, Return to do), from the left: + (attach a file, add another conversation's memory, reference a conversation), dictate; in the middle **Vault · Library · Web** (what this conversation may draw on; greyed out with the reason when one can't be reached); on the right the voice, **depth · length · language** (hover a chip to change it), the **model and effort**, and ⓘ on which model to use.
 
+- ⌃C (or the send button, a stop button while Ibid. answers) stops the answer.
 - Depth, length and language are the conversation's defaults. Saying "go deeper", "briefly" or "elaborate" in a question changes that one answer.
 - `/voice deleuze` at the start of a question switches the voice (`/voice neutral` switches back).
 - A citation opens its source at the page, with a button to open it in Zotero. **Sources (n)** under an answer lists what it drew on; above it, Copy, Regenerate (the last answer) and how long ago (hover for the date).
