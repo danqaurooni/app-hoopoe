@@ -396,3 +396,16 @@ input.cxname::placeholder{color:var(--muted)}
 body.inpanel .overlay{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;padding-top:0;align-items:stretch;animation:none}
 body.inpanel .sheet{box-shadow:none;border:0;border-radius:0;width:100%;max-width:none;align-content:start;padding-top:34px}
 body.inpanel #ctxView.view{padding-top:34px}
+
+/* A project: conversations on the left; instructions, files and memory on the right. */
+.pj{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+@media (max-width:760px){.pj{grid-template-columns:1fr}}
+.pjdesc,.pjcard textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--field);color:inherit;resize:vertical;box-sizing:border-box}
+.pjdesc{border-color:transparent;background:transparent;padding:2px 0;margin:-6px 0 12px;color:var(--muted)}
+.pjdesc:focus{border-color:var(--line);background:var(--field);padding:8px 10px;color:inherit}
+.pjcard{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.pjcard h3{margin:0 0 8px;font-size:13px;display:flex;align-items:center;gap:4px}
+.pjfile,.pjmem{display:flex;align-items:center;gap:7px;padding:4px 0;font-size:12.5px}
+.pjfile span,.pjmem span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pjmem span:first-child{white-space:normal}.pjmem.prop{color:var(--muted)}
+.pjmem .acts{display:flex;gap:2px}

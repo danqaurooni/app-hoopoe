@@ -201,6 +201,14 @@ final class AppModel {
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var commentTops: [String: CGFloat] = [:]       // where each card is in the comment column
+    var projects: [Project] = []
+    var projectsOpen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "projectsOpen") ?? []) {
+        didSet { UserDefaults.standard.set(Array(projectsOpen), forKey: "projectsOpen") }
+    }
+    var projectsSectionOpen = UserDefaults.standard.object(forKey: "projectsSectionOpen") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(projectsSectionOpen, forKey: "projectsSectionOpen") }
+    }
+    var newConversationProject: String? = nil      // the New conversation sheet opened from a project
     var formOpen = false                           // New voice / New context, in a window over the app
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
     var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there
@@ -274,7 +282,8 @@ final class AppModel {
         async let b: () = loadContexts()
         async let c: () = loadVoices()
         async let d: () = loadPrompts()
-        _ = await (a, b, c, d)
+        async let e: () = loadProjects()
+        _ = await (a, b, c, d, e)
     }
 
     func loadConversations() async {
@@ -466,7 +475,8 @@ final class AppModel {
     /// Recents: the conversations with the latest activity, newest first (pinned ones are under Pinned). Opening one
     /// doesn't move it; a new question in it does. As many as fit the sidebar's height; View all when there are more.
     var recentsAll: [String] {
-        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }.sorted { $0.time > $1.time }.map(\.id)
+        // A conversation in a project is in its folder, not in Recents (pinned, it is in Pinned too).
+        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned && ($0.project ?? "").isEmpty }.sorted { $0.time > $1.time }.map(\.id)
     }
     var recents: [String] {
         let all = recentsAll
@@ -681,6 +691,7 @@ final class AppModel {
         case .web(let e) where e.hasPrefix("context&id="): return contexts.contains { $0.id == e.dropFirst(11) }
         case .skill(let id?): return prompts.contains { $0.id == id }
         case .project(let id): return contexts.contains { $0.id == id }
+        case .web(let e) where e.hasPrefix("project&id="): return projects.contains { $0.id == e.dropFirst(11) }
         default: return true
         }
     }
@@ -840,6 +851,7 @@ final class AppModel {
         case .web(let e):
             if e.hasPrefix("voice&id=") { return voiceName(String(e.dropFirst(9))) }
             if e.hasPrefix("context&id=") { let id = String(e.dropFirst(11)); return contexts.first { $0.id == id }?.title ?? "Context" }
+            if e.hasPrefix("project&id=") { let id = String(e.dropFirst(11)); return projects.first { $0.id == id }?.name ?? "Project" }
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
         case .skill(let id):
             return id.flatMap { i in prompts.first { $0.id == i }?.name } ?? "New skill"

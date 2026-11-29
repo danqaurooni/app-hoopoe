@@ -42,6 +42,9 @@ CREATE TABLE IF NOT EXISTS voices (
 CREATE TABLE IF NOT EXISTS prompts (
   id TEXT PRIMARY KEY, data TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY, data TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL, deleted INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS ingested (record_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL, ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS comments (
@@ -69,7 +72,7 @@ class Store:
                           ("pin_ts", "REAL NOT NULL DEFAULT 0"), ("controls", "TEXT"),
                           ("controls_ts", "REAL NOT NULL DEFAULT 0"), ("context", "TEXT"),
                           ("context_ts", "REAL NOT NULL DEFAULT 0"), ("archived", "INTEGER NOT NULL DEFAULT 0"), ("deleted", "REAL NOT NULL DEFAULT 0"),
-                          ("deleted_ts", "REAL NOT NULL DEFAULT 0"),
+                          ("deleted_ts", "REAL NOT NULL DEFAULT 0"), ("project", "TEXT"), ("project_ts", "REAL NOT NULL DEFAULT 0"),
                           ("archived_ts", "REAL NOT NULL DEFAULT 0")):
             if col not in cols:  # cache made by 0.1.4 or earlier
                 self.db.execute(f"ALTER TABLE conversations ADD COLUMN {col} {decl}")
@@ -126,7 +129,7 @@ class Store:
 
     def rebuild(self) -> int:
         with self._lock:
-            for t in ("workspaces", "conversations", "messages", "memories", "voices", "prompts", "prefs", "ingested"):
+            for t in ("workspaces", "conversations", "messages", "memories", "voices", "prompts", "projects", "prefs", "ingested"):
                 self.db.execute(f"DELETE FROM {t}")
             self.db.commit()
         return self.ingest()
@@ -165,6 +168,9 @@ class Store:
             if "context" in d:
                 x("UPDATE conversations SET context=?, context_ts=? WHERE id=? AND context_ts<=?",
                   (json.dumps(d["context"]), ts, d["id"], ts))
+            if "project" in d:   # the project (folder) it is in; "" for none
+                x("UPDATE conversations SET project=?, project_ts=? WHERE id=? AND project_ts<=?",
+                  (d["project"] or None, ts, d["id"], ts))
             if "archived" in d:
                 x("UPDATE conversations SET archived=?, archived_ts=? WHERE id=? AND archived_ts<=?",
                   (1 if d["archived"] else 0, ts, d["id"], ts))
@@ -186,6 +192,17 @@ class Store:
             elif ts >= row["updated"]:
                 data = json.loads(row["data"]); data.update({k: v for k, v in d.items() if k != "id"})
                 x("UPDATE prompts SET data=?, updated=? WHERE id=?", (json.dumps(data), ts, d["id"]))
+        elif t in ("project.created", "project.updated"):
+            row = x("SELECT data, updated FROM projects WHERE id=?", (d["id"],)).fetchone()
+            if not row:
+                x("INSERT INTO projects (id, data, created, updated) VALUES (?,?,?,?)",
+                  (d["id"], json.dumps({k: v for k, v in d.items() if k != "id"}), ts, ts))
+            elif ts >= row["updated"]:
+                data = json.loads(row["data"]); data.update({k: v for k, v in d.items() if k != "id"})
+                x("UPDATE projects SET data=?, updated=? WHERE id=?", (json.dumps(data), ts, d["id"]))
+        elif t == "project.deleted":
+            x("UPDATE projects SET deleted=1, updated=? WHERE id=?", (ts, d["id"]))
+            x("UPDATE conversations SET project=NULL WHERE project=?", (d["id"],))
         elif t == "prompt.deleted":
             x("UPDATE prompts SET deleted=1, updated=? WHERE id=?", (ts, d["id"]))
         elif t == "memory.created":
@@ -276,7 +293,7 @@ class Store:
 
     def all_conversations(self) -> list[dict]:
         rows = self.db.execute(
-            "SELECT c.id, c.workspace_id, c.title, c.created, c.pinned, c.archived, c.deleted, c.controls, c.context, "
+            "SELECT c.id, c.workspace_id, c.title, c.created, c.pinned, c.archived, c.deleted, c.controls, c.context, c.project, "
             "(SELECT MAX(created) FROM messages m WHERE m.conversation_id=c.id) AS last "
             "FROM conversations c ORDER BY COALESCE(last, created) DESC").fetchall()
         out = []
@@ -321,6 +338,39 @@ class Store:
 
     def delete_prompt(self, pid: str) -> None:
         self.append("prompt.deleted", {"id": pid})
+
+    # ---------- projects: folders of conversations that share instructions, files and memory ----------
+
+    def projects(self) -> list[dict]:
+        rows = self.db.execute("SELECT * FROM projects WHERE deleted=0 ORDER BY created").fetchall()
+        return [{"id": r["id"], **json.loads(r["data"]), "created": r["created"], "updated": r["updated"]} for r in rows]
+
+    def project(self, pid: str) -> dict | None:
+        r = self.db.execute("SELECT * FROM projects WHERE id=? AND deleted=0", (pid,)).fetchone()
+        return {"id": r["id"], **json.loads(r["data"]), "created": r["created"], "updated": r["updated"]} if r else None
+
+    def save_project(self, pid: str | None, **data) -> dict:
+        if pid and self.project(pid):
+            self.append("project.updated", {"id": pid, **data})
+        else:
+            pid = str(uuid.uuid4())
+            self.append("project.created", {"id": pid, "name": "", "description": "", "instructions": "", "files": [], **data})
+        return self.project(pid)
+
+    def delete_project(self, pid: str) -> None:
+        self.append("project.deleted", {"id": pid})
+
+    def memories_of_conversation(self, cid: str) -> list[dict]:
+        """A conversation's memory: entries kept for it, or that came from it (wherever they were kept)."""
+        rows = self.db.execute("SELECT workspace_id FROM memories WHERE deleted=0 AND (workspace_id=? OR origin LIKE ?)",
+                               (cid, f'%"conversation_id": "{cid}"%')).fetchall()
+        out, seen = [], set()
+        for (w,) in rows:
+            for m in self.memories(w, include_archived=False):
+                if m["id"] not in seen and (w == cid or (m.get("origin") or {}).get("conversation_id") == cid):
+                    seen.add(m["id"])
+                    out.append(m)
+        return out
 
     def conversation(self, cid: str) -> dict | None:
         r = self.db.execute("SELECT * FROM conversations WHERE id=?", (cid,)).fetchone()

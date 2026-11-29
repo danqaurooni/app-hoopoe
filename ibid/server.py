@@ -79,6 +79,14 @@ class NewConv(BaseModel):
     description: str = ""
     context: list = []
     controls: dict = {}
+    project: str = ""
+
+
+class ProjectIn(BaseModel):
+    name: str | None = None
+    description: str | None = None
+    instructions: str | None = None
+    files: list | None = None
 
 
 class NewWorkspace(BaseModel):
@@ -111,6 +119,7 @@ class ConvUpdate(BaseModel):
     context: list | None = None
     archived: bool | None = None
     deleted: bool | None = None
+    project: str | None = None   # the project it is in ("": none)
 
 
 class Rename(BaseModel):
@@ -613,7 +622,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.description.strip():
             ctx = [a for a in ctx if a["type"] != "brief"] + [{"type": "brief", "id": "brief", "text": body.description.strip()[:4000]}]
         c = store.create_conversation("", title)
-        store.update_conversation(c["id"], context=ctx, controls=clean_controls({**body.controls, "named": bool(body.title.strip())}))
+        store.update_conversation(c["id"], context=ctx, controls=clean_controls({**body.controls, "named": bool(body.title.strip())}),
+                                  **({"project": body.project} if body.project and store.project(body.project) else {}))
         return store.conversation(c["id"])
 
     @app.get("/api/collections/items")
@@ -869,8 +879,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         fields = {k: v for k, v in body.model_dump().items() if v is not None}
         if "title" in fields:
             fields["title"] = fields["title"].strip()[:60] or "Untitled"
-        if "controls" in fields:
-            fields["controls"] = clean_controls(fields["controls"])
+        named = (store.conversation(cid).get("controls") or {}).get("named")
+        if "controls" in fields:   # a name the researcher gave stays theirs
+            fields["controls"] = clean_controls({**fields["controls"], "named": named})
+        if "title" in fields:      # renamed by hand: Ibid. no longer retitles it
+            fields["controls"] = clean_controls({**(fields.get("controls") or store.conversation(cid).get("controls") or {}), "named": True})
+        if "project" in fields and fields["project"] and not store.project(fields["project"]):
+            raise HTTPException(400, "No such project.")
         if "context" in fields:
             fields["context"] = clean_context(fields["context"])
         if "deleted" in fields:
@@ -988,7 +1003,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # =====================================================================
 
     att_dir = Path(settings["sync_dir"]) / "attachments"
-    KINDS = {"context", "collection", "library", "web", "vault", "note", "conversation", "prompt", "file", "brief"}
+    KINDS = {"context", "collection", "library", "web", "vault", "note", "conversation", "prompt", "file", "brief", "memory"}
 
     def clean_context(ctx: list) -> list:
         out, seen = [], set()
@@ -1090,6 +1105,19 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             readable.update(a["id"] for a in conv_atts)
         if cid:
             mems += store.memories(cid, include_archived=False)
+        # The project the conversation is in: its instructions, its files and its memory, shared by its conversations.
+        proj = store.project((store.conversation(cid) or {}).get("project") or "") if cid else None
+        if proj:
+            mems += store.memories(proj["id"], include_archived=False)
+            if (proj.get("instructions") or "").strip():
+                extra.append(f"THE PROJECT “{proj.get('name')}” — ITS INSTRUCTIONS (follow them unless they conflict with the rules above):\n{proj['instructions'].strip()}")
+            if (proj.get("description") or "").strip():
+                extra.append(f"WHAT THE PROJECT “{proj.get('name')}” IS ABOUT:\n{proj['description'].strip()}")
+            ctx = ctx + [{"type": "file", "id": f["id"], "name": f.get("name")} for f in proj.get("files", []) if f.get("id")]
+        # Memory brought in from other conversations (the + under the question box).
+        for a in ctx:
+            if a["type"] == "memory" and a.get("id"):
+                mems += store.memories_of_conversation(a["id"])
         if readable:
             readers["conversation"] = lambda x: conv_full(x) if x in readable else ""
         notes_txt = []
@@ -1144,7 +1172,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return {"ws": ws, "scope": scope, "notes": "vault" in has,
                 "notes_only": has <= {"vault", "note", "prompt", "file", "conversation", "brief", "context", "folder"} and "vault" in has and not zotero,
                 "extra": "\n\n".join(extra), "readers": readers, "no_library": not zotero,
-                "brief": brief(mems, question), "memory_home": ctx_ids[0] if ctx_ids else cid}
+                "brief": brief(mems, question), "memory_home": proj["id"] if proj else (ctx_ids[0] if ctx_ids else cid)}
 
     @app.get("/api/conversations")
     async def all_convs():
@@ -1154,6 +1182,54 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.get("/api/conversations/search")
     async def conv_search(q: str = ""):
         return store.search_all(q.strip()) if q.strip() else []
+
+    # ---------- projects: folders of conversations sharing instructions, files and memory (as in Claude) ----------
+
+    def project_view(p: dict) -> dict:
+        convs = [c for c in store.all_conversations() if c.get("project") == p["id"] and not c.get("deleted")]
+        return {**p, "conversations": [{"id": c["id"], "title": c["title"], "last": c.get("last") or c["created"]} for c in convs],
+                "memory": len(store.memories(p["id"], include_archived=False))}
+
+    @app.get("/api/projects")
+    async def projects_list():
+        store.ingest()
+        return [project_view(p) for p in store.projects()]
+
+    @app.get("/api/projects/{pid}")
+    async def project_get(pid: str):
+        return project_view(store.project(pid) or _404())
+
+    @app.post("/api/projects")
+    async def project_new(body: ProjectIn):
+        name = (body.name or "").strip()[:80]
+        if not name:
+            raise HTTPException(400, "A project needs a name.")
+        p = store.save_project(None, name=name, description=(body.description or "")[:4000], instructions=(body.instructions or "")[:20000])
+        log("project.created", f"Project “{name}” made", project=p["id"])
+        return project_view(p)
+
+    @app.patch("/api/projects/{pid}")
+    async def project_save(pid: str, body: ProjectIn):
+        store.project(pid) or _404()
+        fields = {k: v for k, v in body.model_dump().items() if v is not None}
+        if "name" in fields:
+            fields["name"] = fields["name"].strip()[:80] or "Untitled project"
+        if "files" in fields:
+            fields["files"] = [{"id": str(f.get("id")), "name": str(f.get("name") or "")[:200]} for f in fields["files"]
+                               if isinstance(f, dict) and re.fullmatch(r"[\w-]+", str(f.get("id") or ""))]
+        return project_view(store.save_project(pid, **fields))
+
+    @app.delete("/api/projects/{pid}")
+    async def project_delete(pid: str):
+        p = store.project(pid) or _404()
+        store.delete_project(pid)
+        log("project.deleted", f"Project “{p.get('name')}” deleted (its conversations stay, outside any project)")
+        return {"ok": True}
+
+    @app.get("/api/projects/{pid}/memory")
+    async def project_memory(pid: str):
+        store.project(pid) or _404()
+        return store.memories(pid)
 
     @app.delete("/api/conversations/{cid}/messages/{mid}")
     async def message_remove(cid: str, mid: str):

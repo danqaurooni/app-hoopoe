@@ -119,6 +119,34 @@ struct SidebarList: View {
                     }
                     .buttonStyle(.plain)
                 }
+                // Projects: folders of conversations sharing instructions, files and memory.
+                Group {
+                    HeadingRow {
+                        HStack {
+                            FoldTitle(title: "Projects", open: $model.projectsSectionOpen)
+                            Spacer()
+                            Button { model.newProject() } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
+                                .buttonStyle(.plain).foregroundStyle(.secondary).help("New project")
+                        }
+                    }
+                    if model.projectsSectionOpen {
+                        ForEach(model.projects) { p in
+                            ProjectFolder(p: p).tag("projectfolder:" + p.id).selectionDisabled()
+                            if model.projectsOpen.contains(p.id) {
+                                ForEach(model.conversations(inProject: p.id)) { c in
+                                    ConvRow(c: c, number: nil).tag(c.id).draggedAs(c.id).padding(.leading, 18)
+                                }
+                                if model.conversations(inProject: p.id).isEmpty {
+                                    Text("No conversations yet").font(.caption).foregroundStyle(.tertiary).padding(.leading, 36).selectionDisabled()
+                                }
+                            }
+                        }
+                        if model.projects.isEmpty {
+                            Button { model.newProject() } label: { Label("New project", systemImage: "folder.badge.plus").foregroundStyle(.secondary) }
+                                .buttonStyle(.plain).selectionDisabled()
+                        }
+                    }
+                }
                 let pinned = model.pinnedItems
                 if pinned.isEmpty && model.draggingConversation {
                     // While a conversation is dragged and nothing is pinned yet: a place to drop it.
@@ -365,6 +393,14 @@ struct ConvActions: View {
             Button("Move Down (⌥⌘↓)") { model.movePinned(c.id, by: 1) }.disabled(i == model.pinnedItems.count - 1)
         }
         Button("Rename…") { model.rename(c.id) }
+        Menu("Move to Project") {
+            ForEach(model.projects) { p in
+                Button { model.move(c.id, toProject: p.id) } label: { if c.project == p.id { Label(p.name, systemImage: "checkmark") } else { Text(p.name) } }
+            }
+            if !model.projects.isEmpty { Divider() }
+            if c.project != nil { Button("Out of the Project") { model.move(c.id, toProject: nil) } }
+            Button("New Project…") { model.newProject() }
+        }
         Button(c.archived ? "Unarchive" : "Archive") { model.toggleArchive(c.id) }
         if c.id != model.currentID {
             Button("Use in This Conversation") { model.add(Attachment(type: "conversation", id: c.id)) }

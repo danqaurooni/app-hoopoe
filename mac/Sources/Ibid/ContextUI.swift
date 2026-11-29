@@ -181,6 +181,7 @@ struct NewConversationSheet: View {
     @Local private var about = ""
     @Local private var voice = ""
     @Local private var env: [Attachment] = [.library]
+    @Local private var project: String? = nil
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -190,6 +191,22 @@ struct NewConversationSheet: View {
                     .textFieldStyle(.plain).font(.system(size: 14, weight: .semibold))
                     .focused($nameFocused)
                     .onSubmit { start() }
+                // The project (folder) it goes in: none, or one of yours.
+                Menu {
+                    Button { project = nil } label: { if project == nil { Label("No Project", systemImage: "checkmark") } else { Text("No Project") } }
+                    if !model.projects.isEmpty { Divider() }
+                    ForEach(model.projects) { p in
+                        Button { project = p.id } label: { if project == p.id { Label(p.name, systemImage: "checkmark") } else { Text(p.name) } }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: project == nil ? "folder" : "folder.fill")
+                        if let p = model.projects.first(where: { $0.id == project }) { Text(p.name).lineLimit(1).frame(maxWidth: 120).fixedSize() }
+                    }
+                    .foregroundStyle(.primary.opacity(0.8))
+                }
+                .plainMenu()
+                .help(model.projects.first { $0.id == project }.map { "Project: \($0.name)" } ?? "Put it in a project")
                 VoiceButton(voice: voice) { voice = $0 }
                 ContextButton(env: env) { env = $0 }
             }
@@ -218,6 +235,7 @@ struct NewConversationSheet: View {
         .onAppear {
             env = model.lastNewEnv
             voice = model.controls.voice
+            project = model.newConversationProject
             nameFocused = true
         }
     }
@@ -225,7 +243,7 @@ struct NewConversationSheet: View {
     private func start() {
         model.newConversationSheet = false
         model.lastNewEnv = env
-        model.startConversation(name: name, description: about, voice: voice, env: env)
+        model.startConversation(name: name, description: about, voice: voice, env: env, project: project)
     }
 }
 
@@ -263,18 +281,23 @@ extension AppModel {
         return on.isEmpty ? "No sources: Claude alone" : on.joined(separator: ", ")
     }
 
-    /// The New conversation sheet (⌘N, the + tile).
-    func askNewConversation() { newConversationSheet = true }
+    /// The New conversation sheet (⌘N, the + tile); from a project, already in it.
+    func askNewConversation(project: String? = nil) {
+        newConversationProject = project
+        newConversationSheet = true
+    }
 
     /// Start: a conversation made with its name, description, voice and context, opened, the question box ready.
-    func startConversation(name: String, description: String, voice: String, env: [Attachment]) {
+    func startConversation(name: String, description: String, voice: String, env: [Attachment], project: String? = nil) {
         guard let api else { return }
         Task {
             var c = controls.dict
             c["voice"] = voice
             do {
                 let made = try await api.call("/api/conversations", body: ["title": name, "description": description,
-                                                                           "context": env.map(\.dict), "controls": c] as [String: Any])
+                                                                           "context": env.map(\.dict), "controls": c,
+                                                                           "project": project ?? ""] as [String: Any])
+                if let project { projectsOpen.insert(project) }
                 await loadConversations()
                 if let id = made["id"] as? String { open(id) }
                 focusAsk += 1
@@ -318,5 +341,105 @@ struct FloppyGlyph: Shape {
         path.addRect(CGRect(origin: p(7.5, 3.5), size: CGSize(width: 8 * s, height: 5 * s)))      // the shutter
         path.addRect(CGRect(origin: p(6.5, 12.5), size: CGSize(width: 11 * s, height: 8 * s)))    // the label
         return path
+    }
+}
+
+// MARK: - projects
+
+extension AppModel {
+    func loadProjects() async {
+        guard let api else { return }
+        if let list = try? await api.get("/api/projects", as: [Project].self) { projects = list }
+    }
+    func openProject(_ id: String) { go(.web("project&id=\(id)")) }
+    func newProject() {
+        guard let name = ask("New project", value: "") else { return }
+        Task {
+            do {
+                let r = try await api?.call("/api/projects", body: ["name": name])
+                await loadProjects()
+                if let id = r?["id"] as? String { projectsOpen.insert(id); openProject(id) }
+            } catch { fail(error) }
+        }
+    }
+    func renameProject(_ id: String) {
+        guard let p = projects.first(where: { $0.id == id }), let t = ask("Rename the project", value: p.name) else { return }
+        Task { _ = try? await api?.call("/api/projects/\(id)", method: "PATCH", body: ["name": t]); await loadProjects() }
+    }
+    func deleteProject(_ id: String) {
+        guard let p = projects.first(where: { $0.id == id }) else { return }
+        let a = NSAlert()
+        a.messageText = "Delete the project “\(p.name)”?"
+        a.informativeText = "Its instructions, files and memory go. Its conversations stay, outside any project."
+        a.addButton(withTitle: "Delete"); a.addButton(withTitle: "Cancel")
+        a.buttons.first?.hasDestructiveAction = true
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        Task { _ = try? await api?.call("/api/projects/\(id)", method: "DELETE"); await reloadAll() }
+    }
+    /// A conversation into a project (nil: out of any).
+    func move(_ cid: String, toProject pid: String?) {
+        Task {
+            await patch(cid, ["project": pid ?? ""])
+            await loadConversations()
+            if let pid { projectsOpen.insert(pid) }
+        }
+    }
+    func conversations(inProject pid: String) -> [Conversation] {
+        conversations.filter { $0.project == pid && !$0.isDeleted && !$0.archived }.sorted { $0.time > $1.time }
+    }
+    /// Files for a project, chosen in an open panel, read like a conversation's attachments.
+    func addProjectFiles(_ pid: String) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "Add text, Markdown or PDF files to the project"
+        guard panel.runModal() == .OK, let api else { return }
+        Task {
+            var files = (projects.first { $0.id == pid }?.files ?? []).map { ["id": $0.id, "name": $0.name ?? ""] }
+            for url in panel.urls {
+                guard let data = try? Data(contentsOf: url) else { continue }
+                var body: [String: Any] = ["name": url.lastPathComponent]
+                if url.pathExtension.lowercased() == "pdf" { body["base64"] = data.base64EncodedString() }
+                else { body["text"] = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self) }
+                if let r = try? await api.call("/api/files", body: body), let id = r["id"] as? String {
+                    files.append(["id": id, "name": r["name"] as? String ?? url.lastPathComponent])
+                }
+            }
+            _ = try? await api.call("/api/projects/\(pid)", method: "PATCH", body: ["files": files])
+            await loadProjects()
+            webChanged()
+        }
+    }
+}
+
+/// The sidebar's Projects: folders that open to show their conversations; the name opens the project's page.
+struct ProjectFolder: View {
+    @Environment(AppModel.self) private var model
+    let p: Project
+
+    var body: some View {
+        let open = model.projectsOpen.contains(p.id)
+        HStack(spacing: 6) {
+            Button {
+                withAnimation(.snappy(duration: 0.18)) { if open { model.projectsOpen.remove(p.id) } else { model.projectsOpen.insert(p.id) } }
+            } label: {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
+                    .frame(width: 12).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary)
+            Image(systemName: open ? "folder" : "folder.fill").foregroundStyle(.secondary).frame(width: 16)
+            Text(p.name).lineLimit(1)
+            Spacer(minLength: 4)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { model.openProject(p.id) }
+        .contextMenu {
+            Button("Open") { model.openProject(p.id) }
+            Button("New Conversation in This Project") { model.askNewConversation(project: p.id) }
+            Divider()
+            Button("Rename…") { model.renameProject(p.id) }
+            Button("Delete…", role: .destructive) { model.deleteProject(p.id) }
+        }
+        .dropDestination(for: String.self) { ids, _ in ids.forEach { model.move($0, toProject: p.id) }; return !ids.isEmpty }
     }
 }

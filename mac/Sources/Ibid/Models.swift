@@ -28,6 +28,17 @@ extension KeyedDecodingContainer {
 
 /// One thing a conversation draws on: Library, Web, the vault, a Zotero tag ("collection"), a context,
 /// a skill ("prompt"), an attachment (file or Obsidian note), or another conversation.
+/// A project: a folder of conversations sharing instructions, files and memory (as in Claude).
+struct Project: Decodable, Identifiable, Hashable {
+    struct File: Decodable, Hashable { var id: String; var name: String? }
+    let id: String
+    var name: String
+    var description: String?
+    var instructions: String?
+    var files: [File]?
+    var memory: Int?
+}
+
 struct Attachment: Codable, Hashable {
     var type: String
     var id: String? = nil
@@ -126,8 +137,9 @@ struct Conversation: Decodable, Identifiable, Hashable {
     var context: [Attachment]
     var last: Double?
     var snippet: String?
+    var project: String?   // the project (folder) it is in
 
-    enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet }
+    enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet, project }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -136,6 +148,7 @@ struct Conversation: Decodable, Identifiable, Hashable {
         pinned = c.flexBool(.pinned)
         archived = c.flexBool(.archived)
         deleted = c.flexDouble(.deleted) ?? 0
+        project = try? c.decodeIfPresent(String.self, forKey: .project)
         controls = try? c.decode(Controls.self, forKey: .controls)
         context = (try? c.decode([Attachment].self, forKey: .context)) ?? [.library]
         last = c.flexDouble(.last)
