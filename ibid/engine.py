@@ -687,7 +687,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
             if kind == "error":
                 if claude_auth.is_auth_problem(str(payload)):
                     auth_failed = True
-                    yield {"type": "error", "kind": "auth", "text": SIGNED_OUT}
+                    yield {"type": "error", "kind": "auth", "text": SIGNED_OUT, "detail": str(payload)[-400:]}
                 else:
                     yield {"type": "error", "text": f"Engine error: {payload}"}
                 continue
@@ -708,7 +708,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     if result is not None and result.is_error and claude_auth.is_auth_problem(result.result or ""):
         answer = ""   # Claude Code's sign-in message is not an answer: kept out of the conversation
         if not auth_failed:
-            yield {"type": "error", "kind": "auth", "text": SIGNED_OUT}
+            yield {"type": "error", "kind": "auth", "text": SIGNED_OUT, "detail": (result.result or "")[-400:]}
         auth_failed = True
     rec = run.record()
     rec["memory_proposals"] = run.memory

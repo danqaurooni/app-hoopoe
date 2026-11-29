@@ -18,19 +18,29 @@ struct SignInSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             switch s.phase {
             case .waiting:
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Waiting for your browser: approve on Claude's page.").foregroundStyle(.secondary)
+                if s.needsCode {
+                    // Claude's page ends with a code instead of coming back by itself: it goes here.
+                    Text("Claude's page shows a code. Copy it and paste it here:").fontWeight(.medium)
+                    HStack(spacing: 6) {
+                        TextField("Code", text: $code)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { model.sendSignInCode(code); code = "" }
+                        Button("Send") { model.sendSignInCode(code); code = "" }.disabled(code.isEmpty).keyboardShortcut(.defaultAction)
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Waiting for your browser: approve on Claude's page.").foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 6) {
+                        TextField("If Claude's page shows a code, paste it here", text: $code)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { model.sendSignInCode(code); code = "" }
+                        Button("Send") { model.sendSignInCode(code); code = "" }.disabled(code.isEmpty)
+                    }
                 }
                 if let url = URL(string: s.url), !s.url.isEmpty {
                     Link("Browser didn't open? Open Claude's page", destination: url).font(.callout)
-                }
-                // Some sign-ins end with a code on Claude's page instead of coming back by themselves.
-                HStack(spacing: 6) {
-                    TextField("If Claude's page shows a code, paste it here", text: $code)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { model.sendSignInCode(code); code = "" }
-                    Button("Send") { model.sendSignInCode(code); code = "" }.disabled(code.isEmpty)
                 }
             case .failed:
                 Label(s.error, systemImage: "exclamationmark.triangle.fill")

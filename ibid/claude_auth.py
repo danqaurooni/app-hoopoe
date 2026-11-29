@@ -77,6 +77,19 @@ def forget() -> None:
     _cache.update(tok="", t=time.time())
 
 
+def verify(cli: str, tok: str) -> tuple[bool, str]:
+    """One tiny request through Claude Code with the token: (works, what Claude Code said if not)."""
+    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    env["CLAUDE_CODE_OAUTH_TOKEN"] = tok
+    try:
+        p = subprocess.run([cli, "-p", "Reply with exactly: OK", "--max-turns", "1"], capture_output=True, text=True,
+                           env=env, timeout=120)
+    except (OSError, subprocess.SubprocessError) as e:
+        return False, str(e)
+    said = (p.stdout + p.stderr).strip()
+    return (p.returncode == 0 and not is_auth_problem(said)), said[-300:] or f"exit {p.returncode}"
+
+
 def env() -> dict:
     """What Claude Code gets in its environment for Ibid.'s sign-in (nothing: Claude Code's own)."""
     tok = token()
@@ -88,12 +101,13 @@ class SignIn:
 
     def __init__(self):
         self.state, self.error, self.url = "idle", "", ""
+        self.needs_code = False   # Claude Code asked for the code Claude's page shows (it couldn't come back by itself)
         self._proc: subprocess.Popen | None = None
         self._fd = -1
         self._lock = threading.Lock()
 
     def status(self) -> dict:
-        return {"state": self.state, "error": self.error, "url": self.url}
+        return {"state": self.state, "error": self.error, "url": self.url, "needs_code": self.needs_code}
 
     def start(self, cli: str | None, on_done=None) -> dict:
         with self._lock:
@@ -102,7 +116,7 @@ class SignIn:
             if not cli:
                 self.state, self.error = "failed", "Claude Code isn't installed on this Mac (Ibid. answers through it)."
                 return self.status()
-            self.state, self.error, self.url = "waiting", "", ""
+            self.state, self.error, self.url, self.needs_code = "waiting", "", "", False
         threading.Thread(target=self._run, args=(cli, on_done), daemon=True).start()
         return self.status()
 
@@ -117,6 +131,18 @@ class SignIn:
             p.terminate()
         if self.state == "waiting":
             self.state, self.error = "idle", ""
+
+    def _accept(self, cli: str, tok: str, on_done) -> None:
+        """The token only counts once Claude Code answers with it: a token read wrongly from the screen (or refused)
+        would otherwise send every answer back to signing in."""
+        ok, why = verify(cli, tok)
+        if not ok:
+            self.state, self.error = "failed", "Claude didn't accept the new sign-in: " + why
+            return
+        save(tok)
+        self.state = "done"
+        if on_done:
+            on_done()
 
     def _run(self, cli: str, on_done) -> None:
         import pty
@@ -140,12 +166,11 @@ class SignIn:
                         chunk = ""
                     out += chunk
                     clean = ANSI.sub("", out)
+                    if not self.needs_code and re.search(r"paste\s+(the\s+)?code|authorization code", clean, re.I):
+                        self.needs_code = True
                     tok = find_token(clean)
                     if tok:
-                        save(tok)
-                        self.state = "done"
-                        if on_done:
-                            on_done()
+                        self._accept(cli, tok, on_done)
                         break
                     u = URL_RE.search(clean)
                     if u and not opened:   # Claude Code opens the browser itself; this is in case it couldn't
@@ -155,10 +180,7 @@ class SignIn:
                     clean = ANSI.sub("", out).strip()
                     tok = find_token(clean + "\n", final=True)
                     if tok and self.state == "waiting":
-                        save(tok)
-                        self.state = "done"
-                        if on_done:
-                            on_done()
+                        self._accept(cli, tok, on_done)
                         break
                     if self.state == "waiting":
                         self.state = "failed"

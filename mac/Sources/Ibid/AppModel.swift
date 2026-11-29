@@ -206,6 +206,7 @@ final class AppModel {
     var contextSavedThen: ((String) -> Void)? = nil   // New context… from a popover: what to do with the context once saved
     var signIn: SignInState? = nil                 // the Sign In to Claude sheet, while it's open
     var signInRetry: (question: String, conversation: String)? = nil
+    var signedInAt: Date? = nil
     var commentFolded: [String: Bool] = [:]        // folded or unfolded by hand (otherwise: folded when not in front, if several)
     var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
     static weak var live: AppModel?      // for the app delegate (quitting)
@@ -908,7 +909,7 @@ final class AppModel {
                     case "status": if let t = ev["text"] as? String { step = t }
                     case "error":
                         if ev["kind"] as? String == "auth" {   // Claude's sign-in lapsed: sign in, then this question again
-                            needSignIn(retry: (q, convID))
+                            needSignIn(retry: (q, convID), detail: ev["detail"] as? String ?? "")
                         } else {
                             notify("The answer failed: \(ev["text"] as? String ?? "")", .error)
                         }
@@ -1493,8 +1494,14 @@ extension AppModel {
     static let signedOut = "Claude's sign-in has expired."
 
     /// Opens the Sign In to Claude sheet (once), keeping the question to send again afterwards.
-    func needSignIn(retry: (question: String, conversation: String)? = nil) {
+    func needSignIn(retry: (question: String, conversation: String)? = nil, detail: String = "") {
         if let retry { signInRetry = retry }
+        // Refused again right after signing in: say what Claude said, instead of asking for the same thing again.
+        if let t = signedInAt, Date().timeIntervalSince(t) < 300 {
+            signedInAt = nil
+            signIn = SignInState(phase: .failed, error: "You signed in, but Claude still refused it" + (detail.isEmpty ? "." : ": " + detail))
+            return
+        }
         if signIn == nil { signIn = SignInState() }
     }
 
@@ -1508,6 +1515,7 @@ extension AppModel {
                 try? await Task.sleep(for: .seconds(1))
                 guard let st = try? await api.json("/api/claude/signin") as? [String: Any] else { continue }
                 signIn?.url = st["url"] as? String ?? ""
+                signIn?.needsCode = st["needs_code"] as? Bool ?? false
                 switch st["state"] as? String {
                 case "done": signedIn(); return
                 case "failed": signIn = SignInState(phase: .failed, error: st["error"] as? String ?? "Sign-in didn't finish.")
@@ -1532,6 +1540,7 @@ extension AppModel {
 
     private func signedIn() {
         signIn = nil
+        signedInAt = Date()
         notify("Signed in to Claude. Ibid.'s sign-in lasts a year.")
         Task { await loadUsage(force: true) }
         guard let r = signInRetry else { return }
@@ -1551,5 +1560,6 @@ struct SignInState: Equatable {
     var phase: Phase = .idle
     var error = ""
     var url = ""
+    var needsCode = false   // Claude's page shows a code to paste back (the browser couldn't hand it over)
 }
 

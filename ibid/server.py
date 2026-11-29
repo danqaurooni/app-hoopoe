@@ -1239,6 +1239,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                 ev["memory"] = entries
                     else:
                         log("ask.event", type=ev["type"], step=ev.get("kind"), text=(ev.get("text") or "")[:200])
+                        if ev.get("kind") == "auth":
+                            mine = bool(claude_auth.token())
+                            log("claude.auth", f"Claude refused the sign-in ({'Ibid.’s own token' if mine else 'Claude Code’s sign-in'}): "
+                                f"{ev.get('detail') or ''}", "warn")
+                            if mine:   # Ibid.'s token doesn't work: drop it, so signing in again makes a new one
+                                await asyncio.to_thread(claude_auth.forget)
+                                settings.save(claude_token_at=0)
+                            ev["source"] = "ibid" if mine else "claude-code"
                     yield _sse(ev)
             except Exception as e:
                 log("ask.exception", f"The question failed: {type(e).__name__}: {e}", "error", trace=traceback.format_exc()[-2000:])
