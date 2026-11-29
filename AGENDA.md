@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.3, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.4, 2026-11-29.)
 
 ## To do
 
@@ -83,6 +83,15 @@ What's still open, newest state on top of each section. Updated with every chang
     - Tested here: the server (contexts, suggestions, a conversation made up front with its name kept, folder search) and the editor in a headless browser (new context with web and folder rules; an existing one saving as it changes). The Mac side builds; not yet seen on a Mac. Not done: Zotero collections as + (only tags and items), − by note tag in vaults.
 67. Signing in again and again (0.24.2; at the researcher's request): the sheet came back after every sign-in. Likely causes, not confirmed on his Mac: Claude's page ending with a code to paste (the sheet's paste field was easy to miss, so each Try Again started over), or a token read wrongly from Claude Code's screen. Now: when Claude Code asks for the code, the sheet asks for it plainly; a new token is kept only after Claude Code answers a tiny request with it; a token Claude refuses is logged (Activity: claude.auth, with Claude's words) and dropped; refused again within five minutes of signing in, the sheet says what Claude said instead of asking again. Tested with a fake Claude Code (code prompt, a refused token, an accepted one).
 68. The token was misread (0.24.3; at the researcher's request): Claude Code draws its screen with Ink, placing words by cursor moves instead of spaces, possibly in a box and wrapped (the pseudo-terminal had no width). Now the terminal is 500 columns wide, cursor moves read as spaces, box borders are dropped, a wrapped token is joined, and Ibid. waits for a complete line after it. Tested on Ink-style screens (plain, boxed, wrapped, boxed and wrapped, words on the same line, still arriving). A refusal now shows the token's length and last four characters, never the token.
+69. Projects, answer actions and a UI review (0.24.4; at the researcher's request):
+    - **Projects**, like Claude's: folders of conversations in the sidebar (Projects, above Pinned; + makes one; the chevron opens it to its conversations; the name opens its page). A project's page: name, description, New Conversation in This Project, its conversations, Instructions, Files, Memory. Every conversation in it gets the instructions, the description, the files and the project's memory; what its conversations learn is kept in the project's memory. A conversation goes in from the New conversation sheet (a folder menu beside the voice), Move to Project in its right-click menu, or by dragging it onto the folder. Conversations in a project leave Recents. Deleting a project keeps its conversations.
+    - **The + by the question box** is a menu: Attach a File…, Add Memory of a Conversation… (another conversation's memories go with each question), Reference a Conversation….
+    - **Under each answer**: Copy, Regenerate (the last answer; the question isn't repeated) and how long ago, with the date and time on hover.
+    - **Hotkey badges** stayed when ⌘ was let go while Ibid. wasn't in front (the release never reached it); now cleared when Ibid. loses focus, on any key or click without ⌘, and shown only for ⌘ alone.
+    - **"That page is gone!"** on Back: switching Configure's tabs and saving a new context left steps in the history that no longer pointed anywhere. Tabs now replace the step instead of adding one; Back and Forward skip a step that's gone.
+    - **New voice and New context** open over the window with the blur (no grey sheet), and Cancel leaves you where you were. Reviewed the other forms and pages: the archive opens the conversation then shows the archive; the New conversation and sign-in sheets were already blurred.
+    - **Voices**: "searches per round" is gone; drafting goes on, by itself, while there are works left (up to five rounds).
+    - Tested here: the project endpoints, a project's instructions reaching the answer's context, regenerate's removal (only the last answer) and the project page in a headless browser. The Mac side builds; not seen on a Mac: the sidebar folders, dragging onto them, the + menu, the answer buttons, the badges, Back/Forward.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
