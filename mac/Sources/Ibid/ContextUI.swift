@@ -84,6 +84,8 @@ struct ContextStrip: View {
                     StripTile(on: on) { if k == "vault" { VaultGlyph() } else { Image(systemName: l.symbol) } }
                 }
                 .buttonStyle(.plain)
+                .focusable()   // Tab reaches it (from the sheet's fields), Space turns it on or off
+                .onKeyPress(.space) { set(ContextChoice.toggle(env, k)); return .handled }
                 .help(k == "library" ? "Library: your whole Zotero library" : k == "vault" ? "Vaults: your notes" : "Web")
             }
             Divider().frame(height: 26)
@@ -107,6 +109,8 @@ struct ContextStrip: View {
                 StripTile(on: false, dashed: true) { Image(systemName: "plus") }
             }
             .buttonStyle(.plain)
+            .focusable()
+            .onKeyPress(.space) { model.newContextThen { id in set(ContextChoice.use(env, context: id)) }; return .handled }
             .help("New context")
         }
         .padding(padded ? 7 : 0)
@@ -237,7 +241,11 @@ private struct NewTile: View {
 
 /// New conversation, step by step (prototype newsheets4.html): Name, Project (optional), Voice, Context.
 /// Choosing a project sets the context to the project's; it can still be changed.
+/// Both sheets are as wide as their Context row (label, then the strip's tiles), nothing more.
+let sheetWidth: CGFloat = 16 + 84 + 10 + (3 * 38 + 1 + 50 + 1 + 38 + 6 * 5) + 16
+
 struct NewConversationSheet: View {
+    static let width = sheetWidth
     @Environment(AppModel.self) private var model
     @Local private var name = ""
     @Local private var voice = ""
@@ -296,7 +304,7 @@ struct NewConversationSheet: View {
             .padding(.top, 10)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(width: 480)
+        .frame(width: Self.width)
         .onAppear {
             env = model.lastNewEnv
             voice = model.controls.voice
@@ -323,6 +331,7 @@ struct NewConversationSheet: View {
 
 /// New project: Name, Description, Context (its new conversations start there).
 struct NewProjectSheet: View {
+    static let width = sheetWidth
     @Environment(AppModel.self) private var model
     let done: (String?) -> Void
     @Local private var name = ""
@@ -339,13 +348,9 @@ struct NewProjectSheet: View {
             }
             Divider()
             SheetRow(n: 2, label: "Description", top: true) {
-                ZStack(alignment: .topLeading) {
-                    if about.isEmpty {
-                        Text("What it's about. Every conversation in it gets this.").foregroundStyle(.tertiary)
-                            .padding(.top, 4).padding(.leading, 5).allowsHitTesting(false)
-                    }
-                    TextEditor(text: $about).scrollContentBackground(.hidden).font(.system(size: 13)).frame(height: 54)
-                }
+                // A text field, not a text editor: Tab moves on to Context instead of typing a tab.
+                TextField("What it's about. Every conversation in it gets this.", text: $about, axis: .vertical)
+                    .textFieldStyle(.plain).font(.system(size: 13)).lineLimit(3, reservesSpace: true)
             }
             Divider()
             SheetRow(n: 3, label: "Context") { ContextStrip(env: env, padded: false) { env = $0 } }
@@ -358,7 +363,7 @@ struct NewProjectSheet: View {
             .padding(.top, 10)
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(width: 480)
+        .frame(width: Self.width)
         .onAppear { env = model.lastNewEnv; nameFocused = true }
     }
 
