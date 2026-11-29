@@ -6,7 +6,7 @@ import SwiftUI
 // (the floppy disk) | a new context (+), which opens the context editor and comes back with it chosen.
 
 /// The lopsided web ("F · Leaning"), drawn from the same numbers as the prototype, so it looks the same.
-struct WebGlyph: Shape {
+struct SpiderWeb: Shape {
     func path(in rect: CGRect) -> Path {
         let s = min(rect.width, rect.height) / 24, ox = rect.minX, oy = rect.minY
         var seed: Int64 = 29
@@ -35,7 +35,7 @@ struct WebIcon: View {
     var size: CGFloat = 17
     var dot = false
     var body: some View {
-        WebGlyph().stroke(style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
+        SpiderWeb().stroke(style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
             .frame(width: size, height: size)
             .overlay(alignment: .bottomTrailing) {
                 if dot {   // small, outside the web's lower-right corner, ringed so it never touches a thread
