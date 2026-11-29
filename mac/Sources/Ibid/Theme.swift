@@ -505,6 +505,7 @@ extension View {
     /// the borderless style draws it dimmed in lists, as if it were disabled.
     func plainMenu() -> some View {
         menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .padding(.horizontal, 3).padding(.vertical, 2).hoverHighlight(radius: 5)
     }
     /// A white field with a hairline border: the question box, a filter, an editor.
     func fieldBox(radius: CGFloat = 10) -> some View {
