@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.0, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.24.1, 2026-11-29.)
 
 ## To do
 
@@ -74,7 +74,7 @@ What's still open, newest state on top of each section. Updated with every chang
 64. Claude's sign-in (0.23.0; at the researcher's request): when an answer or a comment fails because the sign-in expired, a sheet drops from the title bar ("Sign in to Claude again", Later / Sign In). Sign In runs `claude setup-token` behind a pseudo-terminal on the server; your browser opens Claude's page; the printed token goes into the Keychain ("Ibid Claude token") and every Claude Code run gets it (CLAUDE_CODE_OAUTH_TOKEN). The sheet then closes and the question that failed is sent again (not added twice). If Claude's page shows a code, the sheet takes it. The expired sign-in's message is no longer saved as an answer. A note from a week before the year runs out (once a day, with Sign In). Usage in the status bar still reads Claude Code's own sign-in. Tested here with a fake Claude Code (URL, code, wrapped token, Keychain call); the real `claude setup-token` and the sheet not yet run on a Mac.
 65. Sidebar rows that ignored clicks after unpinning (0.23.1; at the researcher's request): unpinning moves rows between Pinned and Recents, and the list's own selection then pointed at the wrong row, so a click on it counted as "already selected" and did nothing (likely cause; not reproduced here). The list is now rebuilt when the pins change, and a click on a conversation row opens it whatever the list's selection says. Built; not yet seen on a Mac.
 66. Contexts and the conversation's voice, redesigned (0.24.0; at the researcher's request):
-    - Title bar, right: the voice (icon and full name, a menu) and the context: a lopsided spider web ("F · Leaning") with a 4 pt dot when the context isn't simply the whole library. Its popover is one strip: Library | Vaults | Web (a preset, each whole, on or off) | a floppy-disk menu of saved contexts | + New context. The same web stands for contexts everywhere in the app.
+    - Title bar, right: the voice (icon and full name, a menu) and the context: a lopsided spider web ("F · Leaning") with a 4 pt dot when the context isn't simply the whole library. Its popover is one strip: Library | Vaults | Web (a preset, each whole, on or off) | a floppy-disk menu of saved contexts (drawn by Ibid.: Apple's symbols have none; 0.24.1) | + New context. The same web stands for contexts everywhere in the app.
     - Voice and the sources left the options under the question box (now depth, length, language, model): they are the conversation's.
     - New conversation (⌘N, the + tile) is a sheet drawn like the window in miniature: the name where the title goes, the voice and the web at the top right, the description below; grey text, no labels; Start makes the conversation (Ibid. keeps the name: no retitling) and the description goes to every answer as what the conversation is for.
     - New context… (from either popover) opens the context editor over the window; Save and Use brings you back with it chosen.
