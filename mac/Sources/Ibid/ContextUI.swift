@@ -93,7 +93,8 @@ struct ContextStrip: View {
                 if model.contexts.isEmpty { Text("No saved contexts yet") }
             } label: {
                 StripTile(on: saved != nil, wide: true) {
-                    HStack(spacing: 3) { Image(systemName: "externaldrive"); Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)) }
+                    HStack(spacing: 3) { FloppyGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineJoin: .round)).frame(width: 15, height: 15)
+                                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)) }
                 }
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
@@ -303,5 +304,19 @@ extension AppModel {
                 use(id)
             }
         }
+    }
+}
+
+/// Saved contexts: a floppy disk (Apple's symbols have none), drawn as a line icon.
+struct FloppyGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = min(r.width, r.height) / 24
+        func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: r.minX + x * s, y: r.minY + y * s) }
+        var path = Path()
+        path.move(to: p(4, 3.5)); path.addLine(to: p(16.5, 3.5)); path.addLine(to: p(20.5, 7.5))
+        path.addLine(to: p(20.5, 20.5)); path.addLine(to: p(3.5, 20.5)); path.addLine(to: p(3.5, 4)); path.closeSubpath()
+        path.addRect(CGRect(origin: p(7.5, 3.5), size: CGSize(width: 8 * s, height: 5 * s)))      // the shutter
+        path.addRect(CGRect(origin: p(6.5, 12.5), size: CGSize(width: 11 * s, height: 8 * s)))    // the label
+        return path
     }
 }
