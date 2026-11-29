@@ -78,6 +78,7 @@ struct NavRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(key.map { "\(title) (\($0))" } ?? title)
         .onHover { hover = $0 }
     }
 }
@@ -98,6 +99,7 @@ struct SidebarList: View {
                     HeadingRow {
                         HStack {
                             Button { model.trashMode = false } label: { Label("Trash", systemImage: "chevron.left") }.buttonStyle(.plain)
+                                .help("Back to your conversations")
                             Spacer()
                             if !model.trashed.isEmpty { Button("Empty") { model.emptyTrash() }.buttonStyle(.link) }
                         }
@@ -110,6 +112,7 @@ struct SidebarList: View {
                 Group {
                     HeadingRow {
                         Button { model.archiveMode = false } label: { Label("Archived conversations", systemImage: "chevron.left") }.buttonStyle(.plain)
+                            .help("Back to your conversations")
                     }
                     ForEach(model.visible()) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                     if model.visible().isEmpty { Text("Nothing archived.").foregroundStyle(.secondary) }
@@ -120,6 +123,7 @@ struct SidebarList: View {
                         HStack { Label("Archived", systemImage: "archivebox"); Spacer(); Text("\(model.archivedCount)").foregroundStyle(.secondary) }
                     }
                     .buttonStyle(.plain)
+                    .help("Archived conversations")
                 }
                 // Projects: folders of conversations sharing instructions, files and memory.
                 Group {
@@ -128,7 +132,7 @@ struct SidebarList: View {
                             FoldTitle(title: "Projects", open: $model.projectsSectionOpen)
                             Spacer()
                             Button { model.newProject() } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
-                                .buttonStyle(.plain).foregroundStyle(.secondary).help("New project")
+                                .buttonStyle(HoverStyle(width: 20, height: 20, radius: 5)).foregroundStyle(.secondary).help("New project")
                         }
                     }
                     if model.projectsSectionOpen {
@@ -193,6 +197,7 @@ struct SidebarList: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
+                        .help("All your conversations")
                         .selectionDisabled()
                         .chosen(model.screen == .allConversations, model.accent)
                         }
@@ -366,6 +371,7 @@ struct ConvRow: View {
                 .overlay { if let n = badge { ShortcutBadge(text: "\(n)") } }
         }
         .contentShape(Rectangle())   // the whole row, gaps included, answers the pointer
+        .help(c.title)               // the full name, when the row cuts it short
         .onHover { hover = $0 }
         // Opens on a click even if the list's own selection has lost track (see SidebarList's .id).
         .simultaneousGesture(TapGesture().onEnded { if model.currentID != c.id || model.screen != .chat { model.open(c.id) } })
@@ -398,7 +404,7 @@ struct ConvActions: View {
                 Button { model.move(c.id, toProject: p.id) } label: { if c.project == p.id { Label(p.name, systemImage: "checkmark") } else { Text(p.name) } }
             }
             if !model.projects.isEmpty { Divider() }
-            if c.project != nil { Button("Out of the Project") { model.move(c.id, toProject: nil) } }
+            if c.project != nil { Button("Remove from Project") { model.move(c.id, toProject: nil) } }
             Button("New Project…") { model.newProject() }
         }
         Button(c.archived ? "Unarchive" : "Archive") { model.toggleArchive(c.id) }

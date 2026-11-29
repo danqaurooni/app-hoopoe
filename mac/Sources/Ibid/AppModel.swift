@@ -1454,10 +1454,12 @@ final class AppModel {
         let full = w.styleMask.contains(.fullScreen)
         let size: CGFloat = 16, gap: CGFloat = 8, left: CGFloat = 18
         if !full, let close = w.standardWindowButton(.closeButton), let bar = close.superview, let container = bar.superview {
+            // The title bar's own layer sits above the window's content and takes the pointer there (tooltips and hover
+            // never reached the ribbon's buttons): it is kept to the traffic lights' corner only.
             var f = container.frame
-            if abs(f.height - ribbon) > 0.5 || abs(f.maxY - w.frame.height) > 0.5 {
-                f.size.height = ribbon
-                f.origin.y = w.frame.height - ribbon
+            let width = left + 3 * size + 2 * gap + 6
+            if abs(f.height - ribbon) > 0.5 || abs(f.maxY - w.frame.height) > 0.5 || abs(f.width - width) > 0.5 || f.minX != 0 {
+                f = NSRect(x: 0, y: w.frame.height - ribbon, width: width, height: ribbon)
                 container.frame = f
                 bar.frame = container.bounds
             }
