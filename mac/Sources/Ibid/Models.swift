@@ -380,6 +380,7 @@ enum PaletteKind: Identifiable, Hashable {
     case collections           // contexts and Zotero tags, for this conversation
     case sources(String?)      // a context's id, or nil for this conversation's
     case reference             // other conversations this one may read
+    case memory                // other conversations whose memory this one uses
     case skills                // skills this conversation follows
     var id: String {
         switch self {
@@ -388,6 +389,7 @@ enum PaletteKind: Identifiable, Hashable {
         case .collections: return "collections"
         case .sources(let w): return "sources:\(w ?? "")"
         case .reference: return "reference"
+        case .memory: return "memory"
         case .skills: return "skills"
         }
     }

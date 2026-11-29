@@ -1036,6 +1036,8 @@ final class AppModel {
             return (w?.title ?? "A deleted context", w.map { "Context · \($0.nItems == 1 ? "1 source" : "\($0.nItems) sources")" } ?? "", KindIcon.context)
         case "conversation":
             return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Other conversation", "bubble.left.and.bubble.right")
+        case "memory":
+            return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Its memory", "brain")
         case "prompt":
             let p = prompts.first { $0.id == a.id }
             return (p?.name ?? "A deleted skill", p?.summary ?? "", "sparkles")

@@ -257,6 +257,7 @@ extension AppModel {
         case .collections: return collectionsSpec()
         case .sources(let wid): return sourcesSpec(wid)
         case .reference: return attachSpec("conversation")
+        case .memory: return attachSpec("memory")
         case .skills: return attachSpec("prompt")
         }
     }
@@ -335,6 +336,7 @@ extension AppModel {
             ("Sources: search, add, remove, open", "books.vertical", { self.switchPalette(.sources(nil)) }),
             ("Context: add or remove", "tag", { self.switchPalette(.collections) }),
             ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.reference) }),
+            ("Add memory of a conversation…", "brain", { self.switchPalette(.memory) }),
             ("Add a skill…", "sparkles", { self.switchPalette(.skills) }),
             ("Attach a file…", "doc", { self.attachFiles(); return .close }),
             ("New skill…", "sparkles", { self.newSkill(); return .close }),
@@ -392,11 +394,11 @@ extension AppModel {
     /// ↵ or a click adds or removes one.
     func attachSpec(_ type: String) -> PalSpec {
         let skills = type == "prompt"
-        return PalSpec(placeholder: skills ? "Add a skill to this conversation" : "Reference another conversation",
+        return PalSpec(placeholder: skills ? "Add a skill to this conversation" : type == "memory" ? "Use the memory of a conversation" : "Reference another conversation",
                        scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
             @MainActor func toggleItem(_ a: Attachment, sub: String? = nil, extra: [PalAction] = []) -> PalItem {
                 let l = self.label(a), on = self.has(a)
-                return PalItem(id: a.key, section: skills ? "Skills" : "Conversations", symbol: l.symbol, title: l.title, sub: sub ?? l.sub, checked: on,
+                return PalItem(id: a.key, section: skills ? "Skills" : type == "memory" ? "Memory of" : "Conversations", symbol: l.symbol, title: l.title, sub: sub ?? l.sub, checked: on,
                                actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep }] + extra)
             }
             if skills {
@@ -415,9 +417,9 @@ extension AppModel {
             }
             // Referenced ones first, then the most recent.
             let others = self.conversations.filter { $0.id != self.currentID && !$0.isDeleted && (q.isEmpty || self.matches(q, $0.title)) }
-            let on = others.filter { self.has(Attachment(type: "conversation", id: $0.id)) }
+            let on = others.filter { self.has(Attachment(type: type, id: $0.id)) }
             let rest = others.filter { c in !on.contains { $0.id == c.id } }.prefix(q.isEmpty ? 12 : 30)
-            return (on + rest).map { c in toggleItem(Attachment(type: "conversation", id: c.id), sub: Self.when(c.time)) }
+            return (on + rest).map { c in toggleItem(Attachment(type: type, id: c.id), sub: Self.when(c.time)) }
         })
     }
 

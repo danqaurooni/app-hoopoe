@@ -335,7 +335,16 @@ struct ComposerOptions: View {
     var body: some View {
         OptionsRow(spacing: 10) {
             HStack(spacing: 6) {
-                IconButton("plus", help: model.hotkeys.hint("Attach a file…", "attach")) { model.attachFiles() }.optionRing("attach")
+                Menu {
+                    Button("Attach a File…", systemImage: "doc") { model.attachFiles() }
+                    Button("Add Memory of a Conversation…", systemImage: "brain") { model.palette = .memory }
+                    Button("Reference a Conversation…", systemImage: "bubble.left.and.bubble.right") { model.palette = .reference }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 13, weight: .medium)).frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .plainMenu()
+                .help(model.hotkeys.hint("Attach a file, a conversation’s memory or a reference", "attach"))
+                .optionRing("attach")
                 IconButton("mic", help: "Dictate (or press your Mac's dictation key in the box)") { model.dictate() }.optionRing("mic")
                 Menu {
                     Button("Start Dictation") { model.dictate() }
