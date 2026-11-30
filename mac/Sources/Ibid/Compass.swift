@@ -41,22 +41,46 @@ extension AppModel {
 
 struct RightSidebar: View {
     @Environment(AppModel.self) private var model
+    static let tabs: [(id: String, name: String, symbol: String)] = [
+        ("abstract", "Abstract", "text.alignleft"),
+        ("compass", "Compass", "arrow.up.and.down.and.arrow.left.and.right"),
+        ("commentary", "Commentary", "text.bubble"),
+        ("attachments", "Attachments", "paperclip"),
+    ]
 
     var body: some View {
-        @Bindable var m = model
         VStack(spacing: 0) {
-            Picker("", selection: $m.rightTab) {
-                Text("Abstract").tag("abstract")
-                Text("Compass").tag("compass")
-                Text("Attachments").tag("attachments")
+            // The tabs as icons; the name on hover and under them.
+            HStack(spacing: 2) {
+                ForEach(Self.tabs, id: \.id) { t in
+                    Button { model.rightTab = t.id } label: {
+                        Image(systemName: t.symbol).font(.system(size: 13))
+                            .frame(maxWidth: .infinity).frame(height: 26)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(model.rightTab == t.id ? Color(nsColor: .controlBackgroundColor) : .clear)
+                                .shadow(color: .black.opacity(model.rightTab == t.id ? 0.12 : 0), radius: 1, y: 1))
+                            .overlay(alignment: .topTrailing) {
+                                if t.id == "commentary", model.openCommentCount > 0 {
+                                    Text("\(model.openCommentCount)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                                        .padding(.horizontal, 4).background(Capsule().fill(model.accent)).offset(x: -18, y: 1)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(model.rightTab == t.id ? Color.primary : Color.secondary)
+                    .help(t.name)
+                }
             }
-            .pickerStyle(.segmented).labelsHidden()
-            .padding(.horizontal, 14).padding(.top, 12)
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
+            .padding(.horizontal, 12).padding(.top, 10)
+            Text(Self.tabs.first { $0.id == model.rightTab }?.name ?? "").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 4)
             // One stack, from the top: a Group would give each of a tab's parts the whole height, centering them
             // (the abstract sat halfway down).
             VStack(spacing: 0) {
                 switch model.rightTab {
                 case "compass": CompassTab()
+                case "commentary": CommentaryTab()
                 case "attachments": AttachmentsList()
                 default: AbstractTab()
                 }
@@ -120,7 +144,7 @@ private struct CompassTab: View {
     static let order: [(key: String, arrow: String, name: String, help: String)] = [
         ("abstractly", "arrow.up", "Abstractly", "Toward abstraction: the principle behind it"),
         ("specifically", "arrow.down", "Specifically", "Toward details: texts, wording, cases"),
-        ("basically", "arrow.left", "Basically", "Toward grounds: assumptions, causes, precedents, conditions"),
+        ("antecedently", "arrow.left", "Antecedently", "Toward grounds: assumptions, causes, antecedents, precedents, conditions"),
         ("consequently", "arrow.right", "Consequently", "Toward consequences: implications, effects, follow-ups"),
         ("analogously", "equal", "Analogously", "Toward resonance: analogy, correlation, contrast, combination"),
         ("incidentally", "dice", "Incidentally", "A random connection, from a note or a work picked at random"),
@@ -133,7 +157,7 @@ private struct CompassTab: View {
                 VStack(alignment: .leading, spacing: 0) {
                     edge(c)
                     ForEach(Self.order, id: \.key) { d in
-                        if let v = c.directions[d.key] { row(d, v) }
+                        if let v = c.directions[d.key] ?? (d.key == "antecedently" ? c.directions["basically"] : nil) { row(d, v) }
                     }
                 }
                 .padding(.horizontal, 14).padding(.bottom, 16)
@@ -186,15 +210,7 @@ private struct CompassTab: View {
                     .buttonStyle(HoverStyle(height: nil, radius: 6)).padding(.horizontal, -7)
                     .help("Put it in the question box")
                     if let src = v.sources, !src.isEmpty {
-                        HStack(spacing: 8) {
-                            ForEach(src, id: \.self) { s in
-                                Label(s.label, systemImage: s.kind == "note" ? "note.text" : s.kind == "work" ? "book.closed" : "globe")
-                                    .labelStyle(.titleAndIcon).lineLimit(1)
-                                    .foregroundStyle(s.kind == "note" ? Color.purple : s.kind == "work" ? Color.brown : Color.secondary)
-                                    .help(s.kind == "note" ? "From your notes" : s.kind == "work" ? "From your library" : "From the web")
-                            }
-                        }
-                        .font(.system(size: 11)).padding(.top, 1)
+                        HStack(spacing: 2) { ForEach(src, id: \.self) { s in SourceIcon(source: s) } }.padding(.top, 2)
                     }
                 }
                 IconButton(busy ? "hourglass" : "arrow.clockwise", help: "Another \(d.name.lowercased()) question") { model.compassAgain(direction: d.key) }
@@ -217,6 +233,109 @@ private struct AttachmentsList: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) { ForEach(files, id: \.key) { a in AttachmentRow(a: a) } }
                     .padding(.horizontal, 16).padding(.bottom, 16)
+            }
+        }
+    }
+}
+
+
+/// A source a Compass question draws on, as an icon: a page for a note, a book for a work, a globe for the web.
+/// Hover: only its name (with the page) or address, clickable; a click on the icon opens it too.
+struct SourceIcon: View {
+    @Environment(AppModel.self) private var model
+    let source: ConvCompass.Source
+    @Local private var overIcon = false
+    @Local private var overCard = false
+    @Local private var shown = false
+
+    private var symbol: String { source.kind == "note" ? "note.text" : source.kind == "work" ? "book.closed" : "globe" }
+    private var tint: Color { source.kind == "note" ? .purple : source.kind == "work" ? .brown : .blue }
+    private var name: String {
+        if source.kind == "work", let p = source.page, !source.label.contains("p. ") { return source.label + ", p. \(p)" }
+        return source.label
+    }
+    private var openable: Bool { source.kind == "note" || (source.kind == "work" && source.key != nil) || source.path?.hasPrefix("http") == true }
+
+    var body: some View {
+        Button { open() } label: {
+            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(tint).frame(width: 24, height: 22).contentShape(Rectangle())
+        }
+        .buttonStyle(HoverStyle(width: 24, height: 22, radius: 5))
+        .onHover { overIcon = $0; update() }
+        .popover(isPresented: $shown, arrowEdge: .bottom) {
+            Button { open() } label: {
+                HStack(spacing: 5) {
+                    Text(name).lineLimit(2).multilineTextAlignment(.leading)
+                    if openable { Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)) }
+                }
+                .font(.system(size: 12)).foregroundStyle(openable ? model.accent : .primary)
+            }
+            .buttonStyle(.plain).disabled(!openable)
+            .padding(.horizontal, 10).padding(.vertical, 7).frame(maxWidth: 280)
+            .onHover { overCard = $0; update() }
+        }
+    }
+
+    /// Shown while the pointer is on the icon or its card; a moment's grace to cross from one to the other.
+    private func update() {
+        if overIcon || overCard { shown = true; return }
+        Task { try? await Task.sleep(for: .milliseconds(300)); if !overIcon && !overCard { shown = false } }
+    }
+
+    private func open() {
+        shown = false
+        switch source.kind {
+        case "note": model.openNote(source.label)
+        case "work": if let key = source.key { model.citePreview = CitePreview(key: key, page: source.page.map(String.init) ?? "1", quote: "") }
+        default: if let p = source.path, let u = URL(string: p), p.hasPrefix("http") { NSWorkspace.shared.open(u) }
+        }
+    }
+}
+
+/// The edge between the conversation and the sidebar: a line, dragged to make the sidebar wider or narrower.
+struct SidebarEdge: View {
+    @Environment(AppModel.self) private var model
+    @Local private var start: CGFloat? = nil
+    @Local private var over = false
+    var body: some View {
+        Rectangle().fill(over || start != nil ? model.accent.opacity(0.6) : Color(nsColor: .separatorColor))
+            .frame(width: over || start != nil ? 2 : 1)
+            .frame(width: 7).contentShape(Rectangle())
+            .padding(.horizontal, -3).zIndex(2)
+            .onHover { h in over = h; if h { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { v in
+                    if start == nil { start = model.rightWidth }
+                    model.rightWidth = min(560, max(260, (start ?? 340) - v.translation.width))
+                }
+                .onEnded { _ in start = nil })
+            .help("Drag to resize the sidebar")
+    }
+}
+
+/// The conversation's comments (they were in a margin beside it): newest passage last, each card as before; a click
+/// on a card brings its passage into view.
+private struct CommentaryTab: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
+        let shown = model.comments.sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
+        if shown.isEmpty && model.commentDraft == nil {
+            NotYet(text: "No comments yet. Select words in an answer and choose Comment to ask about them.")
+        } else {
+            UpdatedLine(text: model.openCommentCount == 0 ? "All resolved" : "\(model.openCommentCount) open")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let d = model.commentDraft { CommentDraftCard(draft: d) }
+                    ForEach(shown) { c in
+                        CommentCard(comment: c, compact: model.commentFolded[c.id] ?? c.resolved)
+                            .simultaneousGesture(TapGesture().onEnded {
+                                model.focusedComment = c.id
+                                model.scrollToComment += 1
+                            })
+                    }
+                }
+                .padding(.horizontal, 12).padding(.bottom, 16)
             }
         }
     }

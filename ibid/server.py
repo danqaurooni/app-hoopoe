@@ -1414,9 +1414,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(404, "No such conversation")
         summ, comp = c.get("summary") or {}, c.get("compass") or {}
         if body.direction:
-            if body.direction not in ("abstractly", "specifically", "basically", "consequently", "analogously", "incidentally") or not comp:
+            if body.direction not in ("abstractly", "specifically", "antecedently", "consequently", "analogously", "incidentally") or not comp:
                 raise HTTPException(400, "No such direction, or no Compass yet")
-            old = (comp.get("directions") or {}).get(body.direction) or {}
+            dirs = dict(comp.get("directions") or {})
+            if "basically" in dirs:   # named Antecedently since 0.25.9
+                dirs.setdefault("antecedently", dirs.pop("basically"))
+                comp = {**comp, "directions": dirs}
+            old = dirs.get(body.direction) or {}
             mat = None if body.direction == "incidentally" else compass_material.get(cid)   # a new random item each time
             r = await make_compass(settings, library, comp["edge"], summ.get("abstract") or "", only=body.direction,
                                    avoid=[old.get("q", "")] + [x for x in (old.get("before") or [])][-4:], material=mat)

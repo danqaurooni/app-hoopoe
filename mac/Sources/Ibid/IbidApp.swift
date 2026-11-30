@@ -83,7 +83,10 @@ struct IbidCommands: Commands {
         SidebarCommands()
         CommandGroup(after: .sidebar) {
             // Comments in the margin of the answers (as in Google Docs).
-            Button(model.commentsShown ? "Hide Comments" : "Show Comments") { model.commentsShown.toggle() }
+            // Comments: the sidebar's Commentary tab.
+            Button(model.rightOpen && model.rightTab == "commentary" ? "Hide Comments" : "Show Comments") {
+                if model.rightOpen && model.rightTab == "commentary" { model.rightOpen = false } else { model.rightOpen = true; model.rightTab = "commentary" }
+            }
                 .disabled(model.screen != .chat)
                 .keyboardShortcut(model.hotkeys.shortcut("rightSidebar"))
             Button("Comment on the Selection") { model.commentOnSelection(in: NSApp.keyWindow) }
@@ -298,8 +301,8 @@ struct MainView: View {
                     .background(Surface.middle)
                 // The conversation's own sidebar: Abstract, Compass, Attachments (see Compass.swift).
                 if model.screen == .chat, model.rightOpen {
-                    Divider()
-                    RightSidebar().frame(width: 340).transition(.move(edge: .trailing))
+                    SidebarEdge()   // the line between, dragged to resize the sidebar
+                    RightSidebar().frame(width: model.rightWidth).transition(.move(edge: .trailing))
                 }
             }
         }
@@ -392,19 +395,7 @@ struct PaneHeader: View {
                 }
                 .buttonStyle(HoverStyle(width: 32, height: 30))
                 .foregroundStyle(.primary.opacity(0.8))
-                .help(model.rightOpen ? "Hide the sidebar" : "Show the abstract, compass and attachments")
-            }
-            if model.screen == .chat, !model.comments.isEmpty {   // the comments' margin: shown or hidden, with how many are open
-                Button { model.commentsShown.toggle() } label: {
-                    ToggleTile(on: model.commentsShown) {
-                        HStack(spacing: 3) {
-                            Image(systemName: "text.bubble")
-                            if model.openCommentCount > 0 { Text("\(model.openCommentCount)").font(.caption.monospacedDigit()) }
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .help(model.hotkeys.hint(model.commentsShown ? "Hide comments" : "Show comments", "rightSidebar"))
+                .help(model.rightOpen ? "Hide the sidebar" : "Show the sidebar")
             }
         }
         .font(.system(size: 13))

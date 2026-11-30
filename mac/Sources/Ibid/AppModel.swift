@@ -215,6 +215,9 @@ final class AppModel {
     var compassBusy: Set<String> = []        // directions being asked again ("all": the whole Compass)
     var rightOpen = UserDefaults.standard.object(forKey: "rightOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(rightOpen, forKey: "rightOpen") } }
     var rightTab = UserDefaults.standard.string(forKey: "rightTab") ?? "abstract" { didSet { UserDefaults.standard.set(rightTab, forKey: "rightTab") } }
+    var rightWidth: CGFloat = {
+        let w = UserDefaults.standard.double(forKey: "rightWidth"); return w > 0 ? CGFloat(w) : 340
+    }() { didSet { UserDefaults.standard.set(Double(rightWidth), forKey: "rightWidth") } }
     var summarizing = false
     var summaryOpen = UserDefaults.standard.bool(forKey: "summaryOpen") { didSet { UserDefaults.standard.set(summaryOpen, forKey: "summaryOpen") } }
     var summaryPage = UserDefaults.standard.integer(forKey: "summaryPage") { didSet { UserDefaults.standard.set(summaryPage, forKey: "summaryPage") } }

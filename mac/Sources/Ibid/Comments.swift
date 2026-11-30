@@ -60,6 +60,8 @@ extension AppModel {
 
     /// Whether the conversation needs the margin: a comment on show, or one being written.
     var conversationHasMargin: Bool { commentDraft != nil || !comments.isEmpty }
+    /// Comments beside the conversation (the margin column) or in the sidebar's Commentary tab: the tab, since 0.25.9.
+    var commentsInMargin: Bool { false }
 
     func loadComments() async {
         guard let api, let id = currentID else { comments = []; return }
@@ -71,6 +73,7 @@ extension AppModel {
         commentsShown = true
         focusedComment = nil
         commentDraft = CommentDraft(messageID: messageID, start: range.location, length: range.length, quote: quote)
+        rightOpen = true; rightTab = "commentary"   // comments live in the sidebar's Commentary tab
     }
 
     /// The draft's question: the comment is made, then asked.

@@ -830,7 +830,7 @@ async def make_summary(settings, messages: list[dict]) -> dict | None:
 COMPASS_DIRECTIONS = {
     "abstractly": "toward abstraction: the principle, the general thesis, the wider question behind the edge",
     "specifically": "toward details: the texts, passages, wording, cases, figures",
-    "basically": "toward grounds: assumptions, causes, antecedents, precedents, conditions",
+    "antecedently": "toward grounds: assumptions, causes, antecedents, precedents, conditions",
     "consequently": "toward consequences: implications, effects, follow-ups",
     "analogously": "toward resonance: analogy, correlation, isomorphism, contrast, combination with something else",
     "incidentally": "a random connection: tie the edge to the RANDOM item given, however unexpected",

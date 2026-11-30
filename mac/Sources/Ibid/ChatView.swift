@@ -10,7 +10,7 @@ struct ChatView: View {
     /// The messages. Laid out all at once while comments are on show (each card needs its passage's place, and a
     /// lazy stack only knows the places of what is on screen); lazily otherwise.
     @ViewBuilder private var messages: some View {
-        if model.commentsShown && model.conversationHasMargin {
+        if model.commentsInMargin && model.commentsShown && model.conversationHasMargin {
             VStack(alignment: .leading, spacing: 14) { rows }
         } else {
             LazyVStack(alignment: .leading, spacing: 14) { rows }
@@ -33,7 +33,7 @@ struct ChatView: View {
         // The conversation, and to its right, while there are comments and they're shown, a column of them in the same
         // scroll (as in Google Docs): each comment slides with its passage, in step, and leaves view with it. The
         // question box stays under the conversation: it narrows when the column opens and widens when it closes.
-        let margin = model.commentsShown && model.conversationHasMargin
+        let margin = model.commentsInMargin && model.commentsShown && model.conversationHasMargin
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
