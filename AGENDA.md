@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.4, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.5, 2026-11-30.)
 
 ## To do
 
@@ -113,6 +113,8 @@ What's still open, newest state on top of each section. Updated with every chang
     - Swiping the summary worked once (forward, never back): a gesture's end carries no movement and was skipped by the horizontal test, so the page stayed locked. Start and end are handled first; the coast after a swipe turns no pages.
     - The abstract called the conversation "this study": its instructions now say an abstract of a conversation, never "this study", "this paper" or "the authors".
     - A conversation ("Goffman s sociology") that wouldn't open on a click though its menu worked: cause not found. The app now writes a failed or refused opening to Activity (ui.conversation.open), and the conversation's menu has Open. Waiting on the researcher's next try. (Its missing apostrophe is from an older version's titles; today's keep it.)
+87. All conversations vanished from the sidebar until a summary was opened (0.25.5; at the researcher's request): the log shows the server answering every one of ~490 requests for the list, without an error, so the list was there and the sidebar didn't draw it. Cause, by reading the code: since 0.25.0 a conversation's name wrapped by sizing itself (fixedSize), but macOS's list measures rows ahead and kept stale heights; rows went undrawn until something relaid the window (opening the summary did). The same likely put the two-line row below "Goffman s sociology" over it, so its clicks went to the wrong row. Names now wrap to at most four lines the list can measure. Not seen on a Mac.
+88. Copy under an answer is Claude's desktop app's icon (two rounded squares) (0.25.5). Summaries start at the third turn (a turn: a question and its answer); before that the title has no chevron and none is written.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
