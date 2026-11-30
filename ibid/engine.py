@@ -868,8 +868,8 @@ def _note_in(limits: dict, vault_name: str, path: str) -> bool:
 
 
 def compass_material(library: Library, edge: str, abstract: str, limits: dict) -> dict:
-    """What the Compass may draw on, within the conversation's context only: notes and works close to the edge,
-    and one note or work at random (from the same context)."""
+    """What the Compass may draw on: notes and works close to the edge, within the conversation's context only; and,
+    for Incidentally, one note or work at random from anywhere (it alone goes beyond the context)."""
     import random
     query = (edge + " " + abstract)[:900]
     notes, works = [], []
@@ -885,34 +885,31 @@ def compass_material(library: Library, edge: str, abstract: str, limits: dict) -
         except Exception:
             works = []
     rnd = None
-    if limits["notes"] and library.notes_dir():
-        try:   # a random note (a chunk of the notes index) inside the context's vaults and folders
+    # Incidentally goes beyond the context (the researcher): its random note or work comes from all the vaults and the whole library.
+    if library.notes_dir():
+        try:   # a random note (a chunk of the notes index), from any vault
             library.notes_search("x", 1)          # opens the notes collection
             col = library._notes_col
             n = col.count()
             for _ in range(12 if n else 0):
                 r = col.get(offset=random.randrange(n), limit=1, include=["metadatas", "documents"])
                 m = (r.get("metadatas") or [{}])[0] or {}
-                if _note_in(limits, m.get("vault") or "", m.get("path") or ""):
+                if m.get("path"):
                     rnd = {"kind": "note", "title": m.get("title") or "", "path": m.get("path") or "", "vault": m.get("vault") or "",
                            "text": ((r.get("documents") or [""])[0] or "")[:500]}
                     break
         except Exception:
             rnd = None
-    if rnd is None and limits["library"] and keys != []:
-        try:   # else a random work: one of the context's, or anywhere in the library when it is the whole library
-            if keys:
-                k = random.choice([x for x in keys if x not in limits["exclude"]] or keys)
-                h = {"key": k, **(library.items_meta([k]).get(k) or {})}
-            else:
-                pool = [x for x in library.semantic(random.choice(["history", "body", "language", "power", "time", "technology", "nature"]),
-                                                    30, None, rerank=False) if x["key"] not in limits["exclude"]]
-                h = random.choice(pool) if pool else {}
+    if rnd is None or random.random() < 0.5:   # half the time a work instead of a note, from anywhere in the library
+        try:
+            pool = library.semantic(random.choice(["history", "body", "language", "power", "time", "technology", "nature",
+                                                   "city", "ritual", "machine", "memory", "money", "illness", "image"]), 30, None, rerank=False)
+            h = random.choice(pool) if pool else {}
             if h.get("key"):
                 rnd = {"kind": "work", "key": h["key"], "title": h.get("title") or "", "authors": h.get("authors") or "",
                        "year": h.get("year") or "", "page": h.get("page"), "text": (h.get("text") or "")[:500]}
         except Exception:
-            rnd = None
+            pass   # the note picked above, if any, stays
     return {"notes": [{"kind": "note", "title": h.get("title") or "", "path": h.get("path") or "", "vault": h.get("vault") or "",
                        "text": (h.get("text") or "")[:400]} for h in notes],
             "works": [{"kind": "work", "key": h["key"], "title": h.get("title") or "", "authors": h.get("authors") or "",
@@ -947,7 +944,8 @@ async def make_compass(settings, library: Library, edge: str, abstract: str, lim
         refs[f"W{i}"] = w; lines.append(f"W{i}. {_source_label(w)}, {w['title']}: {w['text'][:300]}")
     if "incidentally" in dirs and mat.get("random"):
         r = mat["random"]; refs["R"] = r
-        lines.append(f"RANDOM (for incidentally; cite it as R): {_source_label(r)}: {r.get('title', '')}: {r.get('text', '')[:300]}")
+        lines.append(f"RANDOM (for incidentally only, and it may lie outside the context; cite it as R): {_source_label(r)}: "
+                     f"{r.get('title', '')}: {r.get('text', '')[:300]}")
     if avoid:
         lines.append("AVOID: " + " | ".join(avoid))
     if "incidentally" in dirs and not mat.get("random"):
