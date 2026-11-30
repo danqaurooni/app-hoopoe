@@ -200,6 +200,20 @@ struct MessageRow: View {
         return "&q=" + (String(q.prefix(600)).addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
     }
 
+    /// The page a citation's link opens: the PDF's page. "(Della Rocca 2008, PDF p. 118, printed p. 103)" opens 118;
+    /// the last number (the printed page) opened PDF page 103, printed 88. Without "PDF", the first page not
+    /// marked "printed" (the index's pages are the PDF's).
+    static func citedPage(_ cite: String, last: Bool = false) -> String {
+        let ns = cite as NSString, all = NSRange(location: 0, length: ns.length)
+        if let rx = try? NSRegularExpression(pattern: #"PDF\s+pp?\.\s*(\d+)"#, options: .caseInsensitive),
+           let m = rx.firstMatch(in: cite, range: all) { return ns.substring(with: m.range(at: 1)) }
+        guard let rx = try? NSRegularExpression(pattern: #"(printed\s+|print\s+)?\bpp?\.\s*(\d+)"#, options: .caseInsensitive) else { return "" }
+        let ms = rx.matches(in: cite, range: all)
+        let pdf = ms.filter { $0.range(at: 1).location == NSNotFound }
+        if let m = last ? pdf.last : pdf.first { return ns.substring(with: m.range(at: 2)) }
+        return ms.last.map { ns.substring(with: $0.range(at: 2)) } ?? ""
+    }
+
     static func render(_ text: String) -> AttributedString {
         var s = text
         if let rx = try? NSRegularExpression(pattern: #"\[\[([^\]|#]+)(?:#[^\]|]+)?\]\]"#) {
@@ -226,7 +240,8 @@ struct MessageRow: View {
                 let keys = ns.substring(with: m.range(at: 2)) as NSString
                 let key = keyRx.firstMatch(in: keys as String, range: NSRange(location: 0, length: keys.length)).map { keys.substring(with: $0.range) } ?? ""
                 let cns = cite as NSString
-                let page = pageRx.matches(in: cite, range: NSRange(location: 0, length: cns.length)).last.map { cns.substring(with: $0.range(at: 1)) } ?? ""
+                _ = (pageRx, cns)
+                let page = citedPage(cite)
                 out += "[(\(cite))](ibid://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns))))"
                 last = m.range.location + m.range.length
             }
@@ -247,7 +262,8 @@ struct MessageRow: View {
                 let from = max(0, m.range.location - 70)
                 let before = ns.substring(with: NSRange(location: from, length: m.range.location - from))
                 let bns = before as NSString
-                let page = pageRx.matches(in: before, range: NSRange(location: 0, length: bns.length)).last.map { bns.substring(with: $0.range(at: 1)) } ?? ""
+                _ = (pageRx, bns)
+                let page = citedPage(before, last: true)   // the words just before the key: the nearest page
                 let link = "ibid://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
                 let sns = seg as NSString
                 let whole = NSRange(location: 0, length: sns.length)
@@ -886,9 +902,10 @@ struct CitePreviewView: View {
                 }
                 ZoteroButton { model.showInZotero(cite.key, page: info?.kind == "pdf" ? currentPDFPage : "\(passagePage)") }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 30)   // clear of the window's top edge, where it is dragged
-            .padding(.bottom, 10)
+            // On the traffic lights' row, to their right: no empty band above the title.
+            .padding(.leading, 78).padding(.trailing, 12)
+            .padding(.top, 5)
+            .padding(.bottom, 8)
             Divider()
             Group {
                 if let info {
