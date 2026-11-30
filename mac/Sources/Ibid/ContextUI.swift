@@ -563,7 +563,7 @@ struct ProjectFolder: View {
             .buttonStyle(.plain).foregroundStyle(.secondary)
             .help(open ? "Hide its conversations" : "Show its conversations")
             Image(systemName: open ? "folder" : "folder.fill").foregroundStyle(.secondary).frame(width: 16)
-            Text(p.name).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            Text(p.name).lineLimit(1...4)
             Spacer(minLength: 4)
         }
         .contentShape(Rectangle())

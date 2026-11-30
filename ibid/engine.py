@@ -781,6 +781,7 @@ async def make_title(settings, messages: list[dict]) -> str:
     return _clean_title(result.result if result is not None and not result.is_error else "")
 
 
+SUMMARY_MIN_TURNS = 3
 SUMMARY_PROMPT = """You summarize a research conversation for the person who had it, so they can see its core at a glance.
 Write about the subject, never about the turns: no "you asked", "the assistant said", "the conversation began".
 Reply with JSON only, in the conversation's language, with these keys:
@@ -793,7 +794,7 @@ Reply with JSON only, in the conversation's language, with these keys:
 async def make_summary(settings, messages: list[dict]) -> dict | None:
     """Abstract and Structure of the whole conversation (re-done after each answer)."""
     answers = sum(1 for m in messages if m["role"] == "assistant")
-    if not answers:
+    if answers < SUMMARY_MIN_TURNS:   # a turn: a question and its answer; too little to summarize before three
         return None
     if _fake():
         first = next((m["content"] for m in messages if m["role"] == "user"), "")

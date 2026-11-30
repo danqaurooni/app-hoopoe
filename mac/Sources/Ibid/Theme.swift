@@ -28,7 +28,25 @@ struct Symbol: View {
     let name: String
     init(_ name: String) { self.name = name }
     var body: some View {
-        if name == "ibid.web" { WebGlyph() } else { Image(systemName: name) }
+        if name == "ibid.web" { WebGlyph() }
+        else if name == "ibid.copy" { CopyGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)).frame(width: 14, height: 14) }
+        else { Image(systemName: name) }
+    }
+}
+
+/// Copy, as in Claude's desktop app: two rounded squares, the front one whole, the back one showing its top-left corner.
+struct CopyGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        let k = min(r.width, r.height) / 24
+        var p = Path()
+        p.addRoundedRect(in: CGRect(x: r.minX + 8 * k, y: r.minY + 8 * k, width: 14 * k, height: 14 * k), cornerSize: CGSize(width: 2 * k, height: 2 * k))
+        p.move(to: CGPoint(x: r.minX + 4 * k, y: r.minY + 16 * k))
+        p.addCurve(to: CGPoint(x: r.minX + 2 * k, y: r.minY + 14 * k), control1: CGPoint(x: r.minX + 2.9 * k, y: r.minY + 16 * k), control2: CGPoint(x: r.minX + 2 * k, y: r.minY + 15.1 * k))
+        p.addLine(to: CGPoint(x: r.minX + 2 * k, y: r.minY + 4 * k))
+        p.addCurve(to: CGPoint(x: r.minX + 4 * k, y: r.minY + 2 * k), control1: CGPoint(x: r.minX + 2 * k, y: r.minY + 2.9 * k), control2: CGPoint(x: r.minX + 2.9 * k, y: r.minY + 2 * k))
+        p.addLine(to: CGPoint(x: r.minX + 14 * k, y: r.minY + 2 * k))
+        p.addCurve(to: CGPoint(x: r.minX + 16 * k, y: r.minY + 4 * k), control1: CGPoint(x: r.minX + 15.1 * k, y: r.minY + 2 * k), control2: CGPoint(x: r.minX + 16 * k, y: r.minY + 2.9 * k))
+        return p
     }
 }
 

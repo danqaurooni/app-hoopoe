@@ -356,8 +356,9 @@ struct ConvRow: View {
     var body: some View {
         HStack(spacing: 6) {
             if showIcon { Image(systemName: KindIcon.conversation).foregroundStyle(.secondary).frame(width: 18) }
-            // A long name wraps onto a second line (then a third, as needed): never cut short with "…".
-            Text(c.title).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            // A long name wraps (up to four lines). Not with fixedSize: the list measures rows ahead, and self-sizing
+            // text left its heights stale, so rows went undrawn (all of Recents, once) and one hid another's clicks.
+            Text(c.title).lineLimit(1...4)
             if let v = c.controls?.voice, !v.isEmpty { Image(systemName: KindIcon.voice).foregroundStyle(.secondary).font(.caption) }
             Spacer(minLength: 0)
             // Right: ⋯ on hover; its ⌘ number over the same spot while ⌘ is held. The ⋯ always keeps its place, so

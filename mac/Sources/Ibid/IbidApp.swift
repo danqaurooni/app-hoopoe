@@ -380,7 +380,8 @@ struct PaneHeader: View {
                         .help("Open the project")
                     Text("/").foregroundStyle(.tertiary)
                 }
-                if model.screen == .chat, model.summary != nil || model.messages.contains(where: { $0.role == "assistant" }) {
+                // A summary from three turns (three questions answered) on: before that there's too little to sum up.
+                if model.screen == .chat, model.messages.filter({ $0.role == "assistant" }).count >= 3 {
                     // The title unfolds the conversation's summary (Abstract, Structure) under the ribbon.
                     Button {
                         withAnimation(.easeOut(duration: 0.2)) { model.summaryOpen.toggle() }

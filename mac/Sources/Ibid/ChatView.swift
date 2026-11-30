@@ -788,7 +788,7 @@ struct AnswerActions: View {
     var body: some View {
         let last = model.messages.last?.id == message.id
         HStack(spacing: 2) {
-            IconButton(copied ? "checkmark" : "doc.on.doc", help: "Copy the answer") {
+            IconButton(copied ? "checkmark" : "ibid.copy", help: "Copy the answer") {
                 copyText(message.content)
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
