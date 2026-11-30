@@ -784,7 +784,7 @@ async def make_title(settings, messages: list[dict]) -> str:
 SUMMARY_PROMPT = """You summarize a research conversation for the person who had it, so they can see its core at a glance.
 Write about the subject, never about the turns: no "you asked", "the assistant said", "the conversation began".
 Reply with JSON only, in the conversation's language, with these keys:
-"abstract": 2-3 sentences, as the abstract of a paper: what is examined, with which sources (authors, short titles, years) and against what; what it finds; what it leaves open.
+"abstract": 2-3 sentences in the manner of an abstract, but of a conversation, not a study or paper: never "this study", "this paper", "the authors"; say "the conversation" at most once, or state the substance directly. Cover what is examined, with which sources (authors, short titles, years) and against what; what it finds; what it leaves open.
 "problem": one sentence, the question the conversation is working on, put as a question.
 "progress": one or two sentences, how far it has got: what holds, what doesn't, and why.
 "edge": one sentence, where it stops: what is unresolved or where the sources run out."""

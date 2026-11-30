@@ -688,7 +688,7 @@ struct SummaryPanel: View {
                 }
                 Text(footer).font(.system(size: 11)).foregroundStyle(.secondary)
             }
-            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)   // the whole width of the pane
             IconButton(model.summarizing ? "hourglass" : "arrow.clockwise", help: "Summarize again") { model.resummarize() }
                 .disabled(model.summarizing)
         }
@@ -698,9 +698,13 @@ struct SummaryPanel: View {
         .onAppear {
             // A two-finger swipe over the panel turns the page: one page per gesture.
             monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
-                guard hovering, abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) else { return e }
-                if e.phase == .began || e.momentumPhase == .began { swipe = 0 }
-                if e.phase == .ended { locked = false }
+                guard hovering else { return e }
+                // A gesture's start and end come first: the end has no movement, and was skipped by the test below,
+                // so the page stayed locked after one swipe (back never worked).
+                if e.phase == .began || e.phase == .mayBegin { swipe = 0; locked = false }
+                if e.phase == .ended || e.phase == .cancelled { swipe = 0; locked = false; return e }
+                if e.momentumPhase != [] { return locked ? nil : e }   // the coast after a swipe turns no more pages
+                guard abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) else { return e }
                 guard !locked else { return nil }
                 swipe += e.scrollingDeltaX
                 if abs(swipe) > 30 {

@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.3, 2026-11-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.4, 2026-11-30.)
 
 ## To do
 
@@ -107,6 +107,12 @@ What's still open, newest state on top of each section. Updated with every chang
 83. Stop the answer (0.25.1; at the researcher's request): ⌃C (Settings → Hotkeys: Stop the Answer), Conversation → Stop the Answer, or the send button, which becomes a stop button while the answer is written. The request is dropped, so the server stops Claude; the question stays. Not tried against a real answer: that the server stops Claude Code when the app drops the request is the web server's behavior, unchecked here.
 84. A conversation that sometimes didn't load on a click (0.25.2; at the researcher's request). Likely causes, not reproduced: two loads of the same conversation racing (the list's selection and the row's click both open it), or a request that failed quietly. Now each opening has its own token, so only the latest fills the transcript; a failed load is tried once more after 0.4 s, then reported; and clicking the conversation on screen while it is empty opens it again.
 85. A conversation's summary under the ribbon (0.25.3; at the researcher's request): the title (with a chevron) unfolds two pages, Abstract (as for a paper: what is examined, with which sources, what it finds, what it leaves open) and Structure (Problem, Progress, Edge on a path down the margin, the edge in the accent). Swiped with two fingers or a drag, or chosen with the dots; the page and open/closed are remembered. Written about the subject, never the turns, by the title model (Haiku) after each answer and kept with the conversation (record conversation.updated "summary"); ↻ rewrites it now; a conversation from before is summarized the first time it is unfolded. Tested here: storing and serving it, the event after an answer, ↻ (with the test engine). Not seen on a Mac; the real summaries' quality untried.
+86. Fixes after the researcher's first look at 0.25.3 (0.25.4):
+    - Settings → Activity was unreadable (every row squeezed into a column of letters): each row's level was a class, and "info" had become the ⓘ button's class too (inline-flex), so rows stopped being grids. Levels are now lv-info, lv-warn, lv-error. Found by rendering the page headlessly and listing the rules that matched a row.
+    - The summary takes the pane's whole width.
+    - Swiping the summary worked once (forward, never back): a gesture's end carries no movement and was skipped by the horizontal test, so the page stayed locked. Start and end are handled first; the coast after a swipe turns no pages.
+    - The abstract called the conversation "this study": its instructions now say an abstract of a conversation, never "this study", "this paper" or "the authors".
+    - A conversation ("Goffman s sociology") that wouldn't open on a click though its menu worked: cause not found. The app now writes a failed or refused opening to Activity (ui.conversation.open), and the conversation's menu has Open. Waiting on the researcher's next try. (Its missing apostrophe is from an older version's titles; today's keep it.)
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

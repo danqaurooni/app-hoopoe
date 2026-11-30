@@ -402,6 +402,8 @@ struct ConvActions: View {
             Button("Move Up (⌥⌘↑)") { model.movePinned(c.id, by: -1) }.disabled(i == 0)
             Button("Move Down (⌥⌘↓)") { model.movePinned(c.id, by: 1) }.disabled(i == model.pinnedItems.count - 1)
         }
+        Button("Open") { model.open(c.id) }
+        Divider()
         Button("Rename…") { model.rename(c.id) }
         Button("Export as Markdown…") { model.exportMarkdown(c.id) }
         Menu("Move to Project") {

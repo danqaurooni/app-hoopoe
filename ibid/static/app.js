@@ -1739,7 +1739,7 @@ $("actTech").addEventListener("change", () => loadActivity());
 async function loadActivity() {
   try {
     const d = await api(`/api/activity?limit=500&technical=${$("actTech").checked}`);
-    $("actlist").innerHTML = d.events.map(e => `<div class="act ${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
+    $("actlist").innerHTML = d.events.map(e => `<div class="act lv-${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
       <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "ibid")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
   } catch (e) { $("actlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }

@@ -598,7 +598,9 @@ final class AppModel {
 
     func open(_ id: String, record: Bool = true) {
         if id.hasPrefix("project:") { go(.project(String(id.dropFirst(8)))); return }
-        guard let c = conversations.first(where: { $0.id == id }) else { return }
+        guard let c = conversations.first(where: { $0.id == id }) else {
+            activity("conversation.open", "Couldn't open a conversation: it isn't in the list (\(id.prefix(8)))", level: "warn"); return
+        }
         if record { remember(.conversation(id)) }
         SelectionMenu.shared.close()   // the pop-up over a selection belongs to the conversation being left
         currentID = id
@@ -621,7 +623,10 @@ final class AppModel {
             for attempt in 0..<2 {   // once more after a short pause: a first request can fail while the server is busy
                 do { msgs = try await api.get("/api/conversations/\(id)/messages", as: [ChatMessage].self); break }
                 catch {
-                    if attempt == 1 { fail(error) }
+                    if attempt == 1 {
+                        fail(error)
+                        activity("conversation.open", "Couldn't open “\(c.title)”: \(error)", level: "warn")
+                    }
                     else { try? await Task.sleep(for: .milliseconds(400)) }
                 }
                 if openToken != token { return }
@@ -942,6 +947,11 @@ final class AppModel {
     }
 
     // MARK: - asking
+
+    /// A line in Settings → Activity, from the app (what the server doesn't see: a click that opened nothing).
+    func activity(_ kind: String, _ text: String, level: String = "info") {
+        Task { _ = try? await api?.call("/api/activity", body: ["kind": kind, "text": text, "level": level]) }
+    }
 
     /// Stops the answer being written: the request is dropped, so the server stops Claude; the question stays.
     func stopAnswer() {
