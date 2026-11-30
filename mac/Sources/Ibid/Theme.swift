@@ -450,7 +450,7 @@ struct TabPills: View {
 /// Under the pointer, anything clickable gets a light grey tile; pressed, a darker one (as in Claude's desktop app).
 struct HoverStyle: ButtonStyle {
     var width: CGFloat? = nil      // nil: as wide as the label, with a little room
-    var height: CGFloat = 28
+    var height: CGFloat? = 28      // nil: as tall as the label (several lines of text), with a little room
     var radius: CGFloat = 6
     func makeBody(configuration: Configuration) -> some View {
         HoverBody(label: configuration.label, pressed: configuration.isPressed, width: width, height: height, radius: radius)
@@ -461,13 +461,14 @@ struct HoverStyle: ButtonStyle {
         let label: L
         let pressed: Bool
         let width: CGFloat?
-        let height: CGFloat
+        let height: CGFloat?
         let radius: CGFloat
         var body: some View {
             label
                 .padding(.horizontal, width == nil ? 7 : 0)
+                .padding(.vertical, height == nil ? 4 : 0)
                 .frame(width: width, height: height)
-                .frame(minWidth: height)
+                .frame(minWidth: height ?? 0)
                 .background(RoundedRectangle(cornerRadius: radius)
                     .fill(Color.primary.opacity(!enabled ? 0 : pressed ? 0.12 : hover ? 0.065 : 0)))
                 .opacity(enabled ? 1 : 0.35)

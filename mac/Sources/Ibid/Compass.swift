@@ -180,7 +180,7 @@ private struct CompassTab: View {
                         Text(v.q).font(.system(size: 13)).lineSpacing(2).multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading).opacity(busy ? 0.4 : 1)
                     }
-                    .buttonStyle(HoverStyle(height: 0, radius: 6)).padding(.horizontal, -7)
+                    .buttonStyle(HoverStyle(height: nil, radius: 6)).padding(.horizontal, -7)
                     .help("Put it in the question box")
                     if let src = v.sources, !src.isEmpty {
                         HStack(spacing: 8) {
