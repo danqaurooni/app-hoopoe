@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.8, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.9, 2026-11-30.)
 
 ## To do
 
@@ -124,6 +124,13 @@ What's still open, newest state on top of each section. Updated with every chang
 90. The sidebar's tabs start at the top (0.25.7; at the researcher's request): the tab's parts were in a Group, which gave each the whole height. And the abstract still opened "This study examines…": it is told to begin with the subject itself, and "this study/paper/article…" is replaced by "the conversation" when it slips through, in the edge too. An abstract already written keeps its wording until ↻ or the next answer.
 91. Citations opened the wrong page (0.25.8; at the researcher's request). The link took the last page number in the citation, the printed one, and opened that as the PDF's page (PDF 103 = printed 88). Now a citation's link takes the number after "PDF p." when there is one, otherwise the first page not marked "printed" (the nearest one, for a key cited after a name). Checked against the citation the researcher saw and a few others; not seen on a Mac.
 92. The citation preview's title sits on the traffic lights' row, to their right, without the empty band above it (0.25.8; at the researcher's request).
+93. The sidebar, second round (0.25.9; at the researcher's request):
+    - Resizable: drag the line between it and the conversation (260–560 pt, remembered).
+    - Tabs as icons, the name under them and on hover: Abstract (lines of text), Compass (four ways: arrows out in four directions, not Safari's needle), Commentary (a speech bubble with the open count), Attachments (paperclip).
+    - Commentary moved from the margin beside the conversation into its own tab: the same cards in the passages' order; a click on a card brings its passage into view; starting a comment opens the tab. View → Show/Hide Comments (⌥⌘I) opens or closes the tab; the header's bubble is gone.
+    - Basically is now Antecedently (a stored Compass with "basically" is read as Antecedently).
+    - A question's sources are icons (page: note; book: work; globe: web). Hover: only the note's name, the work with its page, or the address, clickable; a click on the icon opens it too (a note in Obsidian, a work in the citation preview at that page).
+    - Not seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
