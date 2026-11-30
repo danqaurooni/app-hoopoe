@@ -74,7 +74,6 @@ struct RightSidebar: View {
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
             .padding(.horizontal, 12).padding(.top, 10)
-            Text(Self.tabs.first { $0.id == model.rightTab }?.name ?? "").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 4)
             // One stack, from the top: a Group would give each of a tab's parts the whole height, centering them
             // (the abstract sat halfway down).
             VStack(spacing: 0) {
@@ -92,21 +91,23 @@ struct RightSidebar: View {
     }
 }
 
-/// The line under the tabs, centered: how many turns ago it was written.
+/// The one line under the tabs, centered: the tab's name, then (after a bar) how it stands, e.g. "Compass | Up to date".
 private struct UpdatedLine: View {
-    let text: String
+    @Environment(AppModel.self) private var model
+    var text: String = ""
     var refresh: (() -> Void)? = nil
     var busy = false
     var body: some View {
         HStack(spacing: 4) {
-            Text(text)
+            Text(RightSidebar.tabs.first { $0.id == model.rightTab }?.name ?? "")
+            if !text.isEmpty { Text("|").foregroundStyle(.tertiary); Text(text) }
             if let refresh {
                 Button(action: refresh) { Image(systemName: busy ? "hourglass" : "arrow.clockwise").font(.system(size: 10, weight: .semibold)) }
                     .buttonStyle(HoverStyle(width: 20, height: 20, radius: 5)).disabled(busy).help("Write it again now")
             }
         }
         .font(.system(size: 11)).foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity).padding(.top, 6).padding(.bottom, 4)
+        .frame(maxWidth: .infinity).padding(.top, 7).padding(.bottom, 5)
     }
 }
 
@@ -130,6 +131,7 @@ private struct AbstractTab: View {
         } else if model.answersSoFar >= 3 {
             UpdatedLine(text: model.summarizing ? "Writing the abstract…" : "No abstract yet", refresh: { model.resummarize() }, busy: model.summarizing)
         } else {
+            UpdatedLine()
             NotYet(text: "The abstract comes after three turns: three questions and their answers.")
         }
     }
@@ -168,6 +170,7 @@ private struct CompassTab: View {
             UpdatedLine(text: model.compassBusy.contains("all") ? "Setting the Compass…" : "No Compass yet")
             Button("Set the Compass") { model.compassAgain() }.disabled(model.compassBusy.contains("all")).frame(maxWidth: .infinity)
         } else {
+            UpdatedLine()
             NotYet(text: "The Compass comes after three turns: three questions and their answers.")
         }
     }
@@ -227,6 +230,7 @@ private struct AttachmentsList: View {
     var body: some View {
         let files = model.env.filter { $0.type == "file" || $0.type == "note" }
         if files.isEmpty {
+            UpdatedLine()
             NotYet(text: "No files or notes yet. Drop a file on the conversation, or use + by the question box.")
         } else {
             UpdatedLine(text: "\(files.count) attached")
@@ -330,6 +334,7 @@ private struct CommentaryTab: View {
         let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
         let shown = model.comments.sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
         if shown.isEmpty && model.commentDraft == nil {
+            UpdatedLine()
             NotYet(text: "No comments yet. Select words in an answer and choose Comment to ask about them.")
         } else {
             UpdatedLine(text: model.openCommentCount == 0 ? "All resolved" : "\(model.openCommentCount) open")

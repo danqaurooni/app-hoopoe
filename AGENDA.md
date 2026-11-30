@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.26.3, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.26.4, 2026-11-30.)
 
 ## To do
 
@@ -135,6 +135,7 @@ What's still open, newest state on top of each section. Updated with every chang
 95. The Compass stays inside the conversation's context (0.26.1; at the researcher's request). It searched the whole library and every vault; now it gets the same limits as an answer (build_context, as run_turn reads them): the context's works (the whole library only when the context includes it), without its excluded items; notes only when a vault is included, and only in the vaults and folders the context allows; the web only when the context includes it (otherwise Haiku is told never to use it). Incidentally picks its random note or work from inside the context too, and is left out when the context has nothing to pick from. Tested with a stand-in library (a context of works and one vault folder, notes alone, the library with the web) and end to end with the test engine.
 96. Incidentally goes beyond the context (0.26.2; at the researcher's request): its random note or work comes from all the vaults and the whole library (a note or a work, about half and half); the other five directions stay inside the context. Tested with a stand-in library: the in-context material kept to the context, the random pick from anywhere.
 97. No blue focus ring around the link in a source's hover card (0.26.3; at the researcher's request): the card's only control took keyboard focus as it opened. Not seen on a Mac.
+98. One line under the sidebar's tabs, centered: the tab's name, a bar, then how it stands ("Compass | Up to date", "Commentary | 2 open", "Attachments | 3 attached"); the name alone where there is nothing to say yet (0.26.4; at the researcher's request). Not seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
