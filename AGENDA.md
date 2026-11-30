@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.7, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.8, 2026-11-30.)
 
 ## To do
 
@@ -122,6 +122,8 @@ What's still open, newest state on top of each section. Updated with every chang
     - Attachments: the conversation's files and notes.
     - Tested here: the server end with the test engine (Compass after the third turn, a direction's ↻, a written edge). Not seen on a Mac; the real questions untried.
 90. The sidebar's tabs start at the top (0.25.7; at the researcher's request): the tab's parts were in a Group, which gave each the whole height. And the abstract still opened "This study examines…": it is told to begin with the subject itself, and "this study/paper/article…" is replaced by "the conversation" when it slips through, in the edge too. An abstract already written keeps its wording until ↻ or the next answer.
+91. Citations opened the wrong page (0.25.8; at the researcher's request). The link took the last page number in the citation, the printed one, and opened that as the PDF's page (PDF 103 = printed 88). Now a citation's link takes the number after "PDF p." when there is one, otherwise the first page not marked "printed" (the nearest one, for a key cited after a name). Checked against the citation the researcher saw and a few others; not seen on a Mac.
+92. The citation preview's title sits on the traffic lights' row, to their right, without the empty band above it (0.25.8; at the researcher's request).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
