@@ -819,6 +819,8 @@ async def make_summary(settings, messages: list[dict]) -> dict | None:
         return None
     out = {k: str(d.get(k) or "").strip() for k in ("abstract", "problem", "progress", "edge")}
     # Haiku still opens with "This study…" now and then: a conversation is not a study.
+    for k in out:   # plain text: the edge is edited in a plain field (it showed "*A Thousand Plateaus*")
+        out[k] = re.sub(r"(\*\*|\*)(?=\S)(.+?)(?<=\S)\1", r"\2", out[k])
     for k in out:   # the edge (the Compass's starting point) too
         out[k] = re.sub(r"\b[Tt]his (study|paper|article|essay|analysis|research)\b",
                         lambda m: "The conversation" if m.group(0)[0] == "T" else "the conversation", out[k])

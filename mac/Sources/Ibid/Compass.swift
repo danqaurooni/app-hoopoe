@@ -248,7 +248,7 @@ struct SourceIcon: View {
     @Local private var overCard = false
     @Local private var shown = false
 
-    private var symbol: String { source.kind == "note" ? "note.text" : source.kind == "work" ? "book.closed" : "globe" }
+    private var symbol: String { source.kind == "work" ? "building.columns" : "globe" }
     private var tint: Color { source.kind == "note" ? .purple : source.kind == "work" ? .brown : .blue }
     private var name: String {
         if source.kind == "work", let p = source.page, !source.label.contains("p. ") { return source.label + ", p. \(p)" }
@@ -258,7 +258,12 @@ struct SourceIcon: View {
 
     var body: some View {
         Button { open() } label: {
-            Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(tint).frame(width: 24, height: 22).contentShape(Rectangle())
+            // The app's own icons: Obsidian's for a note, the library's columns for a work.
+            Group {
+                if source.kind == "note" { ObsidianShape().frame(width: 11, height: 11) }
+                else { Image(systemName: symbol).font(.system(size: 11)) }
+            }
+            .foregroundStyle(tint).frame(width: 24, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(HoverStyle(width: 24, height: 22, radius: 5))
         .onHover { overIcon = $0; update() }
@@ -285,7 +290,10 @@ struct SourceIcon: View {
     private func open() {
         shown = false
         switch source.kind {
-        case "note": model.openNote(source.label)
+        // By its path in its vault: the Compass's notes come from the whole vault, not only those the conversation used
+        // (opening by name looked only among those, and refused: "isn't among the notes this conversation used").
+        case "note":
+            if let p = source.path, !p.isEmpty { model.openNotePath(p, vault: source.vault) } else { model.openNote(source.label) }
         case "work": if let key = source.key { model.citePreview = CitePreview(key: key, page: source.page.map(String.init) ?? "1", quote: "") }
         default: if let p = source.path, let u = URL(string: p), p.hasPrefix("http") { NSWorkspace.shared.open(u) }
         }

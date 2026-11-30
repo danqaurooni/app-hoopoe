@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.9, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.26.0, 2026-11-30.)
 
 ## To do
 
@@ -131,6 +131,7 @@ What's still open, newest state on top of each section. Updated with every chang
     - Basically is now Antecedently (a stored Compass with "basically" is read as Antecedently).
     - A question's sources are icons (page: note; book: work; globe: web). Hover: only the note's name, the work with its page, or the address, clickable; a click on the icon opens it too (a note in Obsidian, a work in the citation preview at that page).
     - Not seen on a Mac.
+94. A Compass note wouldn't open (0.26.0; at the researcher's request): its icon looked the note up by name among the notes the conversation itself had used; the Compass's notes come from the whole vault, so it refused. It now opens the note by its path in its vault. The sources' icons are the app's own: Obsidian's for a note, the library's columns for a work. The edge was showing Markdown's asterisks ("*A Thousand Plateaus*"): the summary's fields are kept plain (an edge already written keeps them until the next answer or ↻). Not seen on a Mac.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

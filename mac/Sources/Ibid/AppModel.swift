@@ -1389,9 +1389,9 @@ final class AppModel {
         }
     }
     /// Opens a note in Obsidian, by its path in the vault.
-    func openNotePath(_ path: String) {
+    func openNotePath(_ path: String, vault: String? = nil) {
         var c = URLComponents(string: "obsidian://open")!
-        c.queryItems = [URLQueryItem(name: "vault", value: vaultName),
+        c.queryItems = [URLQueryItem(name: "vault", value: (vault?.isEmpty == false ? vault : nil) ?? vaultName),
                         URLQueryItem(name: "file", value: path.replacingOccurrences(of: #"\.md$"#, with: "", options: .regularExpression))]
         if let url = c.url { NSWorkspace.shared.open(url) }
     }
