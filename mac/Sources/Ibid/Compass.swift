@@ -52,12 +52,15 @@ struct RightSidebar: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             .padding(.horizontal, 14).padding(.top, 12)
-            Group {
+            // One stack, from the top: a Group would give each of a tab's parts the whole height, centering them
+            // (the abstract sat halfway down).
+            VStack(spacing: 0) {
                 switch model.rightTab {
                 case "compass": CompassTab()
                 case "attachments": AttachmentsList()
                 default: AbstractTab()
                 }
+                Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }

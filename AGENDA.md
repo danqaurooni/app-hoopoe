@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.6, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.7, 2026-11-30.)
 
 ## To do
 
@@ -121,6 +121,7 @@ What's still open, newest state on top of each section. Updated with every chang
     - Compass: the edge (where the conversation stops, from the summary), editable: change it and Regenerate the Compass, or Undo. Below it, one question in each of six directions: Abstractly (↑ abstraction), Specifically (↓ details), Basically (← assumptions, causes, antecedents, precedents, conditions), Consequently (→ consequences, implications, effects, follow-ups), Analogously (resonance, correlation, analogy, isomorphism, contrast, combination), Incidentally (a random connection: a note, or else a work, picked at random). Each with its ↻ for another (not repeating the last few). Click a question to put it in the question box. Each names what it draws on: notes first (purple), then works in the library (brown), the web only if neither fits. Written by the title model (Haiku) from notes and works close to the edge (the notes index and the library's search, before Claude), after each answer and on demand. Stored with the conversation (record conversation.updated "compass").
     - Attachments: the conversation's files and notes.
     - Tested here: the server end with the test engine (Compass after the third turn, a direction's ↻, a written edge). Not seen on a Mac; the real questions untried.
+90. The sidebar's tabs start at the top (0.25.7; at the researcher's request): the tab's parts were in a Group, which gave each the whole height. And the abstract still opened "This study examines…": it is told to begin with the subject itself, and "this study/paper/article…" is replaced by "the conversation" when it slips through. An abstract already written keeps its wording until ↻ or the next answer.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
