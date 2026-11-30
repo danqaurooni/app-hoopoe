@@ -276,6 +276,7 @@ struct SourceIcon: View {
                 .font(.system(size: 12)).foregroundStyle(openable ? model.accent : .primary)
             }
             .buttonStyle(.plain).disabled(!openable)
+            .focusEffectDisabled()   // the card's link takes focus as it opens: no blue ring around it
             .padding(.horizontal, 10).padding(.vertical, 7).frame(maxWidth: 280)
             .onHover { overCard = $0; update() }
         }
