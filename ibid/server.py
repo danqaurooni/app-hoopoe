@@ -27,7 +27,7 @@ from pydantic import BaseModel
 from . import __version__, claude_auth, folder_source
 from .config import Settings
 from .engine import (COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
-                     fallback_title, make_compass, make_summary, make_title, run_turn)
+                     compass_limits, fallback_title, make_compass, make_summary, make_title, run_turn)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
@@ -1387,10 +1387,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     compass_material: dict[str, dict] = {}   # per conversation, what its Compass drew on (kept for each direction's ↻)
 
+    async def limits_for(cid: str, edge: str) -> dict:
+        """The Compass searches only what the conversation's context includes, as its answers do."""
+        c = store.conversation(cid) or {}
+        bc = await asyncio.to_thread(build_context, c.get("context") or [], cid, edge)
+        return compass_limits(bc)
+
     async def compass_for(cid: str, edge: str, abstract: str, custom: bool) -> dict | None:
         if not edge.strip():
             return None
-        r = await make_compass(settings, library, edge, abstract)
+        r = await make_compass(settings, library, edge, abstract, await limits_for(cid, edge))
         if not r:
             return None
         compass_material[cid] = r["material"]
@@ -1422,7 +1428,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 comp = {**comp, "directions": dirs}
             old = dirs.get(body.direction) or {}
             mat = None if body.direction == "incidentally" else compass_material.get(cid)   # a new random item each time
-            r = await make_compass(settings, library, comp["edge"], summ.get("abstract") or "", only=body.direction,
+            r = await make_compass(settings, library, comp["edge"], summ.get("abstract") or "", await limits_for(cid, comp["edge"]),
+                                   only=body.direction,
                                    avoid=[old.get("q", "")] + [x for x in (old.get("before") or [])][-4:], material=mat)
             if not r or body.direction not in r["directions"]:
                 raise HTTPException(502, "No new question came back; try again")

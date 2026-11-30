@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.26.0, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.26.1, 2026-11-30.)
 
 ## To do
 
@@ -132,6 +132,7 @@ What's still open, newest state on top of each section. Updated with every chang
     - A question's sources are icons (page: note; book: work; globe: web). Hover: only the note's name, the work with its page, or the address, clickable; a click on the icon opens it too (a note in Obsidian, a work in the citation preview at that page).
     - Not seen on a Mac.
 94. A Compass note wouldn't open (0.26.0; at the researcher's request): its icon looked the note up by name among the notes the conversation itself had used; the Compass's notes come from the whole vault, so it refused. It now opens the note by its path in its vault. The sources' icons are the app's own: Obsidian's for a note, the library's columns for a work. The edge was showing Markdown's asterisks ("*A Thousand Plateaus*"): the summary's fields are kept plain (an edge already written keeps them until the next answer or ↻). Not seen on a Mac.
+95. The Compass stays inside the conversation's context (0.26.1; at the researcher's request). It searched the whole library and every vault; now it gets the same limits as an answer (build_context, as run_turn reads them): the context's works (the whole library only when the context includes it), without its excluded items; notes only when a vault is included, and only in the vaults and folders the context allows; the web only when the context includes it (otherwise Haiku is told never to use it). Incidentally picks its random note or work from inside the context too, and is left out when the context has nothing to pick from. Tested with a stand-in library (a context of works and one vault folder, notes alone, the library with the web) and end to end with the test engine.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

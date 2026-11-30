@@ -841,43 +841,74 @@ COMPASS_PROMPT = """You suggest where a research conversation could go next, fro
 For each direction asked, write ONE question the researcher could ask next: short (at most 30 words), concrete,
 in the conversation's language, phrased as the researcher would ask it. Directions:
 {dirs}
-Draw on the researcher's own material first: their Obsidian notes (N1, N2…) above all, then works in their library
-(W1, W2…). Name what each question draws on in "uses" (e.g. ["N2", "W1"]); use ["web"] only when nothing given
-fits. Don't repeat any question listed under AVOID. Reply with JSON only:
+Draw only on the material given (the conversation's context): the researcher's Obsidian notes (N1, N2…) above all,
+then works in their library (W1, W2…). Name what each question draws on in "uses" (e.g. ["N2", "W1"]).{web}
+Don't repeat any question listed under AVOID. Reply with JSON only:
 {{"<direction>": {{"q": "...", "uses": ["N1", "W3"]}}, ...}}"""
 
 
-def compass_material(library: Library, edge: str, abstract: str) -> dict:
-    """What the Compass may draw on: notes and works close to the edge, and one note or work at random."""
+def compass_limits(bc: dict) -> dict:
+    """What a conversation's context lets the Compass draw on: the same as an answer (see run_turn)."""
+    ws = bc["ws"]
+    items = ws["manifest"].get("items", {})
+    library_on = not bc["no_library"] and not bc["notes_only"]
+    return {"library": library_on,
+            "keys": (list(items.keys()) if bc["scope"] == "workspace" else None) if library_on else [],
+            "exclude": set(ws.get("exclude") or []),
+            "notes": bool(bc["notes"]), "vault_in": list(ws.get("vault_in") or []), "vault_out": list(ws.get("vault_out") or []),
+            "web": bc["scope"] == "web"}
+
+
+def _note_in(limits: dict, vault_name: str, path: str) -> bool:
+    full = f"{vault_name}/{path.lstrip('/')}" if vault_name else path
+    under = lambda p: full == p or full.startswith(p.rstrip("/") + "/")   # noqa: E731
+    if limits["vault_in"] and not any(under(p) for p in limits["vault_in"]):
+        return False
+    return not any(under(p) for p in limits["vault_out"])
+
+
+def compass_material(library: Library, edge: str, abstract: str, limits: dict) -> dict:
+    """What the Compass may draw on, within the conversation's context only: notes and works close to the edge,
+    and one note or work at random (from the same context)."""
     import random
     query = (edge + " " + abstract)[:900]
     notes, works = [], []
-    try:
-        notes = library.notes_search(query, 8) if library.notes_dir() else []
-    except Exception:
-        notes = []
-    try:
-        works = library.semantic(query, 8, None)
-    except Exception:
-        works = []
+    if limits["notes"] and library.notes_dir():
+        try:
+            notes = [h for h in library.notes_search(query, 16) if _note_in(limits, h.get("vault") or "", h.get("path") or "")][:8]
+        except Exception:
+            notes = []
+    keys = limits["keys"]
+    if limits["library"] and keys != []:
+        try:
+            works = [h for h in library.semantic(query, 16, keys) if h["key"] not in limits["exclude"]][:8]
+        except Exception:
+            works = []
     rnd = None
-    try:   # a random note (a chunk of the notes index), else a random work
-        if library.notes_dir():
+    if limits["notes"] and library.notes_dir():
+        try:   # a random note (a chunk of the notes index) inside the context's vaults and folders
             library.notes_search("x", 1)          # opens the notes collection
             col = library._notes_col
             n = col.count()
-            if n:
+            for _ in range(12 if n else 0):
                 r = col.get(offset=random.randrange(n), limit=1, include=["metadatas", "documents"])
                 m = (r.get("metadatas") or [{}])[0] or {}
-                rnd = {"kind": "note", "title": m.get("title") or "", "path": m.get("path") or "", "vault": m.get("vault") or "",
-                       "text": ((r.get("documents") or [""])[0] or "")[:500]}
-    except Exception:
-        rnd = None
-    if rnd is None:
-        try:
-            pool = library.semantic(random.choice(["history", "body", "language", "power", "time", "technology", "nature"]), 30, None, rerank=False)
-            if pool:
-                h = random.choice(pool)
+                if _note_in(limits, m.get("vault") or "", m.get("path") or ""):
+                    rnd = {"kind": "note", "title": m.get("title") or "", "path": m.get("path") or "", "vault": m.get("vault") or "",
+                           "text": ((r.get("documents") or [""])[0] or "")[:500]}
+                    break
+        except Exception:
+            rnd = None
+    if rnd is None and limits["library"] and keys != []:
+        try:   # else a random work: one of the context's, or anywhere in the library when it is the whole library
+            if keys:
+                k = random.choice([x for x in keys if x not in limits["exclude"]] or keys)
+                h = {"key": k, **(library.items_meta([k]).get(k) or {})}
+            else:
+                pool = [x for x in library.semantic(random.choice(["history", "body", "language", "power", "time", "technology", "nature"]),
+                                                    30, None, rerank=False) if x["key"] not in limits["exclude"]]
+                h = random.choice(pool) if pool else {}
+            if h.get("key"):
                 rnd = {"kind": "work", "key": h["key"], "title": h.get("title") or "", "authors": h.get("authors") or "",
                        "year": h.get("year") or "", "page": h.get("page"), "text": (h.get("text") or "")[:500]}
         except Exception:
@@ -887,7 +918,7 @@ def compass_material(library: Library, edge: str, abstract: str) -> dict:
             "works": [{"kind": "work", "key": h["key"], "title": h.get("title") or "", "authors": h.get("authors") or "",
                        "year": h.get("year") or "", "page": h.get("page"), "text": (h.get("text") or h.get("snippet") or "")[:400]}
                       for h in works],
-            "random": rnd}
+            "random": rnd, "web": limits["web"]}
 
 
 def _source_label(s: dict) -> str:
@@ -897,11 +928,11 @@ def _source_label(s: dict) -> str:
     return (who or s.get("title") or "a work") + (f", p. {s['page']}" if s.get("page") else "")
 
 
-async def make_compass(settings, library: Library, edge: str, abstract: str, only: str | None = None,
+async def make_compass(settings, library: Library, edge: str, abstract: str, limits: dict, only: str | None = None,
                        avoid: list[str] | None = None, material: dict | None = None) -> dict | None:
     """Questions toward each direction from the edge (or one direction, for its ↻)."""
     dirs = [only] if only else list(COMPASS_DIRECTIONS)
-    mat = material or await asyncio.to_thread(compass_material, library, edge, abstract)
+    mat = material or await asyncio.to_thread(compass_material, library, edge, abstract, limits)
     if _fake():
         out = {d: {"q": f"(Test engine) {d.capitalize()}: what about {edge[:40]}?",
                    "sources": ([{**mat["notes"][0], "label": _source_label(mat["notes"][0])}] if mat["notes"] else [])} for d in dirs}
@@ -919,7 +950,13 @@ async def make_compass(settings, library: Library, edge: str, abstract: str, onl
         lines.append(f"RANDOM (for incidentally; cite it as R): {_source_label(r)}: {r.get('title', '')}: {r.get('text', '')[:300]}")
     if avoid:
         lines.append("AVOID: " + " | ".join(avoid))
-    system = COMPASS_PROMPT.format(dirs="\n".join(f"- {d}: {COMPASS_DIRECTIONS[d]}" for d in dirs))
+    if "incidentally" in dirs and not mat.get("random"):
+        dirs = [d for d in dirs if d != "incidentally"]   # nothing in the context to pick at random
+        if not dirs:
+            return None
+    web = (' Use ["web"] only when nothing given fits.' if mat.get("web")
+           else " The web is not part of this context: never use it, and ask nothing that only the web could answer.")
+    system = COMPASS_PROMPT.format(dirs="\n".join(f"- {d}: {COMPASS_DIRECTIONS[d]}" for d in dirs), web=web)
     options = ClaudeAgentOptions(env=claude_auth.env(), system_prompt=system, tools=[], setting_sources=[], max_turns=1,
                                  model=settings["title_model"] or None, cli_path=settings.claude_cli,
                                  cwd=str(Path(settings["data_dir"]) / "engine"))
@@ -946,7 +983,7 @@ async def make_compass(settings, library: Library, edge: str, abstract: str, onl
             u = str(u).strip()
             if u in refs:
                 src.append({**refs[u], "label": _source_label(refs[u]), "text": None})
-            elif u.lower() == "web":
+            elif u.lower() == "web" and mat.get("web"):
                 src.append({"kind": "web", "label": "the web"})
         out[k] = {"q": q, "sources": src}
     return {"directions": out, "material": mat} if out else None
