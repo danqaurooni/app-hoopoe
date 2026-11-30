@@ -1,6 +1,6 @@
 # Ibid. — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.5, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.25.6, 2026-11-30.)
 
 ## To do
 
@@ -115,6 +115,12 @@ What's still open, newest state on top of each section. Updated with every chang
     - A conversation ("Goffman s sociology") that wouldn't open on a click though its menu worked: cause not found. The app now writes a failed or refused opening to Activity (ui.conversation.open), and the conversation's menu has Open. Waiting on the researcher's next try. (Its missing apostrophe is from an older version's titles; today's keep it.)
 87. All conversations vanished from the sidebar until a summary was opened (0.25.5; at the researcher's request): the log shows the server answering every one of ~490 requests for the list, without an error, so the list was there and the sidebar didn't draw it. Cause, by reading the code: since 0.25.0 a conversation's name wrapped by sizing itself (fixedSize), but macOS's list measures rows ahead and kept stale heights; rows went undrawn until something relaid the window (opening the summary did). The same likely put the two-line row below "Goffman s sociology" over it, so its clicks went to the wrong row. Names now wrap to at most four lines the list can measure. Not seen on a Mac.
 88. Copy under an answer is Claude's desktop app's icon (two rounded squares) (0.25.5). Summaries start at the third turn (a turn: a question and its answer); before that the title has no chevron and none is written.
+89. The conversation's sidebar: Abstract, Compass, Attachments (0.25.6; at the researcher's request). It replaces the pull-down summary (which cramped the conversation) and the paperclip tab. A button at the ribbon's right shows or hides it; the tab and open/closed are remembered; it has the ribbon's color.
+    - Under the tabs, centered: "Updated N turns ago" (a turn: a question and its answer), or "Up to date". Both the abstract and the Compass start at the third turn.
+    - Abstract: as before (never "this study"); ↻ writes it again.
+    - Compass: the edge (where the conversation stops, from the summary), editable: change it and Regenerate the Compass, or Undo. Below it, one question in each of six directions: Abstractly (↑ abstraction), Specifically (↓ details), Basically (← assumptions, causes, antecedents, precedents, conditions), Consequently (→ consequences, implications, effects, follow-ups), Analogously (resonance, correlation, analogy, isomorphism, contrast, combination), Incidentally (a random connection: a note, or else a work, picked at random). Each with its ↻ for another (not repeating the last few). Click a question to put it in the question box. Each names what it draws on: notes first (purple), then works in the library (brown), the web only if neither fits. Written by the title model (Haiku) from notes and works close to the edge (the notes index and the library's search, before Claude), after each answer and on demand. Stored with the conversation (record conversation.updated "compass").
+    - Attachments: the conversation's files and notes.
+    - Tested here: the server end with the test engine (Compass after the third turn, a direction's ↻, a written edge). Not seen on a Mac; the real questions untried.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
