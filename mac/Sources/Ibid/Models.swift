@@ -39,6 +39,27 @@ struct ConvSummary: Decodable, Equatable {
     var at: Double?
 }
 
+/// The Compass: from the conversation's edge, one question in each direction, with what it draws on.
+struct ConvCompass: Decodable, Equatable {
+    struct Source: Decodable, Equatable, Hashable {
+        var kind: String          // note, work, web
+        var label: String
+        var path: String?
+        var vault: String?
+        var key: String?
+        var page: Int?
+    }
+    struct Direction: Decodable, Equatable {
+        var q: String
+        var sources: [Source]?
+    }
+    var edge: String
+    var custom: Bool?
+    var directions: [String: Direction]
+    var answers: Int?
+    var at: Double?
+}
+
 struct Project: Decodable, Identifiable, Hashable {
     struct File: Decodable, Hashable { var id: String; var name: String? }
     let id: String

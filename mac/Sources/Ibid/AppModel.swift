@@ -210,7 +210,11 @@ final class AppModel {
     }
     var newConversationProject: String? = nil
     var newProjectSheet = false
-    var summary: ConvSummary? = nil          // the conversation on screen's Abstract and Structure
+    var summary: ConvSummary? = nil          // the conversation on screen's Abstract
+    var compass: ConvCompass? = nil          // …and its Compass
+    var compassBusy: Set<String> = []        // directions being asked again ("all": the whole Compass)
+    var rightOpen = UserDefaults.standard.object(forKey: "rightOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(rightOpen, forKey: "rightOpen") } }
+    var rightTab = UserDefaults.standard.string(forKey: "rightTab") ?? "abstract" { didSet { UserDefaults.standard.set(rightTab, forKey: "rightTab") } }
     var summarizing = false
     var summaryOpen = UserDefaults.standard.bool(forKey: "summaryOpen") { didSet { UserDefaults.standard.set(summaryOpen, forKey: "summaryOpen") } }
     var summaryPage = UserDefaults.standard.integer(forKey: "summaryPage") { didSet { UserDefaults.standard.set(summaryPage, forKey: "summaryPage") } }
@@ -609,7 +613,7 @@ final class AppModel {
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
-        summary = nil
+        summary = nil; compass = nil; compassBusy = []
         comments = []; commentDraft = nil; focusedComment = nil
         screen = .chat
         loadingConversation = id   // the transcript says "Opening …" until the messages are here, instead of a blank
@@ -635,6 +639,8 @@ final class AppModel {
             if let msgs { withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1 }
             struct S: Decodable { let summary: ConvSummary? }
             if let s = try? await api.get("/api/conversations/\(id)/summary", as: S.self), openToken == token { summary = s.summary }
+            struct K: Decodable { let compass: ConvCompass? }
+            if let k = try? await api.get("/api/conversations/\(id)/compass", as: K.self), openToken == token { compass = k.compass }
             loadingConversation = nil
             await loadComments()
             await loadMemory()
@@ -1017,6 +1023,8 @@ final class AppModel {
                         guard (currentID ?? "") == convID else { break }
                         messages.append(ChatMessage(id: ev["message_id"] as? String ?? UUID().uuidString, role: "assistant",
                                                     content: answer.isEmpty ? "(no answer)" : answer, run: run))
+                    case "compass":
+                        if let id = ev["id"] as? String, id == currentID, let k: ConvCompass = decodeJSON(ev["compass"]) { compass = k }
                     case "summary":
                         if let id = ev["id"] as? String, id == currentID, let s: ConvSummary = decodeJSON(ev["summary"]) { summary = s }
                     case "title":

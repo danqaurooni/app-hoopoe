@@ -823,6 +823,129 @@ async def make_summary(settings, messages: list[dict]) -> dict | None:
     return {**out, "answers": answers, "at": time.time()}
 
 
+COMPASS_DIRECTIONS = {
+    "abstractly": "toward abstraction: the principle, the general thesis, the wider question behind the edge",
+    "specifically": "toward details: the texts, passages, wording, cases, figures",
+    "basically": "toward grounds: assumptions, causes, antecedents, precedents, conditions",
+    "consequently": "toward consequences: implications, effects, follow-ups",
+    "analogously": "toward resonance: analogy, correlation, isomorphism, contrast, combination with something else",
+    "incidentally": "a random connection: tie the edge to the RANDOM item given, however unexpected",
+}
+COMPASS_PROMPT = """You suggest where a research conversation could go next, from its edge (where it stops).
+For each direction asked, write ONE question the researcher could ask next: short (at most 30 words), concrete,
+in the conversation's language, phrased as the researcher would ask it. Directions:
+{dirs}
+Draw on the researcher's own material first: their Obsidian notes (N1, N2…) above all, then works in their library
+(W1, W2…). Name what each question draws on in "uses" (e.g. ["N2", "W1"]); use ["web"] only when nothing given
+fits. Don't repeat any question listed under AVOID. Reply with JSON only:
+{{"<direction>": {{"q": "...", "uses": ["N1", "W3"]}}, ...}}"""
+
+
+def compass_material(library: Library, edge: str, abstract: str) -> dict:
+    """What the Compass may draw on: notes and works close to the edge, and one note or work at random."""
+    import random
+    query = (edge + " " + abstract)[:900]
+    notes, works = [], []
+    try:
+        notes = library.notes_search(query, 8) if library.notes_dir() else []
+    except Exception:
+        notes = []
+    try:
+        works = library.semantic(query, 8, None)
+    except Exception:
+        works = []
+    rnd = None
+    try:   # a random note (a chunk of the notes index), else a random work
+        if library.notes_dir():
+            library.notes_search("x", 1)          # opens the notes collection
+            col = library._notes_col
+            n = col.count()
+            if n:
+                r = col.get(offset=random.randrange(n), limit=1, include=["metadatas", "documents"])
+                m = (r.get("metadatas") or [{}])[0] or {}
+                rnd = {"kind": "note", "title": m.get("title") or "", "path": m.get("path") or "", "vault": m.get("vault") or "",
+                       "text": ((r.get("documents") or [""])[0] or "")[:500]}
+    except Exception:
+        rnd = None
+    if rnd is None:
+        try:
+            pool = library.semantic(random.choice(["history", "body", "language", "power", "time", "technology", "nature"]), 30, None, rerank=False)
+            if pool:
+                h = random.choice(pool)
+                rnd = {"kind": "work", "key": h["key"], "title": h.get("title") or "", "authors": h.get("authors") or "",
+                       "year": h.get("year") or "", "page": h.get("page"), "text": (h.get("text") or "")[:500]}
+        except Exception:
+            rnd = None
+    return {"notes": [{"kind": "note", "title": h.get("title") or "", "path": h.get("path") or "", "vault": h.get("vault") or "",
+                       "text": (h.get("text") or "")[:400]} for h in notes],
+            "works": [{"kind": "work", "key": h["key"], "title": h.get("title") or "", "authors": h.get("authors") or "",
+                       "year": h.get("year") or "", "page": h.get("page"), "text": (h.get("text") or h.get("snippet") or "")[:400]}
+                      for h in works],
+            "random": rnd}
+
+
+def _source_label(s: dict) -> str:
+    if s["kind"] == "note":
+        return s.get("title") or s.get("path") or "a note"
+    who = " ".join(x for x in (s.get("authors", "").split(",")[0].split(";")[0].strip(), str(s.get("year") or "")) if x)
+    return (who or s.get("title") or "a work") + (f", p. {s['page']}" if s.get("page") else "")
+
+
+async def make_compass(settings, library: Library, edge: str, abstract: str, only: str | None = None,
+                       avoid: list[str] | None = None, material: dict | None = None) -> dict | None:
+    """Questions toward each direction from the edge (or one direction, for its ↻)."""
+    dirs = [only] if only else list(COMPASS_DIRECTIONS)
+    mat = material or await asyncio.to_thread(compass_material, library, edge, abstract)
+    if _fake():
+        out = {d: {"q": f"(Test engine) {d.capitalize()}: what about {edge[:40]}?",
+                   "sources": ([{**mat["notes"][0], "label": _source_label(mat["notes"][0])}] if mat["notes"] else [])} for d in dirs}
+        return {"directions": out, "material": mat}
+    from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+    refs = {}
+    lines = [f"EDGE: {edge}", f"ABSTRACT: {abstract}", "NOTES (the researcher's Obsidian notes):"]
+    for i, n in enumerate(mat["notes"], 1):
+        refs[f"N{i}"] = n; lines.append(f"N{i}. {n['title']}: {n['text'][:300]}")
+    lines.append("WORKS (in the researcher's library):")
+    for i, w in enumerate(mat["works"], 1):
+        refs[f"W{i}"] = w; lines.append(f"W{i}. {_source_label(w)}, {w['title']}: {w['text'][:300]}")
+    if "incidentally" in dirs and mat.get("random"):
+        r = mat["random"]; refs["R"] = r
+        lines.append(f"RANDOM (for incidentally; cite it as R): {_source_label(r)}: {r.get('title', '')}: {r.get('text', '')[:300]}")
+    if avoid:
+        lines.append("AVOID: " + " | ".join(avoid))
+    system = COMPASS_PROMPT.format(dirs="\n".join(f"- {d}: {COMPASS_DIRECTIONS[d]}" for d in dirs))
+    options = ClaudeAgentOptions(env=claude_auth.env(), system_prompt=system, tools=[], setting_sources=[], max_turns=1,
+                                 model=settings["title_model"] or None, cli_path=settings.claude_cli,
+                                 cwd=str(Path(settings["data_dir"]) / "engine"))
+    result = None
+    async for m in query(prompt="\n".join(lines), options=options):
+        if isinstance(m, ResultMessage):
+            result = m
+    if result is None or result.is_error or not result.result:
+        return None
+    raw = result.result.strip()
+    raw = raw[raw.find("{"):raw.rfind("}") + 1] if "{" in raw else raw
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return None
+    out = {}
+    for k in dirs:
+        v = d.get(k) or {}
+        q = str(v.get("q") or "").strip()
+        if not q:
+            continue
+        src = []
+        for u in v.get("uses") or []:
+            u = str(u).strip()
+            if u in refs:
+                src.append({**refs[u], "label": _source_label(refs[u]), "text": None})
+            elif u.lower() == "web":
+                src.append({"kind": "web", "label": "the web"})
+        out[k] = {"q": q, "sources": src}
+    return {"directions": out, "material": mat} if out else None
+
+
 async def draft_profile(settings, library: Library, voice: dict, previous: str = "") -> tuple[str, bool, int]:
     """A profile of a voice, written from its own works (the researcher then edits it).
     Returns (text, whether the searches ran out, searches used). With `previous`, it goes on from that draft."""

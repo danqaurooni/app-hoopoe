@@ -291,17 +291,17 @@ struct MainView: View {
     var body: some View {
         VStack(spacing: 0) {
             PaneHeader()
-            if model.screen == .chat, model.summaryOpen, let s = model.summary {
-                SummaryPanel(s: s).transition(.opacity.combined(with: .move(edge: .top)))
-            } else if model.screen == .chat, model.summaryOpen, model.summarizing {
-                HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Summarizing…").foregroundStyle(.secondary) }
-                    .padding(.leading, 22).padding(.bottom, 12).frame(maxWidth: .infinity, alignment: .leading)
-            }
             Divider()
-            content
-                .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
-                .background(Surface.middle)
-                .overlay(alignment: .topTrailing) { if model.screen == .chat { AttachmentsTab() } }
+            HStack(spacing: 0) {
+                content
+                    .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Surface.middle)
+                // The conversation's own sidebar: Abstract, Compass, Attachments (see Compass.swift).
+                if model.screen == .chat, model.rightOpen {
+                    Divider()
+                    RightSidebar().frame(width: 340).transition(.move(edge: .trailing))
+                }
+            }
         }
         .ignoresSafeArea(.container, edges: .top)
         // New conversation: the window in miniature (see ContextUI.swift).
@@ -380,31 +380,19 @@ struct PaneHeader: View {
                         .help("Open the project")
                     Text("/").foregroundStyle(.tertiary)
                 }
-                // A summary from three turns (three questions answered) on: before that there's too little to sum up.
-                if model.screen == .chat, model.messages.filter({ $0.role == "assistant" }).count >= 3 {
-                    // The title unfolds the conversation's summary (Abstract, Structure) under the ribbon.
-                    Button {
-                        withAnimation(.easeOut(duration: 0.2)) { model.summaryOpen.toggle() }
-                        // A conversation from before summaries: written now, the first time it is unfolded.
-                        if model.summaryOpen, model.summary == nil { model.resummarize() }
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-                                .rotationEffect(.degrees(model.summaryOpen ? 180 : 0))
-                        }
-                    }
-                    .buttonStyle(HoverStyle(height: 30))
-                    .help(model.summaryOpen ? "Hide the summary" : "Show the summary")
-                } else {
-                    Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
-                }
+                Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
             }
             .font(.system(size: 15, weight: .semibold))
             Spacer(minLength: 8)
             if model.screen == .chat {   // the conversation's voice and context, set for the whole conversation
                 VoiceButton(voice: model.controls.voice) { model.setControl("voice", $0) }
                 ContextButton(env: model.env) { model.setEnv($0) }
+                Button { withAnimation(.easeOut(duration: 0.2)) { model.rightOpen.toggle() } } label: {
+                    Image(systemName: "sidebar.right").font(.system(size: 15))
+                }
+                .buttonStyle(HoverStyle(width: 32, height: 30))
+                .foregroundStyle(.primary.opacity(0.8))
+                .help(model.rightOpen ? "Hide the sidebar" : "Show the abstract, compass and attachments")
             }
             if model.screen == .chat, !model.comments.isEmpty {   // the comments' margin: shown or hidden, with how many are open
                 Button { model.commentsShown.toggle() } label: {

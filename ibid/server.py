@@ -27,7 +27,7 @@ from pydantic import BaseModel
 from . import __version__, claude_auth, folder_source
 from .config import Settings
 from .engine import (COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
-                     fallback_title, make_summary, make_title, run_turn)
+                     fallback_title, make_compass, make_summary, make_title, run_turn)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
@@ -207,6 +207,11 @@ class PathIn(BaseModel):
 
 class PickIn(BaseModel):
     kind: str
+
+
+class CompassIn(BaseModel):
+    edge: str | None = None          # the researcher's own edge: the whole Compass from there
+    direction: str | None = None     # one direction's ↻
 
 
 class Activity(BaseModel):
@@ -1361,8 +1366,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 if summ:
                     store.update_conversation(cid, summary=summ)
                     yield _sse({"type": "summary", "id": cid, "summary": summ})
+                    comp = await compass_for(cid, summ.get("edge") or "", summ.get("abstract") or "", custom=False)
+                    if comp:
+                        yield _sse({"type": "compass", "id": cid, "compass": comp})
             except Exception as e:
-                log("summary.error", f"Couldn't summarize the conversation: {e}", "warn")
+                log("summary.error", f"Couldn't summarize the conversation or set its Compass: {e}", "warn")
             try:
                 if ((store.conversation(cid) or {}).get("controls") or {}).get("named"):
                     return   # named by the researcher: kept
@@ -1376,6 +1384,55 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
         return StreamingResponse(stream(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    compass_material: dict[str, dict] = {}   # per conversation, what its Compass drew on (kept for each direction's ↻)
+
+    async def compass_for(cid: str, edge: str, abstract: str, custom: bool) -> dict | None:
+        if not edge.strip():
+            return None
+        r = await make_compass(settings, library, edge, abstract)
+        if not r:
+            return None
+        compass_material[cid] = r["material"]
+        answers = sum(1 for m in store.messages(cid) if m["role"] == "assistant")
+        comp = {"edge": edge, "custom": custom, "directions": r["directions"], "answers": answers, "at": time.time()}
+        store.update_conversation(cid, compass=comp)
+        return comp
+
+    @app.get("/api/conversations/{cid}/compass")
+    async def conv_compass(cid: str):
+        c = store.conversation(cid)
+        if not c:
+            raise HTTPException(404, "No such conversation")
+        return {"compass": c.get("compass")}
+
+    @app.post("/api/conversations/{cid}/compass")
+    async def conv_compass_make(cid: str, body: CompassIn):
+        """The Compass again: from an edge the researcher wrote, all of it; or one direction (its ↻)."""
+        c = store.conversation(cid)
+        if not c:
+            raise HTTPException(404, "No such conversation")
+        summ, comp = c.get("summary") or {}, c.get("compass") or {}
+        if body.direction:
+            if body.direction not in ("abstractly", "specifically", "basically", "consequently", "analogously", "incidentally") or not comp:
+                raise HTTPException(400, "No such direction, or no Compass yet")
+            old = (comp.get("directions") or {}).get(body.direction) or {}
+            mat = None if body.direction == "incidentally" else compass_material.get(cid)   # a new random item each time
+            r = await make_compass(settings, library, comp["edge"], summ.get("abstract") or "", only=body.direction,
+                                   avoid=[old.get("q", "")] + [x for x in (old.get("before") or [])][-4:], material=mat)
+            if not r or body.direction not in r["directions"]:
+                raise HTTPException(502, "No new question came back; try again")
+            if body.direction != "incidentally":
+                compass_material[cid] = r["material"]
+            new = {**r["directions"][body.direction], "before": ((old.get("before") or []) + [old.get("q", "")])[-5:]}
+            comp = {**comp, "directions": {**comp["directions"], body.direction: new}}
+            store.update_conversation(cid, compass=comp)
+            return {"compass": comp}
+        edge = (body.edge or "").strip() or summ.get("edge") or ""
+        comp = await compass_for(cid, edge, summ.get("abstract") or "", custom=bool((body.edge or "").strip()))
+        if not comp:
+            raise HTTPException(502, "The Compass couldn't be set; try again")
+        return {"compass": comp}
 
     @app.get("/api/conversations/{cid}/summary")
     async def conv_summary(cid: str):
