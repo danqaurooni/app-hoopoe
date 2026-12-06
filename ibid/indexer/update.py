@@ -1,6 +1,6 @@
 """Updating the index: OCR of scanned PDFs, then zotero-mcp's incremental update (with the files changed since the
 last update cleared first, so they're read again), then the notes and websites indexes, a new version, and a
-fresh copy for Ibid. to search."""
+fresh copy for Hodhod to search."""
 from __future__ import annotations
 
 import os
@@ -180,7 +180,7 @@ def update() -> int:
     edited file) changes neither, so its old text (or its "extraction failed" mark) would stay for ever. Before
     updating, the items whose files changed since the last update are cleared; zotero-mcp then reads them again.
 
-    Continuing (CQ_CONTINUE=1: Ibid.'s Continue after a pause or an interruption): the run that stopped did the
+    Continuing (CQ_CONTINUE=1: Hodhod's Continue after a pause or an interruption): the run that stopped did the
     clearing (its file list stays in files.manifest.pending until an update finishes), so it isn't repeated:
     zotero-mcp indexes what that run cleared or hadn't reached, and skips what it finished."""
     c = load()
@@ -224,7 +224,7 @@ def update() -> int:
                     print(f"  {n} item(s) that Zotero indexed only in part will be read whole")
             except Exception as e:
                 say(f"WARNING: couldn't look for books Zotero indexed only in part ({e})")
-        # Asked for once (Ibid.: "Retry the items that gave no text"): failed items are tried again in this update.
+        # Asked for once (Hodhod: "Retry the items that gave no text"): failed items are tried again in this update.
         if os.environ.get("CQ_RETRY_FAILED") == "1":
             try:
                 print(f"  cleared {zmcp.reset_failed()} item(s) marked 'extraction failed'; the update retries them")
@@ -250,7 +250,7 @@ def update() -> int:
 
 
 def scheduled() -> int:
-    """What an update from Ibid. runs: OCR (where it's on), then the update."""
+    """What an update from Hodhod runs: OCR (where it's on), then the update."""
     print(f"===== {time.strftime('%F %T')} scheduled run =====", flush=True)
     if load()["OCR_ENABLED"] == "yes":
         ocr()

@@ -12,7 +12,7 @@ import os, re, subprocess, sys, zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-CACHE = Path.home() / ".local" / "share" / "ibid" / "index" / "whole-text"   # (before Ibid. 0.19.8: ~/.local/share/corpus-query)
+CACHE = Path.home() / ".local" / "share" / "ibid" / "index" / "whole-text"   # (before Hodhod 0.19.8: ~/.local/share/corpus-query)
 PARTIAL = ("(f.totalChars > 0 AND f.indexedChars < f.totalChars) OR (f.totalPages > 0 AND f.indexedPages < f.totalPages)")
 
 

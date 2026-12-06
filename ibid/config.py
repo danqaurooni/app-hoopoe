@@ -17,7 +17,7 @@ DEFAULTS: dict = {
     # Local, per-Mac: the SQLite cache (rebuilt from the records at any time).
     "data_dir": "~/Library/Application Support/Ibid",
     # Synced: one immutable JSON file per change. Set the folder to "Keep Downloaded".
-    "sync_dir": "~/Library/Mobile Documents/com~apple~CloudDocs/Ibid",
+    "sync_dir": "~/Library/Mobile Documents/com~apple~CloudDocs/Hodhod",
     "zotero_mcp_config": "~/.config/zotero-mcp/config.json",
     "zotero_cli": "~/.local/bin/zotero-cli",
     # Empty: use the `claude` command found on PATH (your signed-in Claude Code).
@@ -39,6 +39,7 @@ DEFAULTS: dict = {
     # Interface accent color.
     "accent": "#2f6fed",
     # The app icon: tile color ("accent" follows the accent color) and the font of its wordmark.
+    "icon_style": "head",       # the app icon: the hoopoe's head (B) or its crest alone (A)
     "icon_color": "#7a2a24",
     "icon_font": "serif",
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
@@ -47,7 +48,7 @@ DEFAULTS: dict = {
     "notext_tag": "ibid_notext",
     "claude_token_at": 0,
     "notext_tag_prev": None,
-    "comment_words": 200,      # about how many words Ibid.'s answer to a margin comment has (Settings → Commentary)
+    "comment_words": 200,      # about how many words Hodhod's answer to a margin comment has (Settings → Commentary)
     "comment_guide": "",       # what the researcher wants from those answers ("" : the built-in guidance)
     "notice_position": "top-right",
     "rerank": False,          # rerank semantic search results (Settings → Index → Model)
@@ -105,5 +106,5 @@ class Settings:
         found = shutil.which(Path(p).name)
         if found:
             return found
-        bundled = Path(__file__).parent / "bin" / Path(p).name  # Ibid.'s own copy of its index tool
+        bundled = Path(__file__).parent / "bin" / Path(p).name  # Hodhod's own copy of its index tool
         return str(bundled) if bundled.exists() else p

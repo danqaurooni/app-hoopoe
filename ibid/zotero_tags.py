@@ -1,4 +1,4 @@
-"""Tags Ibid. keeps on items in your Zotero library, written through the Debug Bridge plugin (Zotero must be running).
+"""Tags Hodhod keeps on items in your Zotero library, written through the Debug Bridge plugin (Zotero must be running).
 
     ibid_notext   the index has no text for the item: its text extraction failed, or it has no PDF or EPUB
 
@@ -7,7 +7,7 @@ My Library are tagged.
 
 Debug Bridge (https://github.com/retorquere/zotero-better-bibtex/blob/master/test/fixtures/debug-bridge/README.md)
 runs JavaScript in Zotero, posted to 127.0.0.1:23119/debug-bridge/execute with the token set in Zotero's Config
-Editor (extensions.zotero.debug-bridge.token). Ibid. takes the token from its settings, else from the
+Editor (extensions.zotero.debug-bridge.token). Hodhod takes the token from its settings, else from the
 ZOTERO_BRIDGE_TOKEN environment variable, else from an `export ZOTERO_BRIDGE_TOKEN=…` line in ~/.zshrc.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ class BridgeError(Exception):
 def token(settings) -> tuple[str, str]:
     """(token, where it came from), or ("", "") when there is none."""
     if t := (settings.get("zotero_bridge_token") or "").strip():
-        return t, "Ibid.'s settings"
+        return t, "Hodhod's settings"
     if t := os.environ.get("ZOTERO_BRIDGE_TOKEN", "").strip():
         return t, "the environment"
     try:

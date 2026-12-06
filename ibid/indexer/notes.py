@@ -1,4 +1,4 @@
-"""`ibid notes update | status [--json] | search QUERY`: the Obsidian notes index."""
+"""`hodhod notes update | status [--json] | search QUERY`: the Obsidian notes index."""
 from __future__ import annotations
 
 import urllib.request

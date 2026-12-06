@@ -296,7 +296,7 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     }
 }
 
-/// A memory note: something an answer established, kept for later ones. Ibid. proposes them; interpretations and open
+/// A memory note: something an answer established, kept for later ones. Hodhod proposes them; interpretations and open
 /// questions are used only once approved, findings and syntheses while still proposed (marked unreviewed).
 struct MemoryEntry: Decodable, Identifiable, Hashable {
     let id: String
@@ -326,7 +326,7 @@ struct MemoryEntry: Decodable, Identifiable, Hashable {
         ["source_evidence": "Source", "assistant_synthesis": "Synthesis", "user_interpretation": "Your interpretation",
          "open_question": "Open question"][provenance] ?? "Note"
     }
-    /// Interpretations and open questions wait for approval before Ibid. uses them.
+    /// Interpretations and open questions wait for approval before Hodhod uses them.
     var waits: Bool { state == "proposed" && (provenance == "user_interpretation" || provenance == "open_question") }
 }
 
@@ -404,7 +404,7 @@ enum Screen: Equatable {
     case projects          // Contexts: every context with its conversations
     case project(String)   // one context: its conversations
     case configure(String) // Voices, Skills, as tiles ("voices", "skills")
-    case web(String)       // a page shown from Ibid.'s server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
+    case web(String)       // a page shown from Hodhod's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
 }
 
 enum PaletteKind: Identifiable, Hashable {

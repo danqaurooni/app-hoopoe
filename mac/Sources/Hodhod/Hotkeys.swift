@@ -117,9 +117,9 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "code", group: "Format", title: "Code", initial: .cmd("e")),
         .init(id: "strike", group: "Format", title: "Strikethrough", initial: .cmd("x", shift: true)),
         .init(id: "link", group: "Format", title: "Link", initial: .cmd("k")),
-        .init(id: "nextWindow", group: "Window", title: "Next Ibid. Window", initial: Hotkey(key: "tab", control: true)),
-        .init(id: "previousWindow", group: "Window", title: "Previous Ibid. Window", initial: Hotkey(key: "tab", shift: true, control: true)),
-        .init(id: "checkUpdates", group: "Ibid.", title: "Check for Updates…", initial: nil),
+        .init(id: "nextWindow", group: "Window", title: "Next Hodhod Window", initial: Hotkey(key: "tab", control: true)),
+        .init(id: "previousWindow", group: "Window", title: "Previous Hodhod Window", initial: Hotkey(key: "tab", shift: true, control: true)),
+        .init(id: "checkUpdates", group: "Hodhod", title: "Check for Updates…", initial: nil),
         .init(id: "feedback", group: "Help", title: "Send Feedback…", initial: nil),
     ]
     /// Keys the app keeps for itself (shown, not changeable).
@@ -318,7 +318,7 @@ struct KeyCap: View {
 }
 
 extension AppModel {
-    /// ⌃Tab, ⌃⇧Tab: the next or previous of Ibid.'s open windows (the main window, Settings, Feedback, a citation
+    /// ⌃Tab, ⌃⇧Tab: the next or previous of Hodhod's open windows (the main window, Settings, Feedback, a citation
     /// preview), in the order they were opened. Notes and palettes aren't windows to switch to.
     func cycleWindows(_ d: Int) {
         let wins = NSApp.windows

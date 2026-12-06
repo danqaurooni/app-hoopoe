@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds Ibid.app from these sources. Needs Xcode (or the Command Line Tools) on macOS 15 or later.
-#   bash build-app.sh            → build/Ibid.app
+# Builds Hodhod.app from these sources. Needs Xcode (or the Command Line Tools) on macOS 15 or later.
+#   bash build-app.sh            → build/Hodhod.app
 #   bash build-app.sh --install  → also copies it to /Applications
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -8,38 +8,44 @@ echo "Compiling (the first build takes a minute or two)…"
 if ! swift build -c release; then
   echo; echo "The build failed. Copy the error lines above (the ones with 'error:') and paste them to Claude."; exit 1
 fi
-BIN="$(swift build -c release --show-bin-path)/Ibid"
+BIN="$(swift build -c release --show-bin-path)/Hodhod"
 
-APP=build/Ibid.app
+APP=build/Hodhod.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Ibid"
+cp "$BIN" "$APP/Contents/MacOS/Hodhod"
 cp Info.plist "$APP/Contents/Info.plist"
 
-# The icon (made from the logo, set in EB Garamond).
-cp Resources/Ibid.icns "$APP/Contents/Resources/Ibid.icns"
-# EB Garamond, for the app icon's serif wordmark (registered for the app alone at launch).
+# The icon: the hoopoe's head; and both drawings, for the choice in Settings → Appearance.
+cp Resources/Hodhod.icns "$APP/Contents/Resources/Hodhod.icns"
+cp Resources/HodhodHead.png Resources/HodhodCrest.png "$APP/Contents/Resources/"
 cp Resources/EBGaramond_500Medium.ttf "$APP/Contents/Resources/"
 
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 echo "Built $APP"
 
-# A disk image to keep, install from, or copy to another Mac: drag Ibid. onto Applications.
 VER="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)"
-DMG="build/Ibid-$VER.dmg"
-STAGE="$(mktemp -d)"
-cp -R "$APP" "$STAGE/" && ln -s /Applications "$STAGE/Applications"
-rm -f "$DMG"
 # hdiutil sometimes answers "Resource busy" on a busy machine: try up to three times.
-for try in 1 2 3; do
-  hdiutil create -volname "Ibid. $VER" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null && break
-  [ "$try" = 3 ] && { echo "Couldn't make the disk image." >&2; exit 1; }
-  sleep 10
-done
-echo "Disk image: $(cd build && pwd)/Ibid-$VER.dmg"
-rm -rf "$STAGE"
-cp "$DMG" ~/Downloads/ 2>/dev/null && echo "Copied to ~/Downloads/Ibid-$VER.dmg"
+make_dmg() {   # make_dmg <folder name for the app> <disk image>
+  local stage; stage="$(mktemp -d)"
+  cp -R "$APP" "$stage/$1" && ln -s /Applications "$stage/Applications"
+  rm -f "$2"
+  for try in 1 2 3; do
+    hdiutil create -volname "Hodhod $VER" -srcfolder "$stage" -ov -format UDZO "$2" >/dev/null && break
+    [ "$try" = 3 ] && { echo "Couldn't make the disk image." >&2; exit 1; }
+    sleep 10
+  done
+  rm -rf "$stage"
+}
+# A disk image to keep, install from, or copy to another Mac: drag Hodhod onto Applications.
+make_dmg Hodhod.app "build/Hodhod-$VER.dmg"
+echo "Disk image: $(cd build && pwd)/Hodhod-$VER.dmg"
+# The bridge from the app's first name: an updater from before the rename (Ibid. 0.26 and earlier) looks for
+# Ibid-<version>.dmg holding Ibid.app. The same app, under that name, so it can install it; the new updater then
+# moves it to Hodhod.app. Drop once no Mac runs a version before 0.27.
+make_dmg Ibid.app "build/Ibid-$VER.dmg"
+cp "build/Hodhod-$VER.dmg" ~/Downloads/ 2>/dev/null && echo "Copied to ~/Downloads/Hodhod-$VER.dmg"
 if [ "${1:-}" = "--install" ]; then
-  rm -rf /Applications/Ibid.app && cp -R "$APP" /Applications/ && touch /Applications/Ibid.app && echo "Installed: /Applications/Ibid.app"
+  rm -rf /Applications/Hodhod.app /Applications/Ibid.app && cp -R "$APP" /Applications/ && touch /Applications/Hodhod.app && echo "Installed: /Applications/Hodhod.app"
   # Make Finder and the Dock pick up the new icon.
-  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Ibid.app >/dev/null 2>&1 || true
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Hodhod.app >/dev/null 2>&1 || true
 fi

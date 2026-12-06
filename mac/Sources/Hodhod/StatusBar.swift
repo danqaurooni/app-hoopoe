@@ -18,7 +18,7 @@ struct StatusBar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help(model.api == nil || model.disconnected ? "Try to connect again" : model.statusText + "\nClick for the activity log\(model.version.isEmpty ? "" : " · Ibid. \(model.version)")")
+            .help(model.api == nil || model.disconnected ? "Try to connect again" : model.statusText + "\nClick for the activity log\(model.version.isEmpty ? "" : " · Hodhod \(model.version)")")
 
             UsageView()
                 .fixedSize()   // the usage meter keeps its size; a long status line shortens in the middle instead

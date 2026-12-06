@@ -5,10 +5,10 @@ The model is a setting, like the embedding model: any Hugging Face cross-encoder
 (BAAI/bge-reranker-v2-m3, mixedbread-ai/mxbai-rerank-large-v1…), or one of Qwen3's rerankers (0.6B, 4B, 8B), which
 are loaded in their sequence-classification form (tomaarsen/Qwen3-Reranker-*-seq-cls) and given the prompt they were
 trained with. The default is Qwen/Qwen3-Reranker-4B (Apache 2.0). It runs on this Mac (Apple's GPU when there is one),
-in Ibid.'s own process, downloaded once the first time, and is unloaded after 20 minutes without a search.
+in Hodhod's own process, downloaded once the first time, and is unloaded after 20 minutes without a search.
 
 zotero-mcp has a reranker setting of its own, but it gives the model bare (question, passage) pairs; Qwen3's rerankers
-need them wrapped in their prompt, so Ibid. reranks here instead.
+need them wrapped in their prompt, so Hodhod reranks here instead.
 """
 from __future__ import annotations
 

@@ -4,11 +4,11 @@ happens is a setting:
 
     ask       a note with Update Now (the default)
     download  the disk image is fetched first; the note offers Restart to Update
-    auto      fetched, then installed by itself when Ibid. has been idle in the background for a while, or when it quits
+    auto      fetched, then installed by itself when Hodhod has been idle in the background for a while, or when it quits
 
-Installing runs `ibid update` (with the fetched disk image, when there is one) detached from this server: it stops the
+Installing runs `hodhod update` (with the fetched disk image, when there is one) detached from this server: it stops the
 server, reinstalls it, replaces the app in /Applications and opens it again. The repository is private, so everything
-goes through GitHub's gh tool, signed in once (gh auth login), as `ibid update` does.
+goes through GitHub's gh tool, signed in once (gh auth login), as `hodhod update` does.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from . import __version__
 
 REPO = "danqaurooni/app-ibid"
 MODES = ("ask", "download", "auto")
-CACHE = Path.home() / "Library" / "Caches" / "Ibid" / "update"
+CACHE = Path.home() / "Library" / "Caches" / "Hodhod" / "update"
 SRC = Path.home() / ".local" / "share" / "ibid" / "src"
 
 _last: dict = {}          # the last answer from GitHub, kept 10 minutes
@@ -56,7 +56,7 @@ def latest(force: bool = False) -> dict:
         said = (p.stderr or p.stdout).strip().splitlines()
         raise UpdateError("Couldn't ask GitHub for the newest version: " + (said[-1] if said else f"gh exited with {p.returncode}"))
     r = json.loads(p.stdout)
-    dmg = next((a for a in r.get("assets", []) if re.fullmatch(r"Ibid-.*\.dmg", a.get("name", ""))), None)
+    dmg = next((a for a in r.get("assets", []) if re.fullmatch(r"Hodhod-.*\.dmg", a.get("name", ""))), None)
     rel = {"version": (r.get("tag_name") or "").lstrip("v"), "published": r.get("published_at"),
            "notes": r.get("body") or "", "dmg": dmg["name"] if dmg else None}
     _last.update(at=time.time(), release=rel)
@@ -64,7 +64,7 @@ def latest(force: bool = False) -> dict:
 
 
 def downloaded(version: str) -> Path | None:
-    p = CACHE / f"Ibid-{version}.dmg"
+    p = CACHE / f"Hodhod-{version}.dmg"
     return p if p.exists() and p.stat().st_size > 0 else None
 
 
@@ -89,9 +89,9 @@ def download(version: str) -> Path:
     if p := downloaded(version):
         return p
     CACHE.mkdir(parents=True, exist_ok=True)
-    for old in CACHE.glob("Ibid-*.dmg"):          # only the newest is kept
+    for old in CACHE.glob("Hodhod-*.dmg"):          # only the newest is kept
         old.unlink(missing_ok=True)
-    r = subprocess.run([gh, "release", "download", f"v{version}", "--repo", REPO, "--pattern", "Ibid-*.dmg",
+    r = subprocess.run([gh, "release", "download", f"v{version}", "--repo", REPO, "--pattern", "Hodhod-*.dmg",
                         "--dir", str(CACHE), "--clobber"], capture_output=True, text=True, timeout=900)
     if r.returncode != 0:
         raise UpdateError("Couldn't download the new version: " + ((r.stderr or r.stdout).strip().splitlines() or ["gh failed"])[-1])
@@ -104,7 +104,7 @@ def download(version: str) -> Path:
 
 
 def install(version: str | None, log_dir: Path, reopen: bool = True, background: bool = False) -> None:
-    """Starts `ibid update` on its own (it outlives this server, which it stops), logging to logs/update.log."""
+    """Starts `hodhod update` on its own (it outlives this server, which it stops), logging to logs/update.log."""
     args = [sys.executable, "-c", "import sys; from ibid.cli import main; sys.exit(main())", "update"]
     if version and (p := downloaded(version)):
         args += ["--dmg", str(p)]

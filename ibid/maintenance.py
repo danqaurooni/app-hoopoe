@@ -3,9 +3,9 @@
 Stages of an update (specification section 11):
   1. sync     ingest record files that arrived from the other Mac
   2. ocr      the index's OCR (only where OCR is on)
-  3. index    the index update, then a new version and Ibid.'s copy
+  3. index    the index update, then a new version and Hodhod's copy
   4. refresh  re-resolve every context's tags; flag memory whose sources left
-  5. health   Zotero, Ollama, Ibid.'s copy, failed-extraction count, local database
+  5. health   Zotero, Ollama, Hodhod's copy, failed-extraction count, local database
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ class Maintenance:
         self.unfinished_path = self.dir / "unfinished.json"
         self._noted = 0.0
         rec = self.unfinished()
-        if rec and rec.get("state") == "running":   # it was running when Ibid. (or the Mac) stopped
+        if rec and rec.get("state") == "running":   # it was running when Hodhod (or the Mac) stopped
             self._note_unfinished(state="interrupted")
         self._awake: subprocess.Popen | None = None   # caffeinate -i -w <task>: no idle sleep while it runs
         self.stamping = False       # giving an unversioned index its version (see state)
@@ -71,7 +71,7 @@ class Maintenance:
         try:
             p = subprocess.run([*self.cq(), "snapshot", "info", "--json"], capture_output=True, text=True, timeout=60)
         except FileNotFoundError:
-            return {"error": "Ibid.'s index tool isn't installed. Run Ibid.'s install.sh again."}
+            return {"error": "Hodhod's index tool isn't installed. Run Hodhod's install.sh again."}
         except subprocess.TimeoutExpired:
             return {"error": "Reading the index version took too long. Try again in a moment."}
         try:
@@ -79,7 +79,7 @@ class Maintenance:
         except (json.JSONDecodeError, IndexError):
             out = (p.stdout + p.stderr).strip()
             if "snapshot" not in out.lower() or "usage" in out.lower():
-                return {"error": "Ibid.'s index tool is out of date. Run Ibid.'s install.sh again to update it."}
+                return {"error": "Hodhod's index tool is out of date. Run Hodhod's install.sh again to update it."}
             return {"error": "Couldn't read the index version: " + (out.splitlines()[-1] if out else "no output")[:300]}
 
     def inspect(self, file: str) -> dict:
@@ -108,7 +108,7 @@ class Maintenance:
             job = {k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-60:]}
         info = self.snapshot_info()
         # An index that works but has no version (it was built before versions, or its last update was interrupted):
-        # give it one now, and Ibid. its own copy to search, instead of waiting for the next update.
+        # give it one now, and Hodhod its own copy to search, instead of waiting for the next update.
         if (not info.get("error") and not (info.get("index") or {}).get("id") and not info.get("busy")
                 and not self.stamp_tried and not (self.job and not self.job.get("finished"))
                 and (Path.home() / ".config/zotero-mcp/chroma_db").is_dir()):
@@ -123,7 +123,7 @@ class Maintenance:
                 "unfinished": None if live else self.unfinished()}
 
     def _index_size(self, version: str | None) -> int | None:
-        """The size on disk of Ibid.'s copy of the index (what Export writes, about), worked out once per version."""
+        """The size on disk of Hodhod's copy of the index (what Export writes, about), worked out once per version."""
         if not version:
             return None
         if getattr(self, "_size_for", None) != version:
@@ -295,7 +295,7 @@ class Maintenance:
                                f"{verb}: {done / 1e9:.2f} of {total / 1e9:.2f} GB")
 
     def own_pids(self) -> set[int]:
-        """The running job's process and everything it started (zotero-mcp, ocrmypdf…): Ibid.'s own, not another's."""
+        """The running job's process and everything it started (zotero-mcp, ocrmypdf…): Hodhod's own, not another's."""
         proc = self.proc
         if not proc or proc.poll() is not None:
             return set()
@@ -379,7 +379,7 @@ class Maintenance:
         self.job["lines"].append(time.strftime("%H:%M:%S ") + text)
 
     def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None) -> int:
-        env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "ibid", **(extra_env or {})}
+        env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "hodhod", **(extra_env or {})}
         self.proc = subprocess.Popen([*self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, env=env, start_new_session=True)
         self._keep_awake()
@@ -421,8 +421,8 @@ class Maintenance:
             self._awake.terminate()
         self._awake = None
 
-    # ---------- a stopped update: paused, interrupted (Ibid. or the Mac stopped), or failed ----------
-    # Kept in unfinished.json, so it outlives Ibid. and the Mac: Settings → Index then offers Continue (from where it
+    # ---------- a stopped update: paused, interrupted (Hodhod or the Mac stopped), or failed ----------
+    # Kept in unfinished.json, so it outlives Hodhod and the Mac: Settings → Index then offers Continue (from where it
     # stopped: the index keeps every item it finished, and the files it had cleared are re-read, not cleared again)
     # or Start over (every file compared again). Cancel forgets it.
 
@@ -467,7 +467,7 @@ class Maintenance:
 
     def pause(self) -> bool:
         """Stops the running update cleanly (as Cancel does) but keeps its place, for Continue: now, or after a
-        restart of Ibid. or the Mac."""
+        restart of Hodhod or the Mac."""
         if not self.job or self.job.get("finished") or self.job["kind"] != "update":
             return False
         self.pausing = True
@@ -531,7 +531,7 @@ class Maintenance:
                 st, status = ev.get("stage"), ev.get("status")
                 if ev.get("message"):
                     self._progress(0 if status == "start" else None,
-                                   {"ocr": "OCR", "index": "Index", "notes": "Notes", "web": "Websites", "publish": "Ibid.'s copy"}.get(st, st) + ": " + ev["message"])
+                                   {"ocr": "OCR", "index": "Index", "notes": "Notes", "web": "Websites", "publish": "Hodhod's copy"}.get(st, st) + ": " + ev["message"])
                 if st == "ocr":
                     self._set("ocr", {"start": "running", "progress": "running", "done": "done",
                                       "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
@@ -601,11 +601,11 @@ class Maintenance:
             except Exception:
                 problems.append(f"{name} not reachable")
         if not self.library.read_copy():
-            problems.append("Ibid.'s copy of the index is missing (ibid snapshot publish)")
+            problems.append("Hodhod's copy of the index is missing (hodhod snapshot publish)")
         try:
             ok = self.store.db.execute("PRAGMA quick_check").fetchone()[0]
             if ok != "ok":
-                problems.append(f"local database: {ok} (ibid rebuild-cache)")
+                problems.append(f"local database: {ok} (hodhod rebuild-cache)")
         except Exception as e:
             problems.append(f"local database: {e}")
         return problems
@@ -663,7 +663,7 @@ class Maintenance:
             if rc != 0 and self._stage("import")["status"] != "failed":
                 self._set("import", "failed", self.job["lines"][-1] if self.job["lines"] else f"exit {rc}")
         return self._start("import", "Import snapshot", [("import", "Install snapshot"),
-                                                          ("publish", "Refresh Ibid.'s copy")], run)
+                                                          ("publish", "Refresh Hodhod's copy")], run)
 
 
 OBSIDIAN_ICLOUD = Path.home() / "Library" / "Mobile Documents" / "iCloud~md~obsidian" / "Documents"

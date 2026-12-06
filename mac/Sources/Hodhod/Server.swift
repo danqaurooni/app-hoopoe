@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where the running server is: `ibid serve` writes this file (port and key) when it starts.
+/// Where the running server is: `hodhod serve` writes this file (port and key) when it starts.
 struct ServerInfo: Decodable {
     let port: Int
     let token: String
@@ -14,7 +14,7 @@ enum IbidError: LocalizedError {
     }
 }
 
-/// Finds Ibid.'s local server, or starts one, and stops it on quit if this app started it.
+/// Finds Hodhod's local server, or starts one, and stops it on quit if this app started it.
 @MainActor
 final class ServerManager {
     static let shared = ServerManager()
@@ -28,10 +28,10 @@ final class ServerManager {
             try await Task.sleep(for: .milliseconds(500))
             if let info = readInfo(), await alive(info) { return info }
             if let p = process, !p.isRunning {
-                throw IbidError.message("Ibid.'s server stopped while starting. Its log is in ~/Library/Logs/Ibid-server.log.")
+                throw IbidError.message("Hodhod's server stopped while starting. Its log is in ~/Library/Logs/Ibid-server.log.")
             }
         }
-        throw IbidError.message("Ibid.'s server didn't start. Run `ibid serve` in Terminal to see why.")
+        throw IbidError.message("Hodhod's server didn't start. Run `hodhod serve` in Terminal to see why.")
     }
 
     func readInfo() -> ServerInfo? {
@@ -50,9 +50,10 @@ final class ServerManager {
 
     private func launch() throws {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let candidates = ["\(home)/.local/bin/ibid", "/opt/homebrew/bin/ibid", "/usr/local/bin/ibid"]
+        // hodhod, or ibid (the command's first name, installed beside it)
+        let candidates = ["\(home)/.local/bin/hodhod", "\(home)/.local/bin/ibid", "/opt/homebrew/bin/ibid", "/usr/local/bin/ibid"]
         guard let exe = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            throw IbidError.message("Couldn't find the ibid command. Run Ibid.'s install.sh first.")
+            throw IbidError.message("Couldn't find the hodhod command. Run Hodhod's install.sh first.")
         }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)

@@ -21,8 +21,8 @@ DESCRIBE = {
     "PDF_MAX_PAGES": "Max pages extracted per PDF",
     "MAX_CHUNKS": "Max passages indexed per item",
     "WHOLE_TEXT": "Where Zotero's own text of a file stops early (its characters-per-file limit), read the whole file: yes or no",
-    "NOTES_ENABLED": "Index the Obsidian notes too: yes or no (Ibid. sets it from the vaults ticked)",
-    "VAULT_DIR": "Vault folders, joined by | (Ibid. sets them from the vaults ticked)",
+    "NOTES_ENABLED": "Index the Obsidian notes too: yes or no (Hodhod sets it from the vaults ticked)",
+    "VAULT_DIR": "Vault folders, joined by | (Hodhod sets them from the vaults ticked)",
     "NOTES_EXCLUDE": "Vault folders to skip, comma-separated",
     "WEB_DOMAINS": "Websites to index, separated by ;",
     "WEB_MAX_PAGES": "At most this many pages per website",
@@ -30,7 +30,7 @@ DESCRIBE = {
     "OCR_LANGS": "OCR languages (Tesseract codes, joined by +)",
     "BACKUP_ENABLED": "Keep a copy of each original before OCR changes it: yes or no",
     "BACKUP_DIR": "Where originals are copied before OCR",
-    "SCHEDULE": "The old tool's own schedule (kept manual: Ibid.'s Repeat replaces it)",
+    "SCHEDULE": "The old tool's own schedule (kept manual: Hodhod's Repeat replaces it)",
     "RUN_WEEKDAY": "(old schedule) weekday", "RUN_HOUR": "(old schedule) hour", "RUN_MINUTE": "(old schedule) minute",
     "RUN_AT_LOGIN": "(old schedule) at login",
     "STATE_DIR": "Where OCR progress lists and the lock are kept",
@@ -107,7 +107,7 @@ def save(values: dict) -> None:
     """index.conf, in the format corpus-query wrote (bash can read it, and so can an older copy of the tool)."""
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    lines = ["# Ibid.'s index settings. Change with: ibid index set KEY VALUE"]
+    lines = ["# Hodhod's index settings. Change with: hodhod index set KEY VALUE"]
     for k in KEYS:
         v = str(values.get(k, ""))
         if v.startswith(str(HOME)):
@@ -164,7 +164,7 @@ def apply_zmcp(values: dict) -> str:
 
 
 def set_key(key: str, value: str) -> tuple[bool, str]:
-    """`ibid index set KEY VALUE`: (worked, what to say)."""
+    """`hodhod index set KEY VALUE`: (worked, what to say)."""
     if key not in KEYS:
         return False, f"Unknown key: {key}\n" + show(load())
     v = load()
@@ -177,7 +177,7 @@ def set_key(key: str, value: str) -> tuple[bool, str]:
     if key in ("COVERAGE", "EMBED_MODEL", "PDF_MAX_PAGES", "MAX_CHUNKS"):
         try:
             apply_zmcp(v)
-            msgs.append(f"zotero-mcp config updated. Existing passages keep the old settings until: ibid index rebuild")
+            msgs.append(f"zotero-mcp config updated. Existing passages keep the old settings until: hodhod index rebuild")
         except RuntimeError as e:
             msgs.append(str(e))
     elif key == "PDF_DIR" and not Path(value).is_dir():
@@ -185,5 +185,5 @@ def set_key(key: str, value: str) -> tuple[bool, str]:
     elif key == "VAULT_DIR":
         msgs += [f"Warning: folder does not exist: {x}" for x in value.split("|") if x and not Path(x).is_dir()]
     elif key == "NOTES_ENABLED" and value == "yes":
-        msgs.append("Notes are indexed with the next update (or now: ibid notes update).")
+        msgs.append("Notes are indexed with the next update (or now: hodhod notes update).")
     return True, "\n".join(msgs)

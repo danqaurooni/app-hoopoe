@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import WebKit
 
-/// One page from Ibid.'s server (a Settings pane, Feedback, a voice, a context) inside a window of the app.
+/// One page from Hodhod's server (a Settings pane, Feedback, a voice, a context) inside a window of the app.
 /// The page talks to the app in short messages: "close" (Esc with nothing open, or nothing left to show),
 /// "typing"/"idle" (a text field has the keyboard), "settings:<pane>", "nav:<voice|context|conversation>:<id>",
 /// "usevoice:<id>"; anything else means it changed something, so the app's lists refresh.

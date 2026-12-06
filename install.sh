@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs Ibid. into its own Python environment, using the
+# Installs Hodhod into its own Python environment, using the
 # same zotero-mcp and ChromaDB versions as your existing index (so the index is read,
 # never migrated). Safe to re-run.
 set -euo pipefail
@@ -10,7 +10,7 @@ OLD="$HOME/.local/share/research-companion/venv"
 if [ ! -x "$VENV/bin/python" ] && [ -x "$OLD/bin/python" ]; then VENV="$OLD"; echo "Reusing the existing environment in $OLD"; fi
 
 ZM="$(command -v zotero-mcp || echo "$HOME/.local/bin/zotero-mcp")"
-[ -f "$ZM" ] || { echo "zotero-mcp not found. Install it first: uv tool install 'zotero-mcp-server[semantic,pdf]' (then: ibid index setup)."; exit 1; }
+[ -f "$ZM" ] || { echo "zotero-mcp not found. Install it first: uv tool install 'zotero-mcp-server[semantic,pdf]' (then: hodhod index setup)."; exit 1; }
 ZPY="$(head -1 "$ZM" | sed 's/^#![[:space:]]*//' | awk '{print $1}')"
 [ -x "$ZPY" ] || { echo "Can't find zotero-mcp's Python ($ZPY)."; exit 1; }
 read -r ZV CV PV <<< "$("$ZPY" -c 'import importlib.metadata as m, sys; print(m.version("zotero-mcp-server"), m.version("chromadb"), "%d.%d" % sys.version_info[:2])')"
@@ -39,8 +39,9 @@ else
 fi
 
 mkdir -p "$HOME/.local/bin"
-ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/ibid"
-# corpus-query, the old index tool, is gone since 0.24.5 (its index is `ibid index …`; its agent module was dropped).
+ln -sf "$VENV/bin/hodhod" "$HOME/.local/bin/hodhod"
+ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/ibid"   # the first name, still answering
+# corpus-query, the old index tool, is gone since 0.24.5 (its index is `hodhod index …`; its agent module was dropped).
 # Remove the shim earlier installs left, only if it is ours.
 OLD_CQ="$HOME/.local/bin/corpus-query"
 if [ -f "$OLD_CQ" ] && grep -q "ibid-shim" "$OLD_CQ" 2>/dev/null; then rm -f "$OLD_CQ"; fi
@@ -50,5 +51,5 @@ echo
 echo "Installed: ibid"
 "$VENV/bin/ibid" doctor || true
 echo
-echo "Next: ibid doctor --engine   (one short test through Claude Code)"
-echo "Then: open Ibid from Applications (ibid update installs the Mac app)."
+echo "Next: hodhod doctor --engine   (one short test through Claude Code)"
+echo "Then: open Hodhod from Applications (hodhod update installs the Mac app)."

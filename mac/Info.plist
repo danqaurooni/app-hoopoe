@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleName</key><string>Ibid.</string>
-	<key>CFBundleDisplayName</key><string>Ibid.</string>
+	<key>CFBundleName</key><string>Hodhod</string>
+	<key>CFBundleDisplayName</key><string>Hodhod</string>
 	<key>CFBundleIdentifier</key><string>local.ibid.app</string>
-	<key>CFBundleExecutable</key><string>Ibid</string>
-	<key>CFBundleIconFile</key><string>Ibid</string>
+	<key>CFBundleExecutable</key><string>Hodhod</string>
+	<key>CFBundleIconFile</key><string>Hodhod</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.26.4</string>
-	<key>CFBundleVersion</key><string>263</string>
+	<key>CFBundleShortVersionString</key><string>0.27.0</string>
+	<key>CFBundleVersion</key><string>264</string>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.education</string>
 	<key>NSHighResolutionCapable</key><true/>

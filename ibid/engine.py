@@ -100,7 +100,7 @@ def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int 
     else:
         scope_text = ("Evidence scope: the whole Zotero library, plus the web, which the researcher has allowed for this "
                       "turn. Use the library first; label every web source as such, with its URL.")
-    return f"""You are Ibid., a research assistant for an academic researcher. You answer from the researcher's own Zotero library, which you reach only through the library tools.
+    return f"""You are Hodhod, a research assistant for an academic researcher. You answer from the researcher's own Zotero library, which you reach only through the library tools.
 
 Rules:
 - Ground every substantive claim in passages you retrieved in this turn or that appear, with citations, earlier in the conversation. Never rely on general knowledge for claims about the literature.
@@ -381,7 +381,7 @@ class ResearchRun:
         return self.OUTSIDE_NOTE.format(rows="\n".join(rows[:6])) if rows else ""
 
     async def search_exact(self, args: dict) -> dict:
-        """Word for word: first Ibid.'s index (whole books, with pages), then Zotero's own word index (which also
+        """Word for word: first Hodhod's index (whole books, with pages), then Zotero's own word index (which also
         matches titles, notes and abstracts)."""
         if self.searches >= self.search_budget:
             return self._err("Search budget for this depth is used up. Answer from what you have.")
@@ -392,7 +392,7 @@ class ResearchRun:
         try:
             index_hits = await asyncio.to_thread(self.library.exact_in_index, term, limit, self.scope_keys)
         except Exception as e:
-            failed.append(f"Ibid.'s index: {e}")
+            failed.append(f"Hodhod's index: {e}")
         try:
             zotero_hits = await asyncio.to_thread(self.library.exact, term, limit, self.scope_keys)
         except LibraryError as e:
@@ -526,7 +526,7 @@ class ResearchRun:
 TOOL_SPECS = [
     ("search_library", "Search the library by meaning. Returns passages with item key, author, year, title and page. "
      "Restricted to the current scope. Optional 'limit' (1-20, default 8).", {"query": str}),
-    ("search_exact", "Find items in scope that contain an exact word, name or phrase: Ibid.'s index of whole texts (with "
+    ("search_exact", "Find items in scope that contain an exact word, name or phrase: Hodhod's index of whole texts (with "
      "pages and a snippet), then Zotero's word index. Optional 'limit' (default 15). Follow up with find_in_item or "
      "read_pages.", {"term": str}),
     ("find_in_item", "Locate a word or phrase inside one item: ranked pages with snippets.", {"item_key": str, "term": str}),
@@ -638,7 +638,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                        "reference works and the like, alongside the library. Cite a page as a markdown link [Title](url), "
                        "never with an item key; say which site it is from when that matters.")
     if notes and not run.notes_on:
-        yield {"type": "status", "text": "Ibid. can't reach your vault: turn on Obsidian's command line (in Obsidian: Settings → General → Command line interface)."}
+        yield {"type": "status", "text": "Hodhod can't reach your vault: turn on Obsidian's command line (in Obsidian: Settings → General → Command line interface)."}
     if extra_system:
         sys_prompt += "\n\n" + extra_system
 
@@ -733,7 +733,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     tools_s = sum(c[1] for c in run.tool_time.values())
     rec.update({"depth": depth, "language": language, "scope": scope, "length": length, "model": model, "effort": effort,
                 "duration_s": round(total, 1),
-                # Where the time went: Claude Code's start, Ibid.'s tools (searches, page reads…), and Claude itself.
+                # Where the time went: Claude Code's start, Hodhod's tools (searches, page reads…), and Claude itself.
                 # first_s: until Claude's first reply (Claude Code starting, and its first turn); claude_s: all but tools.
                 "timing": {"first_s": round(first_msg or 0, 1), "tools_s": round(tools_s, 1),
                            "claude_s": round(max(0.0, total - tools_s), 1),
@@ -995,7 +995,7 @@ async def draft_profile(settings, library: Library, voice: dict, previous: str =
         return (f"# {name}\n\n(Test engine: a template, not drawn from the texts.)\n\n## Concepts\n- …\n\n"
                 "## Style\n- …\n\n## Moves\n- …\n\n## Periods\n- …\n\n## Speaking rules\n- …\n"), not previous, 3
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
-    # Enough to read every work, a few passages each (no setting: Ibid. keeps going while there are works to read).
+    # Enough to read every work, a few passages each (no setting: Hodhod keeps going while there are works to read).
     searches = min(600, max(20, 4 * len(items)))
     run = ResearchRun(library, list(items), items, {"searches": searches, "max_turns": searches * 2 + 20})
     titles = "\n".join(f"- [{k}] {v.get('authors')} ({v.get('year')}). {v.get('title')}" for k, v in list(items.items())[:80])
@@ -1074,7 +1074,7 @@ COMMENT_GUIDE = ("Help the passage click. Examples, contrasts with nearby ideas,
 
 async def comment_stream(settings, quote: str, answer: str, question: str, thread: list[dict], words: int,
                          guide: str = "") -> AsyncIterator[str]:
-    """Ibid.'s answer to the latest question of a margin comment, piece by piece."""
+    """Hodhod's answer to the latest question of a margin comment, piece by piece."""
     ask = thread[-1]["text"] if thread else ""
     if _fake():
         for w in f"(Test engine) {quote[:80]} is like a map, not the territory: {ask[:60]}.".split(" "):

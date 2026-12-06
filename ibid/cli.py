@@ -1,4 +1,4 @@
-"""Command line: ibid serve | doctor | ask | update | rebuild-cache."""
+"""Command line: hodhod serve | doctor | ask | update | rebuild-cache."""
 from __future__ import annotations
 
 import argparse
@@ -60,7 +60,7 @@ def doctor(settings: Settings, engine: bool) -> int:
         p = settings.tool_path(key)
         _ok(f"{key}: {p}") if Path(p).exists() else (bad := bad | _bad(f"{key} not found ({p})", f"set \"{key}\" in {SETTINGS_PATH}"))
     cfg = Path(settings["zotero_mcp_config"])
-    _ok(f"zotero-mcp config: {cfg}") if cfg.exists() else (bad := bad | _bad(f"no zotero-mcp config at {cfg}", "ibid index setup"))
+    _ok(f"zotero-mcp config: {cfg}") if cfg.exists() else (bad := bad | _bad(f"no zotero-mcp config at {cfg}", "hodhod index setup"))
     try:
         urllib.request.urlopen("http://localhost:11434/api/tags", timeout=3)
         _ok("Ollama running")
@@ -117,14 +117,14 @@ async def _engine_test(settings: Settings) -> int:
 
 
 def serve(settings: Settings, port: int | None) -> None:
-    """Ibid.'s local server. The Mac app starts it (and stops it) by itself; run by hand, it shows why it won't start."""
+    """Hodhod's local server. The Mac app starts it (and stops it) by itself; run by hand, it shows why it won't start."""
     import uvicorn
     from .server import create_app
     token = secrets.token_urlsafe(24)
     app = create_app(settings, token)
     port = port or settings["port"]
     url = f"http://127.0.0.1:{port}/?t={token}"
-    print(f"Ibid.'s server is running on port {port}. Open the Ibid app; Ctrl-C here stops the server.")
+    print(f"Hodhod's server is running on port {port}. Open the Hodhod app; Ctrl-C here stops the server.")
     # The native Mac app finds a running server here (port and key), or starts one.
     info = Path.home() / ".config" / "ibid" / "server.json"
     info.parent.mkdir(parents=True, exist_ok=True)
@@ -173,8 +173,11 @@ from .updates import REPO
 SRC = Path.home() / ".local" / "share" / "ibid" / "src"
 
 
+APP_PATH = "/Applications/Hodhod.app"
+
+
 def update(app: bool = True, server: bool = True, dmg_path: str | None = None, reopen: bool = True, background: bool = False) -> int:
-    """Brings Ibid. up to date from GitHub: the server (this command and its code) and the Mac app.
+    """Brings Hodhod up to date from GitHub: the server (this command and its code) and the Mac app.
     dmg_path: a disk image already downloaded (Settings → Updates fetches one ahead); reopen: open the app afterwards
     (in the background with `background`)."""
     import signal
@@ -182,8 +185,8 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
     from .updates import gh_path
     gh = gh_path()
     if not gh:
-        print("Ibid. updates from its private GitHub repository through GitHub's gh tool. Install it and sign in once:\n"
-              "  brew install gh && gh auth login\nthen run  ibid update  again.")
+        print("Hodhod updates from its private GitHub repository through GitHub's gh tool. Install it and sign in once:\n"
+              "  brew install gh && gh auth login\nthen run  hodhod update  again.")
         return 1
     st = subprocess.run([gh, "auth", "status"], capture_output=True, text=True)
     if st.returncode != 0:
@@ -191,7 +194,7 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
         said = (st.stderr or st.stdout).strip()
         print("gh couldn't confirm your GitHub sign-in. What it said:\n  " + "\n  ".join(said.splitlines()[-6:]) +
               "\nIf it says you're not logged in or the token is invalid: run  gh auth login.  "
-              "If it couldn't connect: check the connection and run  ibid update  again.")
+              "If it couldn't connect: check the connection and run  hodhod update  again.")
         return 1
     subprocess.run([gh, "auth", "setup-git"], capture_output=True)  # lets git use gh's sign-in
     before = __version__
@@ -231,72 +234,77 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
             for attempt in range(1, 5):
                 if ok:
                     break
-                ok = subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Ibid-*.dmg", "--dir", tmp, "--clobber"]).returncode == 0
+                ok = subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Hodhod-*.dmg", "--dir", tmp, "--clobber"]).returncode == 0
                 if not ok and attempt < 4:
                     print(f"Download failed; trying again ({attempt + 1} of 4)…")
                     time.sleep(5 * attempt)
             if not ok:
                 print("Couldn't download the Mac app (see above)." + (" The server is updated." if server else "")
-                      + "\nTry again with:  ibid update --app-only")
+                      + "\nTry again with:  hodhod update --app-only")
                 return 1
-            dmg = next(Path(tmp).glob("Ibid-*.dmg"))
+            # A disk image from before the rename (Ibid-…) still installs, as Hodhod.
+            dmg = next(iter(sorted(Path(tmp).glob("Hodhod-*.dmg")) or sorted(Path(tmp).glob("Ibid-*.dmg"))))
             mnt = Path(tmp) / "mnt"
             subprocess.run(["hdiutil", "attach", str(dmg), "-nobrowse", "-quiet", "-mountpoint", str(mnt)], check=True)
+            # The app's process: Hodhod, or Hodhod before the rename.
+            alive = lambda: any(subprocess.run(["pgrep", "-x", n], capture_output=True).returncode == 0 for n in ("Hodhod", "Ibid"))   # noqa: E731
             try:
-                running = subprocess.run(["pgrep", "-x", "Ibid"], capture_output=True).returncode == 0
-                if running:
+                if alive():
                     subprocess.run(["osascript", "-e", 'tell application id "local.ibid.app" to quit'], capture_output=True)
                     # It may ask first (unsaved settings): wait for it to go, and leave it alone if it stays.
                     for _ in range(60):
-                        if subprocess.run(["pgrep", "-x", "Ibid"], capture_output=True).returncode != 0:
+                        if not alive():
                             break
                         time.sleep(1)
                     else:
-                        print("Ibid. didn't quit (it may be waiting for an answer), so the app wasn't replaced."
-                              + (" The server is updated." if server else "") + " Quit it, then run:  ibid update --app-only")
+                        print("Hodhod didn't quit (it may be waiting for an answer), so the app wasn't replaced."
+                              + (" The server is updated." if server else "") + " Quit it, then run:  hodhod update --app-only")
                         return 1
+                src = mnt / "Hodhod.app" if (mnt / "Hodhod.app").exists() else mnt / "Ibid.app"
+                # Its first name goes: Ibid.app is replaced by Hodhod.app (the same app, the same settings).
+                shutil.rmtree(APP_PATH, ignore_errors=True)
                 shutil.rmtree("/Applications/Ibid.app", ignore_errors=True)
-                subprocess.run(["cp", "-R", str(mnt / "Ibid.app"), "/Applications/"], check=True)
+                subprocess.run(["cp", "-R", str(src), APP_PATH], check=True)
                 # Downloaded by gh rather than a browser, it carries no quarantine mark; clear one just in case.
-                subprocess.run(["xattr", "-dr", "com.apple.quarantine", "/Applications/Ibid.app"], capture_output=True)
+                subprocess.run(["xattr", "-dr", "com.apple.quarantine", APP_PATH], capture_output=True)
             finally:
                 subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"])
-            print(f"Mac app: {dmg.stem.replace('Ibid-', '')} installed in /Applications.")
+            print(f"Mac app: {re.sub(r'^(Hodhod|Hodhod)-', '', dmg.stem)} installed in /Applications.")
             # The icon you chose (saved by the app), on the new copy before it opens: the Dock shows it from launch.
             png = Path.home() / "Library/Application Support/Ibid/AppIcon.png"
             if png.exists():
                 js = ("ObjC.import('AppKit');"
                       f"var img = $.NSImage.alloc.initWithContentsOfFile({json.dumps(str(png))});"
-                      "$.NSWorkspace.sharedWorkspace.setIconForFileOptions(img, '/Applications/Ibid.app', 0);")
+                      f"$.NSWorkspace.sharedWorkspace.setIconForFileOptions(img, {json.dumps(APP_PATH)}, 0);")
                 subprocess.run(["osascript", "-l", "JavaScript", "-e", js], capture_output=True)
             # Register the fresh copy with Launch Services first: opening it at once can fail with error -609.
             subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
-                            "-f", "/Applications/Ibid.app"], capture_output=True)
+                            "-f", APP_PATH], capture_output=True)
             for attempt in range(3 if reopen else 0):
                 time.sleep(1 + attempt)
-                if subprocess.run(["open", *(["-g"] if background else []), "/Applications/Ibid.app"], capture_output=True).returncode == 0:
+                if subprocess.run(["open", *(["-g"] if background else []), APP_PATH], capture_output=True).returncode == 0:
                     break
             else:
                 if reopen:
-                    print("Open Ibid. from /Applications (macOS didn't let it start straight after the install).")
+                    print("Open Hodhod from /Applications (macOS didn't let it start straight after the install).")
     return 0
 
 
-# The index's commands (indexer): `ibid index update`, `ibid snapshot export FOLDER`, `ibid notes status`…
+# The index's commands (indexer): `hodhod index update`, `hodhod snapshot export FOLDER`, `hodhod notes status`…
 INDEX_COMMANDS = {
     "index": "the full-text index: setup, test, status, update, ocr, failed, retry-failed, rebuild, config, set KEY VALUE",
     "snapshot": "the index as one versioned file: info, export FOLDER, inspect FILE, import FILE, publish",
     "notes": "the Obsidian notes index: update, status, search QUERY",
     "web": "the websites index: update, status, search QUERY",
-    "search": "search the library: ibid search \"QUERY\" --tags \"t1, t*\" [--limit N] [--keyword]",
-    "scope": "the items some tags cover: ibid scope --tags \"…\"",
-    "tags": "list Zotero tags: ibid tags [PATTERN]",
+    "search": "search the library: hodhod search \"QUERY\" --tags \"t1, t*\" [--limit N] [--keyword]",
+    "scope": "the items some tags cover: hodhod scope --tags \"…\"",
+    "tags": "list Zotero tags: hodhod tags [PATTERN]",
 }
 
 
 def index_tool(args: list[str]) -> int:
     """The index's commands, run here (see indexer)."""
-    os.environ["CQ_PROG"] = "ibid"
+    os.environ["CQ_PROG"] = "hodhod"
     from .indexer.cli import main as run_index
     return run_index(args)
 
@@ -332,11 +340,11 @@ def repeat_check(settings: Settings) -> int:
         awake = ["/usr/bin/caffeinate", "-i"] if os.path.exists("/usr/bin/caffeinate") else []   # no idle sleep meanwhile
         from . import paths
         paths.INDEX_LOG.parent.mkdir(parents=True, exist_ok=True)
-        log = open(paths.INDEX_LOG, "a")   # what it does goes into the index log (Settings → Index → Log reads Ibid.'s own runs)
+        log = open(paths.INDEX_LOG, "a")   # what it does goes into the index log (Settings → Index → Log reads Hodhod's own runs)
         subprocess.Popen([*awake, sys.executable, "-m", "ibid.indexer", "index", "scheduled"],
-                         env={**os.environ, "CQ_PROG": "ibid", "CQ_ASSUME_YES": "1", **({"CQ_CONTINUE": "1"} if stopped else {})},
+                         env={**os.environ, "CQ_PROG": "hodhod", "CQ_ASSUME_YES": "1", **({"CQ_CONTINUE": "1"} if stopped else {})},
                          stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        return "started by itself (Ibid. isn't running)"
+        return "started by itself (Hodhod isn't running)"
 
     msg = repeat.check(rule, last, running, start)
     if msg not in ("never", "not due"):
@@ -346,7 +354,7 @@ def repeat_check(settings: Settings) -> int:
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    try:   # folders with old names (Research Companion, corpus-query) → Ibid.'s (paths.py)
+    try:   # folders with old names (Research Companion, corpus-query) → Hodhod's (paths.py)
         from .paths import migrate
         for line in migrate():
             print(line)
@@ -354,12 +362,12 @@ def main(argv=None) -> int:
         print(f"Couldn't move folders with old names: {e}")
     if argv and argv[0] in INDEX_COMMANDS:
         return index_tool(argv)
-    ap = argparse.ArgumentParser(prog="ibid", epilog="The index:\n" + "\n".join(f"  ibid {k:<9} {v}" for k, v in INDEX_COMMANDS.items()),
+    ap = argparse.ArgumentParser(prog="hodhod", epilog="The index:\n" + "\n".join(f"  hodhod {k:<9} {v}" for k, v in INDEX_COMMANDS.items()),
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     from . import __version__
-    ap.add_argument("--version", action="version", version=f"Ibid. {__version__}")
+    ap.add_argument("--version", action="version", version=f"Hodhod {__version__}")
     sub = ap.add_subparsers(dest="cmd")
-    s = sub.add_parser("serve", help="run Ibid.'s server (the Mac app does this by itself)")
+    s = sub.add_parser("serve", help="run Hodhod's server (the Mac app does this by itself)")
     s.add_argument("--port", type=int)
     s.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)   # older Mac apps pass it
     d = sub.add_parser("doctor", help="check the setup")
@@ -378,7 +386,7 @@ def main(argv=None) -> int:
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
     u.add_argument("--app-only", action="store_true", help="only download and install the Mac app")
     u.add_argument("--dmg", help=argparse.SUPPRESS)              # a disk image already downloaded (Settings → Updates)
-    u.add_argument("--no-open", action="store_true", help=argparse.SUPPRESS)      # installed as Ibid. quits
+    u.add_argument("--no-open", action="store_true", help=argparse.SUPPRESS)      # installed as Hodhod quits
     u.add_argument("--background", action="store_true", help=argparse.SUPPRESS)   # reopened without taking the screen
     args = ap.parse_args(argv)
     settings = Settings()

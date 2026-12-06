@@ -347,7 +347,7 @@ final class TranscriptTextView: NSTextView {
     }
 
     /// The pop-up belongs to the selection in front of you: it goes when its window stops being the one you're in
-    /// (Settings, a palette or a preview opens over it, or another window is chosen), when Ibid. isn't the active
+    /// (Settings, a palette or a preview opens over it, or another window is chosen), when Hodhod isn't the active
     /// app, and when the page under it changes.
     private var watchers: [NSObjectProtocol] = []
     private func watch(_ w: NSWindow?) {

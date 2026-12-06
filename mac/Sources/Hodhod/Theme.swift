@@ -15,15 +15,15 @@ enum Surface {
     static let field = adaptive(light: (1, 1, 1), dark: (0.173, 0.173, 0.180))               // #FFFFFF / #2C2C2E
 }
 
-/// The icons of the kinds of things Ibid. keeps.
+/// The icons of the kinds of things Hodhod keeps.
 enum KindIcon {
     static let conversation = "bubble.left.and.bubble.right"
     static let voice = "person.wave.2"
-    static let context = "ibid.web"   // drawn by Ibid. (WebGlyph): Apple has no spider web
+    static let context = "ibid.web"   // drawn by Hodhod (WebGlyph): Apple has no spider web
     static let skill = "sparkles"
 }
 
-/// An icon by name: Apple's symbols, plus the ones Ibid. draws itself ("ibid.web").
+/// An icon by name: Apple's symbols, plus the ones Hodhod draws itself ("ibid.web").
 struct Symbol: View {
     let name: String
     init(_ name: String) { self.name = name }
@@ -210,34 +210,6 @@ struct WindowReader: NSViewRepresentable {
 extension View {
     func dragsWindow() -> some View {
         background(Color.clear.contentShape(Rectangle()).gesture(WindowDragGesture()))
-    }
-}
-
-/// The app icon, drawn like the bundled one (a rounded tile, two rules, "Ibid."), in any color and interface font.
-struct AppIconView: View {
-    let color: Color
-    let font: String
-
-    var body: some View {
-        let wordmark: Font = switch font {
-        case "system": .system(size: 168, weight: .medium)
-        case "rounded": .system(size: 168, weight: .medium, design: .rounded)
-        case "mono": .system(size: 140, weight: .medium, design: .monospaced)
-        default: NSFont(name: "EBGaramond-Medium", size: 180) != nil ? .custom("EBGaramond-Medium", size: 180) : .system(size: 176, weight: .medium, design: .serif)
-        }
-        let cream = Color(red: 0.965, green: 0.953, blue: 0.925)
-        ZStack {
-            RoundedRectangle(cornerRadius: 186, style: .continuous)
-                .fill(color)
-                .frame(width: 824, height: 824)
-                .shadow(color: .black.opacity(0.28), radius: 12, y: 10)
-            VStack(spacing: 46) {
-                Rectangle().fill(cream).frame(width: 346, height: 7)
-                Text("Ibid.").font(wordmark).tracking(font == "mono" ? 10 : 21).foregroundStyle(cream).padding(.leading, 21).offset(y: -4)
-                Rectangle().fill(cream).frame(width: 346, height: 7)
-            }
-        }
-        .frame(width: 1024, height: 1024)
     }
 }
 
@@ -546,7 +518,7 @@ extension View {
 }
 
 extension NSAlert {
-    /// An alert with Ibid.'s icon as chosen in Settings → Appearance (the one in the Dock), not the one it shipped with.
+    /// An alert with Hodhod's icon as chosen in Settings → Appearance (the one in the Dock), not the one it shipped with.
     static func plain() -> NSAlert {
         let a = NSAlert()
         if let icon = NSApp?.applicationIconImage { a.icon = icon }
@@ -577,7 +549,7 @@ extension NSAlert {
 }
 
 /// A heading inside a list, as an ordinary row: lists in a sidebar give real section headings a fold arrow of their
-/// own (on the right, on hover), on top of the one after the name, so Ibid. doesn't use them.
+/// own (on the right, on hover), on top of the one after the name, so Hodhod doesn't use them.
 struct HeadingRow<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {

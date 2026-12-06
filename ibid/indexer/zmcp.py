@@ -1,5 +1,5 @@
 """zotero-mcp's index, read and changed directly: items to clear so they're read again, the items whose text
-extraction failed, those with no text at all, and the index's counts. Run in Ibid.'s own Python, which has
+extraction failed, those with no text at all, and the index's counts. Run in Hodhod's own Python, which has
 zotero-mcp's packages (install.sh links them in), so these are the very versions that built the index."""
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def count_failed() -> int:
 
 
 def notext_keys() -> list[str]:
-    """Items the index has no text for: their extraction failed, or they have no PDF or EPUB at all (Ibid. tags them
+    """Items the index has no text for: their extraction failed, or they have no PDF or EPUB at all (Hodhod tags them
     ibid_notext in Zotero)."""
     client = _client()
     keys = set(failed_keys(client))
@@ -175,7 +175,7 @@ def update(args: list[str], whole: bool) -> int:
     else:
         base = zmcp_command()
         if not base:
-            print("zotero-mcp isn't installed. Run: ibid index setup", flush=True)
+            print("zotero-mcp isn't installed. Run: hodhod index setup", flush=True)
             return 1
         cmd = [*base, "update-db", *args]
     return subprocess.call(cmd, env=env)

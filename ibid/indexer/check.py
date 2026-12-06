@@ -1,5 +1,5 @@
-"""Setting up and checking the index: `ibid index setup | test | status | config | log`, and removing the old
-tool's own scheduled job (Ibid.'s Repeat replaces it)."""
+"""Setting up and checking the index: `hodhod index setup | test | status | config | log`, and removing the old
+tool's own scheduled job (Hodhod's Repeat replaces it)."""
 from __future__ import annotations
 
 import os
@@ -38,7 +38,7 @@ OLD_LABELS = [f"com.{_USER}.corpus-query", f"com.{_USER}.zotero-mcp-update"]
 
 
 def job_remove() -> int:
-    """The old tool's own launchd jobs, removed (Ibid.'s Repeat runs updates now)."""
+    """The old tool's own launchd jobs, removed (Hodhod's Repeat runs updates now)."""
     for label in OLD_LABELS:
         subprocess.run(["launchctl", "bootout", f"gui/{_uid()}/{label}"], capture_output=True)
         (HOME / f"Library/LaunchAgents/{label}.plist").unlink(missing_ok=True)
@@ -213,7 +213,7 @@ def setup() -> int:
     """The index's first setup: tools, library folder, embedding model, coverage, OCR, zotero-mcp's config, the
     model in Ollama, and a first build if there's no index yet. Enter keeps the value in brackets."""
     c = load()
-    print("== Ibid.: index setup ==\nEnter keeps the value in brackets. Optional steps can be skipped.")
+    print("== Hodhod: index setup ==\nEnter keeps the value in brackets. Optional steps can be skipped.")
     print("\n--- Tools")
     if not shutil.which("brew"):
         print("Homebrew is required: https://brew.sh")
@@ -262,7 +262,7 @@ def setup() -> int:
             c["BACKUP_ENABLED"] = "no"
     else:
         c["OCR_ENABLED"] = "no"
-    c["SCHEDULE"] = "manual"   # Ibid.'s Repeat (Settings → Index) schedules updates
+    c["SCHEDULE"] = "manual"   # Hodhod's Repeat (Settings → Index) schedules updates
     save(c)
     print(f"\nSaved {pretty(conf_path())}")
     print("\n--- Ollama")
@@ -300,7 +300,7 @@ def setup() -> int:
         from . import update
         update.rebuild(confirmed=True)
     else:
-        print(f"Later: {prog()} index rebuild, or Update Index in Ibid.")
+        print(f"Later: {prog()} index rebuild, or Update Index in Hodhod.")
     if _confirm("Run the index tests now?"):
         test()
     return 0

@@ -1,4 +1,4 @@
-"""The index's versions: a version (snapshot.json) given after each successful update; the copy Ibid. searches
+"""The index's versions: a version (snapshot.json) given after each successful update; the copy Hodhod searches
 (read-index/current, an instant APFS clone, swapped in at once, so an update never disturbs a search); and the
 index as one file (.ibidsnap) to move it to another Mac or keep as a backup."""
 from __future__ import annotations
@@ -84,13 +84,13 @@ def stamp() -> int:
 
 
 def publish() -> int:
-    """Ibid.'s copy of the index: a clone of the index (and the notes and websites indexes) under its version, made
+    """Hodhod's copy of the index: a clone of the index (and the notes and websites indexes) under its version, made
     current at once; the previous copy is kept while a search may still be reading it."""
     from . import notes, web
     if not (ZMCP_DIR / "chroma_db").is_dir():
         return 1
     if busy("zotero-mcp update-db"):
-        print("An index update is running; Ibid.'s copy is refreshed when it finishes.")
+        print("An index update is running; Hodhod's copy is refreshed when it finishes.")
         return 1
     root = read_root()
     root.mkdir(parents=True, exist_ok=True)
@@ -168,7 +168,7 @@ def info(as_json: bool = False) -> int:
 
 
 def export(dest: str) -> int:
-    """The last complete version of the index (Ibid.'s copy, made only when an update finishes) as one file. An
+    """The last complete version of the index (Hodhod's copy, made only when an update finishes) as one file. An
     update that is running, paused or was interrupted is in the working index, never in a snapshot."""
     from . import notes, web
     folder = Path(dest)
@@ -258,7 +258,7 @@ def inspect(file: str, as_json: bool = False) -> int:
         with tarfile.open(p) as tar:
             snap = json.load(tar.extractfile("manifest.json"))
     except Exception:
-        print(json.dumps({"error": "not a snapshot file"}) if as_json else "Not an Ibid. snapshot file.")
+        print(json.dumps({"error": "not a snapshot file"}) if as_json else "Not an Hodhod snapshot file.")
         return 1
     cur = json.loads(SNAP_META.read_text()) if SNAP_META.exists() else {}
     c, s = cur.get("created"), snap.get("created")
@@ -287,7 +287,7 @@ def import_(file: str, force: bool = False) -> int:
         with tarfile.open(p) as tar:
             snap = json.load(tar.extractfile("manifest.json"))
     except Exception:
-        print("Not an Ibid. snapshot file.")
+        print("Not an Hodhod snapshot file.")
         return 1
     cur = json.loads(SNAP_META.read_text()) if SNAP_META.exists() else {}
     if cur.get("created"):

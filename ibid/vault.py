@@ -2,7 +2,7 @@
 interface in Obsidian 1.12.7 or later; see https://obsidian.md/help/cli and the obsidian-cli skill in
 https://github.com/obsidianmd/obsidian-skills).
 
-Ibid. no longer reads the vault folder itself: it asks Obsidian, which knows the vault, its links and its
+Hodhod no longer reads the vault folder itself: it asks Obsidian, which knows the vault, its links and its
 settings. The CLI needs the Obsidian app running; the first command starts it."""
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _run(args: list[str], vault: str = "", timeout: int = 25) -> str:
     exe = cli()
     if not exe:
         raise VaultError("Obsidian's command line isn't on. In Obsidian: Settings → General → Command line interface "
-                         "(Obsidian 1.12.7 or later), then restart Ibid.")
+                         "(Obsidian 1.12.7 or later), then restart Hodhod.")
     argv = [exe] + ([f"vault={vault}"] if vault else []) + args   # vault= must come first
     try:
         p = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)

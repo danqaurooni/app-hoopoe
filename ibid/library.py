@@ -21,7 +21,7 @@ from typing import Iterable
 # The index tool keeps a frozen copy of the index here after every successful update; searching
 # it means an update running on the live index never slows or blocks the app.
 def read_copy_dir() -> Path:
-    """The read copy (looked up each time: Ibid. may have just moved it to its new folder)."""
+    """The read copy (looked up each time: Hodhod may have just moved it to its new folder)."""
     return paths.read_root() / "current"
 
 
@@ -565,7 +565,7 @@ class Library:
         return out[:limit]
 
     def exact_in_index(self, term: str, limit: int, keys: list[str] | None) -> list[dict]:
-        """Items whose indexed text contains `term` word for word: Ibid.'s own index, which holds whole books (Zotero's
+        """Items whose indexed text contains `term` word for word: Hodhod's own index, which holds whole books (Zotero's
         word index stops at its character limit and skips files it never indexed). Each with how many passages
         contain it and the pages of the first few. Case: as typed, and with a capital or in lower case."""
         if keys is not None and not keys:
@@ -650,7 +650,7 @@ def short_command(args: str) -> str:
     "zotero-mcp update-db --fulltext": the program by name, without the interpreter or folders before it."""
     words = args.split()
     for i, w in enumerate(words):
-        if w == "-m" and i + 1 < len(words) and words[i + 1].startswith("ibid.indexer"):   # Ibid.'s index, run as a module
+        if w == "-m" and i + 1 < len(words) and words[i + 1].startswith("ibid.indexer"):   # Hodhod's index, run as a module
             return " ".join(["ibid", *[x for x in words[i + 2:] if x not in ("zotero-mcp",)]]) if words[i + 1] == "ibid.indexer" \
                 else " ".join(["zotero-mcp", *words[i + 3:]])
         name = w.rsplit("/", 1)[-1]

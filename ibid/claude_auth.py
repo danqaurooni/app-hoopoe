@@ -1,5 +1,5 @@
-"""Ibid.'s own sign-in to Claude: a one-year token from `claude setup-token`, kept in the macOS Keychain and handed to
-Claude Code with every answer (CLAUDE_CODE_OAUTH_TOKEN), so Ibid. doesn't depend on Claude Code's own sign-in, which
+"""Hodhod's own sign-in to Claude: a one-year token from `claude setup-token`, kept in the macOS Keychain and handed to
+Claude Code with every answer (CLAUDE_CODE_OAUTH_TOKEN), so Hodhod doesn't depend on Claude Code's own sign-in, which
 lapses now and then. Without the token, Claude Code's sign-in is used, as before.
 
 SignIn runs `claude setup-token` behind a pseudo-terminal (it is an interactive program): it opens Claude's page in the
@@ -62,7 +62,7 @@ def is_auth_problem(text: str) -> bool:
 
 
 def token() -> str:
-    """Ibid.'s token from the Keychain ("" if none). Read once a minute at most: each read is a `security` call."""
+    """Hodhod's token from the Keychain ("" if none). Read once a minute at most: each read is a `security` call."""
     if _cache["tok"] is not None and time.time() - _cache["t"] < 60:
         return _cache["tok"]
     tok = ""
@@ -101,7 +101,7 @@ def verify(cli: str, tok: str) -> tuple[bool, str]:
 
 
 def env() -> dict:
-    """What Claude Code gets in its environment for Ibid.'s sign-in (nothing: Claude Code's own)."""
+    """What Claude Code gets in its environment for Hodhod's sign-in (nothing: Claude Code's own)."""
     tok = token()
     return {"CLAUDE_CODE_OAUTH_TOKEN": tok} if tok else {}
 
@@ -124,7 +124,7 @@ class SignIn:
             if self.state == "waiting":
                 return self.status()
             if not cli:
-                self.state, self.error = "failed", "Claude Code isn't installed on this Mac (Ibid. answers through it)."
+                self.state, self.error = "failed", "Claude Code isn't installed on this Mac (Hodhod answers through it)."
                 return self.status()
             self.state, self.error, self.url, self.needs_code = "waiting", "", "", False
         threading.Thread(target=self._run, args=(cli, on_done), daemon=True).start()

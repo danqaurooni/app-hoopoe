@@ -12,7 +12,7 @@ import WebKit
 final class AppModel {
     // connection
     var api: API?
-    var statusText = "Starting Ibid.…"
+    var statusText = "Starting Hodhod…"
     var statusBusy = true
     var statusBad = false
     var disconnected = false   // the server stopped answering after the app had connected
@@ -189,11 +189,11 @@ final class AppModel {
     }
     var optionStop: String? { optionsFocused && optionIndex < optionStops.count ? optionStops[optionIndex] : nil }
     var voiceSearches = 40             // library searches per round when drafting a voice's profile
-    // Comments in the margin of Ibid.'s answers (see Comments.swift).
+    // Comments in the margin of Hodhod's answers (see Comments.swift).
     var comments: [Comment] = []
     var commentDraft: CommentDraft? = nil          // a passage just chosen for a comment, waiting for its question
     var focusedComment: String? = nil              // the comment in front (its card raised, its passage darker)
-    var commentAnswering: [String: String] = [:]   // comment id → Ibid.'s answer as it is written
+    var commentAnswering: [String: String] = [:]   // comment id → Hodhod's answer as it is written
     var commentsShown = UserDefaults.standard.object(forKey: "commentsShown") as? Bool ?? true {
         didSet { UserDefaults.standard.set(commentsShown, forKey: "commentsShown") }
     }
@@ -238,8 +238,7 @@ final class AppModel {
     var vaultProblem = "Tick a vault first: Settings → Index → Sources."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
-    var iconColor = "#7a2a24"   // "accent" follows the accent color
-    var iconFont = "serif"
+    var iconStyle = "head"     // the app icon: "head" (the hoopoe's head) or "crest"
     /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
     /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
     let ribbon: CGFloat = 52
@@ -268,7 +267,7 @@ final class AppModel {
         guard api == nil, !starting else { return }
         starting = true
         defer { starting = false }
-        statusText = "Starting Ibid.…"; statusBusy = true; statusBad = false
+        statusText = "Starting Hodhod…"; statusBusy = true; statusBad = false
         if draft.isEmpty { loadDraft() }   // what was left unsent in the box last time
         do {
             let info = try await ServerManager.shared.connect()
@@ -436,12 +435,12 @@ final class AppModel {
     func loadUsage(force: Bool = false) async {
         guard let api else { return }
         usage = try? await api.get("/api/usage" + (force ? "?force=1" : ""), as: Usage.self)
-        // Ibid.'s own sign-in runs out after a year: from a week before, once a day, a note with Sign In.
+        // Hodhod's own sign-in runs out after a year: from a week before, once a day, a note with Sign In.
         if let a = try? await api.json("/api/claude/auth") as? [String: Any], let left = a["days_left"] as? Int, left <= 7 {
             let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
             if UserDefaults.standard.double(forKey: "signInWarned") < day {
                 UserDefaults.standard.set(day, forKey: "signInWarned")
-                notify(left == 0 ? "Ibid.'s sign-in to Claude has run out." : "Ibid.'s sign-in to Claude runs out in \(left) day\(left == 1 ? "" : "s").",
+                notify(left == 0 ? "Hodhod's sign-in to Claude has run out." : "Hodhod's sign-in to Claude runs out in \(left) day\(left == 1 ? "" : "s").",
                        .info, action: (label: "Sign In", run: { [weak self] in self?.needSignIn() }), sticky: true)
             }
         }
@@ -1090,7 +1089,7 @@ final class AppModel {
     func label(_ a: Attachment) -> (title: String, sub: String, symbol: String) {
         switch a.type {
         case "library": return ("Library", "Your whole Zotero library", "building.columns")
-        case "web": return ("Web", "Ibid. may search the web", "globe")
+        case "web": return ("Web", "Hodhod may search the web", "globe")
         case "vault": return ("Vault", "Your notes, searched as needed", "note.text")
         case "collection": return (a.id ?? "Collection", "Collection (Zotero tag)", "tag")
         case "context":
@@ -1482,8 +1481,7 @@ final class AppModel {
         noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
-        iconColor = a["icon_color"] as? String ?? "#7a2a24"
-        iconFont = a["icon_font"] as? String ?? "serif"
+        iconStyle = a["icon_style"] as? String ?? "head"
         applyToApp()
     }
 
@@ -1534,35 +1532,33 @@ final class AppModel {
         if abs(r - trafficRight) > 0.5 { trafficRight = r }
     }
 
-    /// The Dock icon, redrawn in the color and font chosen in Settings → Appearance.
+    /// The Dock icon: the drawing chosen in Settings → Appearance (the hoopoe's head, or its crest), from the app's
+    /// own resources.
     func applyAppIcon() {
-        let color = iconColor == "accent" ? accent : (Color(hex: iconColor) ?? Color(red: 0.478, green: 0.165, blue: 0.141))
-        let r = ImageRenderer(content: AppIconView(color: color, font: iconFont))
-        r.scale = 1
-        guard let img = r.nsImage, let app = NSApp else { return }
+        let name = iconStyle == "crest" ? "HodhodCrest" : "HodhodHead"
+        guard let url = Bundle.main.url(forResource: name, withExtension: "png"), let img = NSImage(contentsOf: url),
+              let app = NSApp else { return }
         app.applicationIconImage = img
         // The Dock shows the app's own icon while it launches, before any of this runs: give the app itself the
-        // chosen icon too (as Finder's Get Info → paste would), so the next launch starts in the right color.
+        // chosen icon too (as Finder's Get Info → paste would), so the next launch starts with it.
         // Only when it changed, or the app was replaced by an update.
-        let stamp = "\(iconColor)|\(iconFont)|\(iconColor == "accent" ? accentHex : "")"
+        let stamp = "hodhod|\(iconStyle)"
         let bundle = Bundle.main.bundlePath
         guard bundle.hasSuffix(".app") else { return }
-        // Kept as a file too, so `ibid update` can put it on the new copy of the app before it first opens: otherwise
-        // every launch after an update starts in the default color.
+        // Kept as a file too, so `hodhod update` can put it on the new copy of the app before it first opens.
         let saved = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Ibid", isDirectory: true)
+            .appendingPathComponent("Ibid", isDirectory: true)   // the data folder keeps its first name (see AGENDA)
         let png = saved.appendingPathComponent("AppIcon.png")
         let has = FileManager.default.fileExists(atPath: bundle + "/Icon\r")
         if has, FileManager.default.fileExists(atPath: png.path), UserDefaults.standard.string(forKey: "bundleIcon") == stamp { return }
-        if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let data = rep.representation(using: .png, properties: [:]) {
-            try? FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
-            try? data.write(to: png, options: .atomic)
-        }
+        try? FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: png)
+        try? FileManager.default.copyItem(at: url, to: png)
         if NSWorkspace.shared.setIcon(img, forFile: bundle, options: []) {
             UserDefaults.standard.set(stamp, forKey: "bundleIcon")
             NSWorkspace.shared.noteFileSystemChanged(bundle)   // so Finder and the Dock pick it up
         } else {
-            NSLog("Ibid.: couldn't give the app its chosen icon (macOS refused to change the app)")
+            NSLog("Hodhod: couldn't give the app its chosen icon (macOS refused to change the app)")
         }
     }
 
@@ -1596,7 +1592,7 @@ final class AppModel {
         if !down { cmdHeld = false; return }
         Task {
             try? await Task.sleep(for: .milliseconds(350))
-            // Only if ⌘ is still down, Ibid. is in front, and no other key came with it (⌘C, ⌘-Tab…).
+            // Only if ⌘ is still down, Hodhod is in front, and no other key came with it (⌘C, ⌘-Tab…).
             if NSEvent.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, NSApp.isActive { cmdHeld = true }
         }
     }
@@ -1675,7 +1671,7 @@ extension AppModel {
     private func signedIn() {
         signIn = nil
         signedInAt = Date()
-        notify("Signed in to Claude. Ibid.'s sign-in lasts a year.")
+        notify("Signed in to Claude. Hodhod's sign-in lasts a year.")
         Task { await loadUsage(force: true) }
         guard let r = signInRetry else { return }
         signInRetry = nil

@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The app's notes ("Exported…", "Moved to the trash", progress, errors) in a window of their own, kept in the main
-/// window's chosen corner (Settings → Appearance) and above every other Ibid. window: Settings, palettes, the
-/// citation preview. It floats only while Ibid. is the active app, and is just as big as the notes it shows, so
+/// window's chosen corner (Settings → Appearance) and above every other Hodhod window: Settings, palettes, the
+/// citation preview. It floats only while Hodhod is the active app, and is just as big as the notes it shows, so
 /// clicks elsewhere reach the windows beneath.
 @MainActor final class NoticeWindow {
     static let shared = NoticeWindow()

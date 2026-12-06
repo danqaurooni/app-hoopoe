@@ -1,5 +1,5 @@
-"""Searches limited to items with given Zotero tags, from the command line (for agents): `ibid tags`, `ibid scope`,
-`ibid search`. Wildcards: * any characters, ? one character; a leading # is optional."""
+"""Searches limited to items with given Zotero tags, from the command line (for agents): `hodhod tags`, `hodhod scope`,
+`hodhod search`. Wildcards: * any characters, ? one character; a leading # is optional."""
 from __future__ import annotations
 
 import fnmatch
@@ -170,7 +170,7 @@ Use this when the user names tags to restrict the search. Answer only from items
 - Not sure which tags exist? List them:
 
   ```bash
-  ibid tags "PATTERN"
+  hodhod tags "PATTERN"
   ```
 
   If the user's wording could mean several tags, show the candidates and ask.
@@ -178,7 +178,7 @@ Use this when the user names tags to restrict the search. Answer only from items
 ## 2. Check the scope
 
 ```bash
-ibid scope --tags "TAGS"
+hodhod scope --tags "TAGS"
 ```
 
 Shows which tags matched and the items in scope (key, author, year, title). If nothing matches, tell the user; don't widen the scope yourself.
@@ -188,13 +188,13 @@ Shows which tags matched and the items in scope (key, author, year, title). If n
 Meaning (default; restricted inside the index, so every result is in scope):
 
 ```bash
-ibid search "QUERY" --tags "TAGS" --limit 10
+hodhod search "QUERY" --tags "TAGS" --limit 10
 ```
 
 Exact words, names or phrases:
 
 ```bash
-ibid search "TERM" --tags "TAGS" --keyword
+hodhod search "TERM" --tags "TAGS" --keyword
 zotero-cli read KEY --find "TERM"
 ```
 

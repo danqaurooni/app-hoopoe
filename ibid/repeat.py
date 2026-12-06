@@ -6,7 +6,7 @@
     monthly  every N months, on a date (1–31, or the last day) or on the first…fourth or last of a weekday, at a time
     after    N hours, days, weeks or months after the last update finished
 
-and, for any of them but never, also when you log in. Ibid.'s server keeps the schedule (it runs whenever you're
+and, for any of them but never, also when you log in. Hodhod's server keeps the schedule (it runs whenever you're
 logged in): a run missed while the Mac slept happens when it wakes.
 
 A rule is a dict:
@@ -283,7 +283,7 @@ def check(rule: dict, last_finished: datetime | None, running: bool, start) -> s
 
 
 def start_via_server() -> str | None:
-    """Start the update through Ibid.'s server when it's running (so the app shows its progress)."""
+    """Start the update through Hodhod's server when it's running (so the app shows its progress)."""
     info = Path.home() / ".config" / "ibid" / "server.json"
     try:
         s = json.loads(info.read_text())
@@ -292,6 +292,6 @@ def start_via_server() -> str | None:
         with urllib.request.urlopen(req, timeout=10) as r:
             if json.loads(r.read() or b"{}").get("skipped") == "paused":
                 return "due, but the last update is paused: waiting for Continue"
-            return "started through Ibid.'s server"
+            return "started through Hodhod's server"
     except Exception:
         return None

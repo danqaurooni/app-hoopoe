@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The sheet that drops from the title bar when Claude's sign-in has expired: Sign In opens Claude's page in your
-/// browser; once you approve, Ibid. keeps its own one-year sign-in and sends the question that failed. Later closes it.
+/// browser; once you approve, Hodhod keeps its own one-year sign-in and sends the question that failed. Later closes it.
 struct SignInSheet: View {
     @Environment(AppModel.self) private var model
     @Local private var code = ""
@@ -14,7 +14,7 @@ struct SignInSheet: View {
                 Text("Sign in to Claude again").font(.headline)
             }
             Text("Claude's sign-in has expired. " + (model.signInRetry == nil ? "" : "Your question is kept and sent once you're signed in. ")
-                 + "Ibid. then keeps its own sign-in, good for a year.")
+                 + "Hodhod then keeps its own sign-in, good for a year.")
                 .fixedSize(horizontal: false, vertical: true)
             switch s.phase {
             case .waiting:

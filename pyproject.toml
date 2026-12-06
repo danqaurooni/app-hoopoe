@@ -1,12 +1,13 @@
 [project]
 name = "ibid"
-version = "0.26.4"
+version = "0.27.0"
 description = "Ibid.: archive-first research over a Zotero index, driven by Claude Code"
 requires-python = ">=3.10"
 dependencies = ["claude-agent-sdk>=0.2", "fastapi>=0.110", "uvicorn>=0.29", "pypdfium2>=4"]
 
 [project.scripts]
-ibid = "ibid.cli:main"
+hodhod = "ibid.cli:main"
+ibid = "ibid.cli:main"      # the command's first name, kept for scripts and habits
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -16,4 +17,4 @@ build-backend = "setuptools.build_meta"
 packages = ["ibid", "ibid.indexer"]
 
 [tool.setuptools.package-data]
-ibid = ["static/*", "static/fonts/*"]
+ibid = ["static/*", "static/fonts/*", "static/icons/*"]

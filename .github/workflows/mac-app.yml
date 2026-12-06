@@ -1,4 +1,5 @@
-# Builds the Mac app on GitHub's Mac machines and publishes a release: Ibid-<version>.dmg, the app as .tar.gz, and the source as .tar.gz.
+# Builds the Mac app on GitHub's Mac machines and publishes a release: Hodhod-<version>.dmg, the app as .tar.gz, and the source as .tar.gz
+# (and Ibid-<version>.dmg, the same app under its first name, for updaters from before the rename).
 name: Mac app
 
 on:
@@ -17,24 +18,24 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # the tags, for the release notes
-      - name: Build Ibid.app and the disk image
+      - name: Build Hodhod.app and the disk image
         run: bash mac/build-app.sh
       - name: Keep the disk image with this run
         uses: actions/upload-artifact@v4
         with:
-          name: Ibid-dmg
-          path: mac/build/Ibid-*.dmg
+          name: Hodhod-dmg
+          path: mac/build/Hodhod-*.dmg
       - name: Publish it as a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' mac/Info.plist)
           # Beside the disk image: the app itself and the whole source (server and app), each as .tar.gz.
-          tar -czf "mac/build/Ibid-$VER.tar.gz" -C mac/build Ibid.app
-          git archive --format=tar.gz --prefix="ibid-$VER/" -o "mac/build/ibid-$VER-source.tar.gz" HEAD
+          tar -czf "mac/build/Hodhod-$VER.tar.gz" -C mac/build Hodhod.app
+          git archive --format=tar.gz --prefix="hodhod-$VER/" -o "mac/build/hodhod-$VER-source.tar.gz" HEAD
           # Release notes: what changed since the last release (each commit's first line), then how to install.
           PREV=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VER" | head -1)
           { echo "## What's new"; git log --no-merges --format='- %s' ${PREV:+$PREV..}HEAD | head -40; echo;
-            echo "Install or update with \`ibid update\`, or drag Ibid. from the disk image onto Applications (the first time, right-click it and choose Open: it isn't notarized). Ibid.'s server is installed with install.sh."; } > notes.md
+            echo "Install or update with \`hodhod update\`, or drag Hodhod from the disk image onto Applications (the first time, right-click it and choose Open: it isn't notarized). Hodhod's server is installed with install.sh. (Ibid-$VER.dmg is the same app under its first name, for Macs updating from Ibid. 0.26 or earlier.)"; } > notes.md
           gh release delete "v$VER" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "v$VER" "mac/build/Ibid-$VER.dmg" "mac/build/Ibid-$VER.tar.gz" "mac/build/ibid-$VER-source.tar.gz" --title "Ibid. $VER" --notes-file notes.md
+          gh release create "v$VER" "mac/build/Hodhod-$VER.dmg" "mac/build/Ibid-$VER.dmg" "mac/build/Hodhod-$VER.tar.gz" "mac/build/hodhod-$VER-source.tar.gz" --title "Hodhod $VER" --notes-file notes.md

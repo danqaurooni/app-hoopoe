@@ -2,7 +2,7 @@
 
 Zotero's reader (epub.js, in Firefox's engine) refuses an EPUB whose package file (the OPF) or pages declare XML 1.1:
 the book opens blank or with an error, although other readers open it. Declaring XML 1.0 instead changes nothing
-else in these books. Each fixed file's original is kept (in Ibid.'s data folder, under epub-originals), and files
+else in these books. Each fixed file's original is kept (in Hodhod's data folder, under epub-originals), and files
 already checked are remembered by size and date, so an update only opens new or changed EPUBs.
 """
 from __future__ import annotations

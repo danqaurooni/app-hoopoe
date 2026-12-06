@@ -1,6 +1,6 @@
-# Ibid. for macOS
+# Hodhod for macOS
 
-The app itself: a SwiftUI window over Ibid.'s local server. What it does is in the README one folder up.
+The app itself: a SwiftUI window over Hodhod's local server. What it does is in the README one folder up.
 
 ## Build
 
@@ -12,7 +12,7 @@ To build on your own Mac (macOS 15 or later, with Xcode or just the Command Line
 bash mac/build-app.sh --install
 ```
 
-That compiles the app, gives it its icon and copies it to /Applications. To work on it in Xcode: open `Package.swift`, choose the Ibid scheme and press ⌘R.
+That compiles the app, gives it its icon and copies it to /Applications. To work on it in Xcode: open `Package.swift`, choose the Hodhod scheme and press ⌘R.
 
 The version is in `Info.plist` (and, for the server, in `pyproject.toml` and `ibid/__init__.py`): keep the three the same.
 

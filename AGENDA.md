@@ -1,6 +1,6 @@
-# Ibid. — agenda
+# Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.26.4, 2026-11-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.27.0, 2026-12-06.)
 
 ## To do
 
@@ -136,6 +136,12 @@ What's still open, newest state on top of each section. Updated with every chang
 96. Incidentally goes beyond the context (0.26.2; at the researcher's request): its random note or work comes from all the vaults and the whole library (a note or a work, about half and half); the other five directions stay inside the context. Tested with a stand-in library: the in-context material kept to the context, the random pick from anywhere.
 97. No blue focus ring around the link in a source's hover card (0.26.3; at the researcher's request): the card's only control took keyboard focus as it opened. Not seen on a Mac.
 98. One line under the sidebar's tabs, centered: the tab's name, a bar, then how it stands ("Compass | Up to date", "Commentary | 2 open", "Attachments | 3 attached"); the name alone where there is nothing to say yet (0.26.4; at the researcher's request). Not seen on a Mac.
+99. Ibid. is now Hodhod (0.27.0; at the researcher's request).
+    - Everywhere it shows: the app's name (menu bar, Dock, windows, Settings, messages, the activity log, the server's pages), the command (`hodhod update`, `hodhod index …`; `ibid` still answers), the disk image and release (Hodhod-<version>.dmg), the README.
+    - The icon: the hoopoe's head with its crest, on cream (the default), or the crest alone; chosen in Settings → Appearance → App icon (prototypes hodhod_icons.html → hodhod_icons3.html, B and A). It replaces the "Ibid." wordmark and its colors and fonts.
+    - Kept under the first name, because changing them would lose data or settings: the bundle identifier (local.ibid.app: settings, permissions), the data folders (~/.config/ibid, ~/.local/share/ibid, ~/Library/Application Support/Ibid, the logs), the Keychain item ("Ibid Claude token"), the Python package (ibid), the repository.
+    - The bridge from Ibid. 0.26: its updater looks for Ibid-<version>.dmg holding Ibid.app, so each release also carries that (the same app); installed that way, the app moves itself to Hodhod.app on its first launch. The new updater installs Hodhod.app and removes Ibid.app. Drop the bridge disk image once no Mac runs 0.26.
+    - Tested here: the server and its pages (the icon setting, the Settings tiles, an answer), the command's help. The Mac side builds; not seen on a Mac: the icon in the Dock, the self-rename, the update from 0.26.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

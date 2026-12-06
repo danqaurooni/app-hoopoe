@@ -241,7 +241,7 @@ class Store:
         elif t == "memory.deleted":
             x("UPDATE memories SET deleted=1, updated=? WHERE id=?", (ts, d["id"]))
         # Comments in an answer's margin: a passage (message, its text from `start` for `length` characters, and the
-        # quote itself, to find it again), then a thread of entries: the researcher's questions and Ibid.'s answers.
+        # quote itself, to find it again), then a thread of entries: the researcher's questions and Hodhod's answers.
         elif t == "comment.created":
             data = {k: d.get(k) for k in ("message_id", "quote", "start", "length")} | {"thread": [], "resolved": False}
             x("INSERT OR IGNORE INTO comments (id, conversation_id, data, created, updated) VALUES (?,?,?,?,?)",

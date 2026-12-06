@@ -3,12 +3,12 @@ import CoreText
 import SwiftUI
 
 @main
-struct IbidApp: App {
+struct HodhodApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @Local private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("Ibid.") {
+        WindowGroup("Hodhod") {
             RootView()
                 .environment(model)
                 .frame(minWidth: 920, minHeight: 560)
@@ -35,8 +35,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Run from `swift run` or a bare binary, the app still gets a Dock icon and a menu bar.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        Self.takeNewName()
     }
-    // Like other Mac apps: closing the window (⌘W) keeps Ibid. running; the Dock icon brings it back; ⌘Q quits.
+    /// The first update from Ibid. 0.26 or earlier installs this app as /Applications/Ibid.app (the old updater knows
+    /// no other name): it moves itself to Hodhod.app, once, where Finder, the Dock and later updates find it.
+    static func takeNewName() {
+        let fm = FileManager.default
+        let here = Bundle.main.bundleURL
+        guard here.lastPathComponent == "Ibid.app" else { return }
+        let there = here.deletingLastPathComponent().appendingPathComponent("Hodhod.app")
+        guard !fm.fileExists(atPath: there.path) else { return }
+        do {
+            try fm.moveItem(at: here, to: there)
+            NSWorkspace.shared.noteFileSystemChanged(there.path)
+            let ls = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+            _ = try? Process.run(URL(fileURLWithPath: ls), arguments: ["-f", there.path])
+        } catch {
+            NSLog("Hodhod: couldn't rename Ibid.app to Hodhod.app: \(error.localizedDescription)")
+        }
+    }
+    // Like other Mac apps: closing the window (⌘W) keeps Hodhod running; the Dock icon brings it back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     /// Unsaved index settings ask first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -47,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 model.leaveSettings(then: { DispatchQueue.main.async { NSApp.terminate(nil) } })
                 return .terminateCancel
             }
-            // Settings → Updates → Install it by itself, with the new version downloaded: installed as Ibid. quits.
+            // Settings → Updates → Install it by itself, with the new version downloaded: installed as Hodhod quits.
             if model.installOnQuit {
                 Task { await model.installUpdate(reopen: false); NSApp.reply(toApplicationShouldTerminate: true) }
                 return .terminateLater
@@ -203,7 +221,7 @@ struct RootView: View {
                 return e
             }
             // The ⌘ shortcuts on rows stayed up when ⌘ was let go elsewhere (⌘-Tab to another app, a menu, a sheet): the
-            // release never reached Ibid. They go when Ibid. loses focus, and whenever any key or click shows ⌘ is up.
+            // release never reached Hodhod. They go when Hodhod loses focus, and whenever any key or click shows ⌘ is up.
             NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { model.cmdChanged(false) }
             }
@@ -262,7 +280,7 @@ struct RootView: View {
                     model.movePinned(id, by: e.keyCode == 125 ? 1 : -1)
                     return nil
                 }
-                // ⌃Tab, ⌃⇧Tab (Settings → Hotkeys): the next or previous Ibid. window.
+                // ⌃Tab, ⌃⇧Tab (Settings → Hotkeys): the next or previous Hodhod window.
                 if model.palette == nil, model.hotkeys.matches("nextWindow", e) { model.cycleWindows(1); return nil }
                 if model.palette == nil, model.hotkeys.matches("previousWindow", e) { model.cycleWindows(-1); return nil }
                 // ⌘1–⌘9: the conversations numbered in the list.
@@ -444,8 +462,8 @@ struct FormatCommands: Commands {
     var body: some Commands {
         CommandGroup(before: .windowList) {
             // Also handled in RootView's key watcher, so ⌃Tab works in every window, a page or a text box included.
-            Button("Next Ibid. Window") { model.cycleWindows(1) }.keyboardShortcut(model.hotkeys.shortcut("nextWindow"))
-            Button("Previous Ibid. Window") { model.cycleWindows(-1) }.keyboardShortcut(model.hotkeys.shortcut("previousWindow"))
+            Button("Next Hodhod Window") { model.cycleWindows(1) }.keyboardShortcut(model.hotkeys.shortcut("nextWindow"))
+            Button("Previous Hodhod Window") { model.cycleWindows(-1) }.keyboardShortcut(model.hotkeys.shortcut("previousWindow"))
             Divider()
         }
         // Markdown in the question box (Markdown.swift). Off elsewhere, so the keys reach other text (pages, Settings).
@@ -463,7 +481,7 @@ struct FormatCommands: Commands {
 
 extension NSScroller {
     @objc class var ibidOverlayStyle: NSScroller.Style { .overlay }
-    /// Every scroll view in Ibid. (they ask NSScroller which style to use) gets overlay scroll bars: hidden until you
+    /// Every scroll view in Hodhod (they ask NSScroller which style to use) gets overlay scroll bars: hidden until you
     /// scroll, drawn over the content.
     static func useOverlayScrollers() {
         guard let a = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle)),

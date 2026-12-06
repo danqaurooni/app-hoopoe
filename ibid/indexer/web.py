@@ -1,4 +1,4 @@
-"""`ibid web update | status [--json] | search QUERY`: the websites index (Settings → Index → Sources → Websites)."""
+"""`hodhod web update | status [--json] | search QUERY`: the websites index (Settings → Index → Sources → Websites)."""
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,14 +1,14 @@
 // swift-tools-version: 6.0
-// Ibid. for macOS: a native window on Ibid.'s local server (the same server the web app uses).
+// Hodhod for macOS: a native window on Hodhod's local server (the same server the web app uses).
 import PackageDescription
 
 let package = Package(
-    name: "Ibid",
+    name: "Hodhod",
     platforms: [.macOS(.v15)],
     targets: [
         .executableTarget(
-            name: "Ibid",
-            path: "Sources/Ibid",
+            name: "Hodhod",
+            path: "Sources/Hodhod",
             swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]

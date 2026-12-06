@@ -1,4 +1,4 @@
-/* Ibid. — the pages the Mac app shows inside its windows: Settings, Feedback, a voice, a context, and the sheets for a
+/* Hodhod — the pages the Mac app shows inside its windows: Settings, Feedback, a voice, a context, and the sheets for a
    new voice or context. Plain JavaScript, no build step. The page is chosen by ?embed=… (see the end of the file). */
 "use strict";
 
@@ -160,13 +160,13 @@ async function api(path, opts = {}) {
   const lagT = label ? setTimeout(() => { lagN = lagStart(label); }, 300) : null;
   let r;
   try { r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "X-Ibid-Token": TOKEN || "", ...(opts.headers || {})}}); }
-  catch (e) { clearTimeout(lagT); if (lagN) lagEnd(lagN, t0); clog("api.fail", {path, msg: e.message}, "error"); throw new Error("Ibid.'s server isn't responding. Quit Ibid. and open it again."); }
+  catch (e) { clearTimeout(lagT); if (lagN) lagEnd(lagN, t0); clog("api.fail", {path, msg: e.message}, "error"); throw new Error("Hodhod's server isn't responding. Quit Hodhod and open it again."); }
   clearTimeout(lagT); if (lagN) lagEnd(lagN, t0);
   const ms = Math.round(performance.now() - t0);
   if (!/status|maintenance|activity/.test(path)) clog("api", {path: path.split("?")[0], status: r.status, ms}, ms > 3000 ? "warn" : "info");
   if (!r.ok) {
     let d = await r.text(); try { d = JSON.parse(d).detail; } catch (e) {}
-    if (r.status >= 500 && /^Internal Server Error/.test(String(d))) d = "Something went wrong inside Ibid. Details are in Settings → Activity (technical events).";
+    if (r.status >= 500 && /^Internal Server Error/.test(String(d))) d = "Something went wrong inside Hodhod. Details are in Settings → Activity (technical events).";
     clog("api.error", {path, status: r.status, msg: String(d).slice(0, 200)}, "error");
     const err = new Error(d); err.status = r.status; throw err;
   }
@@ -542,20 +542,16 @@ for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_fo
   });
 $("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
 $("prefWidth").addEventListener("change", e => setFont({transcript_width: e.target.value}));
-/* the app icon: a color and a font (the Mac app redraws its Dock icon from these) */
-const ICON_COLORS = [["Oxblood", "#7a2a24"], ["Ink", "#1f2a44"], ["Forest", "#2f4a3a"], ["Graphite", "#2b2b2e"], ["Ochre", "#9a6a1f"], ["Plum", "#4a2a4a"], ["Accent", "accent"]];
-const ICON_FONTS = {system: ["System", FONTS.system], serif: ["Serif", '"EB Garamond Ibid", "EB Garamond", "Iowan Old Style", serif'], rounded: ["Rounded", FONTS.rounded], mono: ["Monospaced", FONTS.mono]};
-const iconTile = (color, font) => `<span class="appicon" style="background:${color === "accent" ? "var(--accent)" : color};font-family:${ICON_FONTS[font][1].replace(/"/g, "'")}"><i></i><b>Ibid.</b><i></i></span>`;
+/* the app icon: the hoopoe's head (the default) or its crest alone (the Mac app sets its Dock icon from this) */
+const ICON_STYLES = [["head", "Head"], ["crest", "Crest"]];
 function renderIconChoices() {
-  const c = S.iconColor || "#7a2a24", f = S.iconFont || "serif";
-  $("iconColors").innerHTML = ICON_COLORS.map(([n, h]) => `<button class="${h === c ? "on" : ""}" aria-label="${n}" aria-pressed="${h === c}" onclick="setIcon({icon_color:'${h}'})">${iconTile(h, f)}${n}</button>`).join("");
-  $("iconFonts").innerHTML = Object.entries(ICON_FONTS).map(([k, [n]]) => `<button class="${k === f ? "on" : ""}" aria-label="${n}" aria-pressed="${k === f}" onclick="setIcon({icon_font:'${k}'})">${iconTile(c, k)}${n}</button>`).join("");
+  const c = S.iconStyle || "head";
+  $("iconStyles").innerHTML = ICON_STYLES.map(([k, n]) => `<button class="${k === c ? "on" : ""}" aria-label="${n}" aria-pressed="${k === c}" onclick="setIcon({icon_style:'${k}'})"><img class="appicon" src="/static/icons/hodhod-${k}.svg?v=${window.V || ""}" alt="">${n}</button>`).join("");
 }
 async function setIcon(change) {
-  if (change.icon_color) S.iconColor = change.icon_color;
-  if (change.icon_font) S.iconFont = change.icon_font;
+  if (change.icon_style) S.iconStyle = change.icon_style;
   renderIconChoices();
-  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); } catch (e) { errN(e.message); }
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
 }
 $("prefNotices").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({notice_position: e.target.value}), quiet: true}); tell("appearance"); }
@@ -729,7 +725,7 @@ async function openProject(pid) {
     </div>
     <div class="pjside">
       <div class="pjcard"><h3>Instructions ${info("Followed in every conversation of the project, like a skill: how to answer, what to keep in mind.")}</h3>
-        <textarea id="pjInstr" rows="6" placeholder="How Ibid. should answer in this project">${esc(p.instructions || "")}</textarea></div>
+        <textarea id="pjInstr" rows="6" placeholder="How Hodhod should answer in this project">${esc(p.instructions || "")}</textarea></div>
       <div class="pjcard"><h3>Files ${info("Read by every conversation of the project: text, Markdown or PDF.")}</h3>${files}
         <button class="btn" onclick="tell('projectfiles:${pid}')">${icon("plus", 14)}Add Files…</button></div>
       <div class="pjcard"><h3>Memory (${live.length}) ${info("Shared by the project's conversations. Proposed entries (faint) are kept with ✓.")}</h3>${mems}</div>
@@ -1012,10 +1008,10 @@ async function checkUpdate(force) {
     $("updDaily").checked = u.check_daily;
     const when = `Checked at ${new Date(u.checked * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}.`;
     setHTML("updState", u.error
-      ? `<div class="big"><span class="dot warn">●</span> Ibid. ${esc(u.current)}</div><div class="err">${esc(u.error)}</div>`
+      ? `<div class="big"><span class="dot warn">●</span> Hodhod ${esc(u.current)}</div><div class="err">${esc(u.error)}</div>`
       : u.newer
-        ? `<div class="big"><span class="dot warn">●</span> Ibid. ${esc(u.latest)} is out</div><div class="muted">You have ${esc(u.current)}${u.downloaded ? "; the new version is downloaded" : ""}. ${when}</div>`
-        : `<div class="big"><span class="dot ok">●</span> Ibid. ${esc(u.current)} is up to date</div><div class="muted">${when}</div>`);
+        ? `<div class="big"><span class="dot warn">●</span> Hodhod ${esc(u.latest)} is out</div><div class="muted">You have ${esc(u.current)}${u.downloaded ? "; the new version is downloaded" : ""}. ${when}</div>`
+        : `<div class="big"><span class="dot ok">●</span> Hodhod ${esc(u.current)} is up to date</div><div class="muted">${when}</div>`);
     $("btnUpdInstall").hidden = !u.newer;
     $("updNotesBox").hidden = !(u.newer && u.notes);
     $("updNotes").textContent = u.notes || "";
@@ -1027,7 +1023,7 @@ async function installUpdate() {
   await once("installUpdate", "btnUpdInstall", async () => {
     try {
       await api("/api/update/install", {method: "POST", body: JSON.stringify({version: S.update.latest})});
-      setHTML("updState", `<div class="big">Updating to Ibid. ${esc(S.update.latest)}…</div><div class="muted">Ibid. closes and opens again by itself in a minute or two.</div>`);
+      setHTML("updState", `<div class="big">Updating to Hodhod ${esc(S.update.latest)}…</div><div class="muted">Hodhod closes and opens again by itself in a minute or two.</div>`);
     } catch (e) { errN(e.message); }
   });
 }
@@ -1154,8 +1150,8 @@ async function loadIndexSettings() {
       Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero ${info("The folder where Zotero keeps your PDFs and EPUBs. Zotero must be running for Update Index to read your library.")}</label>
           <div class="srcstate" id="zoteroState" hidden></div>${pathField("PDF_DIR")}
           <div id="retryBox"></div>
-          <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Ibid. reads the whole file instead.")}</div>
-          <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update Index changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Ibid.'s data folder (epub-originals).")}</div>
+          <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Hodhod reads the whole file instead.")}</div>
+          <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update Index changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Hodhod's data folder (epub-originals).")}</div>
           <div style="margin-top:10px"><div class="check tagrow"><input type="checkbox" id="set-ZOTERO_TAGS" data-yn data-reveals="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "checked" : ""}>
             <label for="set-ZOTERO_TAGS">Tag Zotero items with no text with</label><input class="f tagname" id="set-NOTEXT_TAG" value="${esc(val("NOTEXT_TAG") || "ibid_notext")}" spellcheck="false" aria-label="Tag">
             ${info("Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text, and moves to the new name if you change it. Written through Zotero's Debug Bridge plugin; Zotero must be running.")}</div>
@@ -1184,7 +1180,7 @@ async function loadIndexSettings() {
     const saved = (S.tabOrder || []).map(n => n === "History" ? "Log" : n);   // History became Log (0.20.12)
     S.cardNames = [...saved.filter(n => n in TABS), ...Object.keys(TABS).filter(n => !saved.includes(n))];
     S.openCard = null;
-    $("slist").innerHTML = !d.available ? `<p class="err">Ibid.'s index isn't set up on this Mac yet.</p>` :
+    $("slist").innerHTML = !d.available ? `<p class="err">Hodhod's index isn't set up on this Mac yet.</p>` :
       S.cardNames.map(n => `<section class="ipanel" data-g="${n}" role="tabpanel" hidden>
           <div class="iphead">${icon(CARD_ICON[n], 16)}<b>${esc(n)}</b><button class="btn ib" aria-label="Close" title="Close (Esc)" onclick="openCard(null)">${icon("x", 13)}</button></div>
           <div class="ipbody">${TABS[n]}</div></section>`).join("")
@@ -1217,7 +1213,7 @@ async function loadIndexSettings() {
     setButtonsBusy();
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
-/* The Debug Bridge token: where Ibid. found it, and whether Zotero accepts it. */
+/* The Debug Bridge token: where Hodhod found it, and whether Zotero accepts it. */
 async function bridgeState(check) {
   const el = $("bridgeState"); if (!el) return;
   try {
@@ -1352,7 +1348,7 @@ async function loadMaintenance() {
   S.snapFiles = d.files;
   // From the last finished update: how many items it skipped because their text extraction failed before.
   // How many items are skipped because their text extraction failed: the last finished update's count at once, then
-  // the index's own count (right even when the update ran outside Ibid. or was cut off), asked once per visit.
+  // the index's own count (right even when the update ran outside Hodhod or was cut off), asked once per visit.
   const lastUp = [d.job, ...(d.history || [])].find(h => h && h.kind === "update" && h.finished);
   const ix = lastUp && (lastUp.stages || []).find(st => st.id === "index");
   if (S.failedCount == null) S.skippedFailed = (ix && ix.counts && ix.counts.skipped_failed) || 0;
@@ -1393,9 +1389,9 @@ function renderSnapInfo(s) {
       Retry items that gave no text (${S.skippedFailed} last time)</label>` : "");
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
-       ${rc && rc !== i.id ? `<div class="err">Ibid. still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Ibid. has no copy of its own yet: searches use the working index.</div>` : ""}`
+       ${rc && rc !== i.id ? `<div class="err">Hodhod still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Hodhod has no copy of its own yet: searches use the working index.</div>` : ""}`
     : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Ibid. couldn't give the index a version: see Settings → Activity. Update Index gives it one.</div>`);
+    : `<div class="big">No version yet</div><div class="muted">Hodhod couldn't give the index a version: see Settings → Activity. Update Index gives it one.</div>`);
   renderCards();
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
@@ -1441,9 +1437,9 @@ async function showJobs() {
   try {
     const jobs = await api("/api/index/jobs", {quiet: true});
     const running = S.jobRunning;
-    // Ibid.'s own update is already shown, with its progress, below: list only what else is running.
+    // Hodhod's own update is already shown, with its progress, below: list only what else is running.
     const others = jobs.filter(j => !(j.origin === "ibid" || (running && j.origin !== "terminal" && j.origin !== "scheduled")));
-    const who = {scheduled: "Ibid.'s scheduled update", terminal: "Started in Terminal"};
+    const who = {scheduled: "Hodhod's scheduled update", terminal: "Started in Terminal"};
     setHTML("jobsBox", !others.length ? "" : `<div class="card" style="margin-top:10px"><div style="color:var(--warn)">${others.length === 1 ? "Also running on this Mac" : `Also running on this Mac (${others.length})`}</div>` + others.map(j =>
       `<div style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><div style="flex:1;min-width:0">
           <div class="muted" style="font-size:12px">${esc(who[j.origin] || "")} · for ${esc(fmtElapsed(j.elapsed))}</div>
@@ -1469,7 +1465,7 @@ function renderJob(j) {
   const box = $("job"); if (!box) return;
   if (!j || j.finished) { setHTML(box, ""); box._job = null; return; }
   const counts = c => Object.entries(c || {}).filter(([k, v]) => v !== null && v !== undefined && k !== "workspaces").map(([k, v]) => `${k.replace(/_/g, " ")} ${esc(v)}`).join(" · ");
-  const clean = t => (t || "").replace(/corpus-query/g, "ibid");
+  const clean = t => (t || "").replace(/corpus-query/g, "hodhod");
   if (box._job !== j.id) {
     box._job = j.id; box._h = null; box._lines = [];
     box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(j.title)}</b><span class="muted" data-r="state"></span></div>
@@ -1530,7 +1526,7 @@ function renderHistory(h) {
   setHTML(box, h.map(r => `<details class="run" data-id="${esc(r.id)}" ${open.has(r.id) ? "open" : ""} ontoggle="if (this.open) loadRunLog(this)">
       <summary><span class="rt">${esc(r.title)}</span><span class="muted">${fmtFull(r.started)}${r.finished ? " · " + fmtDur(r.finished - r.started) : ""}</span>
         <span class="pill ${r.result === "ok" ? "" : r.result === "warnings" || r.result === "paused" || r.result === "cancelled" ? "warn" : "err"}">${esc(word[r.result] || r.result || "")}</span></summary>
-      <div class="runbody">${(r.stages || []).map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc((s.message || "").replace(/corpus-query/g, "ibid"))}</span></div>`).join("")}
+      <div class="runbody">${(r.stages || []).map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc((s.message || "").replace(/corpus-query/g, "hodhod"))}</span></div>`).join("")}
         <pre class="log">Reading the log…</pre></div></details>`).join(""));
   box.querySelectorAll("details[open]").forEach(loadRunLog);
 }
@@ -1538,7 +1534,7 @@ async function loadRunLog(d) {
   const pre = d.querySelector("pre"); if (d._loaded) return; d._loaded = true;
   try {
     const r = await fetch(`/api/maintenance/log/${d.dataset.id}`, {headers: {"X-Ibid-Token": TOKEN || ""}});
-    pre.textContent = (await r.text()).replace(/corpus-query/g, "ibid") || "This task left no log.";
+    pre.textContent = (await r.text()).replace(/corpus-query/g, "hodhod") || "This task left no log.";
   } catch (e) { pre.textContent = e.message; d._loaded = false; }
 }
 function showIdxTab(n) { openCard(n); }
@@ -1670,10 +1666,10 @@ function renderStopped(u) {
   box.hidden = !u;
   $("btnUpdate").hidden = !!u;
   if (!u) return;
-  const how = {paused: "paused", interrupted: "stopped when Ibid. or the Mac shut down", failed: "stopped by an error"}[u.state] || "stopped";
+  const how = {paused: "paused", interrupted: "stopped when Hodhod or the Mac shut down", failed: "stopped by an error"}[u.state] || "stopped";
   const when = u.at ? new Date(u.at * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
   setHTML(box, `<div class="stopbox"><div><b>Index update ${esc(how)}</b>${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${when ? ` · ${esc(when)}` : ""}
-      <div class="muted">${esc((u.text || "").replace(/corpus-query/g, "ibid"))}</div>
+      <div class="muted">${esc((u.text || "").replace(/corpus-query/g, "hodhod"))}</div>
       </div>
     <div class="stopbtns"><button class="btn primary" onclick="continueUpdate()">${icon("play")}Continue</button>
       <button class="btn" onclick="startOver()">${icon("refresh")}Start Over</button>
@@ -1740,7 +1736,7 @@ async function loadActivity() {
   try {
     const d = await api(`/api/activity?limit=500&technical=${$("actTech").checked}`);
     $("actlist").innerHTML = d.events.map(e => `<div class="act lv-${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
-      <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "ibid")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+      <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "hodhod")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
   } catch (e) { $("actlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -1796,7 +1792,7 @@ async function deleteFeedback() {
     if (document.activeElement !== $("cmWords")) { $("cmWords").value = a.comment_words || 200; if ($("cmWords")._check) $("cmWords")._check(); }
     if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
-    S.iconColor = a.icon_color; S.iconFont = a.icon_font; renderIconChoices();
+    S.iconStyle = a.icon_style; renderIconChoices();
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);
@@ -1938,7 +1934,7 @@ function renderRepeatNext(next, r) {
   el.innerHTML = next && next.length ? `Next: <span class="muted">${next.map(fmt).join(", ")}${r.kind === "after" ? "" : ", …"}</span>` : "";
 }
 
-/* Settings → Commentary: the length and the guidance for Ibid.'s answers to comments, saved as you change them. */
+/* Settings → Commentary: the length and the guidance for Hodhod's answers to comments, saved as you change them. */
 async function saveCommentary(change) {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); $("cmSaved").textContent = "Saved"; tell("appearance"); }
   catch (e) { $("cmSaved").textContent = ""; errN(e.message); }

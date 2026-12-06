@@ -1,5 +1,5 @@
-"""The index's commands: `ibid index …`, `ibid snapshot …`, `ibid notes …`, `ibid web …`, `ibid search …`,
-`ibid scope …`, `ibid tags …` (and `python -m ibid.indexer …`, as Ibid.'s server runs them)."""
+"""The index's commands: `hodhod index …`, `hodhod snapshot …`, `hodhod notes …`, `hodhod web …`, `hodhod search …`,
+`hodhod scope …`, `hodhod tags …` (and `python -m ibid.indexer …`, as Hodhod's server runs them)."""
 from __future__ import annotations
 
 import sys
@@ -7,20 +7,20 @@ import sys
 from . import VERSION, prepare_env, prog
 
 USAGE = """The index:
-  ibid index setup | test | status | config | log [-f]
-  ibid index set KEY VALUE                one setting (ibid index config lists them)
-  ibid index update                       incremental update (also re-reads changed PDFs)
-  ibid index scheduled                    what Update Index runs: OCR (if on), the update, notes, websites
-  ibid index ocr [--dry-run] [--limit N]
-  ibid index failed | retry-failed        items whose text extraction failed
-  ibid index rebuild                      the whole index again (slow)
-  ibid index job remove                   remove the old tool's own scheduled job
-  ibid snapshot info [--json] | export FOLDER | inspect FILE [--json] | import FILE [--force] | publish | stamp
-  ibid notes update | status [--json] | search "QUERY"
-  ibid web update | status [--json] | search "QUERY"
-  ibid search "QUERY" --tags "t1, t*" [--limit N] [--keyword]
-  ibid scope --tags "…"
-  ibid tags [PATTERN]"""
+  hodhod index setup | test | status | config | log [-f]
+  hodhod index set KEY VALUE                one setting (hodhod index config lists them)
+  hodhod index update                       incremental update (also re-reads changed PDFs)
+  hodhod index scheduled                    what Update Index runs: OCR (if on), the update, notes, websites
+  hodhod index ocr [--dry-run] [--limit N]
+  hodhod index failed | retry-failed        items whose text extraction failed
+  hodhod index rebuild                      the whole index again (slow)
+  hodhod index job remove                   remove the old tool's own scheduled job
+  hodhod snapshot info [--json] | export FOLDER | inspect FILE [--json] | import FILE [--force] | publish | stamp
+  hodhod notes update | status [--json] | search "QUERY"
+  hodhod web update | status [--json] | search "QUERY"
+  hodhod search "QUERY" --tags "t1, t*" [--limit N] [--keyword]
+  hodhod scope --tags "…"
+  hodhod tags [PATTERN]"""
 
 
 def _opt(args: list[str], name: str, default: str = "") -> str:

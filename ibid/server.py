@@ -61,7 +61,7 @@ INDEX_KEYS = {
     "SCHEDULE": ("The index tool's own schedule (kept off: Repeat replaces it)", "choice", ["manual", "daily", "twice-daily", "weekly"], False),
 }
 
-# Settings in the Index pane that are Ibid.'s own (kept in its settings, not the index tool's index.conf).
+# Settings in the Index pane that are Hodhod's own (kept in its settings, not the index tool's index.conf).
 IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
                    "NOTEXT_TAG": "notext_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
@@ -170,10 +170,11 @@ class Appearance(BaseModel):
     theme: str | None = None
     font_size: str | None = None
     icon_color: str | None = None
+    icon_style: str | None = None
     response_font: str | None = None
     question_font: str | None = None
     eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
-    comment_words: int | None = None   # about how many words Ibid.'s answer to a comment has (Settings → Commentary)
+    comment_words: int | None = None   # about how many words Hodhod's answer to a comment has (Settings → Commentary)
     comment_guide: str | None = None   # what the researcher wants from those answers, like a skill
     cite_color: str | None = None
     transcript_width: str | None = None
@@ -238,7 +239,7 @@ def clean_controls(c: dict | None) -> dict:
                                       ("model", MODELS), ("effort", EFFORTS)) if c.get(k) in allowed}
     if isinstance(c.get("voice"), str):
         out["voice"] = c["voice"]
-    if c.get("named"):   # named by the researcher (New conversation): Ibid. doesn't retitle it
+    if c.get("named"):   # named by the researcher (New conversation): Hodhod doesn't retitle it
         out["named"] = True
     return out
 
@@ -255,7 +256,7 @@ def slugify(name: str) -> str:
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order")
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color",
-    "transcript_width", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
+    "transcript_width", "icon_style", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
 }
@@ -299,7 +300,7 @@ def sync_prefs(settings: Settings, store: Store) -> None:
 
 
 def create_app(settings: Settings | None = None, token: str | None = None) -> FastAPI:
-    # Folders still named Research Companion or corpus-query move to Ibid.'s names first (paths.py), before
+    # Folders still named Research Companion or corpus-query move to Hodhod's names first (paths.py), before
     # anything opens them; the settings are read again if they changed.
     try:
         moved, move_error = paths.migrate(), ""
@@ -334,9 +335,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             pass
 
     maint = Maintenance(settings, store, library, log)
-    app = FastAPI(title="Ibid.", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Hodhod", docs_url=None, redoc_url=None)
     app.state.token, app.state.store, app.state.library, app.state.settings = token, store, library, settings
-    log("server.start", f"Ibid. {__version__} started on {DEVICE}", version=__version__, device=DEVICE)
+    log("server.start", f"Hodhod {__version__} started on {DEVICE}", version=__version__, device=DEVICE)
     for line in moved:
         log("folders.moved", line)
     if move_error:
@@ -345,7 +346,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.middleware("http")
     async def check_token(request: Request, call_next):
         if request.url.path.startswith("/api/") and (request.headers.get("x-ibid-token") or request.headers.get("x-rc-token")) != token:
-            return JSONResponse({"detail": "Missing or wrong key. Quit Ibid. and open it again."}, status_code=401)
+            return JSONResponse({"detail": "Missing or wrong key. Quit Hodhod and open it again."}, status_code=401)
         t0 = time.time()
         try:
             resp = await call_next(request)
@@ -364,9 +365,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def page(embed: str = ""):
         """The pages the Mac app shows inside its windows (Settings, Feedback, a voice, a context)."""
         if not embed:
-            return HTMLResponse("<!doctype html><meta charset=utf-8><title>Ibid.</title><body style='font:15px -apple-system,sans-serif;"
-                                "margin:15vh auto;max-width:28em;line-height:1.5'><h1>Ibid.</h1><p>Ibid. runs in its Mac app. "
-                                "Open <b>Ibid</b> from Applications (this address is only its engine room).</p>")
+            return HTMLResponse("<!doctype html><meta charset=utf-8><title>Hodhod.</title><body style='font:15px -apple-system,sans-serif;"
+                                "margin:15vh auto;max-width:28em;line-height:1.5'><h1>Hodhod.</h1><p>Hodhod runs in its Mac app. "
+                                "Open <b>Hodhod</b> from Applications (this address is only its engine room).</p>")
         html = (STATIC / "index.html").read_text(encoding="utf-8").replace("{{V}}", __version__)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
@@ -720,12 +721,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/conversations/{cid}/comments")
     async def create_comment(cid: str, body: dict):
-        """A new comment on a passage of one of Ibid.'s answers; its first question comes with /ask."""
+        """A new comment on a passage of one of Hodhod's answers; its first question comes with /ask."""
         mid = str(body.get("message_id") or "")
         quote = str(body.get("quote") or "").strip()[:4000]
         msg = next((m for m in store.messages(cid) if m["id"] == mid), None)
         if not msg or msg["role"] == "user":
-            raise HTTPException(400, "Comments go on Ibid.'s answers.")
+            raise HTTPException(400, "Comments go on Hodhod's answers.")
         if not quote:
             raise HTTPException(400, "Select the words to comment on first.")
         rid = "c_" + uuid.uuid4().hex[:12]
@@ -735,7 +736,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/comments/{rid}/ask")
     async def ask_comment(rid: str, body: dict):
-        """The researcher's question on a comment, then Ibid.'s answer, streamed: about the length set in Settings →
+        """The researcher's question on a comment, then Hodhod's answer, streamed: about the length set in Settings →
         Commentary, written to the guidance there."""
         c = store.comment(rid)
         if not c:
@@ -795,7 +796,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             store.append("comment.deleted", {"id": rid})
         return {"ok": True}
 
-    # ---------- Ibid.'s own sign-in to Claude (see claude_auth) ----------
+    # ---------- Hodhod's own sign-in to Claude (see claude_auth) ----------
 
     signin = claude_auth.SignIn()
 
@@ -821,7 +822,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         def done():
             settings.save(claude_token_at=int(time.time()))
             usage_cache["t"] = 0
-            log("claude.signin", "Signed in to Claude: Ibid.'s own token, good for a year.")
+            log("claude.signin", "Signed in to Claude: Hodhod's own token, good for a year.")
         return signin.start(settings.claude_cli, done)
 
     @app.get("/api/claude/signin")
@@ -888,7 +889,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         named = (store.conversation(cid).get("controls") or {}).get("named")
         if "controls" in fields:   # a name the researcher gave stays theirs
             fields["controls"] = clean_controls({**fields["controls"], "named": named})
-        if "title" in fields:      # renamed by hand: Ibid. no longer retitles it
+        if "title" in fields:      # renamed by hand: Hodhod no longer retitles it
             fields["controls"] = clean_controls({**(fields.get("controls") or store.conversation(cid).get("controls") or {}), "named": True})
         if "project" in fields and fields["project"] and not store.project(fields["project"]):
             raise HTTPException(400, "No such project.")
@@ -965,7 +966,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if e.code == 429:
                 wait = int(e.headers.get("retry-after") or 600)
                 usage_cache["until"] = time.time() + max(wait, 300)
-                return {"error": "Anthropic asked Ibid. to check less often; it will try again in a few minutes."}
+                return {"error": "Anthropic asked Hodhod to check less often; it will try again in a few minutes."}
             if e.code == 401:
                 # Claude Code's sign-in token has expired; Claude Code renews it the next time it runs (an answer here does).
                 return {"error": "Claude Code's sign-in has expired. It renews with your next question (or run claude once in Terminal)."}
@@ -1035,7 +1036,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return ""
         parts = [f"Conversation “{c['title']}”:"]
         for m in store.messages(cid):
-            parts.append(("Researcher: " if m["role"] == "user" else "Ibid.: ") + m["content"])
+            parts.append(("Researcher: " if m["role"] == "user" else "Hodhod: ") + m["content"])
         return "\n\n".join(parts)[:limit]
 
     def conv_excerpt(cid: str) -> str:
@@ -1097,7 +1098,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                              + "\n".join(filter(None, (conv_excerpt(c["id"]) for c in linked))))
                 readable.update(c["id"] for c in linked)
         cols = [a["id"] for a in ctx if a["type"] == "collection" and a.get("id")]
-        if cols:  # Zotero tags, called collections in Ibid.
+        if cols:  # Zotero tags, called collections in Hodhod.
             try:
                 m = library.resolve_tags(cols)
                 items.update(m["items"])
@@ -1348,9 +1349,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                         log("ask.event", type=ev["type"], step=ev.get("kind"), text=(ev.get("text") or "")[:200])
                         if ev.get("kind") == "auth":
                             mine = bool(claude_auth.token())
-                            log("claude.auth", f"Claude refused the sign-in ({'Ibid.’s own token' if mine else 'Claude Code’s sign-in'}): "
+                            log("claude.auth", f"Claude refused the sign-in ({'Hodhod’s own token' if mine else 'Claude Code’s sign-in'}): "
                                 f"{ev.get('detail') or ''}", "warn")
-                            if mine:   # Ibid.'s token doesn't work: drop it, so signing in again makes a new one
+                            if mine:   # Hodhod's token doesn't work: drop it, so signing in again makes a new one
                                 await asyncio.to_thread(claude_auth.forget)
                                 settings.save(claude_token_at=0)
                             ev["source"] = "ibid" if mine else "claude-code"
@@ -1506,7 +1507,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             else:
                 text = raw.decode("utf-8", errors="replace")
         if not text.strip():
-            raise HTTPException(400, "That file has no text Ibid. can read.")
+            raise HTTPException(400, "That file has no text Hodhod can read.")
         att_dir.mkdir(parents=True, exist_ok=True)
         fid = time.strftime("%Y%m%d%H%M%S") + "-" + secrets.token_hex(3)
         (att_dir / f"{fid}.txt").write_text(text, encoding="utf-8")
@@ -1537,7 +1538,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/vaults/select")
     async def vaults_select(body: dict):
-        """The vaults whose notes are indexed (none: notes aren't). The first is also the one Ibid. reads and searches
+        """The vaults whose notes are indexed (none: notes aren't). The first is also the one Hodhod reads and searches
         by words through Obsidian. (An older page sends {"name"}: one vault.)"""
         names = body.get("names")
         if names is None:
@@ -1699,7 +1700,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1746,6 +1747,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.transcript_width not in ("narrow", "wide"):
                 raise HTTPException(400, "The transcript width is narrow or wide.")
             settings.save(transcript_width=body.transcript_width)
+        if body.icon_style is not None:
+            if body.icon_style not in ("head", "crest"):
+                raise HTTPException(400, "The app icon is head or crest.")
+            settings.save(icon_style=body.icon_style)
         if body.icon_color is not None:
             if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):
                 raise HTTPException(400, "Use a color like #7a2a24, or accent.")
@@ -1950,7 +1955,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             msg = str(e) if isinstance(e, updates.UpdateError) else "The download took too long."
             log("update.download", msg, "error")
             raise HTTPException(502, msg)
-        log("update.download", f"Downloaded Ibid. {v}", version=v)
+        log("update.download", f"Downloaded Hodhod {v}", version=v)
         return {"downloaded": True, "path": str(p)}
 
     @app.post("/api/update/install")
@@ -1959,7 +1964,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, "Updates install on a Mac only.")
         v = str(body.get("version") or "") or None
         updates.install(v, log_dir, reopen=body.get("reopen", True) is not False, background=bool(body.get("background")))
-        log("update.install", f"Updating to Ibid. {v or 'the newest version'}: Ibid. restarts by itself", version=v)
+        log("update.install", f"Updating to Hodhod {v or 'the newest version'}: Hodhod restarts by itself", version=v)
         return {"started": True}
 
     # ---------- preferences the Mac app keeps (hotkeys, pinned projects), synced like the rest ----------
@@ -2005,7 +2010,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         slow = [e for e in report["server_log"] if e["kind"] == "http" and e.get("ms", 0) > 3000][-5:]
         md = [f"## {report['time']} · {DEVICE} · v{__version__}", "", body.text.strip(), "",
               f"- Screen: {body.view.get('screen', '?')}",
-              f"- Engine: {st['engine']}; index update running: {st['update_running']}; Ibid.'s copy: {st['read_copy']}; "
+              f"- Engine: {st['engine']}; index update running: {st['update_running']}; Hodhod's copy: {st['read_copy']}; "
               f"maintenance: {st['maintenance'] or 'none'}"]
         for label, rows in (("Server errors", errors), ("Client errors", cerr), ("Slow requests (>3 s)", slow)):
             if rows:
@@ -2039,7 +2044,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         out.mkdir(exist_ok=True)
         stem = "Ibid-feedback-" + time.strftime("%Y%m%d-%H%M")
         doc = out / f"{stem}.md"
-        doc.write_text(f"# Ibid. feedback ({len(mds)} report{'s' if len(mds) > 1 else ''})\n\nNewest first. Each report's full "
+        doc.write_text(f"# Hodhod feedback ({len(mds)} report{'s' if len(mds) > 1 else ''})\n\nNewest first. Each report's full "
                        "logs are in the .json file with the same name.\n\n"
                        + "\n\n".join(m.read_text(encoding="utf-8") for m in mds), encoding="utf-8")
         z = out / f"{stem}.zip"

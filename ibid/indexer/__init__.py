@@ -1,9 +1,9 @@
-"""Ibid.'s index: the Zotero full-text index (zotero-mcp, Ollama, optional OCR), the Obsidian notes index, the
-websites index, and their versions (snapshots, and the copy Ibid. searches).
+"""Hodhod's index: the Zotero full-text index (zotero-mcp, Ollama, optional OCR), the Obsidian notes index, the
+websites index, and their versions (snapshots, and the copy Hodhod searches).
 
-This was a separate bash tool, corpus-query, until Ibid. 0.22; it is Ibid.'s own Python now, run as
-`ibid index …`, `ibid snapshot …`, `ibid notes …`, `ibid web …`, `ibid search …`, `ibid scope …`, `ibid tags …`
-(and, for Ibid.'s server, `python -m ibid.indexer …`). Its files and settings are where corpus-query kept them
+This was a separate bash tool, corpus-query, until Hodhod 0.22; it is Hodhod's own Python now, run as
+`hodhod index …`, `hodhod snapshot …`, `hodhod notes …`, `hodhod web …`, `hodhod search …`, `hodhod scope …`, `hodhod tags …`
+(and, for Hodhod's server, `python -m ibid.indexer …`). Its files and settings are where corpus-query kept them
 (see paths.py), in the same formats, so an index built by corpus-query carries on unchanged.
 
 Progress for the app: with CQ_JSON=1, lines "@@CQ {json}" (stage, status, message, counts) among the text output.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .. import paths
 
-from .. import __version__ as VERSION   # the index is versioned with Ibid.
+from .. import __version__ as VERSION   # the index is versioned with Hodhod.
 HOME = Path.home()
 ZMCP_DIR = HOME / ".config/zotero-mcp"
 ZMCP_CONF = ZMCP_DIR / "config.json"
@@ -30,7 +30,7 @@ SNAP_META = ZMCP_DIR / "snapshot.json"
 def prepare_env() -> None:
     """For a run of the index's commands: the tools' folders on PATH, and zotero-mcp in local mode. zotero-mcp
     reads Zotero's own database only in local mode; a Terminal with `export ZOTERO_LOCAL=true` in ~/.zshrc had it,
-    but Ibid.'s app and its scheduled runs don't read ~/.zshrc, so it's set here."""
+    but Hodhod's app and its scheduled runs don't read ~/.zshrc, so it's set here."""
     os.environ["ZOTERO_LOCAL"] = "true"
     have = os.environ.get("PATH", "").split(":")
     os.environ["PATH"] = ":".join(dict.fromkeys(["/opt/homebrew/bin", "/usr/local/bin", str(HOME / ".local/bin"), *have,
@@ -45,12 +45,12 @@ def read_root() -> Path:
 
 
 def prog() -> str:
-    """How the commands are named in messages: ibid (CQ_PROG, set by Ibid.)."""
-    return os.environ.get("CQ_PROG") or "ibid"
+    """How the commands are named in messages: hodhod (CQ_PROG, set by Hodhod)."""
+    return os.environ.get("CQ_PROG") or "hodhod"
 
 
 def ev(stage: str, status: str, message: str = "", **extra) -> None:
-    """A progress event for Ibid.'s server (CQ_JSON=1)."""
+    """A progress event for Hodhod's server (CQ_JSON=1)."""
     if os.environ.get("CQ_JSON") == "1":
         print("@@CQ " + json.dumps({"stage": stage, "status": status, "message": message, **extra}), flush=True)
 

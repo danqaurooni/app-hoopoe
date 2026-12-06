@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Comments in the margin of Ibid.'s answers, as in Google Docs: select words in an answer, choose Comment (or ⌥⌘M),
-// ask; Ibid. answers in a few sentences beside the passage. Reply to go on, resolve to put a thread away (it can be
+// Comments in the margin of Hodhod's answers, as in Google Docs: select words in an answer, choose Comment (or ⌥⌘M),
+// ask; Hodhod answers in a few sentences beside the passage. Reply to go on, resolve to put a thread away (it can be
 // reopened), edit or delete your own words. The passage stays highlighted while its comment is open.
 
 struct CommentEntry: Codable, Identifiable, Hashable {
@@ -94,7 +94,7 @@ extension AppModel {
         }
     }
 
-    /// A question on a comment (the first, or a reply): it goes into the thread at once, and Ibid.'s answer is written
+    /// A question on a comment (the first, or a reply): it goes into the thread at once, and Hodhod's answer is written
     /// into the card as it comes.
     func ask(_ commentID: String, _ text: String) {
         guard let api else { return }
@@ -134,7 +134,7 @@ extension AppModel {
     }
 
     func deleteComment(_ id: String) {
-        guard let api, confirm("Delete this comment?", "Its whole thread goes, Ibid.'s answers too.") else { return }
+        guard let api, confirm("Delete this comment?", "Its whole thread goes, Hodhod's answers too.") else { return }
         comments.removeAll { $0.id == id }
         if focusedComment == id { focusedComment = nil }
         Task { do { _ = try await api.call("/api/comments/\(id)", method: "DELETE") } catch { fail(error) } }
@@ -337,7 +337,7 @@ struct CommentCard: View {
         model.ask(comment.id, t)
     }
 
-    /// One question or answer: your words a little heavier than Ibid.'s, the same size. The card's actions show while it is in front.
+    /// One question or answer: your words a little heavier than Hodhod's, the same size. The card's actions show while it is in front.
     @ViewBuilder private func entry(_ e: CommentEntry, font: Font, first: Bool) -> some View {
         HStack(alignment: .top, spacing: 4) {
             if editing == e.id {
@@ -408,7 +408,7 @@ struct CommentCard: View {
             Button("Edit Your Last Question") { editText = mine.text; editing = mine.id }
         }
         Button("Copy Thread") {
-            copyText("> " + comment.quote + "\n\n" + comment.thread.map { ($0.role == "user" ? "You: " : "Ibid.: ") + $0.text }.joined(separator: "\n\n"))
+            copyText("> " + comment.quote + "\n\n" + comment.thread.map { ($0.role == "user" ? "You: " : "Hodhod: ") + $0.text }.joined(separator: "\n\n"))
         }
         Divider()
         Button("Delete…", role: .destructive) { model.deleteComment(comment.id) }

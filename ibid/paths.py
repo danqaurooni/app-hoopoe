@@ -1,16 +1,16 @@
-"""Where Ibid. keeps things on a Mac, and the move from the names it had before.
+"""Where Hodhod keeps things on a Mac, and the move from the names it had before.
 
-Ibid. was Research Companion until 0.3, and its index was a separate tool, corpus-query. Their folders kept those
-names until 0.19.8; from then on everything is named Ibid.:
+Hodhod was Research Companion until 0.3, and its index was a separate tool, corpus-query. Their folders kept those
+names until 0.19.8; from then on everything is named Hodhod:
 
     settings              ~/.config/ibid/settings.json                          (was ~/.config/research-companion)
     conversations cache   ~/Library/Application Support/Ibid                    (was …/Research Companion)
-    synced records        ~/Library/Mobile Documents/com~apple~CloudDocs/Ibid   (was …/Research Companion)
+    synced records        ~/Library/Mobile Documents/com~apple~CloudDocs/Hodhod   (was …/Research Companion)
     index settings        ~/.config/ibid/index      index.conf, notes_db, ocr   (was ~/.config/corpus-query)
     index read copy       ~/.local/share/ibid/index/read-index                  (was ~/.local/share/corpus-query)
     index log             ~/Library/Logs/Ibid/index.log                         (was ~/Library/Logs/corpus-query.log)
 
-`migrate()` moves each old folder to its new place the first time Ibid. starts (server or command line), leaves a
+`migrate()` moves each old folder to its new place the first time Hodhod starts (server or command line), leaves a
 link at the old place for anything that still looks there, and points the settings at the new folders. A folder
 already moved on another Mac through iCloud is just picked up. When both an old and a new folder hold files (iCloud
 created the new one empty, or both Macs wrote), the old one's files are moved in beside the new one's: synced
@@ -38,7 +38,7 @@ OLD_INDEX_SHARE = HOME / ".local/share/corpus-query"
 OLD_INDEX_LOG = HOME / "Library/Logs/corpus-query.log"
 
 DATA_DIR = "~/Library/Application Support/Ibid"
-SYNC_DIR = "~/Library/Mobile Documents/com~apple~CloudDocs/Ibid"
+SYNC_DIR = "~/Library/Mobile Documents/com~apple~CloudDocs/Hodhod"
 OLD_DATA_DIRS = ("~/Library/Application Support/Research Companion",)
 OLD_SYNC_DIRS = ("~/Library/Mobile Documents/com~apple~CloudDocs/Research Companion",)
 

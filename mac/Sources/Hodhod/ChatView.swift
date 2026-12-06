@@ -175,7 +175,7 @@ struct MessageRow: View {
 
     static let marginWidth: CGFloat = 250
 
-    /// Ibid.'s own links (citations, notes); false for any other, which the system opens.
+    /// Hodhod's own links (citations, notes); false for any other, which the system opens.
     private func handle(_ url: URL) -> Bool {
         guard url.scheme == "ibid" else { return false }
         let parts = url.pathComponents.filter { $0 != "/" }
@@ -190,7 +190,7 @@ struct MessageRow: View {
         return true
     }
 
-    /// Markdown with Ibid.'s citation forms made clickable: [ABCD1234] (a Zotero item, with the page
+    /// Markdown with Hodhod's citation forms made clickable: [ABCD1234] (a Zotero item, with the page
     /// named just before it) and [[Note title]] (an Obsidian note).
     /// "&q=…": the quotation for the preview to highlight (at most 600 characters).
     static func quoteParam(_ q: String?) -> String {
@@ -1082,7 +1082,7 @@ struct SkillPage: View {
                 .fieldBox()
                 .focused($field, equals: .body)
             HStack {
-                Text("Written like a SKILL.md: Ibid. follows it in every answer of the conversations it's added to.")
+                Text("Written like a SKILL.md: Hodhod follows it in every answer of the conversations it's added to.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if id != nil {

@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 TIMEOUT = 6
-UA = {"User-Agent": "Ibid. (research assistant; model list)"}
+UA = {"User-Agent": "Hodhod (research assistant; model list)"}
 
 
 def _get(url: str, timeout: float = TIMEOUT) -> bytes:
