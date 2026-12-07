@@ -11,7 +11,7 @@ def run(cmd: str, arg: str, domains: str, db: str, manifest_path: str, model: st
 
     # Websites: a third index, of the pages of the sites listed in WEB_DOMAINS (joined by ;). Each site's pages come from
     # its sitemap (or, without one, by following its links), as its robots.txt allows and at the pace it asks for.
-    UA = f"Ibid/{version} (personal research index; respects robots.txt)"
+    UA = f"Hodhod/{version} (personal research index; respects robots.txt)"
     MAX = int(max_pages or 5000)
     SKIP_EXT = re.compile(r"\.(pdf|jpe?g|png|gif|svg|webp|zip|gz|mp3|mp4|mov|docx?|xlsx?|pptx?|css|js|xml|json|ico)(\?|$)", re.I)
 

@@ -404,4 +404,4 @@ private struct SelectionActions: View {
     }
 }
 
-extension Notification.Name { static let transcriptClicked = Notification.Name("IbidTranscriptClicked") }
+extension Notification.Name { static let transcriptClicked = Notification.Name("HodhodTranscriptClicked") }

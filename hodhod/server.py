@@ -2042,7 +2042,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, "Choose at least one report.")
         out = fb_dir / "exports"
         out.mkdir(exist_ok=True)
-        stem = "Ibid-feedback-" + time.strftime("%Y%m%d-%H%M")
+        stem = "Hodhod-feedback-" + time.strftime("%Y%m%d-%H%M")
         doc = out / f"{stem}.md"
         doc.write_text(f"# Hodhod feedback ({len(mds)} report{'s' if len(mds) > 1 else ''})\n\nNewest first. Each report's full "
                        "logs are in the .json file with the same name.\n\n"
@@ -2098,7 +2098,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
                    "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes",
-                   "NOTEXT_TAG": settings.get("notext_tag") or "ibid_notext"}
+                   "NOTEXT_TAG": settings.get("notext_tag") or "hodhod_notext"}
         return {"available": conf.exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
@@ -2106,7 +2106,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     # ---------- Repeat: when the index updates itself ----------
 
-    def _ibid_path() -> str:
+    def _cli_path() -> str:
         here = Path(sys.executable).parent / "hodhod"
         return str(here) if here.exists() else (shutil.which("hodhod") or str(Path.home() / ".local/bin/hodhod"))
 
@@ -2122,7 +2122,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def _save_repeat(rule: dict, why: str):
         settings.save(repeat=rule)
         repeat.STATE.unlink(missing_ok=True)   # the next time is worked out again
-        msg = await asyncio.to_thread(repeat.install, _ibid_path(), rule["kind"] != "never")
+        msg = await asyncio.to_thread(repeat.install, _cli_path(), rule["kind"] != "never")
         try:   # the index tool's own scheduled job would run updates too
             await set_index_setting(IndexSetting(key="SCHEDULE", value="manual"))
         except HTTPException:
@@ -2185,7 +2185,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 tag = body.value.strip()
                 if not tag or len(tag) > 100:
                     raise HTTPException(400, "The tag needs a name (at most 100 characters).")
-                old = settings.get("notext_tag") or "ibid_notext"
+                old = settings.get("notext_tag") or "hodhod_notext"
                 if tag != old:
                     # The items keep the old tag until the next tagging moves them to the new one.
                     settings.save(notext_tag=tag, notext_tag_prev=settings.get("notext_tag_prev") or old)

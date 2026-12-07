@@ -61,7 +61,7 @@ def count_failed() -> int:
 
 def notext_keys() -> list[str]:
     """Items the index has no text for: their extraction failed, or they have no PDF or EPUB at all (Hodhod tags them
-    ibid_notext in Zotero)."""
+    hodhod_notext in Zotero)."""
     client = _client()
     keys = set(failed_keys(client))
     res = client.collection.get(where={"has_fulltext": False}, include=["metadatas"])

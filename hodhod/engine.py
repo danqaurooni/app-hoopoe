@@ -1081,7 +1081,7 @@ async def comment_stream(settings, quote: str, answer: str, question: str, threa
             yield w + " "
             await asyncio.sleep(0.02)
         return
-    earlier = "\n".join(f"{'RESEARCHER' if e['role'] == 'user' else 'IBID.'}: {e['text']}" for e in thread[:-1])
+    earlier = "\n".join(f"{'RESEARCHER' if e['role'] == 'user' else 'HODHOD'}: {e['text']}" for e in thread[:-1])
     prompt = (f"THE PASSAGE:\n{quote[:3000]}\n\nTHE ANSWER IT IS PART OF:\n{answer[:8000]}"
               + (f"\n\nTHE QUESTION THAT ANSWER WAS FOR:\n{question[:2000]}" if question else "")
               + (f"\n\nTHE THREAD SO FAR:\n{earlier[-6000:]}" if earlier else "")

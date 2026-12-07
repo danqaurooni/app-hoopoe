@@ -99,11 +99,11 @@ function notice(text, o = {}) {
   // The same warning or note isn't shown again for ten minutes (pages reload as you move through Settings in the Mac app).
   if (!o.force && !o.busy && (level === "warn" || level === "info")) {
     try {
-      const seen = JSON.parse(localStorage.getItem("ibid.noticesSeen") || "{}"), now = Date.now();
+      const seen = JSON.parse(localStorage.getItem("hodhod.noticesSeen") || localStorage.getItem("ibid.noticesSeen") || "{}"), now = Date.now();
       if (seen[text] && now - seen[text] < 600000) return null;
       seen[text] = now;
       for (const k in seen) if (now - seen[k] > 600000) delete seen[k];
-      localStorage.setItem("ibid.noticesSeen", JSON.stringify(seen));
+      localStorage.setItem("hodhod.noticesSeen", JSON.stringify(seen));
     } catch (e) {}
   }
   // In the Mac app, notices are the app's: shown in its main window's corner (Settings → Appearance), not here.
@@ -1154,7 +1154,7 @@ async function loadIndexSettings() {
           <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Hodhod reads the whole file instead.")}</div>
           <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update Index changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Hodhod's data folder (epub-originals).")}</div>
           <div style="margin-top:10px"><div class="check tagrow"><input type="checkbox" id="set-ZOTERO_TAGS" data-yn data-reveals="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "checked" : ""}>
-            <label for="set-ZOTERO_TAGS">Tag Zotero items with no text with</label><input class="f tagname" id="set-NOTEXT_TAG" value="${esc(val("NOTEXT_TAG") || "ibid_notext")}" spellcheck="false" aria-label="Tag">
+            <label for="set-ZOTERO_TAGS">Tag Zotero items with no text with</label><input class="f tagname" id="set-NOTEXT_TAG" value="${esc(val("NOTEXT_TAG") || "hodhod_notext")}" spellcheck="false" aria-label="Tag">
             ${info("Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text, and moves to the new name if you change it. Written through Zotero's Debug Bridge plugin; Zotero must be running.")}</div>
             <div class="under" id="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "" : "hidden"}>
             <div class="flabel">Debug Bridge token ${info("The one in Zotero's Config Editor: extensions.zotero.debug-bridge.token.")}</div>

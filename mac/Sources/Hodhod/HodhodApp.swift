@@ -17,7 +17,7 @@ struct HodhodApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)   // drag the window by any empty background
-        .commands { IbidCommands(model: model) }
+        .commands { HodhodCommands(model: model) }
     }
 }
 
@@ -91,7 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-struct IbidCommands: Commands {
+struct HodhodCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
@@ -493,12 +493,12 @@ struct FormatCommands: Commands {
 }
 
 extension NSScroller {
-    @objc class var ibidOverlayStyle: NSScroller.Style { .overlay }
+    @objc class var hodhodOverlayStyle: NSScroller.Style { .overlay }
     /// Every scroll view in Hodhod (they ask NSScroller which style to use) gets overlay scroll bars: hidden until you
     /// scroll, drawn over the content.
     static func useOverlayScrollers() {
         guard let a = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.preferredScrollerStyle)),
-              let b = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.ibidOverlayStyle)) else { return }
+              let b = class_getClassMethod(NSScroller.self, #selector(getter: NSScroller.hodhodOverlayStyle)) else { return }
         method_exchangeImplementations(a, b)
     }
 }

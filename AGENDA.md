@@ -1,6 +1,6 @@
 # Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.0, 2026-12-07.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.1, 2026-12-07.)
 
 ## To do
 
@@ -153,6 +153,7 @@ What's still open, newest state on top of each section. Updated with every chang
     - Kept: what is stored inside the records (a comment's author is still "ibid"), and the GitHub repository's name until the researcher renames it (GitHub redirects the old name).
     - Tested here: 0.27.0 run in a scratch home with a conversation and a project, then laid out as on the researcher's Mac (conversations in iCloud Drive/Ibid, logs, the index, the old environment, corpus-query's links); 0.28.0 started on it: every folder moved with its link, the conversation and project there, the settings and index settings rewritten, the old header accepted, nothing moved on a second start, a fresh install with only new names, the Settings pages without errors. Not tried on a Mac: the update from 0.27 itself, the identifier's settings copy, the Keychain copy, the scheduled check, the self-rename of Ibid.app.
     - Update both Macs: until the second one updates, what it writes goes to iCloud Drive/Ibid, merged when it does.
+101. The name, checked again (0.28.1; at the researcher's request). In the source, one visible leftover: Settings → Index's Zotero tag field showed ibid_notext when none was set (and the server's and the tag module's defaults said so). Fixed, with the internal leftovers: the web index's user agent (Hodhod/…), the feedback file's name, the label of Hodhod's turns in a comment thread's prompt, the app's command and notification names, the notices' storage key (carried over), the bundled fallback index script's messages and folders, mac/README. What still says Ibid on screen would come from outside the source: an app not yet at 0.28 (0.26/0.27 say Ibid everywhere they predate), or text stored earlier in the records and the activity log (old log lines, old answers). Waiting on the researcher's screenshots of where.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

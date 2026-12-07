@@ -1,5 +1,5 @@
 #!/bin/bash
-CQ_VERSION="2026.11.17"  # bundled with Ibid.; Ibid.'s installer keeps it up to date
+CQ_VERSION="2026.11.17"  # bundled with Hodhod; Hodhod's installer keeps it up to date
 # corpus-query: archive-first research over a Zotero library.
 #
 # Two modules, set up and tested separately:
@@ -59,16 +59,16 @@ CQ_VERSION="2026.11.17"  # bundled with Ibid.; Ibid.'s installer keeps it up to 
 #   corpus-query agent subset NAME --refresh | --remove
 #   corpus-query agent subset --list | --tags-list
 #
-# Settings: ~/.config/ibid/index/index.conf and agent.conf (before Ibid. 0.19.8: ~/.config/corpus-query)
+# Settings: ~/.config/hodhod/index/index.conf and agent.conf (before 0.19.8: ~/.config/corpus-query)
 
 set -u
 export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
 USER="${USER:-$(id -un)}"
-# Ibid.'s index folders (before Ibid. 0.19.8: ~/.config/corpus-query and ~/.local/share/corpus-query, which Ibid.
+# Hodhod's index folders (before 0.19.8: ~/.config/corpus-query and ~/.local/share/corpus-query, which Hodhod
 # moves on its next start and leaves as links; until then the old ones are used).
 export ZOTERO_LOCAL=true   # zotero-mcp reads Zotero's own database only in local mode (see zmcp_update)
-CONF_DIR="$HOME/.config/ibid/index"
+CONF_DIR="$HOME/.config/hodhod/index"
 [ ! -d "$CONF_DIR" ] && [ -d "$HOME/.config/corpus-query" ] && CONF_DIR="$HOME/.config/corpus-query"
 INDEX_CONF="$CONF_DIR/index.conf"
 AGENT_CONF="$CONF_DIR/agent.conf"
@@ -253,7 +253,7 @@ load_conf() {
     STATE_DIR="$CONF_DIR/ocr"
     [ ! -d "$STATE_DIR" ] && [ -d "$HOME/.config/zotero-ocr" ] && STATE_DIR="$HOME/.config/zotero-ocr"   # earlier versions
   fi
-  : "${LOG_FILE:=$HOME/Library/Logs/Ibid/index.log}"
+  : "${LOG_FILE:=$HOME/Library/Logs/Hodhod/index.log}"
   mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null
   : "${ROUTE:=skill}"
   : "${AGENT_DIR:=$(detect_vault)}"
@@ -487,7 +487,7 @@ index_update() {
   # "extraction failed" mark) would stay forever. Before updating, clear the items
   # whose files changed since the last update; zotero-mcp then re-reads them.
   #
-  # Continuing (CQ_CONTINUE=1, Ibid.'s Continue after a pause or an interruption): the clearing was done by the run
+  # Continuing (CQ_CONTINUE=1, Hodhod's Continue after a pause or an interruption): the clearing was done by the run
   # that stopped (its file list is kept in files.manifest.pending until an update finishes), so it isn't repeated:
   # zotero-mcp indexes what that run cleared or hadn't reached, and skips what it finished.
   local manifest="$CONF_DIR/files.manifest" pending="$CONF_DIR/files.manifest.pending" changed n rc cleared=1
@@ -514,7 +514,7 @@ index_update() {
     # Kept as pending only once the clearing is done: a run stopped halfway through it starts over next time.
     if [ $cleared -eq 1 ]; then mv -f "$pending.tmp" "$pending"; else rm -f "$pending.tmp"; fi
     if [ "$WHOLE_TEXT" = yes ]; then zmcp_helper reset-partial "$(whole_py)" || echo "$(date '+%F %T') WARNING: couldn't look for books Zotero indexed only in part"; fi
-    # Asked for once (Ibid.: "Retry them"): items whose text extraction failed are tried again in this update.
+    # Asked for once (Hodhod: "Retry them"): items whose text extraction failed are tried again in this update.
     if [ "${CQ_RETRY_FAILED:-}" = 1 ]; then zmcp_helper reset-failed || echo "$(date '+%F %T') WARNING: couldn't clear the 'failed' marks"; fi
   fi
   echo "$(date '+%F %T') Index update"
@@ -600,7 +600,7 @@ import os, re, subprocess, sys, zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-CACHE = Path.home() / ".local" / "share" / "ibid" / "index" / "whole-text"   # (before Ibid. 0.19.8: ~/.local/share/corpus-query)
+CACHE = Path.home() / ".local" / "share" / "hodhod" / "index" / "whole-text"   # (before 0.19.8: ~/.local/share/corpus-query)
 PARTIAL = ("(f.totalChars > 0 AND f.indexedChars < f.totalChars) OR (f.totalPages > 0 AND f.indexedPages < f.totalPages)")
 
 
@@ -737,7 +737,7 @@ PYW
 zmcp_update() {
   local py
   # zotero-mcp reads Zotero's own database only in local mode. A Terminal set up with `export ZOTERO_LOCAL=true` in
-  # ~/.zshrc had it; Ibid.'s app and its scheduled runs don't read ~/.zshrc, so it's set here.
+  # ~/.zshrc had it; Hodhod's app and its scheduled runs don't read ~/.zshrc, so it's set here.
   export ZOTERO_LOCAL=true
   if [ "${WHOLE_TEXT:-yes}" = yes ] && py=$(zmcp_python); then
     "$py" "$(whole_py)" zotero-mcp update-db "$@"
@@ -786,8 +786,8 @@ def failed_keys():
     return sorted(keys)
 
 if cmd == "notext-keys":
-    # Items the index has no text for: their extraction failed, or they have no PDF/EPUB at all (Ibid. tags them
-    # ibid_notext in Zotero). One key per line.
+    # Items the index has no text for: their extraction failed, or they have no PDF/EPUB at all (Hodhod tags them
+    # hodhod_notext in Zotero). One key per line.
     keys = set(failed_keys())
     res = client.collection.get(where={"has_fulltext": False}, include=["metadatas"])
     for i, m in zip(res.get("ids") or [], res.get("metadatas") or []):
@@ -798,7 +798,7 @@ if cmd == "notext-keys":
 
 if cmd in ("list-failed", "reset-failed", "count-failed"):
     keys = failed_keys()
-    if cmd == "count-failed":   # just how many (Ibid.'s index card offers to retry them)
+    if cmd == "count-failed":   # just how many (Hodhod's index card offers to retry them)
         print(len(keys))
         sys.exit(0)
     if cmd == "list-failed":
@@ -821,7 +821,7 @@ if cmd in ("list-failed", "reset-failed", "count-failed"):
 if cmd == "reset-partial":
     # Items with a file Zotero indexed only in part, re-read once (whole) and remembered, so not again and again.
     import subprocess
-    done_path = os.path.join(os.path.expanduser("~/.config/ibid/index"), "whole.done")   # (before 0.19.8: ~/.config/corpus-query)
+    done_path = os.path.join(os.path.expanduser("~/.config/hodhod/index"), "whole.done")   # (before 0.19.8: ~/.config/corpus-query)
     done = set(open(done_path).read().split()) if os.path.exists(done_path) else set()
     p = subprocess.run([sys.executable, sys.argv[3], "partial-keys"], capture_output=True, text=True)
     if p.returncode != 0:
@@ -1989,7 +1989,7 @@ from html.parser import HTMLParser
 # Websites: a third index, of the pages of the sites listed in WEB_DOMAINS (joined by ;). Each site's pages come from
 # its sitemap (or, without one, by following its links), as its robots.txt allows and at the pace it asks for.
 cmd, arg, domains, db, manifest_path, model, max_pages, version = sys.argv[1:9]
-UA = f"Ibid/{version} (personal research index; respects robots.txt)"
+UA = f"Hodhod/{version} (personal research index; respects robots.txt)"
 MAX = int(max_pages or 5000)
 SKIP_EXT = re.compile(r"\.(pdf|jpe?g|png|gif|svg|webp|zip|gz|mp3|mp4|mov|docx?|xlsx?|pptx?|css|js|xml|json|ico)(\?|$)", re.I)
 
@@ -2293,7 +2293,7 @@ web_main() {
 
 ZMCP_DIR="$HOME/.config/zotero-mcp"
 SNAP_META="$ZMCP_DIR/snapshot.json"
-READ_ROOT="$HOME/.local/share/ibid/index/read-index"
+READ_ROOT="$HOME/.local/share/hodhod/index/read-index"
 [ ! -d "$READ_ROOT" ] && [ -d "$HOME/.local/share/corpus-query/read-index" ] && READ_ROOT="$HOME/.local/share/corpus-query/read-index"
 
 snapshot_stamp() {  # give the index a new version after a successful update or rebuild
@@ -2336,7 +2336,7 @@ PY2
 snapshot_publish() {  # read copy for apps: an instant APFS clone, swapped in atomically
   local id dest prev
   [ -d "$ZMCP_DIR/chroma_db" ] || return 1
-  if pgrep -f "zotero-mcp update-db" >/dev/null; then echo "An index update is running; Ibid.'s copy is refreshed when it finishes."; return 1; fi
+  if pgrep -f "zotero-mcp update-db" >/dev/null; then echo "An index update is running; Hodhod's copy is refreshed when it finishes."; return 1; fi
   id=$(snap_field "$SNAP_META" id); [ -n "$id" ] || id="unversioned-$(date +%s)"
   dest="$READ_ROOT/$id"
   mkdir -p "$READ_ROOT"

@@ -1,4 +1,4 @@
-"""New versions of Ibid.: each push that changes the Mac app publishes a GitHub release (v0.18.8, with Ibid-0.18.8.dmg).
+"""New versions of Hodhod: each push that changes the Mac app publishes a GitHub release (v0.28.0, with Hodhod-0.28.0.dmg).
 The app asks here, when it opens and once a day (Settings → Updates), whether a newer release exists. What then
 happens is a setting:
 

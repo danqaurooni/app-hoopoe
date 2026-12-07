@@ -4,7 +4,7 @@ The app itself: a SwiftUI window over Hodhod's local server. What it does is in 
 
 ## Build
 
-Normally GitHub builds it: a push that changes `mac/` runs `.github/workflows/mac-app.yml`, which publishes `Ibid-<version>.dmg` as a release, and `ibid update` installs that.
+Normally GitHub builds it: a push that changes `mac/` runs `.github/workflows/mac-app.yml`, which publishes `Hodhod-<version>.dmg` as a release, and `ibid update` installs that.
 
 To build on your own Mac (macOS 15 or later, with Xcode or just the Command Line Tools: `xcode-select --install`):
 
@@ -14,17 +14,17 @@ bash mac/build-app.sh --install
 
 That compiles the app, gives it its icon and copies it to /Applications. To work on it in Xcode: open `Package.swift`, choose the Hodhod scheme and press ⌘R.
 
-The version is in `Info.plist` (and, for the server, in `pyproject.toml` and `ibid/__init__.py`): keep the three the same.
+The version is in `Info.plist` (and, for the server, in `pyproject.toml` and `hodhod/__init__.py`): keep the three the same.
 
 ## How it starts
 
-When the app opens, it looks for a running server (`ibid serve` writes its port and key to `~/.config/hodhod/server.json`). If none is running, it starts one in the background and stops it when you quit. The server's output goes to `~/Library/Logs/Ibid-server.log`. If the server can't be started, the status line at the bottom left says why; click it to try again.
+When the app opens, it looks for a running server (`hodhod serve` writes its port and key to `~/.config/hodhod/server.json`). If none is running, it starts one in the background and stops it when you quit. The server's output goes to `~/Library/Logs/Hodhod-server.log`. If the server can't be started, the status line at the bottom left says why; click it to try again.
 
 ## What is where
 
 | File | |
 |---|---|
-| `IbidApp.swift` | The app, its menus and shortcuts, the window's layout, the key handling that isn't a menu item |
+| `HodhodApp.swift` | The app, its menus and shortcuts, the window's layout, the key handling that isn't a menu item |
 | `AppModel.swift` | Everything the window shows and every action (one observable object, on the main thread) |
 | `Models.swift` | What the server sends, and the interface's own small types |
 | `Sidebar.swift` | The left sidebar: conversations, trash, archive |

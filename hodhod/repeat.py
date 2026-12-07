@@ -210,15 +210,15 @@ STATE = Path.home() / ".config" / "hodhod" / "repeat-state.json"
 LOG = Path.home() / "Library" / "Logs" / "Hodhod" / "repeat.log"
 
 
-def install(ibid_path: str, on: bool) -> str:
+def install(cli_path: str, on: bool) -> str:
     """Put the checker in place (or take it away when the rule is never). Returns what happened, for the log."""
     try:
-        return _install(ibid_path, on)
+        return _install(cli_path, on)
     except (OSError, subprocess.SubprocessError) as e:   # not a Mac (tests), or launchctl refused
         return f"Couldn't set up the repeat check: {e}"
 
 
-def _install(ibid_path: str, on: bool) -> str:
+def _install(cli_path: str, on: bool) -> str:
     uid = os.getuid()
     subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
     # Ibid.'s check (until 0.27) goes: this one replaces it.
@@ -233,7 +233,7 @@ def _install(ibid_path: str, on: bool) -> str:
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>Label</key><string>{LABEL}</string>
-  <key>ProgramArguments</key><array><string>{ibid_path}</string><string>repeat-check</string></array>
+  <key>ProgramArguments</key><array><string>{cli_path}</string><string>repeat-check</string></array>
   <key>StartInterval</key><integer>600</integer>
   <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key><string>{LOG}</string>

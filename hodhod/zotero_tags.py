@@ -1,6 +1,6 @@
 """Tags Hodhod keeps on items in your Zotero library, written through the Debug Bridge plugin (Zotero must be running).
 
-    ibid_notext   the index has no text for the item: its text extraction failed, or it has no PDF or EPUB
+    hodhod_notext the index has no text for the item: its text extraction failed, or it has no PDF or EPUB
 
 The tag follows the index: added to items that have no text, taken off those that have text again. Only items in
 My Library are tagged.
@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 
 URL = "http://127.0.0.1:23119/debug-bridge/execute"
-TAG = "ibid_notext"
+TAG = "hodhod_notext"   # ibid_notext until 0.27 (renamed in Zotero by the migration, paths.py)
 
 
 class BridgeError(Exception):
@@ -77,7 +77,7 @@ def run(js: str, tok: str, timeout: float = 600):
 
 
 def sync_notext(keys: list[str], tok: str, tag: str = TAG, old: str | None = None) -> dict:
-    """Make the tag (ibid_notext unless renamed) sit on exactly these items (in My Library): {added, removed, missing,
+    """Make the tag (hodhod_notext unless renamed) sit on exactly these items (in My Library): {added, removed, missing,
     tagged}. With old (its previous name), that tag comes off every item first."""
     js = """
 const TAG = %s, OLD = %s, want = new Set(%s);
