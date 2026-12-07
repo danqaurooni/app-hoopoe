@@ -1,11 +1,11 @@
 # Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.1, 2026-12-07.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.2, 2026-12-07.)
 
 ## To do
 
-1. **opencode.** Put Ibid.'s one call to Claude Code behind a switch, with opencode as the second engine, so other models can answer.
-2. **Onboarding.** A first-run walk-through: sign in to Claude (Ibid.'s own token), find Zotero and its folder, choose vaults, build the index (or import a snapshot), then a first question. Each step checks itself (Zotero running, Obsidian's command line on) and can be skipped or done later from Settings.
+1. **opencode.** Put Hodhod's one call to Claude Code behind a switch, with opencode as the second engine, so other models can answer.
+2. **Onboarding.** A first-run walk-through: sign in to Claude (Hodhod's own token), find Zotero and its folder, choose vaults, build the index (or import a snapshot), then a first question. Each step checks itself (Zotero running, Obsidian's command line on) and can be skipped or done later from Settings.
 
 ## Built, not yet seen on a Mac
 
@@ -154,6 +154,7 @@ What's still open, newest state on top of each section. Updated with every chang
     - Tested here: 0.27.0 run in a scratch home with a conversation and a project, then laid out as on the researcher's Mac (conversations in iCloud Drive/Ibid, logs, the index, the old environment, corpus-query's links); 0.28.0 started on it: every folder moved with its link, the conversation and project there, the settings and index settings rewritten, the old header accepted, nothing moved on a second start, a fresh install with only new names, the Settings pages without errors. Not tried on a Mac: the update from 0.27 itself, the identifier's settings copy, the Keychain copy, the scheduled check, the self-rename of Ibid.app.
     - Update both Macs: until the second one updates, what it writes goes to iCloud Drive/Ibid, merged when it does.
 101. The name, checked again (0.28.1; at the researcher's request). In the source, one visible leftover: Settings → Index's Zotero tag field showed ibid_notext when none was set (and the server's and the tag module's defaults said so). Fixed, with the internal leftovers: the web index's user agent (Hodhod/…), the feedback file's name, the label of Hodhod's turns in a comment thread's prompt, the app's command and notification names, the notices' storage key (carried over), the bundled fallback index script's messages and folders, mac/README. What still says Ibid on screen would come from outside the source: an app not yet at 0.28 (0.26/0.27 say Ibid everywhere they predate), or text stored earlier in the records and the activity log (old log lines, old answers). Waiting on the researcher's screenshots of where.
+102. Clean-up after the critique (0.28.2). Removed what no longer has a place: the comment margin beside the conversation (comments are in the sidebar's Commentary tab; the palette's Show/Hide comments now opens and closes that tab, like ⌥⌘I), the old paperclip tab (its list is the sidebar's Attachments tab), the summary pull-down's saved state, the EB Garamond font (the old wordmark's), the bundled fallback index script, and the summary's problem and progress (generated, never shown: the sidebar shows the abstract and the edge).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
