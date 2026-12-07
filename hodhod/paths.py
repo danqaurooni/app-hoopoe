@@ -159,6 +159,11 @@ def migrate() -> list[str]:
                     note("Conversations" if key == "sync_dir" else "Conversation cache", cur, new, done)
                     s[key] = new
                     changed = True
+            # Zotero's tag for items without text: renamed in Zotero on the next tagging run (maintenance, notext_tag_prev).
+            if s.get("notext_tag") == "ibid_notext":
+                s["notext_tag"], s["notext_tag_prev"] = "hodhod_notext", s.get("notext_tag_prev") or "ibid_notext"
+                out.append("Zotero tag: ibid_notext becomes hodhod_notext at the next tagging")
+                changed = True
             # Other settings naming Ibid.'s folders (tool paths, the index's folders).
             for k, v in list(s.items()):
                 if isinstance(v, str) and any(o in v for o in ("/.config/ibid", "/.local/share/ibid", "/Library/Logs/Ibid")):

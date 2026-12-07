@@ -45,7 +45,7 @@ DEFAULTS: dict = {
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
     "voice_searches": 40,
     "show_options": False,
-    "notext_tag": "ibid_notext",
+    "notext_tag": "hodhod_notext",
     "claude_token_at": 0,
     "notext_tag_prev": None,
     "comment_words": 200,      # about how many words Hodhod's answer to a margin comment has (Settings → Commentary)

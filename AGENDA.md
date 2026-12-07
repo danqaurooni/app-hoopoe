@@ -1,6 +1,6 @@
 # Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.27.0, 2026-12-06.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.0, 2026-12-07.)
 
 ## To do
 
@@ -142,6 +142,17 @@ What's still open, newest state on top of each section. Updated with every chang
     - Kept under the first name, because changing them would lose data or settings: the bundle identifier (local.ibid.app: settings, permissions), the data folders (~/.config/ibid, ~/.local/share/ibid, ~/Library/Application Support/Ibid, the logs), the Keychain item ("Ibid Claude token"), the Python package (ibid), the repository.
     - The bridge from Ibid. 0.26: its updater looks for Ibid-<version>.dmg holding Ibid.app, so each release also carries that (the same app); installed that way, the app moves itself to Hodhod.app on its first launch. The new updater installs Hodhod.app and removes Ibid.app. Drop the bridge disk image once no Mac runs 0.26.
     - Tested here: the server and its pages (the icon setting, the Settings tiles, an answer), the command's help. The Mac side builds; not seen on a Mac: the icon in the Dock, the self-rename, the update from 0.26.
+100. Everything renamed Hodhod (0.28.0; at the researcher's request).
+    - The Python package (hodhod), the command (hodhod; ibid still answers), the server's environment (~/.local/share/hodhod/venv: a new one, the old one removed once nothing runs from it), its source (…/hodhod/src).
+    - Folders, moved the first time Hodhod starts, with a link left at each old place (paths.migrate): settings and index settings (~/.config/hodhod), the index's copy (~/.local/share/hodhod/index), the logs (~/Library/Logs/Hodhod, Hodhod-server.log), the conversation cache (Application Support/Hodhod), the synced conversations (iCloud Drive/Hodhod: no link there, iCloud doesn't sync them; the other Mac picks the folder up, or merges what it wrote meanwhile, when it updates). The index's settings file and settings.json are rewritten to the new folders.
+    - The scheduled check: local.hodhod.repeat replaces local.ibid.repeat.
+    - The Keychain item: "Hodhod Claude token"; Ibid.'s is copied, checked, then removed.
+    - The app's identifier: local.hodhod.app. Its settings (hotkeys, sizes, open folders…) are copied from local.ibid.app on the first launch; macOS asks again for what it had allowed (notifications, folders).
+    - Zotero's no-text tag: hodhod_notext; ibid_notext is renamed in Zotero at the next tagging run (Settings → Index → Sources).
+    - Internal names: the token header (X-Hodhod-Token), the pages' messages to the app, the app's own links (hodhod://), snapshot files (hodhod-index-….hodhodsnap). For one release the old header and handler, and old snapshots, are still accepted.
+    - Kept: what is stored inside the records (a comment's author is still "ibid"), and the GitHub repository's name until the researcher renames it (GitHub redirects the old name).
+    - Tested here: 0.27.0 run in a scratch home with a conversation and a project, then laid out as on the researcher's Mac (conversations in iCloud Drive/Ibid, logs, the index, the old environment, corpus-query's links); 0.28.0 started on it: every folder moved with its link, the conversation and project there, the settings and index settings rewritten, the old header accepted, nothing moved on a second start, a fresh install with only new names, the Settings pages without errors. Not tried on a Mac: the update from 0.27 itself, the identifier's settings copy, the Keychain copy, the scheduled check, the self-rename of Ibid.app.
+    - Update both Macs: until the second one updates, what it writes goes to iCloud Drive/Ibid, merged when it does.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

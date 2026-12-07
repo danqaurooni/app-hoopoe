@@ -4,7 +4,9 @@
 # never migrated). Safe to re-run.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-VENV="$HOME/.local/share/ibid/venv"
+VENV="$HOME/.local/share/hodhod/venv"
+# Until 0.27 it was in ~/.local/share/ibid/venv: a new one is made here (a venv can't be moved); Hodhod removes the
+# old one once nothing runs from it.
 # Before 0.3 the app was Research Companion: reuse its environment instead of downloading everything again.
 OLD="$HOME/.local/share/research-companion/venv"
 if [ ! -x "$VENV/bin/python" ] && [ -x "$OLD/bin/python" ]; then VENV="$OLD"; echo "Reusing the existing environment in $OLD"; fi
@@ -46,10 +48,10 @@ ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/ibid"   # the first name, still answer
 OLD_CQ="$HOME/.local/bin/corpus-query"
 if [ -f "$OLD_CQ" ] && grep -q "ibid-shim" "$OLD_CQ" 2>/dev/null; then rm -f "$OLD_CQ"; fi
 # The app was called Research Companion before 0.3; keep the old command working.
-[ -L "$HOME/.local/bin/research-companion" ] && ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/research-companion"
+[ -L "$HOME/.local/bin/research-companion" ] && ln -sf "$VENV/bin/hodhod" "$HOME/.local/bin/research-companion"
 echo
-echo "Installed: ibid"
-"$VENV/bin/ibid" doctor || true
+echo "Installed: hodhod"
+"$VENV/bin/hodhod" doctor || true
 echo
 echo "Next: hodhod doctor --engine   (one short test through Claude Code)"
 echo "Then: open Hodhod from Applications (hodhod update installs the Mac app)."

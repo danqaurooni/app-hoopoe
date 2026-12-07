@@ -5,7 +5,7 @@ A research assistant over your Zotero library, as a Mac app. It answers from you
 Two parts, installed together:
 
 - **The Mac app** (`mac/`, SwiftUI): everything you see.
-- **The server** (`ibid/`, Python): runs on this Mac only (127.0.0.1). The app starts it when it opens and stops it when it quits. It searches the index, talks to Claude Code and keeps your conversations.
+- **The server** (`hodhod/`, Python): runs on this Mac only (127.0.0.1). The app starts it when it opens and stops it when it quits. It searches the index, talks to Claude Code and keeps your conversations.
 
 ## Before installing
 
@@ -20,12 +20,12 @@ The first time on a Mac:
 
 ```
 brew install gh && gh auth login
-gh repo clone danqaurooni/app-ibid ~/.local/share/ibid/src
-bash ~/.local/share/ibid/src/install.sh
+gh repo clone danqaurooni/app-ibid ~/.local/share/hodhod/src
+bash ~/.local/share/hodhod/src/install.sh
 hodhod update --app-only
 ```
 
-`gh` is GitHub's command-line tool: the repository is private, and Hodhod fetches everything through your sign-in. `install.sh` installs the server and the `ibid` command; `hodhod update --app-only` downloads the Mac app from the newest release and puts it in /Applications.
+`gh` is GitHub's command-line tool: the repository is private, and Hodhod fetches everything through your sign-in. `install.sh` installs the server and the `hodhod` command (`ibid` still works); `hodhod update --app-only` downloads the Mac app from the newest release and puts it in /Applications.
 
 ## Update
 
@@ -39,12 +39,12 @@ fetches the newest Hodhod from GitHub, reinstalls the server and replaces the ap
 
 | | |
 |---|---|
-| Settings | `~/.config/ibid/settings.json` |
+| Settings | `~/.config/hodhod/settings.json` |
 | Conversations (synced) | `~/Library/Mobile Documents/com~apple~CloudDocs/Hodhod` |
-| Conversations (this Mac's cache) | `~/Library/Application Support/Ibid` |
-| Index settings, notes index | `~/.config/ibid/index` |
-| Hodhod's copy of the index (what it searches) | `~/.local/share/ibid/index/read-index` |
-| Logs | `~/Library/Logs/Ibid/index.log`, `~/Library/Logs/Ibid-server.log` |
+| Conversations (this Mac's cache) | `~/Library/Application Support/Hodhod` |
+| Index settings, notes index | `~/.config/hodhod/index` |
+| Hodhod's copy of the index (what it searches) | `~/.local/share/hodhod/index/read-index` |
+| Logs | `~/Library/Logs/Hodhod/index.log`, `~/Library/Logs/Hodhod-server.log` |
 | The index itself | `~/.config/zotero-mcp` (zotero-mcp's) |
 | Snapshot files | `hodhod-index-<version>.hodhodsnap`, in the folder you export to |
 
@@ -56,9 +56,9 @@ Folders with the old names (Research Companion, corpus-query) move here by thems
 
 Each push that changes the Mac app makes GitHub build it and publish a release, `v<version>`, on the repository's Releases page, with:
 
-- `Ibid-<version>.dmg`: the disk image `ibid update` installs;
-- `Ibid-<version>.tar.gz`: the app itself;
-- `ibid-<version>-source.tar.gz`: the whole source, server and app;
+- `Hodhod-<version>.dmg`: the disk image `hodhod update` installs (and `Ibid-<version>.dmg`, the same app, for Macs updating from Ibid. 0.26);
+- `Hodhod-<version>.tar.gz`: the app itself;
+- `hodhod-<version>-source.tar.gz`: the whole source, server and app;
 - notes listing the changes since the previous release.
 
 `hodhod doctor` checks the setup (`--engine` also sends one short test request through Claude Code).
@@ -116,14 +116,14 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 ## Settings (⌘,)
 
 - **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
-- **Index**: the index card: this Mac's index version with **Update index** (Pause and Cancel while it runs) and **Repeat** (its schedule as the label) across from it, then four cards, each with up to three lines: **Sources** (references, notes, web pages), **Model** (embedding, reranking, OCR), **Snapshots** (size, last import, last export), **Log** (the last update, or the running task's progress). Click a card (or ← → and Space) and its settings open under the cards; click it again, ×, or Esc to close. Starting a task opens Log. Drag a card, or ⌥← ⌥→ on it, to reorder (kept on both Macs). Sources: Zotero's folder, whole books, the box to retry items that gave no text, `ibid_notext` tagging, the Obsidian vaults, Websites (sites separated by semicolons). Model: embedding model, reranking, OCR. Snapshots: **Export…** (always the last complete version) and **Import…**, and the files. Log: the running task with its live log, then every past task, which opens to its steps and log.
+- **Index**: the index card: this Mac's index version with **Update index** (Pause and Cancel while it runs) and **Repeat** (its schedule as the label) across from it, then four cards, each with up to three lines: **Sources** (references, notes, web pages), **Model** (embedding, reranking, OCR), **Snapshots** (size, last import, last export), **Log** (the last update, or the running task's progress). Click a card (or ← → and Space) and its settings open under the cards; click it again, ×, or Esc to close. Starting a task opens Log. Drag a card, or ⌥← ⌥→ on it, to reorder (kept on both Macs). Sources: Zotero's folder, whole books, the box to retry items that gave no text, `hodhod_notext` tagging, the Obsidian vaults, Websites (sites separated by semicolons). Model: embedding model, reranking, OCR. Snapshots: **Export…** (always the last complete version) and **Import…**, and the files. Log: the running task with its live log, then every past task, which opens to its steps and log.
 - **Hotkeys**: every command's key; click one (or ↵ on a row) and press the new key. Esc cancels, ⌫ leaves it without a key; the arrow at the end of a row puts the original back.
 - **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Hodhod → Check for Updates… checks at any time. Releases: see above.
 - **Activity**: everything Hodhod has told you and done, kept for two weeks.
 
 Help → Send Feedback saves a report with the app's logs (nothing is sent anywhere); Help → Your Feedback Reports lists and exports them.
 
-`~/.config/ibid/settings.json` also holds folders, the port, search budgets per depth, `auto_titles` / `title_model`, and `model_ids` (what Claude Code is asked for under a model's name, e.g. `{"fable": "claude-fable-5-2"}`).
+`~/.config/hodhod/settings.json` also holds folders, the port, search budgets per depth, `auto_titles` / `title_model`, and `model_ids` (what Claude Code is asked for under a model's name, e.g. `{"fable": "claude-fable-5-2"}`).
 
 ## Two Macs
 
@@ -138,6 +138,6 @@ Conversations, contexts, voices, skills and memory are small files in the synced
 
 ## Working on it
 
-- Server: `ibid/` (`server.py` the API, `engine.py` a turn with Claude Code and the library tools, `library.py` Zotero and the index, `records.py` the store, `vault.py` Obsidian's command line, `maintenance.py` index updates and snapshots, `repeat.py` Repeat, `rerank.py` reranking, `zotero_tags.py` Zotero tags). `IBID_FAKE_ENGINE=1` answers without Claude.
+- Server: `hodhod/` (`server.py` the API, `engine.py` a turn with Claude Code and the library tools, `library.py` Zotero and the index, `records.py` the store, `vault.py` Obsidian's command line, `maintenance.py` index updates and snapshots, `repeat.py` Repeat, `rerank.py` reranking, `zotero_tags.py` Zotero tags). `HODHOD_FAKE_ENGINE=1` answers without Claude.
 - Pages the app shows from the server (Settings, Feedback, a voice, a context): `hodhod/static/`, chosen by `/?embed=…`.
 - Mac app: `mac/` (see `mac/README.md`). Pushing a change under `mac/` builds it on GitHub and publishes the disk image as a release.

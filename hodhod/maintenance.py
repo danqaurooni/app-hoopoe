@@ -331,7 +331,7 @@ class Maintenance:
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
 
     def tag_notext(self, stage: bool = False) -> dict:
-        """Put the no-text tag (ibid_notext unless renamed) on exactly the items the index has no text for, through Zotero's Debug Bridge.
+        """Put the no-text tag (hodhod_notext unless renamed; ibid_notext until 0.27) on exactly the items the index has no text for, through Zotero's Debug Bridge.
         Off unless Settings → Index → Sources says so. With stage, reports as the update's "tags" step."""
         from . import zotero_tags
         def say(status, msg, **counts):
@@ -575,7 +575,7 @@ class Maintenance:
                 return
             if self.cancelled:
                 return
-            # 4. ibid_notext on the items the index has no text for (if asked for, in Settings → Index → Sources)
+            # 4. The no-text tag on the items the index has no text for (if asked for, in Settings → Index → Sources)
             self.tag_notext(stage=True)
             if self.cancelled:
                 return
