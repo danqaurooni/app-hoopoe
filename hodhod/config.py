@@ -104,7 +104,4 @@ class Settings:
         if p and Path(p).exists():
             return p
         found = shutil.which(Path(p).name)
-        if found:
-            return found
-        bundled = Path(__file__).parent / "bin" / Path(p).name  # Hodhod's own copy of its index tool
-        return str(bundled) if bundled.exists() else p
+        return found or p

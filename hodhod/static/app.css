@@ -230,7 +230,7 @@ body.embed{--bg:#fbfbf9;background:var(--bg)}
 input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 
 /* the app icon chooser */
-@font-face{font-family:"EB Garamond Ibid";font-weight:500;src:url("/static/fonts/EBGaramond_500Medium.ttf") format("truetype")}
+
 .icons{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}
 .icons button{background:none;border:2px solid transparent;border-radius:16px;padding:3px;cursor:pointer;display:grid;justify-items:center;gap:4px;color:var(--muted);font-size:11px}
 .icons button.on{border-color:var(--accent);color:var(--text)}

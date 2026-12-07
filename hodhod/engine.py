@@ -786,8 +786,6 @@ SUMMARY_PROMPT = """You summarize a research conversation for the person who had
 Write about the subject, never about the turns: no "you asked", "the assistant said", "the conversation began".
 Reply with JSON only, in the conversation's language, with these keys:
 "abstract": 2-3 sentences in the manner of an abstract, but of a conversation, not a study or paper. Begin with the subject itself (e.g. "Spinoza's claim that…", "Whether face-work…"), never with "This study", "This paper", "This conversation" or "The authors". Cover what is examined, with which sources (authors, short titles, years) and against what; what it finds; what it leaves open.
-"problem": one sentence, the question the conversation is working on, put as a question.
-"progress": one or two sentences, how far it has got: what holds, what doesn't, and why.
 "edge": one sentence, where it stops: what is unresolved or where the sources run out."""
 
 
@@ -798,8 +796,8 @@ async def make_summary(settings, messages: list[dict]) -> dict | None:
         return None
     if _fake():
         first = next((m["content"] for m in messages if m["role"] == "user"), "")
-        return {"abstract": f"(Test engine.) A conversation about {first[:80]}.", "problem": first[:160] or "?",
-                "progress": "(Test engine.)", "edge": "(Test engine.)", "answers": answers, "at": time.time()}
+        return {"abstract": f"(Test engine.) A conversation about {first[:80]}.", "edge": first[:160] or "(Test engine.)",
+                "answers": answers, "at": time.time()}
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
     convo = "\n\n".join(f"{'Researcher' if m['role'] == 'user' else 'Assistant'}: {m['content'][:2500]}" for m in messages[-24:])
     options = ClaudeAgentOptions(
@@ -817,7 +815,7 @@ async def make_summary(settings, messages: list[dict]) -> dict | None:
         d = json.loads(raw)
     except ValueError:
         return None
-    out = {k: str(d.get(k) or "").strip() for k in ("abstract", "problem", "progress", "edge")}
+    out = {k: str(d.get(k) or "").strip() for k in ("abstract", "edge")}
     # Haiku still opens with "This study…" now and then: a conversation is not a study.
     for k in out:   # plain text: the edge is edited in a plain field (it showed "*A Thousand Plateaus*")
         out[k] = re.sub(r"(\*\*|\*)(?=\S)(.+?)(?<=\S)\1", r"\2", out[k])

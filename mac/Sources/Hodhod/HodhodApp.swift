@@ -23,10 +23,6 @@ struct HodhodApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
-        // EB Garamond, bundled for the app icon's serif wordmark.
-        if let url = Bundle.main.url(forResource: "EBGaramond_500Medium", withExtension: "ttf") {
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-        }
         // Scroll bars show only while scrolling, whatever System Settings → Appearance says (before any window).
         NSScroller.useOverlayScrollers()
         // The chosen Dock icon and color mode at once (from the copy kept at the last quit), not after the window.

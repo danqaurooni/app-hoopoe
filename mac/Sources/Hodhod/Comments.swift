@@ -47,7 +47,6 @@ extension AppModel {
 
     /// The passages to mark in an answer.
     func highlights(on messageID: String) -> [Highlight] {
-        guard commentsShown else { return [] }
         var out = comments.filter { $0.message_id == messageID && !$0.resolved }
             .map { Highlight(id: $0.id, range: NSRange(location: $0.start, length: $0.length), focused: focusedComment == $0.id) }
         if let d = commentDraft, d.messageID == messageID {
@@ -60,8 +59,6 @@ extension AppModel {
 
     /// Whether the conversation needs the margin: a comment on show, or one being written.
     var conversationHasMargin: Bool { commentDraft != nil || !comments.isEmpty }
-    /// Comments beside the conversation (the margin column) or in the sidebar's Commentary tab: the tab, since 0.25.9.
-    var commentsInMargin: Bool { false }
 
     func loadComments() async {
         guard let api, let id = currentID else { comments = []; return }
@@ -70,7 +67,6 @@ extension AppModel {
 
     /// Comment on a passage of an answer: the margin opens with a card for the question.
     func startComment(messageID: String, range: NSRange, quote: String) {
-        commentsShown = true
         focusedComment = nil
         commentDraft = CommentDraft(messageID: messageID, start: range.location, length: range.length, quote: quote)
         rightOpen = true; rightTab = "commentary"   // comments live in the sidebar's Commentary tab
@@ -166,7 +162,6 @@ extension AppModel {
             return a == b ? $0.start < $1.start : a < b
         }
         guard !list.isEmpty else { NSSound.beep(); return }
-        commentsShown = true
         let i = focusedComment.flatMap { f in list.firstIndex { $0.id == f } }
         let next = i.map { ($0 + d + list.count) % list.count } ?? (d > 0 ? 0 : list.count - 1)
         focusedComment = list[next].id
@@ -190,88 +185,6 @@ struct TranscriptScroll: Equatable { var offset: CGFloat = 0; var height: CGFloa
 /// passage (pushed down only as far as the card above needs), so it slides with the text and is out of view when its
 /// passage is. The comment in front is brought level with its passage if cards above pushed it down.
 /// Resolved comments stay, folded to their question.
-struct CommentColumn: View {
-    @Environment(AppModel.self) private var model
-    @Local private var shift: CGFloat = 0   // how far the cards are raised so the comment in front meets its passage
-
-    var body: some View {
-        let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
-        let shown = model.comments.sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
-        let compact = shown.filter { !$0.resolved }.count + (model.commentDraft == nil ? 0 : 1) > 1
-        let wants = Dictionary(uniqueKeysWithValues: shown.map { ($0.id, y($0.message_id, $0.start, $0.length, order)) })
-        CommentStack {
-            ForEach(shown) { c in
-                CommentCard(comment: c, compact: model.commentFolded[c.id] ?? (c.resolved || (compact && model.focusedComment != c.id)))
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops[c.id] = $0 }
-                    // Last, so the stack sees it (a modifier after it would hide it).
-                    .layoutValue(key: CommentStack.Want.self, value: wants[c.id] ?? 0)
-            }
-            if let d = model.commentDraft {
-                CommentDraftCard(draft: d)
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("comments")).minY } action: { model.commentTops["draft"] = $0 }
-                    .layoutValue(key: CommentStack.Want.self, value: y(d.messageID, d.start, d.length, order))
-            }
-        }
-        .coordinateSpace(name: "comments")
-        .padding(.horizontal, 12)
-        .offset(y: -shift)
-        .animation(.smooth(duration: 0.32), value: model.focusedComment)   // cards fold and unfold as another comes to the front
-        .onChange(of: model.focusedComment) { raise(wants, animated: true) }
-        .onChange(of: model.commentDraft) { raise(wants, animated: true) }
-        .onChange(of: model.commentTops) { raise(wants, animated: false) }
-    }
-
-    /// If cards above pushed the comment in front (or the one being written) below its passage, raise them all by that
-    /// much; otherwise none.
-    private func raise(_ wants: [String: CGFloat], animated: Bool) {
-        var pushed: CGFloat = 0
-        if model.commentDraft != nil, let top = model.commentTops["draft"], let d = model.commentDraft {
-            let order = Dictionary(uniqueKeysWithValues: model.messages.enumerated().map { ($1.id, $0) })
-            pushed = max(0, top - (y(d.messageID, d.start, d.length, order) - 6))
-        } else if let f = model.focusedComment, let top = model.commentTops[f], let want = wants[f] {
-            pushed = max(0, top - (want - 6))
-        }
-        guard abs(pushed - shift) > 0.5 else { return }
-        if animated { withAnimation(.smooth(duration: 0.3)) { shift = pushed } } else { shift = pushed }
-    }
-
-    /// Where a passage is, down from the top of the conversation: its answer's top, plus the passage's line in it.
-    private func y(_ mid: String, _ start: Int, _ length: Int, _ order: [String: Int]) -> CGFloat {
-        let top = model.textTops[mid] ?? 0
-        let inside = order[mid].flatMap { Transcript.shared.top(of: NSRange(location: start, length: length), at: $0) } ?? 0
-        return top + inside
-    }
-}
-
-/// Cards stacked down a column, each as near as it can be to where it wants to be (its passage), 12 pt apart at least.
-struct CommentStack: Layout {
-    var spacing: CGFloat = 12
-    struct Want: LayoutValueKey { static let defaultValue: CGFloat = 0 }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = proposal.width ?? 250
-        return CGSize(width: w, height: places(w, subviews).map { $0.y + $0.h }.max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (v, p) in zip(subviews, places(bounds.width, subviews)) {
-            v.place(at: CGPoint(x: bounds.minX, y: bounds.minY + p.y), proposal: ProposedViewSize(width: bounds.width, height: p.h))
-        }
-    }
-
-    private func places(_ w: CGFloat, _ subviews: Subviews) -> [(y: CGFloat, h: CGFloat)] {
-        var floor: CGFloat = 0, out: [(y: CGFloat, h: CGFloat)] = []
-        for v in subviews {
-            let h = v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
-            let y = max(floor, v[Want.self] - 6)
-            out.append((y, h))
-            floor = y + h + spacing
-        }
-        return out
-    }
-}
-
-/// One comment's card: the thread, and while it is in front, a reply box and its actions.
 struct CommentCard: View {
     @Environment(AppModel.self) private var model
     let comment: Comment

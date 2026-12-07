@@ -32,8 +32,6 @@ extension KeyedDecodingContainer {
 /// A conversation's summary: Abstract, and Structure (problem, progress, edge). Rewritten after each answer.
 struct ConvSummary: Decodable, Equatable {
     var abstract: String
-    var problem: String
-    var progress: String
     var edge: String
     var answers: Int?
     var at: Double?

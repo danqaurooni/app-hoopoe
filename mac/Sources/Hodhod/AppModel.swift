@@ -194,13 +194,9 @@ final class AppModel {
     var commentDraft: CommentDraft? = nil          // a passage just chosen for a comment, waiting for its question
     var focusedComment: String? = nil              // the comment in front (its card raised, its passage darker)
     var commentAnswering: [String: String] = [:]   // comment id → Hodhod's answer as it is written
-    var commentsShown = UserDefaults.standard.object(forKey: "commentsShown") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(commentsShown, forKey: "commentsShown") }
-    }
     var commentWords = 200
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
-    var commentTops: [String: CGFloat] = [:]       // where each card is in the comment column
     var projects: [Project] = []
     var projectsOpen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "projectsOpen") ?? []) {
         didSet { UserDefaults.standard.set(Array(projectsOpen), forKey: "projectsOpen") }
@@ -219,8 +215,6 @@ final class AppModel {
         let w = UserDefaults.standard.double(forKey: "rightWidth"); return w > 0 ? CGFloat(w) : 340
     }() { didSet { UserDefaults.standard.set(Double(rightWidth), forKey: "rightWidth") } }
     var summarizing = false
-    var summaryOpen = UserDefaults.standard.bool(forKey: "summaryOpen") { didSet { UserDefaults.standard.set(summaryOpen, forKey: "summaryOpen") } }
-    var summaryPage = UserDefaults.standard.integer(forKey: "summaryPage") { didSet { UserDefaults.standard.set(summaryPage, forKey: "summaryPage") } }
     var askTask: Task<Void, Never>? = nil   // the answer being written: Stop (⌃C) cancels it
     var stopped = false
     var conversationLoaded = 0      // each time a conversation's messages arrive: the transcript opens at its end      // the New conversation sheet opened from a project

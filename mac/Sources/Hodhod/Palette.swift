@@ -342,7 +342,7 @@ extension AppModel {
             ("New skill…", "sparkles", { self.newSkill(); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Start dictation", "mic", { self.dictate(); return .close }),
-            (commentsShown ? "Hide comments" : "Show comments", "text.bubble", { self.commentsShown.toggle(); return .close }),
+            (rightOpen && rightTab == "commentary" ? "Hide comments" : "Show comments", "text.bubble", { if self.rightOpen && self.rightTab == "commentary" { self.rightOpen = false } else { self.rightOpen = true; self.rightTab = "commentary" }; return .close }),
             ("All conversations", "list.bullet", { self.go(.allConversations); return .close }),
             ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
             ("Show contexts", KindIcon.context, { self.focusSection("contexts"); return .close }),

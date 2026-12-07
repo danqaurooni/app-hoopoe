@@ -17,4 +17,4 @@ build-backend = "setuptools.build_meta"
 packages = ["hodhod", "hodhod.indexer"]
 
 [tool.setuptools.package-data]
-hodhod = ["static/*", "static/fonts/*", "static/icons/*", "bin/*"]
+hodhod = ["static/*", "static/icons/*"]
