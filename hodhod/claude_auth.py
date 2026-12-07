@@ -13,7 +13,8 @@ import subprocess
 import threading
 import time
 
-SERVICE, ACCOUNT = "Ibid Claude token", "ibid"
+SERVICE, ACCOUNT = "Hodhod Claude token", "hodhod"
+OLD_SERVICE, OLD_ACCOUNT = "Ibid Claude token", "ibid"   # until 0.27: copied to the new item on first read
 YEAR = 365 * 86400
 TOKEN_RE = re.compile(r"sk-ant-oat\d\d-[A-Za-z0-9_\-]*")
 URL_RE = re.compile(r"https://\S*(?:claude\.ai|anthropic\.com)/\S*oauth\S*")
@@ -70,6 +71,18 @@ def token() -> str:
         p = subprocess.run(["security", "find-generic-password", "-s", SERVICE, "-a", ACCOUNT, "-w"],
                            capture_output=True, text=True, timeout=30)
         tok = p.stdout.strip() if p.returncode == 0 else ""
+        if not tok:   # Ibid.'s item (until 0.27): copied under the new name; the old one goes once the copy is there
+            o = subprocess.run(["security", "find-generic-password", "-s", OLD_SERVICE, "-a", OLD_ACCOUNT, "-w"],
+                               capture_output=True, text=True, timeout=30)
+            if o.returncode == 0 and o.stdout.strip():
+                tok = o.stdout.strip()
+                w = subprocess.run(["security", "add-generic-password", "-U", "-s", SERVICE, "-a", ACCOUNT, "-w", tok],
+                                   capture_output=True, timeout=30)
+                again = subprocess.run(["security", "find-generic-password", "-s", SERVICE, "-a", ACCOUNT, "-w"],
+                                       capture_output=True, text=True, timeout=30)
+                if w.returncode == 0 and again.stdout.strip() == tok:
+                    subprocess.run(["security", "delete-generic-password", "-s", OLD_SERVICE, "-a", OLD_ACCOUNT],
+                                   capture_output=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         pass
     _cache.update(tok=tok, t=time.time())
@@ -84,6 +97,7 @@ def save(tok: str) -> None:
 
 def forget() -> None:
     subprocess.run(["security", "delete-generic-password", "-s", SERVICE, "-a", ACCOUNT], capture_output=True, timeout=30)
+    subprocess.run(["security", "delete-generic-password", "-s", OLD_SERVICE, "-a", OLD_ACCOUNT], capture_output=True, timeout=30)
     _cache.update(tok="", t=time.time())
 
 

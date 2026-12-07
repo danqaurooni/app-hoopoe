@@ -24,8 +24,8 @@ from .library import Library, LibraryError
 DEPTHS = ("fast", "standard", "deep")
 LANGUAGES = ("simple", "standard", "technical")
 def _fake() -> bool:
-    """The test engine (no Claude usage): IBID_FAKE_ENGINE=1 (RC_FAKE_ENGINE before 0.19.8)."""
-    return "1" in (os.environ.get("IBID_FAKE_ENGINE"), os.environ.get("RC_FAKE_ENGINE"))
+    """The test engine (no Claude usage): HODHOD_FAKE_ENGINE=1 (IBID_FAKE_ENGINE until 0.27, RC_FAKE_ENGINE before)."""
+    return "1" in (os.environ.get("HODHOD_FAKE_ENGINE"), os.environ.get("IBID_FAKE_ENGINE"), os.environ.get("RC_FAKE_ENGINE"))
 
 
 SCOPES = ("workspace", "library", "web")   # "workspace": only the items of the conversation's contexts and Zotero tags
@@ -1029,7 +1029,7 @@ Works:
 
 
 async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
-    """Deterministic stand-in for tests and UI checks (IBID_FAKE_ENGINE=1): no Claude usage."""
+    """Deterministic stand-in for tests and UI checks (HODHOD_FAKE_ENGINE=1): no Claude usage."""
     started = time.time()
     res = await run.search_library({"query": question, "limit": 3})
     while not run.events.empty():

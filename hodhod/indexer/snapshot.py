@@ -1,6 +1,6 @@
 """The index's versions: a version (snapshot.json) given after each successful update; the copy Hodhod searches
 (read-index/current, an instant APFS clone, swapped in at once, so an update never disturbs a search); and the
-index as one file (.ibidsnap) to move it to another Mac or keep as a backup."""
+index as one file (.hodhodsnap) to move it to another Mac or keep as a backup."""
 from __future__ import annotations
 
 import contextlib
@@ -196,12 +196,12 @@ def export(dest: str) -> int:
     if not vid:
         print("The index's last complete version has no version number; run an update first.")
         return 1
-    out = folder / f"ibid-index-{vid}.ibidsnap"   # (before 0.19.8: corpus-index-….cqsnap, still imported)
+    out = folder / f"hodhod-index-{vid}.hodhodsnap"   # (.ibidsnap until 0.27, .cqsnap before 0.19.8: both still imported)
     if out.exists():
         print(f"{pretty(out)} already exists (same version).")
         ev("export", "done", "Already exported", file=str(out))
         return 0
-    tmp = Path(tempfile.mkdtemp(prefix="ibid-snap."))
+    tmp = Path(tempfile.mkdtemp(prefix="hodhod-snap."))
     try:
         (tmp / "zotero-mcp").mkdir()
         try:

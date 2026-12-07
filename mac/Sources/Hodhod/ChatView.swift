@@ -142,7 +142,7 @@ struct MessageRow: View {
                 LinkText(text: Self.render(message.content), size: qf.size, design: qf.design,
                          linkColor: .white, textColor: .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true,
                          family: qf.family) { url in
-                    if url.scheme != "ibid" { NSWorkspace.shared.open(url) }
+                    if url.scheme != "hodhod" { NSWorkspace.shared.open(url) }
                 }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.vertical, 9)
@@ -177,7 +177,7 @@ struct MessageRow: View {
 
     /// Hodhod's own links (citations, notes); false for any other, which the system opens.
     private func handle(_ url: URL) -> Bool {
-        guard url.scheme == "ibid" else { return false }
+        guard url.scheme == "hodhod" else { return false }
         let parts = url.pathComponents.filter { $0 != "/" }
         if url.host == "cite", let key = parts.first {
             let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -222,7 +222,7 @@ struct MessageRow: View {
             for m in rx.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
                 out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
                 let title = ns.substring(with: m.range(at: 1))
-                out += "[\(title)](ibid://note/\(title.urlPath))"
+                out += "[\(title)](hodhod://note/\(title.urlPath))"
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)
@@ -242,7 +242,7 @@ struct MessageRow: View {
                 let cns = cite as NSString
                 _ = (pageRx, cns)
                 let page = citedPage(cite)
-                out += "[(\(cite))](ibid://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns))))"
+                out += "[(\(cite))](hodhod://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns))))"
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)
@@ -264,7 +264,7 @@ struct MessageRow: View {
                 let bns = before as NSString
                 _ = (pageRx, bns)
                 let page = citedPage(before, last: true)   // the words just before the key: the nearest page
-                let link = "ibid://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
+                let link = "hodhod://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
                 let sns = seg as NSString
                 let whole = NSRange(location: 0, length: sns.length)
                 if let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole) {
@@ -804,7 +804,7 @@ struct AnswerActions: View {
     var body: some View {
         let last = model.messages.last?.id == message.id
         HStack(spacing: 2) {
-            IconButton(copied ? "checkmark" : "ibid.copy", help: "Copy the answer") {
+            IconButton(copied ? "checkmark" : "hodhod.copy", help: "Copy the answer") {
                 copyText(message.content)
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }

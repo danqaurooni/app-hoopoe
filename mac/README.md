@@ -18,7 +18,7 @@ The version is in `Info.plist` (and, for the server, in `pyproject.toml` and `ib
 
 ## How it starts
 
-When the app opens, it looks for a running server (`ibid serve` writes its port and key to `~/.config/ibid/server.json`). If none is running, it starts one in the background and stops it when you quit. The server's output goes to `~/Library/Logs/Ibid-server.log`. If the server can't be started, the status line at the bottom left says why; click it to try again.
+When the app opens, it looks for a running server (`ibid serve` writes its port and key to `~/.config/hodhod/server.json`). If none is running, it starts one in the background and stops it when you quit. The server's output goes to `~/Library/Logs/Ibid-server.log`. If the server can't be started, the status line at the bottom left says why; click it to try again.
 
 ## What is where
 

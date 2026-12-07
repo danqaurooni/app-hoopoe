@@ -1,5 +1,5 @@
 """The index's commands: `hodhod index …`, `hodhod snapshot …`, `hodhod notes …`, `hodhod web …`, `hodhod search …`,
-`hodhod scope …`, `hodhod tags …` (and `python -m ibid.indexer …`, as Hodhod's server runs them)."""
+`hodhod scope …`, `hodhod tags …` (and `python -m hodhod.indexer …`, as Hodhod's server runs them)."""
 from __future__ import annotations
 
 import sys

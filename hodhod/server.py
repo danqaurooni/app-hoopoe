@@ -26,7 +26,7 @@ from pydantic import BaseModel
 
 from . import __version__, claude_auth, folder_source
 from .config import Settings
-from .engine import (COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
+from .engine import (_fake, COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
                      compass_limits, fallback_title, make_compass, make_summary, make_title, run_turn)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
@@ -62,7 +62,7 @@ INDEX_KEYS = {
 }
 
 # Settings in the Index pane that are Hodhod's own (kept in its settings, not the index tool's index.conf).
-IBID_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
+OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
                    "NOTEXT_TAG": "notext_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
 INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
@@ -345,7 +345,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.middleware("http")
     async def check_token(request: Request, call_next):
-        if request.url.path.startswith("/api/") and (request.headers.get("x-ibid-token") or request.headers.get("x-rc-token")) != token:
+        if request.url.path.startswith("/api/") and (request.headers.get("x-hodhod-token") or request.headers.get("x-ibid-token") or request.headers.get("x-rc-token")) != token:
             return JSONResponse({"detail": "Missing or wrong key. Quit Hodhod and open it again."}, status_code=401)
         t0 = time.time()
         try:
@@ -389,7 +389,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "job": maint.summary(),
                 "rerank": {"on": bool(settings.get("rerank")), "state": library.reranker.state, "error": library.reranker.error,
                            "model": settings.get("rerank_model") or RERANK_DEFAULT, "ready": library.reranker.ready()},
-                "engine": "test" if "1" in (os.environ.get("IBID_FAKE_ENGINE"), os.environ.get("RC_FAKE_ENGINE")) else (settings.claude_cli or "claude not found")}
+                "engine": "test" if _fake() else (settings.claude_cli or "claude not found")}
 
     # ---------- Zotero tags and contexts (stored as "workspaces", their name before 0.9) ----------
 
@@ -803,7 +803,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     def auth_state() -> dict:
         tok = claude_auth.token()
         since = settings.get("claude_token_at") or 0
-        out = {"source": "ibid" if tok else "claude-code", "signin": signin.status()}
+        out = {"source": "hodhod" if tok else "claude-code", "signin": signin.status()}
         if tok and since:
             out |= {"since": since, "expires": since + claude_auth.YEAR,
                     "days_left": max(0, int((since + claude_auth.YEAR - time.time()) // 86400))}
@@ -958,7 +958,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return {"error": "Not signed in to Claude Code on this Mac (run claude once)."}
         req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage",
                                      headers={"Authorization": f"Bearer {tok}", "anthropic-beta": "oauth-2025-04-20",
-                                              "User-Agent": "ibid"})
+                                              "User-Agent": "hodhod"})
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 d = json.loads(r.read().decode())
@@ -1354,7 +1354,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                             if mine:   # Hodhod's token doesn't work: drop it, so signing in again makes a new one
                                 await asyncio.to_thread(claude_auth.forget)
                                 settings.save(claude_token_at=0)
-                            ev["source"] = "ibid" if mine else "claude-code"
+                            ev["source"] = "hodhod" if mine else "claude-code"
                     yield _sse(ev)
             except Exception as e:
                 log("ask.exception", f"The question failed: {type(e).__name__}: {e}", "error", trace=traceback.format_exc()[-2000:])
@@ -1882,13 +1882,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.post("/api/snapshot/inspect")
     async def snapshot_inspect(body: PathIn):
         if not Path(body.path).expanduser().is_file():
-            raise HTTPException(400, "Choose a snapshot file (.ibidsnap, or .cqsnap from before 0.19.8).")
+            raise HTTPException(400, "Choose a snapshot file (.hodhodsnap; .ibidsnap and .cqsnap from earlier versions open too).")
         return await asyncio.to_thread(maint.inspect, str(Path(body.path).expanduser()))
 
     @app.post("/api/snapshot/import")
     async def snapshot_import(body: PathIn):
         if not Path(body.path).expanduser().is_file():
-            raise HTTPException(400, "Choose a snapshot file (.ibidsnap, or .cqsnap from before 0.19.8).")
+            raise HTTPException(400, "Choose a snapshot file (.hodhodsnap; .ibidsnap and .cqsnap from earlier versions open too).")
         try:
             return maint.start_import(str(Path(body.path).expanduser()), body.force)
         except RuntimeError as e:
@@ -2094,7 +2094,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.get("/api/index/settings")
     async def index_settings():
         conf = paths.index_conf_dir() / "index.conf"
-        values = await asyncio.to_thread(_read_shell_conf, conf, [k for k in INDEX_KEYS if k not in IBID_INDEX_KEYS]) if conf.exists() else {}
+        values = await asyncio.to_thread(_read_shell_conf, conf, [k for k in INDEX_KEYS if k not in OWN_INDEX_KEYS]) if conf.exists() else {}
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
                    "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes",
@@ -2107,8 +2107,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # ---------- Repeat: when the index updates itself ----------
 
     def _ibid_path() -> str:
-        here = Path(sys.executable).parent / "ibid"
-        return str(here) if here.exists() else (shutil.which("ibid") or str(Path.home() / ".local/bin/ibid"))
+        here = Path(sys.executable).parent / "hodhod"
+        return str(here) if here.exists() else (shutil.which("hodhod") or str(Path.home() / ".local/bin/hodhod"))
 
     async def _repeat_rule() -> dict:
         rule = settings.get("repeat")
@@ -2176,7 +2176,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def set_index_setting(body: IndexSetting):
         if body.key not in INDEX_KEYS:
             raise HTTPException(400, "Unknown setting.")
-        if body.key in IBID_INDEX_KEYS:
+        if body.key in OWN_INDEX_KEYS:
             if body.key == "FIX_EPUBS":
                 settings.save(fix_epubs=body.value == "yes")
                 log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)

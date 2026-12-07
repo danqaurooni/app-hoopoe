@@ -512,7 +512,7 @@ class Library:
         except (OSError, json.JSONDecodeError):
             cfg = {}
         cfg.setdefault("semantic_search", {})["persist_directory"] = chroma_dir
-        out = Path.home() / ".local/share/ibid/zotero-mcp-read-config.json"
+        out = Path.home() / ".local/share/hodhod/zotero-mcp-read-config.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         return str(out)
@@ -618,7 +618,7 @@ class Library:
     @staticmethod
     def running_jobs(own: set[int] | None = None) -> list[dict]:
         """Index updates and OCR running on this Mac: pid, how long, the command (in full and in short), and who
-        started it: "ibid" (Settings → Index), "scheduled" (the scheduled update) or "terminal" (anything else)."""
+        started it: "hodhod" (Settings → Index), "scheduled" (the scheduled update) or "terminal" (anything else)."""
         own = own or set()
         table = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,etime=,args="], capture_output=True, text=True).stdout
         procs = {}
@@ -633,8 +633,8 @@ class Library:
             chain, p = [], ppid
             while p in procs and p > 1 and len(chain) < 12:
                 chain.append(procs[p][2]); p = procs[p][0]
-            origin = ("ibid" if pid in own else
-                      "scheduled" if any("index scheduled" in a or "ibid.update" in a for a in chain) else "terminal")
+            origin = ("hodhod" if pid in own else
+                      "scheduled" if any("index scheduled" in a or "hodhod.update" in a or "ibid.update" in a for a in chain) else "terminal")
             out.append({"pid": pid, "elapsed": elapsed, "command": args[:1000], "short": short_command(args),
                         "origin": origin})
         return out
@@ -650,8 +650,8 @@ def short_command(args: str) -> str:
     "zotero-mcp update-db --fulltext": the program by name, without the interpreter or folders before it."""
     words = args.split()
     for i, w in enumerate(words):
-        if w == "-m" and i + 1 < len(words) and words[i + 1].startswith("ibid.indexer"):   # Hodhod's index, run as a module
-            return " ".join(["ibid", *[x for x in words[i + 2:] if x not in ("zotero-mcp",)]]) if words[i + 1] == "ibid.indexer" \
+        if w == "-m" and i + 1 < len(words) and words[i + 1].startswith("hodhod.indexer"):   # Hodhod's index, run as a module
+            return " ".join(["hodhod", *[x for x in words[i + 2:] if x not in ("zotero-mcp",)]]) if words[i + 1] == "hodhod.indexer" \
                 else " ".join(["zotero-mcp", *words[i + 3:]])
         name = w.rsplit("/", 1)[-1]
         if name in ("zotero-mcp", "ocrmypdf") or name.startswith("corpus-query"):

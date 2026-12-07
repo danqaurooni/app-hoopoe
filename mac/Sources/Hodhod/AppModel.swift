@@ -1542,12 +1542,12 @@ final class AppModel {
         // The Dock shows the app's own icon while it launches, before any of this runs: give the app itself the
         // chosen icon too (as Finder's Get Info → paste would), so the next launch starts with it.
         // Only when it changed, or the app was replaced by an update.
-        let stamp = "hodhod|\(iconStyle)"
+        let stamp = "hodhod2|\(iconStyle)"   // re-applied once after the move to local.hodhod.app
         let bundle = Bundle.main.bundlePath
         guard bundle.hasSuffix(".app") else { return }
         // Kept as a file too, so `hodhod update` can put it on the new copy of the app before it first opens.
         let saved = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Ibid", isDirectory: true)   // the data folder keeps its first name (see AGENDA)
+            .appendingPathComponent("Hodhod", isDirectory: true)
         let png = saved.appendingPathComponent("AppIcon.png")
         let has = FileManager.default.fileExists(atPath: bundle + "/Icon\r")
         if has, FileManager.default.fileExists(atPath: png.path), UserDefaults.standard.string(forKey: "bundleIcon") == stamp { return }

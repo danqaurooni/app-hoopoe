@@ -10,7 +10,7 @@ struct API: Sendable {
     func request(_ path: String, method: String = "GET", body: Any? = nil) -> URLRequest {
         var req = URLRequest(url: url(path))
         req.httpMethod = method
-        req.setValue(token, forHTTPHeaderField: "X-Ibid-Token")
+        req.setValue(token, forHTTPHeaderField: "X-Hodhod-Token")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 120
         if let body { req.httpBody = try? JSONSerialization.data(withJSONObject: body) }
@@ -29,7 +29,7 @@ struct API: Sendable {
     func data(_ path: String, method: String = "GET", body: Any? = nil) async throws -> Data {
         let (data, resp) = try await URLSession.shared.data(for: request(path, method: method, body: body))
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            throw IbidError.message(Self.detail(data) ?? "The server answered \(h.statusCode).")
+            throw HodhodError.message(Self.detail(data) ?? "The server answered \(h.statusCode).")
         }
         return data
     }
@@ -66,7 +66,7 @@ struct API: Sendable {
                     if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
                         var d = Data()
                         for try await b in bytes { d.append(b) }
-                        throw IbidError.message(API.detail(d) ?? "The server answered \(h.statusCode).")
+                        throw HodhodError.message(API.detail(d) ?? "The server answered \(h.statusCode).")
                     }
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data: "), let d = String(line.dropFirst(6)).data(using: .utf8),

@@ -1,4 +1,4 @@
-"""Settings: ~/.config/ibid/settings.json (created with defaults on first run).
+"""Settings: ~/.config/hodhod/settings.json (created with defaults on first run).
 
 The app was called Research Companion before 0.3: an existing ~/.config/research-companion/settings.json
 is copied over once, so its folders (and your conversations, workspaces and memory) carry on unchanged.
@@ -10,12 +10,12 @@ import os
 import shutil
 from pathlib import Path
 
-SETTINGS_PATH = Path.home() / ".config" / "ibid" / "settings.json"
+SETTINGS_PATH = Path.home() / ".config" / "hodhod" / "settings.json"
 OLD_SETTINGS = Path.home() / ".config" / "research-companion" / "settings.json"
 
 DEFAULTS: dict = {
     # Local, per-Mac: the SQLite cache (rebuilt from the records at any time).
-    "data_dir": "~/Library/Application Support/Ibid",
+    "data_dir": "~/Library/Application Support/Hodhod",
     # Synced: one immutable JSON file per change. Set the folder to "Keep Downloaded".
     "sync_dir": "~/Library/Mobile Documents/com~apple~CloudDocs/Hodhod",
     "zotero_mcp_config": "~/.config/zotero-mcp/config.json",

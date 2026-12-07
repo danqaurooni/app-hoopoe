@@ -47,7 +47,7 @@ struct WebPane: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Holder {
         let config = WKWebViewConfiguration()
-        config.userContentController.add(context.coordinator, name: "ibid")
+        config.userContentController.add(context.coordinator, name: "hodhod")
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator   // the page's alert(), confirm() and prompt() as Mac dialogs
@@ -71,7 +71,7 @@ struct WebPane: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ holder: Holder, coordinator: Coordinator) {
-        holder.web.configuration.userContentController.removeScriptMessageHandler(forName: "ibid")
+        holder.web.configuration.userContentController.removeScriptMessageHandler(forName: "hodhod")
         MainActor.assumeIsolated { coordinator.model.webTyping = false }
     }
 

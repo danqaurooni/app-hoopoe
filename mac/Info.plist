@@ -4,7 +4,7 @@
 <dict>
 	<key>CFBundleName</key><string>Hodhod</string>
 	<key>CFBundleDisplayName</key><string>Hodhod</string>
-	<key>CFBundleIdentifier</key><string>local.ibid.app</string>
+	<key>CFBundleIdentifier</key><string>local.hodhod.app</string>
 	<key>CFBundleExecutable</key><string>Hodhod</string>
 	<key>CFBundleIconFile</key><string>Hodhod</string>
 	<key>CFBundlePackageType</key><string>APPL</string>

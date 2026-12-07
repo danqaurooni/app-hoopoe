@@ -26,7 +26,7 @@ from . import __version__
 REPO = "danqaurooni/app-ibid"
 MODES = ("ask", "download", "auto")
 CACHE = Path.home() / "Library" / "Caches" / "Hodhod" / "update"
-SRC = Path.home() / ".local" / "share" / "ibid" / "src"
+SRC = Path.home() / ".local" / "share" / "hodhod" / "src"
 
 _last: dict = {}          # the last answer from GitHub, kept 10 minutes
 _LAST_TTL = 600
@@ -105,7 +105,7 @@ def download(version: str) -> Path:
 
 def install(version: str | None, log_dir: Path, reopen: bool = True, background: bool = False) -> None:
     """Starts `hodhod update` on its own (it outlives this server, which it stops), logging to logs/update.log."""
-    args = [sys.executable, "-c", "import sys; from ibid.cli import main; sys.exit(main())", "update"]
+    args = [sys.executable, "-c", "import sys; from hodhod.cli import main; sys.exit(main())", "update"]
     if version and (p := downloaded(version)):
         args += ["--dmg", str(p)]
     if not reopen:

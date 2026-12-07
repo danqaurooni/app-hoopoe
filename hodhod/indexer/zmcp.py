@@ -100,7 +100,7 @@ def reset_partial() -> int:
     _guard()
     done_path = conf_dir() / "whole.done"
     done = set(done_path.read_text().split()) if done_path.exists() else set()
-    p = subprocess.run([sys.executable, "-m", "ibid.indexer.whole_text", "partial-keys"], capture_output=True, text=True)
+    p = subprocess.run([sys.executable, "-m", "hodhod.indexer.whole_text", "partial-keys"], capture_output=True, text=True)
     if p.returncode != 0:
         raise RuntimeError(p.stderr.strip()[-300:] or "partial-keys failed")
     keys = sorted(set(p.stdout.split()) - done)
@@ -171,7 +171,7 @@ def update(args: list[str], whole: bool) -> int:
     from . import zmcp_command
     env = {**os.environ, "ZOTERO_LOCAL": "true"}
     if whole:
-        cmd = [sys.executable, "-m", "ibid.indexer.whole_text", "zotero-mcp", "update-db", *args]
+        cmd = [sys.executable, "-m", "hodhod.indexer.whole_text", "zotero-mcp", "update-db", *args]
     else:
         base = zmcp_command()
         if not base:

@@ -19,17 +19,17 @@ enum Surface {
 enum KindIcon {
     static let conversation = "bubble.left.and.bubble.right"
     static let voice = "person.wave.2"
-    static let context = "ibid.web"   // drawn by Hodhod (WebGlyph): Apple has no spider web
+    static let context = "hodhod.web"   // drawn by Hodhod (WebGlyph): Apple has no spider web
     static let skill = "sparkles"
 }
 
-/// An icon by name: Apple's symbols, plus the ones Hodhod draws itself ("ibid.web").
+/// An icon by name: Apple's symbols, plus the ones Hodhod draws itself ("hodhod.web").
 struct Symbol: View {
     let name: String
     init(_ name: String) { self.name = name }
     var body: some View {
-        if name == "ibid.web" { WebGlyph() }
-        else if name == "ibid.copy" { CopyGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)).frame(width: 14, height: 14) }
+        if name == "hodhod.web" { WebGlyph() }
+        else if name == "hodhod.copy" { CopyGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)).frame(width: 14, height: 14) }
         else { Image(systemName: name) }
     }
 }

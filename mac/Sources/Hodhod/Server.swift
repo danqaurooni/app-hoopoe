@@ -7,7 +7,7 @@ struct ServerInfo: Decodable {
     let pid: Int?
 }
 
-enum IbidError: LocalizedError {
+enum HodhodError: LocalizedError {
     case message(String)
     var errorDescription: String? {
         switch self { case .message(let m): return m }
@@ -18,7 +18,7 @@ enum IbidError: LocalizedError {
 @MainActor
 final class ServerManager {
     static let shared = ServerManager()
-    static let infoURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/ibid/server.json")
+    static let infoURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/hodhod/server.json")
     private var process: Process?
 
     func connect() async throws -> ServerInfo {
@@ -28,21 +28,23 @@ final class ServerManager {
             try await Task.sleep(for: .milliseconds(500))
             if let info = readInfo(), await alive(info) { return info }
             if let p = process, !p.isRunning {
-                throw IbidError.message("Hodhod's server stopped while starting. Its log is in ~/Library/Logs/Ibid-server.log.")
+                throw HodhodError.message("Hodhod's server stopped while starting. Its log is in ~/Library/Logs/Hodhod-server.log.")
             }
         }
-        throw IbidError.message("Hodhod's server didn't start. Run `hodhod serve` in Terminal to see why.")
+        throw HodhodError.message("Hodhod's server didn't start. Run `hodhod serve` in Terminal to see why.")
     }
 
     func readInfo() -> ServerInfo? {
-        guard let data = try? Data(contentsOf: Self.infoURL) else { return nil }
+        // A server from before 0.28 (still running Ibid.'s code) wrote it in ~/.config/ibid.
+        let old = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/ibid/server.json")
+        guard let data = (try? Data(contentsOf: Self.infoURL)) ?? (try? Data(contentsOf: old)) else { return nil }
         return try? JSONDecoder().decode(ServerInfo.self, from: data)
     }
 
     func alive(_ info: ServerInfo) async -> Bool {
         guard let url = URL(string: "http://127.0.0.1:\(info.port)/api/status") else { return false }
         var req = URLRequest(url: url)
-        req.setValue(info.token, forHTTPHeaderField: "X-Ibid-Token")
+        req.setValue(info.token, forHTTPHeaderField: "X-Hodhod-Token")
         req.timeoutInterval = 4
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return (resp as? HTTPURLResponse)?.statusCode == 200
@@ -53,7 +55,7 @@ final class ServerManager {
         // hodhod, or ibid (the command's first name, installed beside it)
         let candidates = ["\(home)/.local/bin/hodhod", "\(home)/.local/bin/ibid", "/opt/homebrew/bin/ibid", "/usr/local/bin/ibid"]
         guard let exe = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
-            throw IbidError.message("Couldn't find the hodhod command. Run Hodhod's install.sh first.")
+            throw HodhodError.message("Couldn't find the hodhod command. Run Hodhod's install.sh first.")
         }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
@@ -63,7 +65,7 @@ final class ServerManager {
         let extra = ["\(home)/.local/bin", "\(home)/.claude/local", "\(home)/.npm-global/bin", "/opt/homebrew/bin", "/usr/local/bin"]
         env["PATH"] = (extra + [env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"]).joined(separator: ":")
         p.environment = env
-        let log = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/Ibid-server.log")
+        let log = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/Hodhod-server.log")
         FileManager.default.createFile(atPath: log.path, contents: nil)
         if let handle = try? FileHandle(forWritingTo: log) {
             p.standardOutput = handle

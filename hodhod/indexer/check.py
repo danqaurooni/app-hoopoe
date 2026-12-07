@@ -134,7 +134,7 @@ def _importable(mod: str) -> bool:
 def status() -> int:
     c = load()
     print("Running:")
-    out = subprocess.run(["pgrep", "-fl", "ibid.indexer index (update|scheduled)|update-db|ocrmypdf"], capture_output=True, text=True).stdout
+    out = subprocess.run(["pgrep", "-fl", "hodhod.indexer index (update|scheduled)|update-db|ocrmypdf"], capture_output=True, text=True).stdout
     lines = [x for x in out.splitlines() if not x.startswith(f"{os.getpid()} ")]
     print("\n".join("  " + x for x in lines) if lines else "  nothing")
     st = Path(c["STATE_DIR"])

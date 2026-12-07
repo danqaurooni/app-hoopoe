@@ -5,7 +5,8 @@ import SwiftUI
 @main
 struct HodhodApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @Local private var model = AppModel()
+    // Settings from the app's first identifier (local.ibid.app) are copied over before the model first reads them.
+    @Local private var model: AppModel = { AppDelegate.carrySettingsOver(); return AppModel() }()
 
     var body: some Scene {
         WindowGroup("Hodhod") {
@@ -36,6 +37,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         Self.takeNewName()
+    }
+    /// Until 0.27 the app was local.ibid.app, and macOS keeps an app's settings under its identifier: the first
+    /// launch as local.hodhod.app copies them across (hotkeys, window and sidebar sizes, open folders and tabs…),
+    /// once. Runs before anything reads them (HodhodApp's init).
+    static func carrySettingsOver() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: "carriedOverFromIbid") else { return }
+        if let old = d.persistentDomain(forName: "local.ibid.app") {
+            for (k, v) in old where d.object(forKey: k) == nil { d.set(v, forKey: k) }
+        }
+        d.removeObject(forKey: "bundleIcon")   // the icon is given to the app again under its new identifier
+        d.set(true, forKey: "carriedOverFromIbid")
     }
     /// The first update from Ibid. 0.26 or earlier installs this app as /Applications/Ibid.app (the old updater knows
     /// no other name): it moves itself to Hodhod.app, once, where Finder, the Dock and later updates find it.

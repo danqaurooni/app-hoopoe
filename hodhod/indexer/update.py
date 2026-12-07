@@ -122,7 +122,7 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 if not dest.exists():
                     shutil.copy2(f, dest)
-            fd, tmp = tempfile.mkstemp(prefix="ibid-ocr.", suffix=".pdf")
+            fd, tmp = tempfile.mkstemp(prefix="hodhod-ocr.", suffix=".pdf")
             os.close(fd)
             say(f"  OCR {pages}p  {rel}")
             ev("ocr", "progress", f"OCR {pages}p {f.name}", done=nok, failed=nbad)

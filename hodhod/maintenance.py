@@ -65,7 +65,7 @@ class Maintenance:
 
     def cq(self) -> list[str]:
         """The index's commands, run in this Python (see indexer; until 0.22, the bash tool corpus-query)."""
-        return [sys.executable, "-m", "ibid.indexer"]
+        return [sys.executable, "-m", "hodhod.indexer"]
 
     def snapshot_info(self) -> dict:
         try:
@@ -172,7 +172,7 @@ class Maintenance:
         files = []
         if folder and Path(folder).is_dir():
             for f in Path(folder).iterdir():
-                if f.name.endswith((".ibidsnap", ".cqsnap", ".ibidsnap.partial", ".cqsnap.partial")):
+                if f.name.endswith((".hodhodsnap", ".ibidsnap", ".cqsnap", ".hodhodsnap.partial", ".ibidsnap.partial", ".cqsnap.partial")):
                     st = f.stat()
                     files.append({"path": str(f), "name": f.name, "bytes": st.st_size, "modified": st.st_mtime,
                                   "partial": f.name.endswith(".partial")})
@@ -621,7 +621,7 @@ class Maintenance:
             stop = threading.Event()
 
             def partial_size():
-                parts = list(Path(dest).glob("*.ibidsnap.partial")) + list(Path(dest).glob("*.cqsnap.partial"))
+                parts = [p for ext in ("hodhodsnap", "ibidsnap", "cqsnap") for p in Path(dest).glob(f"*.{ext}.partial")]
                 return max((x.stat().st_size for x in parts), default=0)
             threading.Thread(target=self._watch_size, args=(partial_size, total, "Writing the snapshot", stop),
                              daemon=True).start()
@@ -673,7 +673,7 @@ def pick(kind: str) -> str | None:
     """Native macOS chooser via AppleScript. Returns a POSIX path, or None if cancelled."""
     start = f' default location (POSIX file "{OBSIDIAN_ICLOUD}")' if OBSIDIAN_ICLOUD.is_dir() else ""
     prompt = {"folder": 'choose folder with prompt "Export the index snapshot to:"',
-              "file": 'choose file with prompt "Choose an index snapshot (.ibidsnap):"',
+              "file": 'choose file with prompt "Choose an index snapshot (.hodhodsnap):"',
               "vault": f'choose folder with prompt "Choose your Obsidian vault (the folder that holds .obsidian):"{start}'}[kind]
     script = f'tell application (path to frontmost application as text) to POSIX path of ({prompt})'
     p = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)

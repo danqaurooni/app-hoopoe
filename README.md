@@ -46,7 +46,7 @@ fetches the newest Hodhod from GitHub, reinstalls the server and replaces the ap
 | Hodhod's copy of the index (what it searches) | `~/.local/share/ibid/index/read-index` |
 | Logs | `~/Library/Logs/Ibid/index.log`, `~/Library/Logs/Ibid-server.log` |
 | The index itself | `~/.config/zotero-mcp` (zotero-mcp's) |
-| Snapshot files | `ibid-index-<version>.ibidsnap`, in the folder you export to |
+| Snapshot files | `hodhod-index-<version>.hodhodsnap`, in the folder you export to |
 
 The index's commands (`hodhod index`, `hodhod snapshot`, `hodhod notes`, `hodhod web`, `hodhod search`) are Hodhod's own since 0.22. The old `corpus-query` command and its agent module are gone since 0.24.5.
 
@@ -139,5 +139,5 @@ Conversations, contexts, voices, skills and memory are small files in the synced
 ## Working on it
 
 - Server: `ibid/` (`server.py` the API, `engine.py` a turn with Claude Code and the library tools, `library.py` Zotero and the index, `records.py` the store, `vault.py` Obsidian's command line, `maintenance.py` index updates and snapshots, `repeat.py` Repeat, `rerank.py` reranking, `zotero_tags.py` Zotero tags). `IBID_FAKE_ENGINE=1` answers without Claude.
-- Pages the app shows from the server (Settings, Feedback, a voice, a context): `ibid/static/`, chosen by `/?embed=…`.
+- Pages the app shows from the server (Settings, Feedback, a voice, a context): `hodhod/static/`, chosen by `/?embed=…`.
 - Mac app: `mac/` (see `mac/README.md`). Pushing a change under `mac/` builds it on GitHub and publishes the disk image as a release.

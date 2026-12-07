@@ -126,7 +126,7 @@ def serve(settings: Settings, port: int | None) -> None:
     url = f"http://127.0.0.1:{port}/?t={token}"
     print(f"Hodhod's server is running on port {port}. Open the Hodhod app; Ctrl-C here stops the server.")
     # The native Mac app finds a running server here (port and key), or starts one.
-    info = Path.home() / ".config" / "ibid" / "server.json"
+    info = Path.home() / ".config" / "hodhod" / "server.json"
     info.parent.mkdir(parents=True, exist_ok=True)
     info.write_text(json.dumps({"port": port, "token": token, "pid": os.getpid(), "url": url}))
     os.chmod(info, 0o600)
@@ -170,7 +170,7 @@ async def ask(settings: Settings, context: str, question: str, depth: str, langu
 
 
 from .updates import REPO
-SRC = Path.home() / ".local" / "share" / "ibid" / "src"
+SRC = Path.home() / ".local" / "share" / "hodhod" / "src"
 
 
 APP_PATH = "/Applications/Hodhod.app"
@@ -211,7 +211,7 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
             print(f"Couldn't fetch {REPO} from GitHub (see above).")
             return 1
         # A running server keeps the old code; stop it (the Mac app starts the new one when it opens).
-        info = Path.home() / ".config" / "ibid" / "server.json"
+        info = Path.home() / ".config" / "hodhod" / "server.json"
         try:
             os.kill(json.loads(info.read_text())["pid"], signal.SIGTERM)
             print("Stopped the running server.")
@@ -250,7 +250,8 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
             alive = lambda: any(subprocess.run(["pgrep", "-x", n], capture_output=True).returncode == 0 for n in ("Hodhod", "Ibid"))   # noqa: E731
             try:
                 if alive():
-                    subprocess.run(["osascript", "-e", 'tell application id "local.ibid.app" to quit'], capture_output=True)
+                    for app_id in ("local.hodhod.app", "local.ibid.app"):   # its identifier until 0.27, and since
+                        subprocess.run(["osascript", "-e", f'tell application id "{app_id}" to quit'], capture_output=True)
                     # It may ask first (unsaved settings): wait for it to go, and leave it alone if it stays.
                     for _ in range(60):
                         if not alive():
@@ -271,7 +272,7 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
                 subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"])
             print(f"Mac app: {re.sub(r'^(Hodhod|Hodhod)-', '', dmg.stem)} installed in /Applications.")
             # The icon you chose (saved by the app), on the new copy before it opens: the Dock shows it from launch.
-            png = Path.home() / "Library/Application Support/Ibid/AppIcon.png"
+            png = Path.home() / "Library/Application Support/Hodhod/AppIcon.png"
             if png.exists():
                 js = ("ObjC.import('AppKit');"
                       f"var img = $.NSImage.alloc.initWithContentsOfFile({json.dumps(str(png))});"
@@ -323,7 +324,7 @@ def repeat_check(settings: Settings) -> int:
                 last = datetime.fromtimestamp(r["finished"])
     except (OSError, ValueError):
         pass
-    running = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|ibid.indexer index (update|scheduled)|corpus-query index (update|scheduled)"],
+    running = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|hodhod.indexer index (update|scheduled)|corpus-query index (update|scheduled)"],
                              capture_output=True).returncode == 0
 
     def start() -> str:
@@ -341,7 +342,7 @@ def repeat_check(settings: Settings) -> int:
         from . import paths
         paths.INDEX_LOG.parent.mkdir(parents=True, exist_ok=True)
         log = open(paths.INDEX_LOG, "a")   # what it does goes into the index log (Settings → Index → Log reads Hodhod's own runs)
-        subprocess.Popen([*awake, sys.executable, "-m", "ibid.indexer", "index", "scheduled"],
+        subprocess.Popen([*awake, sys.executable, "-m", "hodhod.indexer", "index", "scheduled"],
                          env={**os.environ, "CQ_PROG": "hodhod", "CQ_ASSUME_YES": "1", **({"CQ_CONTINUE": "1"} if stopped else {})},
                          stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         return "started by itself (Hodhod isn't running)"

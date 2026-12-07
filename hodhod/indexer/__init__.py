@@ -3,7 +3,7 @@ websites index, and their versions (snapshots, and the copy Hodhod searches).
 
 This was a separate bash tool, corpus-query, until Hodhod 0.22; it is Hodhod's own Python now, run as
 `hodhod index …`, `hodhod snapshot …`, `hodhod notes …`, `hodhod web …`, `hodhod search …`, `hodhod scope …`, `hodhod tags …`
-(and, for Hodhod's server, `python -m ibid.indexer …`). Its files and settings are where corpus-query kept them
+(and, for Hodhod's server, `python -m hodhod.indexer …`). Its files and settings are where corpus-query kept them
 (see paths.py), in the same formats, so an index built by corpus-query carries on unchanged.
 
 Progress for the app: with CQ_JSON=1, lines "@@CQ {json}" (stage, status, message, counts) among the text output.

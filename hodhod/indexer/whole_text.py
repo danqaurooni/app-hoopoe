@@ -5,14 +5,14 @@ about 200 pages). zotero-mcp reads most PDFs itself, whole, but falls back on Zo
 (EPUBs, PDFs it fails to parse), and then a book stops partway. This runs zotero-mcp with that fallback extended:
 wherever Zotero's text stopped early, the whole file is read instead.
 
-    python -m ibid.indexer.whole_text zotero-mcp ARGS...   zotero-mcp, with the whole text where Zotero's stopped early
-    python -m ibid.indexer.whole_text partial-keys         the items with such a file, one key per line
+    python -m hodhod.indexer.whole_text zotero-mcp ARGS...   zotero-mcp, with the whole text where Zotero's stopped early
+    python -m hodhod.indexer.whole_text partial-keys         the items with such a file, one key per line
 """
 import os, re, subprocess, sys, zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-CACHE = Path.home() / ".local" / "share" / "ibid" / "index" / "whole-text"   # (before Hodhod 0.19.8: ~/.local/share/corpus-query)
+CACHE = Path.home() / ".local" / "share" / "hodhod" / "index" / "whole-text"   # (was …/ibid/index until 0.27, …/corpus-query before 0.19.8)
 PARTIAL = ("(f.totalChars > 0 AND f.indexedChars < f.totalChars) OR (f.totalPages > 0 AND f.indexedPages < f.totalPages)")
 
 

@@ -203,10 +203,11 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-LABEL = "local.ibid.repeat"
+LABEL = "local.hodhod.repeat"
+OLD_LABEL = "local.ibid.repeat"   # until 0.27
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
-STATE = Path.home() / ".config" / "ibid" / "repeat-state.json"
-LOG = Path.home() / "Library" / "Logs" / "Ibid" / "repeat.log"
+STATE = Path.home() / ".config" / "hodhod" / "repeat-state.json"
+LOG = Path.home() / "Library" / "Logs" / "Hodhod" / "repeat.log"
 
 
 def install(ibid_path: str, on: bool) -> str:
@@ -220,6 +221,9 @@ def install(ibid_path: str, on: bool) -> str:
 def _install(ibid_path: str, on: bool) -> str:
     uid = os.getuid()
     subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
+    # Ibid.'s check (until 0.27) goes: this one replaces it.
+    subprocess.run(["launchctl", "bootout", f"gui/{uid}/{OLD_LABEL}"], capture_output=True)
+    (PLIST.parent / f"{OLD_LABEL}.plist").unlink(missing_ok=True)
     if not on:
         PLIST.unlink(missing_ok=True)
         return "Repeat is off: no scheduled check."
@@ -284,11 +288,11 @@ def check(rule: dict, last_finished: datetime | None, running: bool, start) -> s
 
 def start_via_server() -> str | None:
     """Start the update through Hodhod's server when it's running (so the app shows its progress)."""
-    info = Path.home() / ".config" / "ibid" / "server.json"
+    info = Path.home() / ".config" / "hodhod" / "server.json"
     try:
         s = json.loads(info.read_text())
         req = urllib.request.Request(f"http://127.0.0.1:{s['port']}/api/maintenance/update", method="POST",
-                                     headers={"x-ibid-token": s["token"], "content-type": "application/json"}, data=b'{"scheduled": true}')
+                                     headers={"x-hodhod-token": s["token"], "content-type": "application/json"}, data=b'{"scheduled": true}')
         with urllib.request.urlopen(req, timeout=10) as r:
             if json.loads(r.read() or b"{}").get("skipped") == "paused":
                 return "due, but the last update is paused: waiting for Continue"
