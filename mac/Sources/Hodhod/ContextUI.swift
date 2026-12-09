@@ -573,7 +573,7 @@ struct ProjectFolder: View {
             .buttonStyle(.plain).foregroundStyle(.secondary)
             .onHover { iconHover = $0 }
             .help(open ? "Hide its conversations" : "Show its conversations")
-            Text(p.name).lineLimit(1...4)
+            Text(p.name).fontWeight(.bold).lineLimit(1...4)   // bold: a project, not a conversation
             Spacer(minLength: 4)
         }
         .contentShape(Rectangle())

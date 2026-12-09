@@ -1,6 +1,6 @@
 # Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.5, 2026-12-10.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.6, 2026-12-10.)
 
 ## To do
 
@@ -158,6 +158,7 @@ What's still open, newest state on top of each section. Updated with every chang
 103. Failed searches keep where they failed (0.28.3; at the researcher's request). zotero-mcp returns only an error's message; Hodhod now keeps its traceback (caught from zotero-mcp's own error log line), in the run's log and in Settings → Activity (Show technical events → Traceback). the researcher's direct test of the index (zotero-mcp 0.15.2, chromadb 1.5.9) worked for both kinds of search without a scope, so the failure is in the scoped search or the item details step: waiting on the next failure's traceback.
 104. The recursion error, found and fixed (0.28.4). The traceback (item 103) showed it: a question's first searches (search_library and search_exact) run side by side, and each loaded zotero-mcp for the first time since Hodhod started, so two threads imported numpy at once; numpy, half-loaded, kept calling itself until Python stopped it. Hence only the first question after a restart or update, and both searches failing together, and the researcher's Terminal test (one thread) working. Loading the index now happens one thread at a time.
 105. Projects fold from their folder (0.28.5; at the researcher's request). The separate arrow is gone: while the pointer is on a project's row, its folder shows as the fold arrow (pointing right when folded, down when open), and clicking it folds or unfolds; the name still opens the project's page.
+106. Project names in bold (0.28.6; at the researcher's request), so a project's row stands apart from the conversations under it.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
