@@ -282,10 +282,13 @@ private struct DraggedAs: ViewModifier {
 struct ShortcutBadge: View {
     let text: String
     var body: some View {
+        // As wide as its key needs: "1" fits a square, "⌥⌘2" doesn't (a fixed 18 points cut it to "…").
         Text(text)
             .font(.caption.monospacedDigit().weight(.medium))
             .foregroundStyle(.secondary)
-            .frame(width: 18, height: 18)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 4)
+            .frame(minWidth: 18, minHeight: 18)
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
     }
 }
