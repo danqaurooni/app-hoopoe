@@ -550,19 +550,29 @@ struct ProjectFolder: View {
     @Environment(AppModel.self) private var model
     let p: Project
     @Local private var hover = false
+    @Local private var iconHover = false
 
     var body: some View {
         let open = model.projectsOpen.contains(p.id)
         HStack(spacing: 6) {
+            // The folder folds and unfolds the project; while the pointer is on the row it shows as the fold arrow.
             Button {
                 withAnimation(.snappy(duration: 0.18)) { if open { model.projectsOpen.remove(p.id) } else { model.projectsOpen.insert(p.id) } }
             } label: {
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
-                    .frame(width: 12).contentShape(Rectangle())
+                ZStack {
+                    if hover {
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
+                    } else {
+                        Image(systemName: "folder")
+                    }
+                }
+                .frame(width: 20, height: 20)
+                .background(iconHover ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain).foregroundStyle(.secondary)
+            .onHover { iconHover = $0 }
             .help(open ? "Hide its conversations" : "Show its conversations")
-            Image(systemName: open ? "folder" : "folder.fill").foregroundStyle(.secondary).frame(width: 16)
             Text(p.name).lineLimit(1...4)
             Spacer(minLength: 4)
         }
