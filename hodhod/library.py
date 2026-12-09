@@ -44,6 +44,7 @@ def short_trace(tb: str, head: int = 1500, tail: int = 4500) -> str:
 # zotero-mcp catches its own failures and returns only their message ("error": "…"). It logs them first, from inside
 # its except block, where the exception is still at hand: this handler keeps that traceback for the thread.
 _caught = threading.local()
+_load_lock = threading.Lock()   # see Library._semantic
 
 
 class _TraceKeeper(logging.Handler):
@@ -548,16 +549,19 @@ class Library:
         return str(out)
 
     def _semantic(self):
-        target = self.read_copy()
-        if self._search is None or target != self._read_path:  # a newer read copy was published
-            os.environ.setdefault("ZOTERO_LOCAL", "true")
-            try:
-                from zotero_mcp.semantic_search import create_semantic_search
-            except ImportError as e:
-                raise LibraryError(f"zotero-mcp isn't installed in this environment: {e}")
-            self._search = create_semantic_search(self._config_for(target))
-            self._read_path = target
-        return self._search
+        # One thread at a time: a question's first searches run side by side, and two threads importing zotero-mcp
+        # (and with it numpy) at once can leave numpy half-loaded, which fails with "maximum recursion depth exceeded".
+        with _load_lock:
+            target = self.read_copy()
+            if self._search is None or target != self._read_path:  # a newer read copy was published
+                os.environ.setdefault("ZOTERO_LOCAL", "true")
+                try:
+                    from zotero_mcp.semantic_search import create_semantic_search
+                except ImportError as e:
+                    raise LibraryError(f"zotero-mcp isn't installed in this environment: {e}")
+                self._search = create_semantic_search(self._config_for(target))
+                self._read_path = target
+            return self._search
 
     def semantic(self, query: str, limit: int, keys: list[str] | None, rerank: bool = True) -> list[dict]:
         if keys is not None and not keys:

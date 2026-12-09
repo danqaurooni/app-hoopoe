@@ -1,6 +1,6 @@
 # Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.3, 2026-12-09.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.4, 2026-12-09.)
 
 ## To do
 
@@ -156,6 +156,7 @@ What's still open, newest state on top of each section. Updated with every chang
 101. The name, checked again (0.28.1; at the researcher's request). In the source, one visible leftover: Settings → Index's Zotero tag field showed ibid_notext when none was set (and the server's and the tag module's defaults said so). Fixed, with the internal leftovers: the web index's user agent (Hodhod/…), the feedback file's name, the label of Hodhod's turns in a comment thread's prompt, the app's command and notification names, the notices' storage key (carried over), the bundled fallback index script's messages and folders, mac/README. What still says Ibid on screen would come from outside the source: an app not yet at 0.28 (0.26/0.27 say Ibid everywhere they predate), or text stored earlier in the records and the activity log (old log lines, old answers). Waiting on the researcher's screenshots of where.
 102. Clean-up after the critique (0.28.2). Removed what no longer has a place: the comment margin beside the conversation (comments are in the sidebar's Commentary tab; the palette's Show/Hide comments now opens and closes that tab, like ⌥⌘I), the old paperclip tab (its list is the sidebar's Attachments tab), the summary pull-down's saved state, the EB Garamond font (the old wordmark's), the bundled fallback index script, and the summary's problem and progress (generated, never shown: the sidebar shows the abstract and the edge).
 103. Failed searches keep where they failed (0.28.3; at the researcher's request). zotero-mcp returns only an error's message; Hodhod now keeps its traceback (caught from zotero-mcp's own error log line), in the run's log and in Settings → Activity (Show technical events → Traceback). the researcher's direct test of the index (zotero-mcp 0.15.2, chromadb 1.5.9) worked for both kinds of search without a scope, so the failure is in the scoped search or the item details step: waiting on the next failure's traceback.
+104. The recursion error, found and fixed (0.28.4). The traceback (item 103) showed it: a question's first searches (search_library and search_exact) run side by side, and each loaded zotero-mcp for the first time since Hodhod started, so two threads imported numpy at once; numpy, half-loaded, kept calling itself until Python stopped it. Hence only the first question after a restart or update, and both searches failing together, and the researcher's Terminal test (one thread) working. Loading the index now happens one thread at a time.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
