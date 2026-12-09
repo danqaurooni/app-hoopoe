@@ -115,15 +115,17 @@ struct MessageRow: View {
                 Spacer(minLength: 80)
                 // The question's Markdown (bold, italics, code, links) shows in its bubble.
                 let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
+                // Filled with the accent (white text), or tinted with it (a pale wash, ordinary text): Settings → Appearance.
+                let tinted = model.questionStyle == "tinted"
                 LinkText(text: Self.render(message.content), size: qf.size, design: qf.design,
-                         linkColor: .white, textColor: .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true,
+                         linkColor: tinted ? model.accent : .white, textColor: tinted ? nil : .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true,
                          family: qf.family) { url in
                     if url.scheme != "hodhod" { NSWorkspace.shared.open(url) }
                 }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(model.accent, in: RoundedRectangle(cornerRadius: 18))
-                    .foregroundStyle(.white)
+                    .background(tinted ? AnyShapeStyle(model.accent.opacity(0.18)) : AnyShapeStyle(model.accent), in: RoundedRectangle(cornerRadius: 18))
+                    .foregroundStyle(tinted ? Color.primary : .white)
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {

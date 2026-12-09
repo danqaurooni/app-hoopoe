@@ -4,15 +4,35 @@ import SwiftUI
 
 /// The three surfaces: grey side panes, an off-white middle, white fields. Each has a light and a dark value.
 enum Surface {
-    private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+    /// The theme (Settings → Appearance): "grey" (with blue), "patina" or "sand". The colors below look it up each
+    /// time they're drawn, so a change shows at the next redraw (the window redraws itself when the theme changes).
+    nonisolated(unsafe) static var theme = "grey"
+    /// Each surface in each theme, light and dark (hex).
+    private static let colors: [String: [String: (String, String)]] = [
+        "grey":   ["pane": ("ECECEE", "27272A"), "middle": ("FBFBF9", "1C1C1E"), "field": ("FFFFFF", "2C2C2E")],
+        "patina": ["pane": ("EEE9E2", "2A2623"), "middle": ("FCFAF6", "1E1B19"), "field": ("FFFEFB", "2E2A26")],
+        "sand":   ["pane": ("F0E6D5", "2E2721"), "middle": ("FBF7F0", "211C18"), "field": ("FFFCF7", "322B25")],
+    ]
+    private static func surface(_ name: String) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            let c = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+            let pair = (colors[theme] ?? colors["grey"]!)[name]!
+            return NSColor(hex: appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? pair.1 : pair.0)
         })
     }
-    static let pane = adaptive(light: (0.925, 0.925, 0.933), dark: (0.153, 0.153, 0.161))     // #ECECEE / #27272A
-    static let middle = adaptive(light: (0.984, 0.984, 0.976), dark: (0.110, 0.110, 0.118))   // #FBFBF9 / #1C1C1E
-    static let field = adaptive(light: (1, 1, 1), dark: (0.173, 0.173, 0.180))               // #FFFFFF / #2C2C2E
+    static let pane = surface("pane")
+    static let middle = surface("middle")
+    static let field = surface("field")
+}
+
+/// The earth accents of the warm themes, each with a lighter shade for dark mode (so links stay readable).
+let earthAccents: [String: String] = ["b27a5f": "c9937a", "9f7666": "b98f7f", "8c7a6c": "a8978a",
+                                      "bd8a63": "d3a27c", "ad8a57": "c7a673", "a8724f": "c28d6b"]
+
+extension NSColor {
+    convenience init(hex: String) {
+        let v = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "# ")), radix: 16) ?? 0
+        self.init(srgbRed: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
+    }
 }
 
 /// The icons of the kinds of things Hodhod keeps.
@@ -173,6 +193,12 @@ extension Color {
         let h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# "))
         guard h.count == 6, let v = UInt32(h, radix: 16) else { return nil }
         self.init(.sRGB, red: Double((v >> 16) & 0xff) / 255, green: Double((v >> 8) & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+    /// An accent: the color as given, except an earth accent, which takes its lighter shade in dark mode.
+    static func accent(hex: String) -> Color? {
+        let h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "# ")).lowercased()
+        guard let dark = earthAccents[h] else { return Color(hex: hex) }
+        return Color(nsColor: NSColor(name: nil) { a in NSColor(hex: a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : h) })
     }
 }
 

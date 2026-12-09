@@ -11,7 +11,12 @@ let TOKEN = new URLSearchParams(location.search).get("t");
 try { if (TOKEN) sessionStorage.setItem("hodhod-token", TOKEN); else TOKEN = sessionStorage.getItem("hodhod-token"); } catch (e) {}
 const S = {wss: [], convs: [], items: {}, accent: "#2f6fed", screen: "none", tags: null, voices: [], prefs: {}, modals: [], pickFor: null, picked: []};
 const ACCENTS = [["Blue", "#2f6fed"], ["Purple", "#8e4ec6"], ["Pink", "#e0457b"], ["Red", "#e5484d"], ["Orange", "#f2771a"],
-  ["Yellow", "#e6b800"], ["Green", "#30a46c"], ["Teal", "#12a5a5"], ["Graphite", "#6e6e73"]];
+  ["Yellow", "#e6b800"], ["Green", "#30a46c"], ["Teal", "#12a5a5"], ["Graphite", "#6e6e73"],
+  ["Faded terracotta", "#b27a5f"], ["Dusty clay", "#9f7666"], ["Warm taupe", "#8c7a6c"], ["Muted cinnamon", "#bd8a63"], ["Ochre", "#ad8a57"], ["Soft sienna", "#a8724f"]];
+/* The earth accents take a lighter shade in dark mode (the Mac app does the same), so links stay readable. */
+const EARTH_DARK = {"#b27a5f": "#c9937a", "#9f7666": "#b98f7f", "#8c7a6c": "#a8978a", "#bd8a63": "#d3a27c", "#ad8a57": "#c7a673", "#a8724f": "#c28d6b"};
+/* Each theme's own accent, chosen with it (the accent can be changed after). */
+const THEME_ACCENT = {grey: "#2f6fed", patina: "#b27a5f", sand: "#bd8a63"};
 /* ---------- icons: minimal, monochrome, original line drawings ---------- */
 const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
@@ -484,6 +489,11 @@ function applyAccent(hex) {
   const n = parseInt(hex.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
   document.documentElement.style.setProperty("--accent", hex);
   document.documentElement.style.setProperty("--on-accent", lum > 0.66 ? "#1d1d1f" : "#ffffff");
+  // an earth accent's dark shade: a rule of its own, for dark mode (system or chosen)
+  let st = document.getElementById("accentDark");
+  if (!st) { st = document.createElement("style"); st.id = "accentDark"; document.head.appendChild(st); }
+  const d = EARTH_DARK[hex.toLowerCase()];
+  st.textContent = d ? `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--accent:${d}!important}} :root[data-theme="dark"]{--accent:${d}!important}` : "";
   renderSwatches();
 }
 /* the citations' color: the accent, or a color of their own */
@@ -557,6 +567,15 @@ async function setIcon(change) {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
 }
 $("prefSplit").addEventListener("change", e => setIcon({split_tips: e.target.checked}));
+/* Theme: the surfaces, and its own accent with it */
+function applyPalette(p) { if (p && p !== "grey") document.documentElement.dataset.palette = p; else delete document.documentElement.dataset.palette; }
+$("prefPalette").addEventListener("change", async e => {
+  const p = e.target.value; applyPalette(p); applyAccent(THEME_ACCENT[p]);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({palette: p, accent: THEME_ACCENT[p]}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+});
+$("prefQStyle").addEventListener("change", async e => {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({question_style: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+});
 $("prefBg").addEventListener("change", e => { $("prefCrestRow").hidden = e.target.value !== "crest"; setIcon({background: e.target.value}); });
 $("prefCrest").addEventListener("change", e => setIcon({crest_size: e.target.value}));
 $("prefNotices").addEventListener("change", async e => {
@@ -1818,6 +1837,7 @@ async function deleteFeedback() {
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
     S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
     $("prefSplit").checked = S.splitTips; $("prefBg").value = a.background || "crest";
+    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefQStyle").value = a.question_style || "filled";
     $("prefCrest").value = a.crest_size || "largest"; $("prefCrestRow").hidden = $("prefBg").value !== "crest";
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }

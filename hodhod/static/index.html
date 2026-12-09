@@ -15,8 +15,8 @@
     <div class="pane on" id="pane-appearance">
       <h2>Window</h2>
       <div class="prefs">
-        <div class="pref"><span>Theme</span>
-          <div class="seg" id="themeSeg" role="radiogroup" aria-label="Theme">
+        <div class="pref"><span>Light or dark</span>
+          <div class="seg" id="themeSeg" role="radiogroup" aria-label="Light or dark">
             <button role="radio" data-v="system" data-tip="Match the system"><i data-i="monitor"></i></button>
             <button role="radio" data-v="light" data-tip="Light"><i data-i="sun"></i></button>
             <button role="radio" data-v="dark" data-tip="Dark"><i data-i="moon"></i></button></div></div>
@@ -26,6 +26,12 @@
           <select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div>
       </div>
       <h2>Colors</h2>
+      <div class="prefs">
+        <div class="pref"><label for="prefPalette">Theme</label>
+          <select id="prefPalette"><option value="grey">Grey and blue</option><option value="patina">Patina</option><option value="sand">Sand</option></select></div>
+        <div class="pref"><label for="prefQStyle">Question bubbles</label>
+          <select id="prefQStyle"><option value="filled">Filled with the accent</option><option value="tinted">Tinted with the accent</option></select></div>
+      </div>
       <div class="sdesc">Accent</div><div class="swatches" id="swatches"></div>
       <div class="sdesc">Citations</div><div class="swatches" id="citeSwatches"></div>
       <h2>Conversation</h2>

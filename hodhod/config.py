@@ -43,6 +43,8 @@ DEFAULTS: dict = {
     "split_tips": True,         # the crest's tips fork into a second curl: in the icon, the opener and the corner crest
     "background": "crest",      # behind the conversation: the crest, faint, in the lower right corner; or plain
     "crest_size": "largest",    # that crest's size: large, larger or largest
+    "palette": "grey",          # the theme: grey (with blue), patina or sand (Settings → Appearance)
+    "question_style": "filled", # your questions' bubbles: filled with the accent, or tinted with it
     "icon_color": "#7a2a24",
     "icon_font": "serif",
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.

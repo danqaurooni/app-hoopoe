@@ -7,6 +7,14 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#1c1c1e;--side:#232325;--text:#f2f2f7;--muted:#98989d;--line:#38383a;--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.1);
   --them:#3a3a3c;--them-text:#f2f2f7;--field:#2c2c2e;--warn:#ff9f0a;--err:#ff6961;--ok:#30d158;--shadow:0 18px 50px rgba(0,0,0,.55);color-scheme:dark}}
+/* The warm themes (Settings → Appearance → Theme): the surfaces in sand tones; the text stays near-black. */
+:root[data-palette="patina"]{--bg:#fcfaf6;--side:#eee9e2;--field:#fffefb;--line:#e6dfd5;--muted:#8f8578;--text:#221d19;--hover:rgba(90,60,30,.06);--sel:rgba(90,60,30,.09);--them:#ece6dd}
+:root[data-palette="sand"]{--bg:#fbf7f0;--side:#f0e6d5;--field:#fffcf7;--line:#e7dcc9;--muted:#94846f;--text:#2a2119;--hover:rgba(150,95,45,.08);--sel:rgba(150,95,45,.11);--them:#efe5d4}
+@media (prefers-color-scheme:dark){
+  :root[data-palette="patina"]:not([data-theme="light"]){--bg:#1e1b19;--side:#2a2623;--field:#2e2a26;--line:#3d3833;--muted:#a1978b;--text:#f3eee8;--hover:rgba(255,235,210,.06);--sel:rgba(255,235,210,.09);--them:#3a3530}
+  :root[data-palette="sand"]:not([data-theme="light"]){--bg:#211c18;--side:#2e2721;--field:#322b25;--line:#40372f;--muted:#a89a88;--text:#f5ede3;--hover:rgba(255,225,190,.07);--sel:rgba(255,225,190,.1);--them:#3d342b}}
+:root[data-palette="patina"][data-theme="dark"]{--bg:#1e1b19;--side:#2a2623;--field:#2e2a26;--line:#3d3833;--muted:#a1978b;--text:#f3eee8;--hover:rgba(255,235,210,.06);--sel:rgba(255,235,210,.09);--them:#3a3530}
+:root[data-palette="sand"][data-theme="dark"]{--bg:#211c18;--side:#2e2721;--field:#322b25;--line:#40372f;--muted:#a89a88;--text:#f5ede3;--hover:rgba(255,225,190,.07);--sel:rgba(255,225,190,.1);--them:#3d342b}
 :root[data-theme="dark"]{
   --bg:#1c1c1e;--side:#232325;--text:#f2f2f7;--muted:#98989d;--line:#38383a;--hover:rgba(255,255,255,.06);--sel:rgba(255,255,255,.1);
   --them:#3a3a3c;--them-text:#f2f2f7;--field:#2c2c2e;--warn:#ff9f0a;--err:#ff6961;--ok:#30d158;--shadow:0 18px 50px rgba(0,0,0,.55);color-scheme:dark}
@@ -15,6 +23,7 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Vazirmatn",sans-serif;
   display:flex;height:100vh;overflow:hidden}
 button,input,textarea,select{font:inherit;color:inherit}
+input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--accent)}   /* ticks in the accent, not the system's blue */
 button{cursor:pointer}
 svg{display:block;flex:none}
 :focus{outline:none}
@@ -227,6 +236,13 @@ table.t th{color:var(--muted);font-weight:600}
 body.embed{--bg:#fbfbf9;background:var(--bg)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body.embed{--bg:#1c1c1e}}
 :root[data-theme="dark"] body.embed{--bg:#1c1c1e}
+/* the warm themes in the app's pages: the conversation's own background (the Mac app's Surface.middle) */
+:root[data-palette="patina"] body.embed{--bg:#fcfaf6}
+:root[data-palette="sand"] body.embed{--bg:#fbf7f0}
+@media (prefers-color-scheme:dark){:root[data-palette="patina"]:not([data-theme="light"]) body.embed{--bg:#1e1b19}
+  :root[data-palette="sand"]:not([data-theme="light"]) body.embed{--bg:#211c18}}
+:root[data-palette="patina"][data-theme="dark"] body.embed{--bg:#1e1b19}
+:root[data-palette="sand"][data-theme="dark"] body.embed{--bg:#211c18}
 input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 
 /* the app icon chooser */
