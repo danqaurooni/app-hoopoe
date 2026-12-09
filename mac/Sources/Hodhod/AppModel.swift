@@ -74,7 +74,6 @@ final class AppModel {
     var screen: Screen = .chat
     var settingsTab: String?          // the Settings window is open on this pane
     /// Changes in the Settings page not yet saved (the page says how many), and the page itself, to save them from here.
-    var unsavedSettings = 0
     // Updates (Updates.swift)
     @ObservationIgnored var announcedUpdate: String? = nil   // the newest version a note has offered
     @ObservationIgnored var updateReady: String? = nil       // downloaded, to install by itself (Settings → Updates → Install it by itself)
@@ -839,32 +838,12 @@ final class AppModel {
             if screen == .web("voice&id=\(id)") { leavePage(to: .configure("voices")) }
         }
     }
-    /// Leaving the Settings pane (closing it, or another pane) with unsaved changes asks first, as a Mac document does:
-    /// Save, Don't Save, or Cancel. `go` runs once it's fine to leave; `stay` if you chose to stay.
+    /// Leaving the Settings pane (closing it, or another pane): the box you were typing in is saved first, as if you
+    /// had left it (settings save as you go; there is nothing to ask).
     func leaveSettings(then go: @escaping () -> Void, stay: @escaping () -> Void = {}) {
-        guard unsavedSettings > 0, let web = settingsWeb else { go(); return }
-        let n = unsavedSettings
-        let a = NSAlert.plain()
-        a.messageText = n == 1 ? "Save your change to the index settings?" : "Save your \(n) changes to the index settings?"
-        a.informativeText = "If you don't save, \(n == 1 ? "it's" : "they're") lost."
-        a.addButton(withTitle: "Save")
-        a.addButton(withTitle: "Don't Save")
-        a.addButton(withTitle: "Cancel")
-        a.buttons[1].keyEquivalent = "d"; a.buttons[1].keyEquivalentModifierMask = .command
-        switch a.runModal() {
-        case .alertFirstButtonReturn:
-            web.callAsyncJavaScript("await saveIndexSettings(); return idxChanged().length;", arguments: [:], in: nil, in: .page) { [weak self] r in
-                MainActor.assumeIsolated {
-                    if case .success(let left) = r, (left as? Int ?? (left as? NSNumber)?.intValue ?? 1) == 0 {
-                        self?.unsavedSettings = 0; go()
-                    } else { stay() }   // the page says what went wrong
-                }
-            }
-        case .alertSecondButtonReturn:
-            unsavedSettings = 0; go()
-        default:
-            stay()
-        }
+        guard let web = settingsWeb else { go(); return }
+        web.callAsyncJavaScript("if (document.activeElement) document.activeElement.blur(); if (typeof saveIndexSettings === 'function') await saveIndexSettings();",
+                                arguments: [:], in: nil, in: .page) { _ in MainActor.assumeIsolated { go() } }
     }
     func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
     func showSettings(_ tab: String = "appearance") {   // Snapshots is a tab of Index

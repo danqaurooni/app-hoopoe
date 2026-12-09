@@ -64,10 +64,6 @@ extension AppModel {
     /// Hands over to `hodhod update`, which quits Hodhod, installs the new version and opens it again.
     func installUpdate(reopen: Bool = true, background: Bool = false) async {
         guard let api else { return }
-        if unsavedSettings > 0 {   // the update quits Hodhod: settle unsaved settings first
-            leaveSettings(then: { Task { await self.installUpdate(reopen: reopen, background: background) } })
-            return
-        }
         do {
             _ = try await api.call("/api/update/install", body: ["version": updateReady ?? announcedUpdate ?? "", "reopen": reopen, "background": background])
             updateReady = nil
@@ -81,7 +77,7 @@ extension AppModel {
     /// Install it by itself, while Hodhod is in the background: after 10 quiet minutes with nothing running.
     func installIfIdle() async {
         guard updateReady != nil else { return }
-        if NSApp.isActive || busy || jobRunning || unsavedSettings > 0 { backgroundSince = nil; return }
+        if NSApp.isActive || busy || jobRunning { backgroundSince = nil; return }
         let since = backgroundSince ?? Date()
         backgroundSince = since
         if Date().timeIntervalSince(since) >= 600 { await installUpdate(reopen: true, background: true) }

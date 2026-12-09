@@ -945,12 +945,11 @@ async function saveVoice(opts = {}) {
 });
 ["vName", "vSlug"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveVoice(); e.target.blur(); } }));
 window.addEventListener("pagehide", () => { if (voiceT) saveVoice({leaving: true}); });
-// ⌘S saves what the page has unsaved: a voice, or the index settings.
+// ⌘S saves a voice now (it saves on its own too).
 document.addEventListener("keydown", e => {
   if (!(e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s")) return;
   e.preventDefault();
   if (S.screen === "voice") saveVoice();
-  else if ($("idxSave") && !$("idxSave").disabled) saveIndexSettings();
 });
 // A click outside the Repeat editor closes it (what it holds is already saved).
 document.addEventListener("mousedown", e => {
@@ -1158,7 +1157,7 @@ async function loadIndexSettings() {
             ${info("Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text, and moves to the new name if you change it. Written through Zotero's Debug Bridge plugin; Zotero must be running.")}</div>
             <div class="under" id="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "" : "hidden"}>
             <div class="flabel">Debug Bridge token ${info("The one in Zotero's Config Editor: extensions.zotero.debug-bridge.token.")}</div>
-             <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…"><button class="btn" type="button" onclick="saveBridgeToken()">Save</button></div>
+             <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" title="Saved when you paste it or press ↵"></div>
              <div class="sdesc" id="bridgeState"></div></div></div></div>
         <div class="scard"><label>Notes · Obsidian</label>
           <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
@@ -1185,7 +1184,7 @@ async function loadIndexSettings() {
       S.cardNames.map(n => `<section class="ipanel" data-g="${n}" role="tabpanel" hidden>
           <div class="iphead">${icon(CARD_ICON[n], 16)}<b>${esc(n)}</b><button class="btn ib" aria-label="Close" title="Close (Esc)" onclick="openCard(null)">${icon("x", 13)}</button></div>
           <div class="ipbody">${TABS[n]}</div></section>`).join("")
-      + `<div id="idxSaveRow" hidden style="display:flex;gap:10px;align-items:center;margin-top:12px"><button class="btn primary" id="idxSave" onclick="saveIndexSettings()" disabled>Save Changes</button><span class="muted" id="idxDirty" style="font-size:12px"></span></div>`;
+      + `<p class="muted" id="idxDirty" hidden style="font-size:12px;margin-top:12px"></p>`;
     S.idxVals = {web: val("WEB_DOMAINS"), embed: val("EMBED_MODEL"), rerank: val("RERANK") === "yes" ? val("RERANK_MODEL") : "", ocr: val("OCR_ENABLED") === "yes" ? val("OCR_LANGS") : ""};
     renderCards();
     attachChecks($("slist"));
@@ -1198,14 +1197,16 @@ async function loadIndexSettings() {
     document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { $(c.dataset.reveals).hidden = !c.checked; fitPaths($("slist")); }); });
     S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
     S.idxRb = Object.fromEntries((d.settings || []).map(x => [x.key, x.needs_rebuild]));
-    $("slist").oninput = $("slist").onchange = idxDirty;
-    // ↵ in a field: that field's own action (the token: Save it), else save the changed settings.
+    // Saved as you go: a box when you press ↵ or leave it ("change"), a checkbox or menu when you change it.
+    tell("settings");   // the app saves the box being typed in before the pane closes
+    $("slist").oninput = e => { idxDirty(); if (e.target.id === "bridgeToken" && e.inputType === "insertFromPaste") saveBridgeToken(); };
+    $("slist").onchange = () => { idxDirty(); if (idxChanged().length) saveIndexSettings(); };
     $("slist").onkeydown = e => {
       if (e.key !== "Enter" || e.isComposing || e.shiftKey || !e.target.matches("input")) return;
       e.preventDefault();
       if (e.target.id === "bridgeToken") return saveBridgeToken();
       if (e.target.type === "checkbox") { e.target.click(); return; }
-      if (idxChanged().length) saveIndexSettings();
+      e.target.blur();   // leaving the box saves it
     };
     fitPaths($("slist"));
     document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
@@ -1295,7 +1296,7 @@ if (window.ResizeObserver && $("slist")) { let w = 0; new ResizeObserver(es => {
 async function pickInto(id, kind) {
   try {
     const path = await pickPath(kind, "Folder (full path):");
-    if (path) { $(id).value = path.replace(/\/$/, ""); fitPaths($(id).parentNode); idxDirty(); }
+    if (path) { $(id).value = path.replace(/\/$/, ""); fitPaths($(id).parentNode); idxDirty(); if (idxChanged().length) saveIndexSettings(); }
   } catch (e) { errN(e.message); }
 }
 /* A setting's value as the index tool writes it: a checkbox is yes or no. */
@@ -1317,25 +1318,39 @@ async function loadModels(sel) {
   note.textContent = d.errors && d.errors.length ? d.errors.join(" · ") + ". The list shows what could be found." : "";
 }
 const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && !isBad($("set-" + k)) && !isBad($("set-" + k + "-other")) && idxVal($("set-" + k)) !== S.idxOrig[k]);
+/* A box with a mistake isn't saved: say so under the settings. */
 function idxDirty() {
-  const n = $("idxSave") ? idxChanged().length : 0;
-  const bad = $("slist") ? $("slist").querySelectorAll("[data-bad]").length : 0;
-  if ($("idxSave")) {
-    $("idxSave").disabled = !n; $("idxSaveRow").hidden = !n && !bad;
-    $("idxDirty").textContent = [n ? `${n} unsaved change${n > 1 ? "s" : ""}` : "", bad ? (bad > 1 ? `${bad} boxes have a mistake (marked): fix them to save them, or Esc in each for its saved value.` : "A box has a mistake (marked): fix it to save it, or Esc for its saved value.") : ""].filter(Boolean).join(" · ");
-  }
-  if (n !== S.toldDirty) { S.toldDirty = n; tell("dirty:" + n); }   // the app asks before closing with unsaved changes
+  const el = $("idxDirty"); if (!el) return;
+  const bad = $("slist").querySelectorAll("[data-bad]").length;
+  el.hidden = !bad;
+  el.textContent = bad > 1 ? `${bad} boxes have a mistake (marked): fix them to save them, or Esc in each for its saved value.`
+    : bad ? "A box has a mistake (marked): fix it to save it, or Esc for its saved value." : "";
+}
+/* Put a box back to its saved value (a change you didn't confirm). */
+function idxRevert(key) {
+  const el = $("set-" + key), v = S.idxOrig[key]; if (!el) return;
+  if (el.dataset.yn !== undefined) el.checked = v === "yes";
+  else if (el.dataset.models) { el.value = [...el.options].some(o => o.value === v) ? v : "__other"; const o = $(el.id + "-other"); if (o) { o.value = el.value === "__other" ? v : ""; o.hidden = el.value !== "__other"; } }
+  else el.value = v;
+  if (el.dataset.reveals) $(el.dataset.reveals).hidden = !el.checked;
 }
 async function saveIndexSettings() {
-  const keys = idxChanged(); if (!keys.length) return;
-  if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nSome of these only affect existing passages after a full rebuild of the index, which takes many hours.")) return;
+  let keys = idxChanged(); if (!keys.length) return;
+  if (S.idxSaving) return; S.idxSaving = true;
+  try {
+  if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nThis only affects existing passages after a full rebuild of the index, which takes many hours.")) {
+    keys.filter(k => S.idxRb[k]).forEach(idxRevert);
+    keys = keys.filter(k => !S.idxRb[k]);
+    if (!keys.length) return;
+  }
   for (const key of keys) {
     const value = idxVal($("set-" + key));
     try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; $("set-" + key).dataset.good = value; }
     catch (e) { errN(`${key}: ${e.message}`); break; }
   }
-  idxDirty(); ok(`Saved ${keys.length} setting${keys.length > 1 ? "s" : ""}.`, true);
+  idxDirty(); ok(`Saved.`, true);
   if (keys.includes("RERANK") || keys.includes("RERANK_MODEL")) setTimeout(rerankState, 500);
+  } finally { S.idxSaving = false; }
 }
 
 /* ---------- snapshot and maintenance ---------- */
@@ -1377,6 +1392,9 @@ async function loadMaintenance() {
   const stamping = d.snapshot && d.snapshot.stamping;
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
+/* Update index's "Retry items that gave no text": on by default; your choice is kept. */
+function retryOn() { try { return localStorage.getItem("hodhod.retryFailed") !== "no"; } catch (e) { return true; } }
+function setRetry(on) { try { localStorage.setItem("hodhod.retryFailed", on ? "yes" : "no"); } catch (e) {} }
 /* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
 function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
 function renderSnapInfo(s) {
@@ -1386,8 +1404,9 @@ function renderSnapInfo(s) {
   const rc = s.read_copy && s.read_copy.id;
   // Items whose text extraction failed are skipped until they change; ticking this makes the next Update index try
   // them again. (Kept across redraws while the card refreshes.)
-  setHTML("retryBox", S.skippedFailed ? `<label class="check retry"><input type="checkbox" id="retryChk" ${S.retryChecked ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="S.retryChecked = this.checked">
-      Retry items that gave no text (${S.skippedFailed} last time)</label>` : "");
+  // Always shown (the count can take a while to read, or be unknown), on unless you turned it off.
+  setHTML("retryBox", `<label class="check retry"><input type="checkbox" id="retryChk" ${retryOn() ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="setRetry(this.checked)">
+      Retry items that gave no text${S.skippedFailed ? ` (${S.skippedFailed} last time)` : ""}</label>`);
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        ${rc && rc !== i.id ? `<div class="err">Hodhod still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Hodhod has no copy of its own yet: searches use the working index.</div>` : ""}`
@@ -1636,9 +1655,8 @@ function renderCards() {
   });
 }
 async function startUpdate() {
-  const retryFailed = !!S.retryChecked && S.skippedFailed > 0;
-  try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryFailed}), quiet: true});
-    S.retryChecked = false; if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
+  try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryOn()}), quiet: true});
+    if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
 /* While a task runs, Settings → Index follows it. Its progress and its milestones (every 10%, each step done) are
@@ -1685,7 +1703,7 @@ async function continueUpdate() {
 async function startOver() {
   if (!confirm("Start the update over?\n\nEvery file is compared again; items already indexed stay indexed.")) return;
   await once("startOver", null, async () => {
-    try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: !!S.retryChecked}), quiet: true}); loadMaintenance(); }
+    try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryOn()}), quiet: true}); loadMaintenance(); }
     catch (e) { errN(e.message); }
   });
 }

@@ -65,15 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     // Like other Mac apps: closing the window (⌘W) keeps Hodhod running; the Dock icon brings it back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    /// Unsaved index settings ask first.
+    /// An update chosen to install on quitting installs first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             guard let model = AppModel.live else { return .terminateNow }
-            // Unsaved index settings: Save, Don't Save or Cancel first. Once saved (or not), quitting starts over.
-            if model.unsavedSettings > 0 {
-                model.leaveSettings(then: { DispatchQueue.main.async { NSApp.terminate(nil) } })
-                return .terminateCancel
-            }
             // Settings → Updates → Install it by itself, with the new version downloaded: installed as Hodhod quits.
             if model.installOnQuit {
                 Task { await model.installUpdate(reopen: false); NSApp.reply(toApplicationShouldTerminate: true) }

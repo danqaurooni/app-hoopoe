@@ -1,6 +1,6 @@
 # Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.7, 2026-12-10.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.8, 2026-12-10.)
 
 ## To do
 
@@ -160,6 +160,7 @@ What's still open, newest state on top of each section. Updated with every chang
 105. Projects fold from their folder (0.28.5; at the researcher's request). The separate arrow is gone: while the pointer is on a project's row, its folder shows as the fold arrow (pointing right when folded, down when open), and clicking it folds or unfolds; the name still opens the project's page.
 106. Project names in bold (0.28.6; at the researcher's request), so a project's row stands apart from the conversations under it.
 107. Recents and Configure's shortcut (0.28.7; at the researcher's request). Recents left out conversations in projects (they were only in their folders); now they are in Recents too, as in Claude Desktop. The Configure tile had no shortcut; it now shows ⌥⌘2 while ⌘ is held, and ⌥⌘2 (Go → Contexts) opens the same page as the tile (Configure → Contexts), as ⌥⌘3 and ⌥⌘4 open its Voices and Skills tabs; it used to open the older Projects page.
+108. Settings save as you go; Retry on by default (0.28.8; at the researcher's request). Index settings: no Save Changes button; a box saves when you press ↵ or leave it, a checkbox or menu when you change it; a change that needs a rebuild still asks, and declining puts the box back; a box with a mistake isn't saved and says so. Gone with the button: the unsaved-changes count, the Save / Don't Save / Cancel alert on closing Settings, quitting or updating, and ⌘S there; closing the pane saves the box you were typing in. The Debug Bridge token saves when pasted (or ↵). "Retry items that gave no text" waited for a count of those items (a slow read of the index, which can take minutes), so it showed late, often only once an update had started; it now always shows, ticked unless you untick it (remembered), with the count when known.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
