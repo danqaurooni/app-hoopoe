@@ -3,3 +3,4 @@ build/
 __pycache__/
 .build/
 mac/build/
+mac/art/out/

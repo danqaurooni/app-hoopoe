@@ -40,3 +40,7 @@ When the app opens, it looks for a running server (`hodhod serve` writes its por
 `@Local` is used instead of `@State`: in recent SDKs `@State` is a macro whose plugin ships only with full Xcode, so builds with just the Command Line Tools fail on it.
 
 Dictation uses macOS Dictation. Its language and shortcut are in System Settings → Keyboard → Dictation (the arrow beside the microphone opens it).
+
+## The hoopoe's artwork
+
+The icons and the layers the app moves (the opener's bird, the corner crest) are drawn in code: change `art/hoopoe.mjs`, then run `node art/hoopoe.mjs && python3 art/render.py` (Playwright and Chrome) to write the PNGs, the iconset and the web page's SVGs. Never edit the PNGs by hand.

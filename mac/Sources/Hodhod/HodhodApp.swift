@@ -33,6 +33,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         Self.takeNewName()
+        // The opener, at every launch; the first launch of a new version plays the rising call instead.
+        let d = UserDefaults.standard, version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let last = d.string(forKey: "lastLaunchedVersion")
+        d.set(version, forKey: "lastLaunchedVersion")
+        let split = (d.dictionary(forKey: "appearance")?["split_tips"] as? Bool) ?? true
+        Opener.show(splitTips: split, updated: last != nil && last != version)
     }
     /// Until 0.27 the app was local.ibid.app, and macOS keeps an app's settings under its identifier: the first
     /// launch as local.hodhod.app copies them across (hotkeys, window and sidebar sizes, open folders and tabs…),

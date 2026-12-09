@@ -4,13 +4,16 @@ import SwiftUI
 /// The moments Hodhod can sound, each the hoopoe's call ("oop-oop-oop") in its own shape. The files are in
 /// Resources/Sounds; the choices in UserDefaults ("sound.…"), set in Settings → Sound.
 enum Sound: String, CaseIterable, Identifiable {
-    case answer, needs, index, sent
+    case answer, needs, index, calm, opens, updated, sent
     var id: String { rawValue }
     var title: String {
         switch self {
         case .answer: return "An answer is ready"
         case .needs: return "Hodhod needs you"
         case .index: return "The index finished updating"
+        case .calm: return "Other notices"
+        case .opens: return "Hodhod opens"
+        case .updated: return "Hodhod was updated"
         case .sent: return "A question is sent"
         }
     }
@@ -19,6 +22,9 @@ enum Sound: String, CaseIterable, Identifiable {
         case .answer: return "Three calls."
         case .needs: return "Two falling calls: an answer failed, a sign-in lapsed, an update failed."
         case .index: return "Three rising calls."
+        case .calm: return "One far call, soft and slow, for small things you needn't act on."
+        case .opens: return "Three calls, with the opener. Heard whether or not Hodhod is in front."
+        case .updated: return "The rising call, with the opener, the first time a new version opens."
         case .sent: return "One soft call. Only heard when Hodhod is in front, so it's off when sounds play only in the background."
         }
     }
@@ -29,6 +35,7 @@ enum Sound: String, CaseIterable, Identifiable {
 final class Sounds {
     static let shared = Sounds()
     private var playing: NSSound?   // kept until it ends: a sound let go of stops
+    private var lastPlayed = Date.distantPast
 
     private let d = UserDefaults.standard
     var on: Bool { d.object(forKey: "sound.on") as? Bool ?? true }
@@ -36,9 +43,13 @@ final class Sounds {
     var onlyInBackground: Bool { d.object(forKey: "sound.background") as? Bool ?? true }
     func isOn(_ s: Sound) -> Bool { d.object(forKey: "sound." + s.rawValue) as? Bool ?? s.initiallyOn }
 
-    /// Plays it if sounds are on, this one is on, and (if so set) Hodhod isn't the app in front. `preview` plays it anyway.
+    /// Plays it if sounds are on, this one is on, and (if so set) Hodhod isn't the app in front; the opener's sounds
+    /// play in front too. A calm notice right after another sound is left out. `preview` plays it anyway.
     func play(_ s: Sound, preview: Bool = false) {
-        guard preview || (on && isOn(s) && !(onlyInBackground && NSApp.isActive)) else { return }
+        let anywhere = s == .opens || s == .updated
+        guard preview || (on && isOn(s) && (anywhere || !(onlyInBackground && NSApp.isActive))) else { return }
+        if !preview, s == .calm, Date().timeIntervalSince(lastPlayed) < 2 { return }
+        lastPlayed = Date()
         guard let url = Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds"),
               let sound = NSSound(contentsOf: url, byReference: true) else { return }
         playing?.stop()

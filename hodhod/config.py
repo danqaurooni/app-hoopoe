@@ -40,6 +40,8 @@ DEFAULTS: dict = {
     "accent": "#2f6fed",
     # The app icon: tile color ("accent" follows the accent color) and the font of its wordmark.
     "icon_style": "head",       # the app icon: the hoopoe's head (B) or its crest alone (A)
+    "split_tips": True,         # the crest's tips fork into a second curl: in the icon, the opener and the corner crest
+    "background": "crest",      # behind the conversation: the crest, faint, in the lower right corner; or plain
     "icon_color": "#7a2a24",
     "icon_font": "serif",
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.

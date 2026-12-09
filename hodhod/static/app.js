@@ -547,13 +547,17 @@ $("prefWidth").addEventListener("change", e => setFont({transcript_width: e.targ
 const ICON_STYLES = [["head", "Head"], ["crest", "Crest"]];
 function renderIconChoices() {
   const c = S.iconStyle || "head";
-  $("iconStyles").innerHTML = ICON_STYLES.map(([k, n]) => `<button class="${k === c ? "on" : ""}" aria-label="${n}" aria-pressed="${k === c}" onclick="setIcon({icon_style:'${k}'})"><img class="appicon" src="/static/icons/hodhod-${k}.svg?v=${window.V || ""}" alt="">${n}</button>`).join("");
+  const plain = S.splitTips === false ? "-plain" : "";
+  $("iconStyles").innerHTML = ICON_STYLES.map(([k, n]) => `<button class="${k === c ? "on" : ""}" aria-label="${n}" aria-pressed="${k === c}" onclick="setIcon({icon_style:'${k}'})"><img class="appicon" src="/static/icons/hodhod-${k}${plain}.svg?v=${window.V || ""}" alt="">${n}</button>`).join("");
 }
 async function setIcon(change) {
   if (change.icon_style) S.iconStyle = change.icon_style;
+  if (change.split_tips !== undefined) S.splitTips = change.split_tips;
   renderIconChoices();
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
 }
+$("prefSplit").addEventListener("change", e => setIcon({split_tips: e.target.checked}));
+$("prefBg").addEventListener("change", e => setIcon({background: e.target.value}));
 $("prefNotices").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({notice_position: e.target.value}), quiet: true}); tell("appearance"); }
   catch (x) { errN(x.message); }
@@ -1811,7 +1815,8 @@ async function deleteFeedback() {
     if (document.activeElement !== $("cmWords")) { $("cmWords").value = a.comment_words || 200; if ($("cmWords")._check) $("cmWords")._check(); }
     if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
-    S.iconStyle = a.icon_style; renderIconChoices();
+    S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
+    $("prefSplit").checked = S.splitTips; $("prefBg").value = a.background || "crest";
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);

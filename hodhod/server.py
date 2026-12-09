@@ -171,6 +171,8 @@ class Appearance(BaseModel):
     font_size: str | None = None
     icon_color: str | None = None
     icon_style: str | None = None
+    split_tips: bool | None = None     # the crest's tips fork, wherever the hoopoe appears
+    background: str | None = None      # crest (in the corner of the conversation) or plain
     response_font: str | None = None
     question_font: str | None = None
     eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
@@ -256,7 +258,7 @@ def slugify(name: str) -> str:
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order")
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color",
-    "transcript_width", "icon_style", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
+    "transcript_width", "icon_style", "split_tips", "background", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
 }
@@ -1702,7 +1704,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "background": settings.get("background") or "crest", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1753,6 +1755,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.icon_style not in ("head", "crest"):
                 raise HTTPException(400, "The app icon is head or crest.")
             settings.save(icon_style=body.icon_style)
+        if body.split_tips is not None:
+            settings.save(split_tips=body.split_tips)
+        if body.background is not None:
+            if body.background not in ("crest", "plain"):
+                raise HTTPException(400, "The background is crest or plain.")
+            settings.save(background=body.background)
         if body.icon_color is not None:
             if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):
                 raise HTTPException(400, "Use a color like #7a2a24, or accent.")

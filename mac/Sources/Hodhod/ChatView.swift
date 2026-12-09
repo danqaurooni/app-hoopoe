@@ -58,6 +58,13 @@ struct ChatView: View {
                 .frame(maxWidth: model.transcriptWidth + 40)
                 .frame(maxWidth: .infinity)
         }
+        .background {   // Settings → Appearance → Background: the crest, faint, its base below the window's edge
+            ZStack(alignment: .bottomTrailing) {
+                Color.clear
+                if model.background == "crest" { CornerCrest() }
+            }
+            .clipped()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
             model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
         }

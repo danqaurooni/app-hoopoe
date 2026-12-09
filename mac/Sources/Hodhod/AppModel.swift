@@ -232,6 +232,8 @@ final class AppModel {
     var citeColor: Color? = nil        // Citation color; nil: the accent
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
     var iconStyle = "head"     // the app icon: "head" (the hoopoe's head) or "crest"
+    var splitTips = true       // the crest's tips fork, wherever the hoopoe appears (Settings → Appearance)
+    var background = "crest"   // behind the conversation: "crest" (faint, lower right) or "plain"
     /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
     /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
     let ribbon: CGFloat = 52
@@ -451,6 +453,7 @@ final class AppModel {
     func notify(_ text: String, _ level: Notice.Level = .info, action: (label: String, run: () -> Void)?, sticky: Bool = false) {
         let n = Notice(text: text, level: level, action: action)
         notices.append(n)
+        if level == .info || level == .ok { Sounds.shared.play(.calm) }
         if level != .error, !sticky { expire(n.id, after: action != nil ? 8 : level == .warn ? 7 : 4) }
     }
     func expire(_ id: UUID, after seconds: Double) {
@@ -1440,7 +1443,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options", "notice_position"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "background"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -1461,6 +1464,8 @@ final class AppModel {
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
         iconStyle = a["icon_style"] as? String ?? "head"
+        splitTips = a["split_tips"] as? Bool ?? true
+        background = a["background"] as? String ?? "crest"
         applyToApp()
     }
 
@@ -1514,14 +1519,21 @@ final class AppModel {
     /// The Dock icon: the drawing chosen in Settings → Appearance (the hoopoe's head, or its crest), from the app's
     /// own resources.
     func applyAppIcon() {
-        let name = iconStyle == "crest" ? "HodhodCrest" : "HodhodHead"
-        guard let url = Bundle.main.url(forResource: name, withExtension: "png"), let img = NSImage(contentsOf: url),
-              let app = NSApp else { return }
+        let style = iconStyle == "crest" ? "Crest" : "Head"
+        guard let url = Bundle.main.url(forResource: style + (splitTips ? "" : "Plain"), withExtension: "png", subdirectory: "Icons"),
+              let big = NSImage(contentsOf: url), let app = NSApp else { return }
+        // The small sizes never have split tips (they'd only blur): one image with each size drawn for itself.
+        let img = NSImage(size: NSSize(width: 1024, height: 1024))
+        big.representations.forEach { img.addRepresentation($0) }
+        for px in [16, 32] {
+            if let u = Bundle.main.url(forResource: "\(style)Small\(px)", withExtension: "png", subdirectory: "Icons"),
+               let small = NSImage(contentsOf: u) { small.representations.forEach { $0.size = NSSize(width: px, height: px); img.addRepresentation($0) } }
+        }
         app.applicationIconImage = img
         // The Dock shows the app's own icon while it launches, before any of this runs: give the app itself the
         // chosen icon too (as Finder's Get Info → paste would), so the next launch starts with it.
         // Only when it changed, or the app was replaced by an update.
-        let stamp = "hodhod2|\(iconStyle)"   // re-applied once after the move to local.hodhod.app
+        let stamp = "hodhod3|\(iconStyle)|\(splitTips)"   // re-applied once after the move to local.hodhod.app
         let bundle = Bundle.main.bundlePath
         guard bundle.hasSuffix(".app") else { return }
         // Kept as a file too, so `hodhod update` can put it on the new copy of the app before it first opens.
