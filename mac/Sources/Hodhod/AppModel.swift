@@ -486,8 +486,8 @@ final class AppModel {
     /// Recents: the conversations with the latest activity, newest first (pinned ones are under Pinned). Opening one
     /// doesn't move it; a new question in it does. As many as fit the sidebar's height; View all when there are more.
     var recentsAll: [String] {
-        // A conversation in a project is in its folder, not in Recents (pinned, it is in Pinned too).
-        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned && ($0.project ?? "").isEmpty }.sorted { $0.time > $1.time }.map(\.id)
+        // A conversation in a project is in Recents too, as in Claude Desktop (and in its project's folder).
+        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }.sorted { $0.time > $1.time }.map(\.id)
     }
     var recents: [String] {
         let all = recentsAll
@@ -768,7 +768,8 @@ final class AppModel {
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
-        case "projects", "contexts": go(.projects)
+        case "projects": go(.projects)
+        case "contexts": go(.configure("contexts"))   // where the Configure tile goes: the tile shows this shortcut
         case "voices", "skills": go(.configure(which))
         default: focusSidebar += 1
         }

@@ -23,7 +23,7 @@ struct Sidebar: View {
                 SideTile(symbol: "plus", help: "New conversation", key: model.hotkeys.key("newConversation")?.display,
                          active: model.newConversationSheet) { model.askNewConversation() }
                 SideTile(symbol: "magnifyingglass", help: "Search", key: model.hotkeys.key("find")?.display, active: false) { model.palette = .conversations }
-                SideTile(symbol: "slider.horizontal.3", help: "Configure: contexts, voices, skills", key: nil,
+                SideTile(symbol: "slider.horizontal.3", help: "Configure: contexts, voices, skills", key: model.hotkeys.key("goProjects")?.display,
                          active: { if case .configure = model.screen { return true }
                                    if case .project = model.screen { return true }
                                    return model.screen == .projects || model.isContextPage || model.isVoicePage || { if case .skill = model.screen { return true }; return false }() }()) {

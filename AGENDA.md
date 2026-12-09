@@ -1,6 +1,6 @@
 # Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.6, 2026-12-10.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.28.7, 2026-12-10.)
 
 ## To do
 
@@ -159,6 +159,7 @@ What's still open, newest state on top of each section. Updated with every chang
 104. The recursion error, found and fixed (0.28.4). The traceback (item 103) showed it: a question's first searches (search_library and search_exact) run side by side, and each loaded zotero-mcp for the first time since Hodhod started, so two threads imported numpy at once; numpy, half-loaded, kept calling itself until Python stopped it. Hence only the first question after a restart or update, and both searches failing together, and the researcher's Terminal test (one thread) working. Loading the index now happens one thread at a time.
 105. Projects fold from their folder (0.28.5; at the researcher's request). The separate arrow is gone: while the pointer is on a project's row, its folder shows as the fold arrow (pointing right when folded, down when open), and clicking it folds or unfolds; the name still opens the project's page.
 106. Project names in bold (0.28.6; at the researcher's request), so a project's row stands apart from the conversations under it.
+107. Recents and Configure's shortcut (0.28.7; at the researcher's request). Recents left out conversations in projects (they were only in their folders); now they are in Recents too, as in Claude Desktop. The Configure tile had no shortcut; it now shows ⌥⌘2 while ⌘ is held, and ⌥⌘2 (Go → Contexts) opens the same page as the tile (Configure → Contexts), as ⌥⌘3 and ⌥⌘4 open its Voices and Skills tabs; it used to open the older Projects page.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
