@@ -365,8 +365,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def page(embed: str = ""):
         """The pages the Mac app shows inside its windows (Settings, Feedback, a voice, a context)."""
         if not embed:
-            return HTMLResponse("<!doctype html><meta charset=utf-8><title>Hodhod.</title><body style='font:15px -apple-system,sans-serif;"
-                                "margin:15vh auto;max-width:28em;line-height:1.5'><h1>Hodhod.</h1><p>Hodhod runs in its Mac app. "
+            return HTMLResponse("<!doctype html><meta charset=utf-8><title>Hodhod</title><body style='font:15px -apple-system,sans-serif;"
+                                "margin:15vh auto;max-width:28em;line-height:1.5'><h1>Hodhod</h1><p>Hodhod runs in its Mac app. "
                                 "Open <b>Hodhod</b> from Applications (this address is only its engine room).</p>")
         html = (STATIC / "index.html").read_text(encoding="utf-8").replace("{{V}}", __version__)
         return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
@@ -409,6 +409,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             log("rerank.failed", f"Reranking is on, but {msg}. Searches use the index's order meanwhile.", level="warn")
 
     library.on_rerank_error = rerank_failed
+    library.on_search_error = lambda tool, msg, trace: log(
+        "search.failed", f"{tool} failed: {msg}", "error", tool=tool, error=msg, trace=trace)
     def rule_of(body: NewWorkspace) -> dict:
         return {"tags": [t for t in body.tags if t.strip()], "include": list(dict.fromkeys(body.items)), "exclude": []}
 

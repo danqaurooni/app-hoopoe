@@ -15,6 +15,7 @@ import json
 import os
 import re
 import time
+import traceback
 from pathlib import Path
 from typing import AsyncIterator
 
@@ -161,6 +162,17 @@ class ResearchRun:
         entry = {"t": round(time.time(), 2), "kind": kind, **info}
         self.log.append(entry)
         self.events.put_nowait({"type": "tool", **entry})
+
+    def _failed(self, tool: str, e: Exception, **info):
+        """A failed search: in the run's log and the activity log, with its traceback (where it happened)."""
+        from .library import short_trace
+        trace = short_trace(getattr(e, "trace", "") or traceback.format_exc())
+        msg = f"{type(e).__name__}: {e}"[:500]
+        self._note("search" if tool == "search_library" else "exact", error=msg, trace=trace, **info)
+        try:
+            self.library.on_search_error(tool, msg, trace)
+        except Exception:
+            pass
 
     def _source(self, key: str, page=None, snippet: str | None = None, meta: dict | None = None):
         s = self.sources.setdefault(key, {"key": key, **(meta or self.items.get(key) or {}), "pages": [], "snippets": []})
@@ -341,8 +353,8 @@ class ResearchRun:
         limit = max(1, min(int(args.get("limit", 8) or 8), 20))
         try:
             hits = await asyncio.to_thread(self.library.semantic, q, limit, self.scope_keys)
-        except Exception as e:   # kept in the run's log, so a failure can be traced afterwards
-            self._note("search", query=q, error=f"{type(e).__name__}: {e}"[:500])
+        except Exception as e:   # kept in the run's log and the activity log, with where it happened
+            self._failed("search_library", e, query=q)
             return self._err(f"The search by meaning failed ({type(e).__name__}: {str(e)[:300]}). Tell the researcher it "
                              "failed and why; don't conclude that the library lacks what you were looking for.")
         self._note("search", query=q, results=len(hits))
@@ -393,10 +405,12 @@ class ResearchRun:
             index_hits = await asyncio.to_thread(self.library.exact_in_index, term, limit, self.scope_keys)
         except Exception as e:
             failed.append(f"Hodhod's index: {e}")
+            self._failed("search_exact (Hodhod's index)", e, term=term)
         try:
             zotero_hits = await asyncio.to_thread(self.library.exact, term, limit, self.scope_keys)
-        except LibraryError as e:
+        except Exception as e:
             failed.append(f"Zotero's word index: {e}")
+            self._failed("search_exact (Zotero's word index)", e, term=term)
         self._note("exact", term=term, results=len(index_hits) + len(zotero_hits), index=len(index_hits),
                    **({"error": "; ".join(failed)} if failed else {}))
         outside = ""

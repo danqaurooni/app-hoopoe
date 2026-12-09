@@ -409,3 +409,6 @@ body.inpanel #ctxView.view{padding-top:34px}
 .pjfile span,.pjmem span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .pjmem span:first-child{white-space:normal}.pjmem.prop{color:var(--muted)}
 .pjmem .acts{display:flex;gap:2px}
+
+.act .trace summary{cursor:default;color:var(--muted);font-size:11px}
+.act .trace pre{font:11px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:260px;overflow:auto;margin:4px 0 0;user-select:text}

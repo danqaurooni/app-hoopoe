@@ -1737,7 +1737,7 @@ async function loadActivity() {
   try {
     const d = await api(`/api/activity?limit=500&technical=${$("actTech").checked}`);
     $("actlist").innerHTML = d.events.map(e => `<div class="act lv-${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
-      <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "hodhod")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+      <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "hodhod")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>${e.trace ? `<details class="trace"><summary>Traceback</summary><pre>${esc(e.trace)}</pre></details>` : ""}` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
   } catch (e) { $("actlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 

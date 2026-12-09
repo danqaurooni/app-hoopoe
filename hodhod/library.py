@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import fnmatch
 import json
+import logging
+import sys
+import threading
+import traceback
 import re
 import os
 import subprocess
@@ -26,7 +30,31 @@ def read_copy_dir() -> Path:
 
 
 class LibraryError(Exception):
-    pass
+    """trace: the chain of calls that led to the failure, when there is one (to find where it happened)."""
+    def __init__(self, msg: str = "", trace: str = ""):
+        super().__init__(msg)
+        self.trace = trace
+
+
+def short_trace(tb: str, head: int = 1500, tail: int = 4500) -> str:
+    """A traceback kept readable: its start (where it began) and its end (where it failed)."""
+    return tb if len(tb) <= head + tail else tb[:head] + "\n  …\n" + tb[-tail:]
+
+
+# zotero-mcp catches its own failures and returns only their message ("error": "…"). It logs them first, from inside
+# its except block, where the exception is still at hand: this handler keeps that traceback for the thread.
+_caught = threading.local()
+
+
+class _TraceKeeper(logging.Handler):
+    def emit(self, record):
+        if record.exc_info and record.exc_info[1] is not None:
+            _caught.trace = "".join(traceback.format_exception(*record.exc_info))
+        elif sys.exc_info()[1] is not None:
+            _caught.trace = traceback.format_exc()
+
+
+logging.getLogger("zotero_mcp").addHandler(_TraceKeeper(level=logging.ERROR))
 
 
 def _year(date) -> str:
@@ -67,6 +95,8 @@ class Library:
         self.rerank_on = lambda: False
         self.reranker = None
         self.on_rerank_error = lambda msg: None
+        # on_search_error hears each failed search with its traceback, for the activity log.
+        self.on_search_error = lambda tool, msg, trace: None
 
     # ---------- zotero-cli ----------
 
@@ -540,9 +570,10 @@ class Library:
             self.reranker.warm()
             rerank = False
         # Reranking reads more candidates than it keeps: the index's top 40–100, reordered, cut to the limit.
+        _caught.trace = ""
         res = self._semantic().search(query=query, limit=min(max(limit * 4, 40), 100) if rerank else limit, filters=filters)
         if res.get("error"):
-            raise LibraryError(res["error"])
+            raise LibraryError(res["error"], getattr(_caught, "trace", ""))
         out = []
         for r in res.get("results", []):
             key = r.get("item_key")
