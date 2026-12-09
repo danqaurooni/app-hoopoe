@@ -28,6 +28,8 @@ struct SettingsWindow: View {
             Group {
                 if tab == "hotkeys" {
                     HotkeysPane()   // native: a page in the window couldn't hear keys the menus take first
+                } else if tab == "sound" {
+                    SoundPane()     // native: the sounds play in the app
                 } else if let url = model.webURL("settings&tab=\(tab)") {
                     WebPane(url: url, model: model, onClose: { model.closeSettings() })
                 } else {

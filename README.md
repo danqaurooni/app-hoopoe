@@ -87,6 +87,8 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **Bottom bar**: sync, index and Claude status on the left (click for the activity log, where each answer says where its time went: context, Claude, searches, page reads); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Hodhod reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
 
+**Sound**: the hoopoe's call ("oop-oop-oop") when an answer is ready, when Hodhod needs you, and when the index finishes updating; by default only while Hodhod is in the background. Settings → Sound turns each on or off and sets the volume.
+
 ## Keys
 
 The keys Hodhod starts with. Change any of them in Settings → Hotkeys.

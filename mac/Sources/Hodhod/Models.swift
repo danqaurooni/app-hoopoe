@@ -383,6 +383,7 @@ struct Usage: Decodable, Hashable {
 /// A page of Settings, shown in the Settings window.
 struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
+                     SettingsPane(id: "sound", title: "Sound", symbol: "speaker.wave.2"),
                      SettingsPane(id: "commentary", title: "Commentary", symbol: "text.bubble"),
                      SettingsPane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
                      SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),

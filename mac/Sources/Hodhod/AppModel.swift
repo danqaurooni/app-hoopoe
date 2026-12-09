@@ -412,6 +412,7 @@ final class AppModel {
                 let result = job["result"] as? String ?? ""
                 let took = (job["finished"] as? Double ?? 0) - (job["started"] as? Double ?? 0)
                 notify("\(title) finished\(result == "ok" ? "" : ": " + result) (\(Self.duration(took))).", result == "ok" ? .ok : result == "failed" ? .error : .warn)
+                Sounds.shared.play(result == "failed" ? .needs : .index)
             }
             return
         }
@@ -950,6 +951,7 @@ final class AppModel {
         guard !q.isEmpty, !busy, let api else { return }
         if again == nil { draft = ""; messages.append(ChatMessage(role: "user", content: q)) }
         busy = true; step = "Thinking…"
+        Sounds.shared.play(.sent)
         let sentFrom = currentID
         var convID = currentID ?? ""
         busyIn = convID
@@ -992,7 +994,9 @@ final class AppModel {
                         } else {
                             notify("The answer failed: \(ev["text"] as? String ?? "")", .error)
                         }
+                        Sounds.shared.play(.needs)
                     case "done":
+                        Sounds.shared.play(.answer)
                         let answer = ev["answer"] as? String ?? ""
                         let run: RunInfo? = decodeJSON(ev["run"])
                         // If you have moved to another conversation meanwhile, the answer waits in its own.
@@ -1012,6 +1016,7 @@ final class AppModel {
             } catch {
                 if !stopped {
                     fail(error)
+                    Sounds.shared.play(.needs)
                     if (currentID ?? "") == convID { messages.append(ChatMessage(role: "assistant", content: "No answer: \(error.localizedDescription)")) }
                 }
             }

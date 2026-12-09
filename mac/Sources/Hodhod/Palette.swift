@@ -356,6 +356,7 @@ extension AppModel {
             ("Index settings", "slider.horizontal.3", { self.showSettings("index"); return .close }),
             ("Activity log", "waveform.path.ecg", { self.showSettings("activity"); return .close }),
             ("Hotkeys", "keyboard", { self.showSettings("hotkeys"); return .close }),
+            ("Sound", "speaker.wave.2", { self.showSettings("sound"); return .close }),
             ("Snapshots", "externaldrive", { self.showSettings("snapshot"); return .close }),
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
             ("Refresh Claude usage", "gauge.with.dots.needle.33percent", { Task { await self.loadUsage(force: true) }; return .close }),

@@ -18,6 +18,7 @@ cp Info.plist "$APP/Contents/Info.plist"
 # The icon: the hoopoe's head; and both drawings, for the choice in Settings → Appearance.
 cp Resources/Hodhod.icns "$APP/Contents/Resources/Hodhod.icns"
 cp Resources/HodhodHead.png Resources/HodhodCrest.png "$APP/Contents/Resources/"
+mkdir -p "$APP/Contents/Resources/Sounds" && cp Resources/Sounds/*.wav "$APP/Contents/Resources/Sounds/"
 
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
 echo "Built $APP"
