@@ -20,79 +20,83 @@ enum HoopoeArt {
 
 // MARK: - The crest in the corner
 
-/// Faint, in the lower right corner behind the conversation (Settings → Appearance → Background). While Hodhod is
-/// thinking a breeze blows through it: the feathers sway together, the outer ones a little later and further; when
-/// the answer comes each feather settles from wherever it is. Still when macOS's Reduce Motion is on.
+/// Faint, in the lower right corner behind the conversation (Settings → Appearance → Background). It breathes while
+/// Hodhod is idle: the crest opens and closes by a hair, once every 7 seconds. While Hodhod is thinking a breeze
+/// takes over: the feathers sway together, the outer ones a little later and further (3–7°, every 2.2 s). Each
+/// hands over to the other gradually (about 0.7 s), so neither starts or stops dead. Still with Reduce Motion.
 struct CornerCrest: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
-    @Local private var swayStart: Date? = nil
-    @Local private var settleStart: Date? = nil
-    @Local private var settleFrom: [Double] = []
+    @Local private var breezeStart = Date()           // when the current (or last) breeze began
+    @Local private var blendFrom = 0.0               // 1: all breeze; 0: all breathing
+    @Local private var blendTo = 0.0
+    @Local private var blendAt = Date()
 
-    private static let n = 9, period = 2.2, settleTime = 0.7
+    private static let n = 9, size: CGFloat = 480
 
-    /// One feather's lean at time `t` into the breeze: out to 3–7°, back past rest to −1 to −2.5°, then rest.
-    private static func sway(_ i: Int, _ t: Double) -> Double {
+    /// One feather's lean in the breeze at `t`: out to 3–7°, back past rest to −1 to −2.5°, then rest.
+    private static func breeze(_ i: Int, _ t: Double) -> Double {
         let mid = Double(n - 1) / 2, d = abs(Double(i) - mid) / mid
         let t = t - d * 0.26
         guard t > 0 else { return 0 }
-        let p = t.truncatingRemainder(dividingBy: period) / period
-        let out = 3 + d * 4, back = -(1 + d * 1.5)
+        let p = t.truncatingRemainder(dividingBy: 2.2) / 2.2, out = 3 + d * 4, back = -(1 + d * 1.5)
         func ease(_ x: Double) -> Double { x * x * (3 - 2 * x) }
         if p < 0.45 { return out * ease(p / 0.45) }
         if p < 0.8 { return out + (back - out) * ease((p - 0.45) / 0.35) }
         return back * (1 - ease((p - 0.8) / 0.2))
     }
-    private func angles(at now: Date) -> [Double] {
-        if let s = swayStart { return (0..<Self.n).map { Self.sway($0, now.timeIntervalSince(s)) } }
-        if let s = settleStart, settleFrom.count == Self.n {
-            let p = min(1, now.timeIntervalSince(s) / Self.settleTime), k = 1 - pow(1 - p, 3)
-            return settleFrom.map { $0 * (1 - k) }
-        }
-        return Array(repeating: 0, count: Self.n)
+    /// Breathing: the feathers spread from the middle and gather again, the outer ones furthest (up to 1.3°).
+    private static func breath(_ i: Int, _ t: Double) -> Double {
+        let mid = Double(n - 1) / 2, side = Double(i) < mid ? -1.0 : Double(i) > mid ? 1.0 : 0, d = abs(Double(i) - mid) / mid
+        return side * d * 1.3 * sin(t * 2 * .pi / 7)
+    }
+    private func blend(at now: Date) -> Double {
+        blendTo + (blendFrom - blendTo) * exp(-now.timeIntervalSince(blendAt) / 0.25)
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: swayStart == nil && settleStart == nil)) { tl in
-            let a = angles(at: tl.date)
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion)) { tl in
+            let now = tl.date, b = blend(at: now)
+            let tb = now.timeIntervalSince(breezeStart), tr = now.timeIntervalSinceReferenceDate
             ZStack {
                 ForEach(0..<Self.n, id: \.self) { i in
                     let l = HoopoeArt.corner[i]
+                    let a = reduceMotion ? 0 : Self.breeze(i, tb) * b + Self.breath(i, tr) * (1 - b)
                     ZStack {
                         if let f = l.feather { Image(nsImage: f).resizable() }
                         if model.splitTips, let t = l.tip { Image(nsImage: t).resizable() }
                     }
-                    .rotationEffect(.degrees(a[i]), anchor: HoopoeArt.cornerBase)
+                    .rotationEffect(.degrees(a), anchor: HoopoeArt.cornerBase)
                 }
             }
-            .frame(width: 330, height: 330)
+            .frame(width: Self.size, height: Self.size)
         }
-        .opacity(scheme == .dark ? 0.12 : 0.14)
-        .offset(x: 40, y: 60)   // the base below the window's edge, as in the prototype
+        .opacity(scheme == .dark ? 0.11 : 0.13)
+        .offset(x: 50, y: Self.size * 0.13)   // the base below the window's edge
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onChange(of: model.showsBusy, initial: true) { _, busy in
-            if busy, !reduceMotion {
-                swayStart = Date(); settleStart = nil
-            } else if swayStart != nil {
-                settleFrom = angles(at: Date()); settleStart = Date(); swayStart = nil
-                let started = settleStart
-                Task { try? await Task.sleep(for: .seconds(Self.settleTime + 0.05)); if settleStart == started { settleStart = nil } }
-            }
+            let now = Date()
+            blendFrom = blend(at: now); blendTo = busy ? 1 : 0; blendAt = now
+            if busy { breezeStart = now }
         }
     }
 }
 
 // MARK: - The opener
 
-/// At each launch a small box in the middle of the screen, over whatever is there: the hoopoe calls three times,
-/// bobbing its head and raising its crest a third at a time; on the last call its split tips appear; then its
-/// name; then the box goes. About three seconds; a click skips it. The first launch of a new version plays the
-/// rising call (Updated) instead of the three calls.
+/// At each launch, before the window: a small box in the middle of the screen, over whatever is there. The hoopoe
+/// calls three times, bobbing its head and raising its crest a third at a time; on the last call its split tips
+/// appear; then its name. Then the box becomes the window: the bird and name fade, the box stretches to the window's
+/// frame, and the window shows through it. About three seconds; a click goes straight to the window. The first
+/// launch of a new version plays the rising call (Updated) instead of the three calls.
 @MainActor enum Opener {
+    @Observable final class State { var morphing = false }
     private static var panel: NSPanel?
+    private static let state = State()
+    private static var hidden: NSWindow?    // the main window, kept out of sight until the box becomes it
+    private static var done = false
 
     static func show(splitTips: Bool, updated: Bool) {
         let size = NSSize(width: 250, height: 280)
@@ -103,30 +107,64 @@ struct CornerCrest: View {
         p.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
         let f = screen.visibleFrame
         p.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2 + f.height * 0.08))
-        p.contentView = NSHostingView(rootView: OpenerView(splitTips: splitTips, start: Date(), close: close)
-            .frame(width: size.width, height: size.height))
-        p.alphaValue = 1
+        p.contentView = NSHostingView(rootView: OpenerView(splitTips: splitTips, start: Date(), state: state, skip: { finish() }))
+        p.alphaValue = 0
         p.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.28; p.animator().alphaValue = 1 }
         panel = p
+        hideMainWindow(until: Date().addingTimeInterval(1.5))
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         Task {
             try? await Task.sleep(for: .milliseconds(reduce ? 150 : 600))
-            Sounds.shared.play(updated ? .updated : .opens)
-            try? await Task.sleep(for: .milliseconds(reduce ? 1150 : 2200))
-            close()
+            if !done { Sounds.shared.play(updated ? .updated : .opens) }
+            try? await Task.sleep(for: .milliseconds(reduce ? 1150 : 2100))
+            finish()
         }
     }
-    static func close() {
-        guard let p = panel else { return }
-        panel = nil
-        NSAnimationContext.runAnimationGroup({ $0.duration = 0.35; p.animator().alphaValue = 0 }) { p.orderOut(nil) }
+
+    /// SwiftUI makes the main window a moment after launch: hide it as soon as it exists, until the box becomes it.
+    private static func hideMainWindow(until deadline: Date) {
+        if done { return }
+        if let w = NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain && $0.contentView != nil }) {
+            w.alphaValue = 0; hidden = w; return
+        }
+        guard Date() < deadline else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { hideMainWindow(until: deadline) }
+    }
+
+    /// The box becomes the window (or, with Reduce Motion or no window to become, simply fades).
+    static func finish() {
+        guard !done, let p = panel else { return }
+        done = true
+        let w = hidden ?? NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain && $0.contentView != nil })
+        let showWindow = {
+            guard let w else { return }
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.18; w.animator().alphaValue = 1 }
+            w.makeKeyAndOrderFront(nil)
+        }
+        let closeBox = { (delay: Double) in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                NSAnimationContext.runAnimationGroup({ $0.duration = 0.2; p.animator().alphaValue = 0 }) { p.orderOut(nil); panel = nil }
+            }
+        }
+        guard let w, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { showWindow(); closeBox(0); return }
+        state.morphing = true   // the bird and the name fade; the box's corners tighten
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = 0.38
+            c.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.2, 1)
+            p.animator().setFrame(w.frame, display: true)
+        }) {
+            showWindow()
+            closeBox(0.12)
+        }
     }
 }
 
 private struct OpenerView: View {
     let splitTips: Bool
     let start: Date
-    let close: () -> Void
+    let state: Opener.State
+    let skip: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static func easeOut(_ x: Double) -> Double { 1 - pow(1 - min(max(x, 0), 1), 3) }
@@ -140,14 +178,14 @@ private struct OpenerView: View {
     }
 
     var body: some View {
-        TimelineView(.animation) { tl in
-            let t = reduceMotion ? 3 : tl.date.timeIntervalSince(start)
-            let k = Self.raised(t), bob = Self.bob(t)
-            let appear = Self.easeOut(t / 0.28), bird = Self.easeOut(t / 0.45), name = Self.easeOut((t - 1.75) / 0.45)
-            ZStack {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(Color(red: 246 / 255, green: 239 / 255, blue: 226 / 255).opacity(0.97))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
+        ZStack {
+            RoundedRectangle(cornerRadius: state.morphing ? 10 : 22, style: .continuous)
+                .fill(Color(red: 246 / 255, green: 239 / 255, blue: 226 / 255).opacity(0.97))
+                .overlay(RoundedRectangle(cornerRadius: state.morphing ? 10 : 22, style: .continuous).strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
+            TimelineView(.animation(paused: state.morphing)) { tl in
+                let t = reduceMotion ? 3 : tl.date.timeIntervalSince(start)
+                let k = Self.raised(t), bob = Self.bob(t)
+                let bird = Self.easeOut(t / 0.45), name = Self.easeOut((t - 1.75) / 0.45)
                 VStack(spacing: 0) {
                     ZStack {
                         ForEach(0..<7, id: \.self) { i in
@@ -171,11 +209,12 @@ private struct OpenerView: View {
                         .opacity(name).offset(y: 4 * (1 - name) - 4)
                 }
             }
-            .scaleEffect(0.92 + 0.08 * appear)
-            .opacity(appear)
+            .opacity(state.morphing ? 0 : 1)
         }
+        .animation(.easeOut(duration: 0.12), value: state.morphing)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)   // stretches with the box as it becomes the window
         .contentShape(Rectangle())
-        .onTapGesture { close() }
+        .onTapGesture { skip() }
         .help("Click to skip")
     }
 }

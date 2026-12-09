@@ -72,8 +72,6 @@ struct ChatView: View {
             if model.messages.isEmpty && !model.showsBusy {
                 if let id = model.loadingConversation, id == model.currentID {
                     OpeningChat(title: model.conversations.first { $0.id == id }?.title ?? "").allowsHitTesting(false)
-                } else if model.currentID == nil {
-                    EmptyChat().allowsHitTesting(false)
                 }
             }
         }
@@ -103,15 +101,6 @@ struct OpeningChat: View {
             try? await Task.sleep(for: .milliseconds(150))
             withAnimation(.easeOut(duration: 0.2)) { shown = true }
         }
-    }
-}
-
-struct EmptyChat: View {
-    var body: some View {
-        Image(systemName: "bubble.left.and.bubble.right")
-            .font(.system(size: 68))
-            .foregroundStyle(.tertiary)
-            .accessibilityLabel("New conversation")
     }
 }
 

@@ -87,7 +87,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **Bottom bar**: sync, index and Claude status on the left (click for the activity log, where each answer says where its time went: context, Claude, searches, page reads); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Hodhod reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
 
-**The hoopoe**: at each launch a small box shows the hoopoe calling and raising its crest, then goes (a click skips it). Behind the conversation its crest sits faint in the lower right corner and sways while Hodhod thinks. Settings → Appearance turns its split tips (the forked curls at each feather's end) on or off everywhere it appears, and the background crest on or off.
+**The hoopoe**: at each launch, before the window, a small box shows the hoopoe calling and raising its crest; then the box becomes the window (a click skips to it). Behind the conversation its crest sits faint in the lower right corner, breathing slowly, and sways in a breeze while Hodhod thinks. Settings → Appearance turns its split tips (the forked curls at each feather's end) on or off everywhere it appears, and the background crest on or off.
 
 **Sound**: the hoopoe's call ("oop-oop-oop") when an answer is ready, when Hodhod needs you, when the index finishes updating, and (one far call) for other notices; by default only while Hodhod is in the background. The opener has its own call, and a rising call the first time a new version opens. Settings → Sound turns each on or off and sets the volume.
 

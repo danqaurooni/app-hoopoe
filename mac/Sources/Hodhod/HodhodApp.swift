@@ -27,19 +27,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSScroller.useOverlayScrollers()
         // The chosen Dock icon and color mode at once (from the copy kept at the last quit), not after the window.
         MainActor.assumeIsolated { AppModel.live?.applyToApp() }
+        // The opener, at every launch, before the main window exists (it's kept hidden until the opener becomes it);
+        // the first launch of a new version plays the rising call instead of the three calls.
+        MainActor.assumeIsolated {
+            let d = UserDefaults.standard, version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+            let last = d.string(forKey: "lastLaunchedVersion")
+            d.set(version, forKey: "lastLaunchedVersion")
+            let split = (d.dictionary(forKey: "appearance")?["split_tips"] as? Bool) ?? true
+            Opener.show(splitTips: split, updated: last != nil && last != version)
+        }
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Run from `swift run` or a bare binary, the app still gets a Dock icon and a menu bar.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         Self.takeNewName()
-        // The opener, at every launch; the first launch of a new version plays the rising call instead.
-        let d = UserDefaults.standard, version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        let last = d.string(forKey: "lastLaunchedVersion")
-        d.set(version, forKey: "lastLaunchedVersion")
-        let split = (d.dictionary(forKey: "appearance")?["split_tips"] as? Bool) ?? true
-        Opener.show(splitTips: split, updated: last != nil && last != version)
     }
+
     /// Until 0.27 the app was local.ibid.app, and macOS keeps an app's settings under its identifier: the first
     /// launch as local.hodhod.app copies them across (hotkeys, window and sidebar sizes, open folders and tabs…),
     /// once. Runs before anything reads them (HodhodApp's init).
@@ -324,7 +328,14 @@ struct MainView: View {
             PaneHeader()
             Divider()
             HStack(spacing: 0) {
-                content
+                // Changing page crossfades (0.15 s): the old page fades out as the new one fades in. Moving
+                // between conversations doesn't (the conversation's own loading is its change).
+                ZStack {
+                    content
+                        .id(String(describing: model.screen))
+                        .transition(.opacity)
+                }
+                .animation(.easeInOut(duration: 0.15), value: String(describing: model.screen))
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)
                 // The conversation's own sidebar: Abstract, Compass, Attachments (see Compass.swift).
