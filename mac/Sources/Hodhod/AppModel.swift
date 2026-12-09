@@ -235,7 +235,7 @@ final class AppModel {
     var splitTips = true       // the crest's tips fork, wherever the hoopoe appears (Settings → Appearance)
     var background = "crest"   // behind the conversation: "crest" (faint, lower right) or "plain"
     var crestSize = "largest"  // that crest: "large", "larger" or "largest"
-    var palette = "grey"       // the theme: "grey" (and blue), "patina" or "sand" (Settings → Appearance)
+    var themeName = "grey"     // the theme: "grey" (and blue), "patina" or "sand" (Settings → Appearance; `palette` is the command palette)
     var questionStyle = "filled"   // your questions' bubbles: "filled" with the accent, or "tinted" with it
     /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
     /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
@@ -1453,8 +1453,8 @@ final class AppModel {
 
     private func applyAppearance(_ a: [String: Any]) {
         if let hex = a["accent"] as? String, let c = Color.accent(hex: hex) { accent = c; accentHex = hex }
-        palette = a["palette"] as? String ?? "grey"
-        Surface.theme = palette
+        themeName = a["palette"] as? String ?? "grey"
+        Surface.theme = themeName
         questionStyle = a["question_style"] as? String ?? "filled"
         theme = a["theme"] as? String ?? "system"
         let designs: [String: Font.Design] = ["serif": .serif, "rounded": .rounded, "mono": .monospaced]

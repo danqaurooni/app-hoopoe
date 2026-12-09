@@ -11,7 +11,7 @@ struct HodhodApp: App {
     var body: some Scene {
         WindowGroup("Hodhod") {
             RootView()
-                .id(model.palette)   // a new theme: the window redraws in its colors
+                .id(model.themeName)   // a new theme: the window redraws in its colors
                 .environment(model)
                 .frame(minWidth: 920, minHeight: 560)
                 .task { await model.start() }
