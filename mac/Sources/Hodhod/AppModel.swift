@@ -234,6 +234,7 @@ final class AppModel {
     var iconStyle = "head"     // the app icon: "head" (the hoopoe's head) or "crest"
     var splitTips = true       // the crest's tips fork, wherever the hoopoe appears (Settings → Appearance)
     var background = "crest"   // behind the conversation: "crest" (faint, lower right) or "plain"
+    var crestSize = "largest"  // that crest: "large", "larger" or "largest"
     /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
     /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
     let ribbon: CGFloat = 52
@@ -1443,7 +1444,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "background"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "background", "crest_size"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -1466,6 +1467,7 @@ final class AppModel {
         iconStyle = a["icon_style"] as? String ?? "head"
         splitTips = a["split_tips"] as? Bool ?? true
         background = a["background"] as? String ?? "crest"
+        crestSize = a["crest_size"] as? String ?? "largest"
         applyToApp()
     }
 

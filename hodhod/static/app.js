@@ -557,7 +557,8 @@ async function setIcon(change) {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
 }
 $("prefSplit").addEventListener("change", e => setIcon({split_tips: e.target.checked}));
-$("prefBg").addEventListener("change", e => setIcon({background: e.target.value}));
+$("prefBg").addEventListener("change", e => { $("prefCrestRow").hidden = e.target.value !== "crest"; setIcon({background: e.target.value}); });
+$("prefCrest").addEventListener("change", e => setIcon({crest_size: e.target.value}));
 $("prefNotices").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({notice_position: e.target.value}), quiet: true}); tell("appearance"); }
   catch (x) { errN(x.message); }
@@ -1817,6 +1818,7 @@ async function deleteFeedback() {
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
     S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
     $("prefSplit").checked = S.splitTips; $("prefBg").value = a.background || "crest";
+    $("prefCrest").value = a.crest_size || "largest"; $("prefCrestRow").hidden = $("prefBg").value !== "crest";
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);

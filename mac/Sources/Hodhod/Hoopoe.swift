@@ -33,7 +33,9 @@ struct CornerCrest: View {
     @Local private var blendTo = 0.0
     @Local private var blendAt = Date()
 
-    private static let n = 9, size: CGFloat = 480
+    private static let n = 9
+    /// Settings → Appearance → Crest size.
+    private var size: CGFloat { ["large": 400, "larger": 480][model.crestSize] ?? 560 }
 
     /// One feather's lean in the breeze at `t`: out to 3–7°, back past rest to −1 to −2.5°, then rest.
     private static func breeze(_ i: Int, _ t: Double) -> Double {
@@ -70,10 +72,10 @@ struct CornerCrest: View {
                     .rotationEffect(.degrees(a), anchor: HoopoeArt.cornerBase)
                 }
             }
-            .frame(width: Self.size, height: Self.size)
+            .frame(width: size, height: size)
         }
         .opacity(scheme == .dark ? 0.11 : 0.13)
-        .offset(x: 50, y: Self.size * 0.13)   // the base below the window's edge
+        .offset(x: size * 0.1, y: size * 0.13)   // the base below the window's edge
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onChange(of: model.showsBusy, initial: true) { _, busy in

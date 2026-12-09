@@ -1,6 +1,6 @@
 # Hodhod — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.31.0, 2026-12-10.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.31.1, 2026-12-10.)
 
 ## To do
 
@@ -165,6 +165,7 @@ What's still open, newest state on top of each section. Updated with every chang
 110. Shortcut badges fit their key (0.29.1; at the researcher's request). The badge shown while ⌘ is held was a fixed 18-point square, made for "1"–"9"; the Configure tile's ⌥⌘2 didn't fit and showed as "…". Badges are now as wide as their key.
 111. The islimi hoopoe (0.30.0; at the researcher's request). Drawn in code (mac/art/hoopoe.mjs; mac/art/render.py renders the PNGs and the iconset; build-app.sh makes the .icns with iconutil): long cinnamon feathers with a thin darker edge, a white band and a curled black tip; split tips fork each tip into a second curl; the beak's base follows the head's curve. Settings → Appearance: Split tips (on) changes the icons (Dock, Finder, the page's choices), the opener and the corner crest; below 64 px the icons never have them. Background: the crest, faint, in the conversation's lower right corner (or Plain); a breeze sways it while Hodhod thinks and each feather settles when the answer comes; still with Reduce Motion. The opener: a small floating box at each launch: three calls, the head bobbing and the crest rising a third on each, the split tips on the last, then "Hodhod"; about 3 seconds; a click skips it. Sounds: Hodhod opens (three calls), Hodhod was updated (the rising call, instead, on a new version's first launch), Other notices (one far call; skipped right after another sound).
 112. The opener becomes the window; pages crossfade; the crest breathes (0.31.0; at the researcher's request). The empty new conversation no longer shows the two speech bubbles. At launch the main window stays hidden while the opener plays; then the opener's bird and name fade, its box stretches to the window's frame, and the window shows through it (a click skips to this; with Reduce Motion the box just fades). Changing page (Configure, a project, a voice…) crossfades over 0.15 s; Settings and Feedback already faded in. The corner crest is half again as big (480 points) and breathes while Hodhod is idle (the feathers spread and gather by up to 1.3°, once every 7 seconds); the breeze takes over while it thinks, each handing over to the other over about 0.7 s.
+113. Crest size (0.31.1; at the researcher's request). Settings → Appearance → Crest size: Large (400 points), Larger (480) or Largest (560, the default); shown only while the background is the crest.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
