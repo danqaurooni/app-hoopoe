@@ -1,5 +1,5 @@
-// Hodhod's hoopoe, drawn in code: the app icons (the head, and the crest alone), and the layers the app moves
-// (the opener's bird, the corner crest). Run `node mac/art/hoopoe.mjs` to write the SVGs into mac/art/out/;
+// Hoopoe's hoopoe, drawn in code: the app icons (the head, and the crest alone), and the layers the app moves
+// (the opener's bird). Run `node mac/art/hoopoe.mjs` to write the SVGs into mac/art/out/;
 // mac/art/render.py turns them into the PNGs the app uses. Change the drawing here, never the PNGs.
 //
 // The crest is islimi: long cinnamon feathers with a thin darker edge, a white band, and a black tip that curls
@@ -61,8 +61,6 @@ function headParts() {
 }
 // The crest icon: the crest alone, fanned.
 export const CREST = { x0: 512, y0: 780, angs: [-56, -42, -28, -14, 0, 14, 28, 42, 56], lens: [330, 370, 400, 425, 440, 425, 400, 370, 330].map(l => l * 1.08), w0: 17 };
-// The corner crest (behind the conversation): the crest icon's crest, lower in its square so the tips fit.
-export const CORNER = { ...CREST, y0: 900 };
 
 const svg = (inner, vb = "0 0 1024 1024") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`;
 const tile = inner => `<defs><linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`
@@ -85,7 +83,6 @@ export function layers() {
   const out = {}, OPEN_VB = "160 160 760 760";
   crest(HEAD).forEach((p, i) => { out[`opener-feather-${i}`] = svg(p.feather, OPEN_VB); out[`opener-tip-${i}`] = svg(p.split, OPEN_VB); });
   out["opener-head"] = svg(headParts(), OPEN_VB);
-  crest(CORNER).forEach((p, i) => { out[`corner-feather-${i}`] = svg(p.feather); out[`corner-tip-${i}`] = svg(p.split); });
   return out;
 }
 

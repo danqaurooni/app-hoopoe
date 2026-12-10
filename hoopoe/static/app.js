@@ -1,0 +1,2002 @@
+/* Hoopoe — the pages the Mac app shows inside its windows: Settings, Feedback, a voice, a context, and the sheets for a
+   new voice or context. Plain JavaScript, no build step. The page is chosen by ?embed=… (see the end of the file). */
+"use strict";
+
+/* =====================================================================
+   basics
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let TOKEN = new URLSearchParams(location.search).get("t");
+try { if (TOKEN) sessionStorage.setItem("hoopoe-token", TOKEN); else TOKEN = sessionStorage.getItem("hoopoe-token"); } catch (e) {}
+const S = {wss: [], convs: [], items: {}, accent: "#2f6fed", screen: "none", tags: null, voices: [], prefs: {}, modals: [], pickFor: null, picked: []};
+const ACCENTS = [["Blue", "#2f6fed"], ["Purple", "#8e4ec6"], ["Pink", "#e0457b"], ["Red", "#e5484d"], ["Orange", "#f2771a"],
+  ["Yellow", "#e6b800"], ["Green", "#30a46c"], ["Teal", "#12a5a5"], ["Graphite", "#6e6e73"],
+  ["Faded terracotta", "#b27a5f"], ["Dusty clay", "#9f7666"], ["Warm taupe", "#8c7a6c"], ["Muted cinnamon", "#bd8a63"], ["Ochre", "#ad8a57"], ["Soft sienna", "#a8724f"]];
+/* The earth accents take a lighter shade in dark mode (the Mac app does the same), so links stay readable. */
+const EARTH_DARK = {"#b27a5f": "#c9937a", "#9f7666": "#b98f7f", "#8c7a6c": "#a8978a", "#bd8a63": "#d3a27c", "#ad8a57": "#c7a673", "#a8724f": "#c28d6b"};
+/* Each theme's own accent, chosen with it (the accent can be changed after). */
+const THEME_ACCENT = {grey: "#2f6fed", patina: "#b27a5f", sand: "#bd8a63"};
+/* ---------- icons: minimal, monochrome, original line drawings ---------- */
+const P = {
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  flag: '<path d="M5 21V4h12l-2 4 2 4H5"/>',
+  books: '<path d="M5 4h3v16H5zM10 4h3v16h-3zM15.2 5.2l2.9-.8 3.6 14.6-2.9.8z"/>',
+  library: '<path d="M4 20h16M5 17V9M9 17V9M15 17V9M19 17V9M3.5 8 12 3.5 20.5 8z"/>',
+  vault: '<path d="M12 3 5 8l1.5 10L12 21l5.5-3L19 8z"/><path d="M12 3v18M5 8l7 4 7-4"/>',
+  globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.5 2.6 14.5 0 17M12 3.5c-2.6 2.5-2.6 14.5 0 17"/>',
+  note: '<path d="M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h5"/>',
+  folder: '<path d="M3 6.5C3 5.7 3.7 5 4.5 5H9l2 2.2h8.5c.8 0 1.5.7 1.5 1.5v8.8c0 .8-.7 1.5-1.5 1.5h-15c-.8 0-1.5-.7-1.5-1.5z"/>',
+  voice: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M17 6.5a4 4 0 0 1 0 5M19.5 4a7.5 7.5 0 0 1 0 10"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  pause: '<path d="M9 5v14M15 5v14"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>',
+  pulse: '<path d="M3 12h4l2.5-6 5 12 2.5-6h4"/>',
+  x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  export: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v4.5c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V14"/>',
+  import: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 14v4.5c0 .8.7 1.5 1.5 1.5h11c.8 0 1.5-.7 1.5-1.5V14"/>',
+  trash: '<path d="M4.5 7h15M10 11v6M14 11v6M6.5 7l1 13h9l1-13M9.5 7V4h5v3"/>',
+  sparkle: '<path d="M12 3.5l1.7 5.1 5.1 1.7-5.1 1.7L12 17.1l-1.7-5.1-5.1-1.7 5.1-1.7zM18.5 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>',
+  reveal: '<path d="M3.5 12h11M11 8l4 4-4 4M19.5 4.5v15"/>',
+  pdf: '<path d="M6 3h9l4 4v14H6zM15 3v4h4"/><path d="M9 14.5h6M9 17.5h4"/>',
+  tag: '<path d="M3.5 3.5h7.5l9.5 9.5-7.5 7.5-9.5-9.5z"/><circle cx="8" cy="8" r="1.4"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
+  command: '<path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H17.5A2.5 2.5 0 1 0 15 6.5v11a2.5 2.5 0 1 0 2.5-2.5h-11A2.5 2.5 0 1 0 9 17.5z"/>',
+  history: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  monitor: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
+  sun: '<circle cx="12" cy="12" r="3.8"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/>',
+  moon: '<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>',
+  chevronDown: '<path d="M6 9l6 6 6-6"/>',
+  chevronRight: '<path d="M9 6l6 6-6 6"/>',
+  archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1"/><path d="M5 8.5v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-10M10 12.5h4"/>',
+  lay4: '<rect x="3" y="7" width="3.5" height="10" rx="1"/><rect x="8" y="7" width="3.5" height="10" rx="1"/><rect x="13" y="7" width="3.5" height="10" rx="1"/><rect x="18" y="7" width="3" height="10" rx="1"/>',
+  lay2: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  lay1: '<rect x="4" y="3.5" width="16" height="3.5" rx="1"/><rect x="4" y="8.5" width="16" height="3.5" rx="1"/><rect x="4" y="13.5" width="16" height="3.5" rx="1"/><rect x="4" y="18.5" width="16" height="2.5" rx="1"/>',
+  repeat: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M9 14.5h2M13 14.5h2M9 17h2"/>',   // a calendar: Repeat is a schedule (Update index has the circular arrow)
+};
+function icon(name, size = 16) {
+  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.command}</svg>`;
+}
+function iconize(root = document) {
+  root.querySelectorAll("i[data-i]").forEach(i => {
+    const t = document.createElement("template");
+    t.innerHTML = icon(i.dataset.i, +(i.dataset.s || 16));
+    const svg = t.content.firstChild;
+    if (i.className) svg.classList.add(...i.className.split(/\s+/).filter(Boolean));
+    if (i.id) svg.id = i.id;
+    i.replaceWith(svg);
+  });
+}
+
+/* ---------- messages to the Mac app: "close", "typing"/"idle", "settings:<pane>", "nav:<kind>:<id>", "usevoice:<id>";
+   anything else means "something changed, refresh your lists" ---------- */
+/* Replace an element's content only when it changed: a poll that redraws the same thing leaves the page still. */
+function setHTML(el, html) { if (typeof el === "string") el = $(el); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
+/* to the Mac app (its handler is "hoopoe"; "hodhod" in an app from 0.28 to 0.32, "ibid" before) */
+function tell(msg) { try { const h = window.webkit.messageHandlers; (h.hoopoe || h.hodhod || h.ibid).postMessage(msg); return true; } catch (e) { return false; } }
+
+/* ---------- client log (attached to problem reports) ---------- */
+const LOG = [];
+function clog(kind, info = {}, level = "info") {
+  LOG.push({t: +(Date.now() / 1000).toFixed(3), kind, level, ...info});
+  if (LOG.length > 800) LOG.splice(0, LOG.length - 800);
+}
+window.addEventListener("error", e => clog("js.error", {msg: e.message, src: (e.filename || "") + ":" + e.lineno}, "error"));
+window.addEventListener("unhandledrejection", e => clog("js.rejection", {msg: String(e.reason && e.reason.message || e.reason)}, "error"));
+try { new PerformanceObserver(l => l.getEntries().forEach(x => { if (x.duration > 200) clog("longtask", {ms: Math.round(x.duration)}, "warn"); })).observe({entryTypes: ["longtask"]}); } catch (e) {}
+
+/* =====================================================================
+   notices — only errors, warnings and what you'd otherwise miss; errors stay until clicked; everything goes to Activity
+   ===================================================================== */
+function activity(text, level = "info", kind = "notice") {
+  clog("activity", {text, level}, level);
+  try { fetch("/api/activity", {method: "POST", headers: {"Content-Type": "application/json", "X-Hoopoe-Token": TOKEN || ""}, body: JSON.stringify({text, level, kind})}).catch(() => {}); } catch (e) {}
+}
+/* notice(text, {level: info|ok|warn|error, important, ms, busy, force}) */
+function notice(text, o = {}) {
+  const level = o.level || "info";
+  if (!o.busy) activity(text, level === "ok" ? "info" : level);
+  if (!o.force && !o.busy && !o.important && level !== "error" && level !== "warn") return null;
+  // The same warning or note isn't shown again for ten minutes (pages reload as you move through Settings in the Mac app).
+  if (!o.force && !o.busy && (level === "warn" || level === "info")) {
+    try {
+      const seen = JSON.parse(localStorage.getItem("hoopoe.noticesSeen") || localStorage.getItem("hodhod.noticesSeen") || localStorage.getItem("ibid.noticesSeen") || "{}"), now = Date.now();
+      if (seen[text] && now - seen[text] < 600000) return null;
+      seen[text] = now;
+      for (const k in seen) if (now - seen[k] > 600000) delete seen[k];
+      localStorage.setItem("hoopoe.noticesSeen", JSON.stringify(seen));
+    } catch (e) {}
+  }
+  // In the Mac app, notices are the app's: shown in its main window's corner (Settings → Appearance), not here.
+  if (!o.busy && tell("notify:" + level + ":" + text)) return null;
+  const sticky = level === "error" || o.ms === 0;
+  const n = document.createElement("div");
+  n.className = "notice" + (level !== "info" ? " " + level : "");
+  n.setAttribute("role", level === "error" ? "alert" : "status");
+  n.innerHTML = (o.busy ? `<span class="spin"></span>` : "") + `<span dir="auto"></span>` + (sticky && !o.busy ? `<span class="x">${icon("x", 13)}</span>` : "");
+  n.children[o.busy ? 1 : 0].textContent = text;
+  n.onclick = () => dismiss(n);
+  $("notices").appendChild(n);
+  while ($("notices").children.length > 5) $("notices").firstChild.remove();
+  if (!sticky && !o.busy) n._t = setTimeout(() => dismiss(n), o.ms || (level === "warn" ? 8000 : 5000));
+  return n;
+}
+function dismiss(n) { if (!n || !n.isConnected || n.classList.contains("out")) return; clearTimeout(n._t); n.classList.add("out"); setTimeout(() => n.remove(), 220); }
+const ok = (t, important = false) => notice(t, {level: "ok", important});
+const errN = t => notice(t, {level: "error"});
+
+/* ---------- waiting: blur in; if it drags on, pulse (never fully clear); blur out when done ---------- */
+const LAG_LABELS = [
+  [/^PUT \/api\/workspaces\/[^/]+\/sources/, "Updating the context's sources…"],
+  [/^POST \/api\/workspaces$/, "Creating the context…"],
+  [/^POST \/api\/voices\/[^/]+\/draft/, "Drafting the voice's profile from the texts (a few minutes)…"],
+  [/^POST \/api\/voices$/, "Building the voice…"],
+  [/^PATCH \/api\/voices/, "Updating the voice…"],
+  [/^POST \/api\/snapshot\/inspect/, "Reading the snapshot file…"],
+  [/^POST \/api\/feedback/, "Saving…"],
+  [/^GET \/api\/workspaces\/[^/]+\/items/, "Loading the context's sources…"],
+  [/^GET \/api\/index\/settings/, "Reading the index settings…"],
+  [/^GET \/api\/tags$/, "Reading your Zotero tags…"],
+];
+const NO_LAG = /^(GET \/api\/(maintenance|library\/search|creators|appearance|ui|activity|index\/status)|POST \/api\/(tags\/preview|voices\/preview|pick|activity))/;
+let lagCount = 0, stuckT = null;
+function lagStart(label) {
+  lagCount++; document.body.classList.add("lagging");
+  clearTimeout(stuckT); stuckT = setTimeout(() => document.body.classList.add("stuck"), 1500);
+  clog("lag.start", {label});
+  if (S.modals.length && $("pal").contains(document.activeElement)) { $("pal").classList.add("working"); $("palBusy").textContent = label; }
+  return notice(label, {busy: true});
+}
+function lagEnd(n, t0) {
+  lagCount = Math.max(0, lagCount - 1);
+  const secs = (performance.now() - t0) / 1000;
+  if (secs > 1.5) activity(`${n.children[1].textContent.replace(/…$/, "")} took ${secs.toFixed(1)} s`, secs > 15 ? "warn" : "info", "wait");
+  if (!lagCount) { clearTimeout(stuckT); document.body.classList.remove("lagging", "stuck"); $("pal").classList.remove("working"); }
+  dismiss(n);
+}
+async function api(path, opts = {}) {
+  const t0 = performance.now();
+  const sig = `${opts.method || "GET"} ${path.split("?")[0]}`;
+  const label = opts.quiet ? null : opts.lag || (NO_LAG.test(sig) ? null : (LAG_LABELS.find(([rx]) => rx.test(sig)) || [0, (opts.method || "GET") === "GET" ? "Loading…" : "Working…"])[1]);
+  let lagN = null;
+  const lagT = label ? setTimeout(() => { lagN = lagStart(label); }, 300) : null;
+  let r;
+  try { r = await fetch(path, {...opts, headers: {"Content-Type": "application/json", "X-Hoopoe-Token": TOKEN || "", ...(opts.headers || {})}}); }
+  catch (e) { clearTimeout(lagT); if (lagN) lagEnd(lagN, t0); clog("api.fail", {path, msg: e.message}, "error"); throw new Error("Hoopoe's server isn't responding. Quit Hoopoe and open it again."); }
+  clearTimeout(lagT); if (lagN) lagEnd(lagN, t0);
+  const ms = Math.round(performance.now() - t0);
+  if (!/status|maintenance|activity/.test(path)) clog("api", {path: path.split("?")[0], status: r.status, ms}, ms > 3000 ? "warn" : "info");
+  if (!r.ok) {
+    let d = await r.text(); try { d = JSON.parse(d).detail; } catch (e) {}
+    if (r.status >= 500 && /^Internal Server Error/.test(String(d))) d = "Something went wrong inside Hoopoe. Details are in Settings → Activity (technical events).";
+    clog("api.error", {path, status: r.status, msg: String(d).slice(0, 200)}, "error");
+    const err = new Error(d); err.status = r.status; throw err;
+  }
+  // Tell the Mac app something changed, so its lists refresh.
+  if ((opts.method || "GET") !== "GET" && !/activity|feedback$/.test(path)) tell(sig);
+  return r.json();
+}
+
+/* =====================================================================
+   commands: the few actions these pages have, by name (data-cmd="…" on a button) and by key
+   ===================================================================== */
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+const CMDS = [];
+function cmd(id, name, ico, key, fn, opts = {}) { CMDS.push({id, name, icon: ico, key, run: fn, ...opts}); }
+function hk(id) { const c = CMDS.find(c => c.id === id); return c ? c.key || "" : ""; }
+function run(id) { const c = CMDS.find(c => c.id === id); if (!c || (c.when && !c.when())) return; clog("cmd", {id}); return c.run(); }
+const KEYNAME = {Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: ";", Quote: "'", Comma: ",", Period: ".", Slash: "/",
+  ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Enter: "↵", Space: "Space", Backspace: "⌫", Tab: "Tab", Escape: "Esc", Delete: "⌦"};
+function comboOf(e) {
+  let k = e.code;
+  if (/^Key[A-Z]$/.test(k)) k = k.slice(3);
+  else if (/^Digit\d$/.test(k)) k = k.slice(5);
+  else if (/^F\d+$/.test(k)) {}
+  else if (KEYNAME[k]) k = KEYNAME[k];
+  else return null;
+  return (e.ctrlKey ? "⌃" : "") + (e.altKey ? "⌥" : "") + (e.shiftKey ? "⇧" : "") + (e.metaKey ? "⌘" : "") + k;
+}
+function showKey(c) { return MAC ? c : c.replace("⌘", "Ctrl+").replace("⌥", "Alt+").replace("⇧", "Shift+").replace("⌃", "Ctrl+"); }
+function paintKeys(root = document) {
+  root.querySelectorAll("kbd[data-key]").forEach(k => { const c = hk(k.dataset.key); k.textContent = c ? showKey(c) : ""; k.style.display = c ? "" : "none"; });
+}
+
+function registerCommands() {
+  // ⌘R: the sources of the voice or context on the page (or the items of the new context being made).
+  cmd("sources.open", "Sources: search, add, remove, open", "books", "⌘R", () => openPalette(sourcesProvider()),
+    {when: () => S.pickFor === "sheet" || (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
+  cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
+  cmd("index.update", "Update Index (OCR, references, notes)", "refresh", "", () => startUpdate());
+  cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
+  cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
+}
+document.addEventListener("keydown", e => {
+  if (e.isComposing || e.keyCode === 229) return;
+  const c = comboOf(e); if (!c || !/[⌘⌃⌥]/.test(c)) return;   // plain keys type into fields
+  const target = CMDS.find(x => hk(x.id) === c);
+  if (!target || (S.modals.length && S.modals[S.modals.length - 1].id === "palOv")) return;
+  e.preventDefault(); e.stopPropagation();
+  run(target.id);
+}, true);
+
+/* ---------- tooltips with shortcuts ---------- */
+let tipT;
+document.addEventListener("mouseover", e => {
+  const el = e.target.closest && e.target.closest("[data-tip]");
+  clearTimeout(tipT); $("tip").style.display = "none";
+  if (!el) return;
+  tipT = setTimeout(() => {
+    const key = el.dataset.cmd ? hk(el.dataset.cmd) : (el.dataset.tipkey || "");
+    $("tip").innerHTML = esc(el.dataset.tip) + (key ? `<kbd>${esc(showKey(key))}</kbd>` : "");
+    const r = el.getBoundingClientRect(), t = $("tip");
+    t.style.display = "block";
+    const w = t.offsetWidth;
+    t.style.left = Math.max(6, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 6)) + "px";
+    t.style.top = (r.bottom + 6 + 26 > innerHeight ? r.top - 30 : r.bottom + 6) + "px";
+  }, 450);
+});
+document.addEventListener("mousedown", () => { clearTimeout(tipT); $("tip").style.display = "none"; });
+document.addEventListener("click", e => {
+  const el = e.target.closest && e.target.closest("[data-cmd]");
+  if (el && !el.disabled) { e.preventDefault(); e.stopPropagation(); run(el.dataset.cmd); }
+});
+
+/* =====================================================================
+   modals: focus stays inside, Esc closes the top one, focus returns where it was
+   ===================================================================== */
+const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])';
+function openModal(id, onClose) {
+  const ov = $(id);
+  if (S.modals.some(m => m.id === id)) return;
+  S.modals.push({id, prev: document.activeElement, onClose});
+  ov.classList.add("open");
+  clearTimeout(tipT); $("tip").style.display = "none";
+  setTimeout(() => { const f = ov.querySelector("[autofocus]") || ov.querySelector("input,textarea"); if (f) f.focus(); }, 20);
+}
+/* One at a time: a second ↵ or click while a create or send is still on its way does nothing (no duplicates). The
+   button named, if any, is disabled meanwhile. */
+const RUNNING = new Set();
+async function once(key, btnId, fn) {
+  if (RUNNING.has(key)) return;
+  RUNNING.add(key); const b = btnId && $(btnId), was = b && b.disabled; if (b) b.disabled = true;
+  try { return await fn(); } finally { RUNNING.delete(key); if (b && b.isConnected) b.disabled = was; }
+}
+function closeModal(all = false) {
+  do {
+    const m = S.modals.pop(); if (!m) return;
+    $(m.id).classList.remove("open");
+    if (m.onClose) m.onClose();
+    if (!all && m.prev && m.prev.isConnected) setTimeout(() => m.prev.focus(), 0);
+  } while (all && S.modals.length);
+  embedLeftEmpty();
+}
+/* When the last sheet closes over nothing (a new voice or context dismissed with Esc), the Mac app goes back to
+   where you were. */
+function embedLeftEmpty() {
+  if (S.embedReady && !S.modals.length && S.screen === "none") tell("close");
+}
+function dropModal(id) {
+  const i = S.modals.findIndex(m => m.id === id); if (i < 0) return;
+  if (i === S.modals.length - 1) return closeModal();
+  const [m] = S.modals.splice(i, 1); $(id).classList.remove("open"); if (m.onClose) m.onClose();
+  const above = S.modals[i]; if (above && m.prev) above.prev = m.prev;  // focus returns to where it was before the palette
+}
+document.addEventListener("keydown", e => {
+  if (!S.modals.length) return;
+  const top = $(S.modals[S.modals.length - 1].id);
+  if (e.key === "Tab") {
+    const els = [...top.querySelectorAll(FOCUSABLE)].filter(x => x.offsetParent !== null);
+    if (!els.length) return;
+    const i = els.indexOf(document.activeElement);
+    e.preventDefault();
+    els[(i + (e.shiftKey ? els.length - 1 : 1) + (i < 0 && e.shiftKey ? 1 : 0)) % els.length].focus();
+  } else if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); closeModal(); }
+});
+document.addEventListener("mousedown", e => { if (S.modals.length && e.target.classList && e.target.classList.contains("overlay")) closeModal(); });
+
+/* =====================================================================
+   palettes (Raycast model): type, ↑↓, ↵ primary action, other actions by their keys, ⌘K for all actions
+   ===================================================================== */
+const PAL = {prov: null, items: [], idx: 0, seq: 0, actIdx: 0};
+function openPalette(prov) {
+  PAL.prov = prov; PAL.idx = 0; PAL.sel = new Map();
+  $("palIn").value = ""; $("palIn").placeholder = prov.placeholder;
+  $("palScope").textContent = prov.scope || "";
+  const ic = $("palIcon"); ic.outerHTML = icon(prov.icon || "search", 18).replace("<svg ", '<svg id="palIcon" ');
+  $("palActs").classList.remove("open");
+  openModal("palOv", () => { PAL.prov = null; if (prov.onClose) prov.onClose(); });
+  palSearch();
+}
+async function palSearch() {
+  const seq = ++PAL.seq, q = $("palIn").value;
+  const items = await PAL.prov.search(q);
+  if (seq !== PAL.seq || !PAL.prov) return;
+  PAL.items = items; PAL.idx = Math.min(PAL.idx, Math.max(0, items.filter(i => !i.sec).length - 1));
+  palRender();
+}
+function palRender() {
+  let n = -1;
+  $("palList").innerHTML = PAL.items.map(it => {
+    if (it.sec) return `<div class="sec">${esc(it.sec)}</div>`;
+    n++;
+    const picked = it.sel && PAL.sel.has(it.sel);
+    return `<div class="it ${n === PAL.idx ? "on" : ""} ${picked ? "picked" : ""}" data-n="${n}" role="option" aria-selected="${picked ? "true" : "false"}">${PAL.prov.many && it.sel ? `<span class="pk">${picked ? icon("check", 12) : ""}</span>` : ""}${typeof it.icon === "string" && it.icon.startsWith("<") ? it.icon : icon(it.icon || "command", 18)}
+      <div class="tx"><div class="t" dir="auto">${it.html || esc(it.title)}</div>${it.sub ? `<div class="s" dir="auto">${esc(it.sub)}</div>` : ""}</div>
+      <div class="acc">${it.acc || ""}${it.key ? `<kbd>${esc(showKey(it.key))}</kbd>` : ""}</div></div>`;
+  }).join("") || `<div class="none">${esc(PAL.prov.empty ? PAL.prov.empty($("palIn").value) : "Nothing found.")}</div>`;
+  palFoot();
+  const on = $("palList").querySelector(".it.on"); if (on) on.scrollIntoView({block: "nearest"});
+}
+function palCur() { return PAL.items.filter(i => !i.sec)[PAL.idx]; }
+const palMany = () => PAL.sel && PAL.sel.size && PAL.prov && PAL.prov.many ? PAL.prov.many([...PAL.sel.values()]) : null;
+function palActs() { const many = palMany(); if (many) return many; const it = palCur(); return it && it.actions; }
+function palFoot() {
+  const acts = palActs(), a = acts && acts[0];
+  $("palPrimary").innerHTML = a ? `${esc(a.label)} <kbd>↵</kbd>` : "";
+  $("palPrimary").style.display = a ? "" : "none";
+  $("palActBtn").style.display = acts && acts.length > 1 ? "" : "none";
+  $("palHint").innerHTML = PAL.sel && PAL.sel.size ? `${PAL.sel.size} selected · <kbd>Esc</kbd> clears` : PAL.prov && PAL.prov.many ? `<kbd>⌘</kbd>-click or <kbd>⇧↑↓</kbd> to select several` : "";
+}
+function palToggle(it, on) { if (!it || !it.sel || !PAL.prov.many) return; if (on === undefined ? !PAL.sel.has(it.sel) : on) PAL.sel.set(it.sel, it); else PAL.sel.delete(it.sel); }
+async function palDo(a) {
+  if (!a) return;
+  $("palActs").classList.remove("open");
+  const wasMany = !!palMany();
+  const keep = await a.run();
+  if (wasMany) PAL.sel.clear();
+  if (keep === "keep" && PAL.prov) { palSearch(); $("palIn").focus(); }
+  else if (PAL.prov) dropModal("palOv");  // also when the action opened a sheet on top of the palette
+}
+function palActions() {
+  const acts = palActs(); if (!acts) return;
+  const it = {actions: acts};
+  PAL.actIdx = 0;
+  const box = $("palActs");
+  const draw = () => { box.innerHTML = it.actions.map((a, i) => `<div class="mi ${i === PAL.actIdx ? "on" : ""}" data-a="${i}" style="padding:6px 9px;border-radius:7px;display:flex;align-items:center;gap:8px;cursor:pointer;${i === PAL.actIdx ? "background:var(--sel)" : ""}">${icon(a.icon || "command")}<span style="flex:1">${esc(a.label)}</span><kbd>${esc(a.key || (i === 0 ? "↵" : ""))}</kbd></div>`).join(""); };
+  draw(); box.classList.add("open");
+  box.onmousedown = e => { const d = e.target.closest("[data-a]"); if (d) { e.preventDefault(); palDo(it.actions[+d.dataset.a]); } };
+  box._draw = draw; box._it = it;
+}
+$("palIn").addEventListener("input", () => { PAL.idx = 0; clearTimeout(PAL.t); PAL.t = setTimeout(palSearch, PAL.prov && PAL.prov.debounce || 0); });
+$("palIn").addEventListener("keydown", e => {
+  const acts = $("palActs");
+  if (acts.classList.contains("open")) {
+    const it = acts._it;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); PAL.actIdx = (PAL.actIdx + (e.key === "ArrowDown" ? 1 : it.actions.length - 1)) % it.actions.length; acts._draw(); return; }
+    if (e.key === "Enter") { e.preventDefault(); palDo(it.actions[PAL.actIdx]); return; }
+    if (e.key === "Escape" || (e.metaKey && e.code === "KeyK")) { e.preventDefault(); acts.classList.remove("open"); return; }
+  }
+  const items = PAL.items.filter(i => !i.sec);
+  if (e.key === "Escape" && PAL.sel && PAL.sel.size) { e.preventDefault(); e.stopPropagation(); PAL.sel.clear(); palRender(); return; }
+  if (e.shiftKey && e.metaKey && e.code === "KeyA" && PAL.prov.many) { e.preventDefault(); items.forEach(i => palToggle(i, true)); palRender(); return; }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); if (!items.length) return;
+    if (e.shiftKey && PAL.prov.many) palToggle(items[PAL.idx], true);
+    PAL.idx = (PAL.idx + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+    if (e.shiftKey && PAL.prov.many) palToggle(items[PAL.idx], true);
+    palRender(); return;
+  }
+  if (e.metaKey && e.code === "KeyK") { e.preventDefault(); palActions(); return; }
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const acts = palActs(); if (!acts) return;
+    const c = comboOf(e);
+    palDo(c === "↵" ? acts[0] : acts.find(x => x.key === c));
+  }
+});
+// The pointer marks the row under it without redrawing the list (a redraw scrolled the list under the pointer, which
+// then marked another row, and a click could land on a row that had just been replaced). Moving the pointer counts;
+// the list scrolling under a still pointer doesn't.
+$("palList").addEventListener("mousemove", e => {
+  if (e.movementX === 0 && e.movementY === 0) return;
+  const d = e.target.closest(".it"); if (!d || +d.dataset.n === PAL.idx) return;
+  const was = $("palList").querySelector(".it.on"); if (was) was.classList.remove("on");
+  d.classList.add("on"); PAL.idx = +d.dataset.n; palFoot();
+});
+$("palList").addEventListener("click", e => {
+  const d = e.target.closest(".it"); if (!d) return;
+  PAL.idx = +d.dataset.n; const it = palCur();
+  if ((e.metaKey || e.ctrlKey || e.target.closest(".pk")) && PAL.prov.many && it && it.sel) { palToggle(it); palRender(); $("palIn").focus(); return; }
+  const acts = palActs(); palDo(acts && acts[0]);
+});
+$("palPrimary").onclick = () => { const acts = palActs(); palDo(acts && acts[0]); };
+$("palActBtn").onclick = () => palActions();
+
+const CHECK = () => `<span class="inws">${icon("check", 15)}</span>`;
+
+/* ---------- sources palette: search with /author: /year: /title: /context: /type:, pick several, act on all.
+   Its target is the new context being made, the voice on the page, or the context on the page. ---------- */
+const FILTER_HINT = "/author: /year: /title: /context: /type:";
+function sourcesProvider() {
+  const W = S.wss.find(w => w.id === S.cxView);
+  const mode = S.pickFor || (S.screen === "voice" && S.voiceEdit ? "voice" : "context");
+  const target = () => ({sheet: "the new context", voice: S.voiceEdit && `the voice ${S.voiceEdit.name}`, context: W && `“${W.title}”`}[mode]);
+  const members = () => mode === "sheet" ? new Set(S.picked.map(x => x.key)) : mode === "voice" ? new Set((S.voiceEdit.works || []).map(w => w.key))
+    : mode === "context" && S.items[W.id] ? new Set(S.items[W.id].items.map(x => x.key)) : new Set();
+  const known = new Map();  // key → item, for acting on several
+  const change = async (keys, add) => {
+    if (!keys.length) return;
+    if (mode === "sheet") { if (add) keys.forEach(k => { if (!S.picked.some(x => x.key === k)) S.picked.push(known.get(k)); }); else S.picked = S.picked.filter(x => !keys.includes(x.key)); renderPicked(); previewWs(); }
+    else if (mode === "voice") { for (const k of keys) await voiceWork(k, add); }
+    else await wsSources(add ? {add: keys} : {remove: keys}, W.id);
+  };
+  const itemOf = it => {
+    known.set(it.key, it);
+    const inside = members().has(it.key), acts = [];
+    acts.push({label: inside ? `Remove from ${target()}` : `Add to ${target()}`, icon: inside ? "minus" : "plus", run: async () => { await change([it.key], !inside); return "keep"; }});
+    acts.push({label: "Open the PDF", icon: "pdf", key: "⌘↵", run: () => openPdf(it.key)});
+    acts.push({label: "Show in Zotero", icon: "reveal", key: "⇧↵", run: () => { location.href = `zotero://select/library/items/${it.key}`; }});
+    return {icon: "books", title: `${it.authors || "—"} (${it.year || "n.d."}) ${it.title}`, sel: it.key,
+      sub: it.via === "tag" ? `via a Zotero tag${(it.tags || []).length ? ": " + it.tags.join(", ") : ""}` : it.type || "",
+      acc: inside ? CHECK() : "", actions: acts};
+  };
+  return {
+    placeholder: `Search your library · ${FILTER_HINT}` + (mode === "context" ? " · # for Zotero tags" : ""),
+    icon: "books", debounce: 220, scope: `→ ${target()}`,
+    async search(q) {
+      q = q.trim();
+      if (mode === "context") await ctxItems(W.id);
+      if (q.startsWith("#")) {
+        if (mode !== "context") return [{sec: "Zotero tags can only be added to a context"}];
+        if (!S.tags) { try { S.tags = (await api("/api/tags")).tags; } catch (e) { S.tags = []; } }
+        const t = q.slice(1).toLowerCase(), curT = S.items[W.id].rule.tags || [];
+        const list = (S.tags || []).filter(x => x.tag.toLowerCase().includes(t)).slice(0, 40);
+        if (/[*?]/.test(t)) list.unshift({tag: q.slice(1), numItems: "pattern"});
+        return [{sec: `Zotero tags in ${target()}`}, ...list.map(x => {
+          const on = curT.includes(x.tag);
+          return {icon: "tag", title: x.tag, acc: (on ? CHECK() : "") + `<span>${esc(x.numItems ?? "")}</span>`,
+            actions: [{label: on ? "Remove the tag" : "Add the tag", icon: on ? "minus" : "plus",
+              run: async () => { await wsSources({tags: on ? curT.filter(y => y !== x.tag) : [...curT, x.tag]}, W.id); return "keep"; }}]};
+        })];
+      }
+      if (!q) {
+        const out = [];
+        const now = mode === "sheet" ? S.picked : mode === "voice" ? S.voiceEdit.works : mode === "context" && S.items[W.id] ? S.items[W.id].items : [];
+        if (now.length) out.push({sec: `In ${target()} (${now.length})`}, ...now.slice(0, 300).map(itemOf));
+        return out;
+      }
+      try {
+        const res = await api(`/api/library/search?q=${encodeURIComponent(q)}`);
+        return res.length ? [{sec: "Your library"}, ...res.map(itemOf)] : [];
+      } catch (e) { return [{sec: e.message}]; }
+    },
+    many: items => {
+      const keys = items.map(i => i.sel), mem = members(), add = keys.filter(k => !mem.has(k)), rem = keys.filter(k => mem.has(k));
+      const n = k => `${k.length} source${k.length > 1 ? "s" : ""}`;
+      const remA = rem.length ? {label: `Remove ${n(rem)} from ${target()}`, icon: "minus", run: async () => { await change(rem, false); return "keep"; }} : null;
+      const addA = add.length ? {label: `Add ${n(add)} to ${target()}`, icon: "plus", run: async () => { await change(add, true); return "keep"; }} : null;
+      const both = (rem.length >= add.length ? [remA, addA] : [addA, remA]).filter(Boolean);
+      if (both[1]) both[1].key = "⌥↵";
+      return both;
+    },
+    empty: q => q ? `No items match “${q}”.` : `Type to search your library. Narrow it with ${FILTER_HINT}, e.g. “/author: guattari /year: 1980”.`,
+  };
+}
+async function openPdf(key) {
+  try { const d = await api(`/api/items/${key}/open`, {quiet: true}); location.href = d.zotero; if (!d.kind) notice("This item has no PDF or EPUB on this Mac; showing it in Zotero.", {level: "warn"}); }
+  catch (e) { errN(e.message); }
+}
+
+/* =====================================================================
+   appearance
+   ===================================================================== */
+function applyAccent(hex) {
+  S.accent = hex;
+  const n = parseInt(hex.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  document.documentElement.style.setProperty("--accent", hex);
+  document.documentElement.style.setProperty("--on-accent", lum > 0.66 ? "#1d1d1f" : "#ffffff");
+  // an earth accent's dark shade: a rule of its own, for dark mode (system or chosen)
+  let st = document.getElementById("accentDark");
+  if (!st) { st = document.createElement("style"); st.id = "accentDark"; document.head.appendChild(st); }
+  const d = EARTH_DARK[hex.toLowerCase()];
+  st.textContent = d ? `@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--accent:${d}!important}} :root[data-theme="dark"]{--accent:${d}!important}` : "";
+  renderSwatches();
+}
+/* the citations' color: the accent, or a color of their own */
+function applyCiteColor(c) {
+  S.citeColor = c || "accent";
+  if (S.citeColor === "accent") document.documentElement.style.removeProperty("--cite");
+  else document.documentElement.style.setProperty("--cite", S.citeColor);
+  renderSwatches();
+}
+async function setCiteColor(c) {
+  applyCiteColor(c);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({cite_color: c}), quiet: true}); } catch (e) { errN(e.message); }
+}
+function renderSwatches() {
+  const cc = S.citeColor || "accent";
+  if ($("citeSwatches")) $("citeSwatches").innerHTML = `<button class="sw ${cc === "accent" ? "on" : ""}" data-tip="Match the accent" aria-label="Match the accent" style="background:conic-gradient(var(--accent) 0 50%, transparent 0) , var(--hover)" onclick="setCiteColor('accent')"></button>` +
+    ACCENTS.map(([n, h]) => `<button class="sw ${h === cc ? "on" : ""}" data-tip="${n}" aria-label="${n}" style="background:${h}" onclick="setCiteColor('${h}')"></button>`).join("") +
+    `<label class="chk" style="margin-left:6px">Custom <input type="color" value="${cc === "accent" ? S.accent : cc}" onchange="setCiteColor(this.value)" style="width:28px;height:24px;border:0;background:none;padding:0"></label>`;
+  $("swatches").innerHTML = ACCENTS.map(([n, h]) => `<button class="sw ${h === S.accent ? "on" : ""}" data-tip="${n}" aria-label="${n}" style="background:${h}" onclick="setAccent('${h}')"></button>`).join("") +
+    `<label class="chk" style="margin-left:6px">Custom <input type="color" value="${S.accent}" onchange="setAccent(this.value)" style="width:28px;height:24px;border:0;background:none;padding:0"></label>`;
+}
+const FONTS = {system: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif', serif: '"New York", "Iowan Old Style", Georgia, serif',
+  rounded: 'ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif', mono: 'ui-monospace, "SF Mono", Menlo, monospace'};
+function applyTheme(t) {
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  document.querySelectorAll('#themeSeg button').forEach(b => b.setAttribute("aria-checked", String(b.dataset.v === (t || "system"))));
+  S.theme = t || "system";
+}
+$("themeSeg").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  applyTheme(b.dataset.v);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({theme: b.dataset.v}), quiet: true}); } catch (x) { errN(x.message); }
+});
+// ←→ move through the theme buttons, as in a segmented control
+$("themeSeg").addEventListener("keydown", e => {
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  const bs = [...$("themeSeg").querySelectorAll("button")], i = bs.indexOf(document.activeElement), j = Math.max(0, Math.min(bs.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
+  bs[j].focus(); bs[j].click(); e.preventDefault();
+});
+/* interface font (these pages use it too); the transcript's font, text size and width are the Mac app's to apply */
+function applyFont(f, size, resp, width) {
+  S.font = f || "system"; S.fontSize = size || "medium"; S.respFont = resp || "sfpro"; S.width = width || "narrow";
+  document.body.style.fontFamily = FONTS[S.font] || FONTS.system;
+  $("prefFont").value = S.font; $("prefRespFont").value = S.respFont; $("prefSize").value = S.fontSize; $("prefWidth").value = S.width;
+}
+async function setFont(change) {
+  applyFont(change.font ?? S.font, change.font_size ?? S.fontSize, change.response_font ?? S.respFont, change.transcript_width ?? S.width);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
+}
+$("prefFont").addEventListener("change", e => setFont({font: e.target.value}));
+$("prefRespFont").addEventListener("change", e => setFont({response_font: e.target.value}));
+// The conversation's fonts (the Mac app draws them): questions, answers, comments; and how long an answer to a
+// comment may be.
+for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_font"]])
+  $(id).addEventListener("change", async e => {
+    try { await api("/api/appearance", {method: "POST", body: JSON.stringify({[key]: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+  });
+$("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
+$("prefWidth").addEventListener("change", e => setFont({transcript_width: e.target.value}));
+/* the app icon: the hoopoe's head (the default) or its crest alone (the Mac app sets its Dock icon from this) */
+const ICON_STYLES = [["head", "Head"], ["crest", "Crest"]];
+function renderIconChoices() {
+  const c = S.iconStyle || "head";
+  const plain = S.splitTips === false ? "-plain" : "";
+  $("iconStyles").innerHTML = ICON_STYLES.map(([k, n]) => `<button class="${k === c ? "on" : ""}" aria-label="${n}" aria-pressed="${k === c}" onclick="setIcon({icon_style:'${k}'})"><img class="appicon" src="/static/icons/hoopoe-${k}${plain}.svg?v=${window.V || ""}" alt="">${n}</button>`).join("");
+}
+async function setIcon(change) {
+  if (change.icon_style) S.iconStyle = change.icon_style;
+  if (change.split_tips !== undefined) S.splitTips = change.split_tips;
+  renderIconChoices();
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
+}
+$("prefSplit").addEventListener("change", e => setIcon({split_tips: e.target.checked}));
+/* Theme: the surfaces, and its own accent with it */
+function applyPalette(p) { if (p && p !== "grey") document.documentElement.dataset.palette = p; else delete document.documentElement.dataset.palette; }
+$("prefPalette").addEventListener("change", async e => {
+  const p = e.target.value; applyPalette(p); applyAccent(THEME_ACCENT[p]);
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({palette: p, accent: THEME_ACCENT[p]}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+});
+$("prefQStyle").addEventListener("change", async e => {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({question_style: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+});
+$("prefNotices").addEventListener("change", async e => {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({notice_position: e.target.value}), quiet: true}); tell("appearance"); }
+  catch (x) { errN(x.message); }
+});
+async function setAccent(h) { applyAccent(h); try { await api("/api/appearance", {method: "POST", body: JSON.stringify({accent: h}), quiet: true}); } catch (e) { errN(e.message); } }
+/* =====================================================================
+   dates and durations
+   ===================================================================== */
+function fmtTime(ts) {
+  const d = new Date(ts * 1000), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  return d.toLocaleDateString([], {day: "numeric", month: "short"});
+}
+const fmtFull = ts => new Date(ts * 1000).toLocaleString([], {day: "numeric", month: "short", hour: "numeric", minute: "2-digit"});
+/* An index version ("20261116-163332-studio-mac": made at 16:33:32 UTC on studio-mac) as people read it:
+   when it was made, here, e.g. "Nov 16, 8:03 PM". The full id is in its tooltip. */
+const shortVer = id => {
+  const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(id || "");
+  if (!m) return id || "";
+  const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleString([], {month: "short", day: "numeric", ...(sameYear ? {} : {year: "numeric"}), hour: "numeric", minute: "2-digit"});
+};
+const verTag = id => `<span title="${esc(id)}">${esc(shortVer(id))}</span>`;
+const num = n => n == null ? "?" : Number(n).toLocaleString("en-US");   // 47,213
+// The same form as the app's status bar: "45 s", "12 min", "2 h 5 min".
+const fmtDur = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60) + " min" : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
+
+/* =====================================================================
+   contexts
+   ===================================================================== */
+async function loadContexts() { try { S.wss = await api("/api/workspaces", {quiet: true}); } catch (e) {} }
+async function ctxItems(wid, force) {
+  if (force || !S.items[wid]) { try { S.items[wid] = await api(`/api/workspaces/${wid}/items`, {quiet: true}); } catch (e) { S.items[wid] = null; } }
+  return S.items[wid];
+}
+
+ 
+/* a context: its Zotero tags, sources, conversations and memory. Renaming and deleting it are on its tile in the Mac
+   app (Configure → Contexts); ⌘R or the button here edits its sources. */
+/* ---------- a context: four sources (Library, Vault, Web, Folder), each a tile (on or off) and a line of + and −.
+   On with nothing in its line: all of it. "+x" takes in only such things, "−x" leaves them out. Typing + or − opens
+   what that source has. An existing context saves as you change it; a new one with Save (or Save and Use, when it was
+   opened from the New conversation sheet, which then gets it). ---------- */
+const CX_SRC = [["library", "Library", "library"], ["vault", "Vault", "vault"], ["web", "Web", "globe"], ["folder", "Folder", "folder"]];
+const CX_HINT = {library: "a tag or an item", vault: "a vault or a folder", web: "a site", folder: "a subfolder or a kind of file"};
+async function openCtxView(wid) {
+  S.cxView = wid; showView("ctxView");
+  let d;
+  if (wid === "new") d = {id: "new", title: "", sources: {library: {on: true, rules: []}, vault: {on: false, rules: []}, web: {on: false, rules: []}, folder: {on: false, rules: [], path: ""}}};
+  else { try { d = await api(`/api/contexts/${wid}`); } catch (e) { $("cxTitle").textContent = "This context is gone"; $("cxBody").innerHTML = ""; return; } }
+  S.cx = d;
+  $("cxTitle").textContent = d.title || "New context";
+  let convs = [], mems = [];
+  if (wid !== "new") {
+    try { S.convs = await api("/api/conversations", {quiet: true}); } catch (e) {}
+    convs = (S.convs || []).filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
+    try { mems = await api(`/api/workspaces/${wid}/memory`, {quiet: true}); } catch (e) {}
+  }
+  const back = new URLSearchParams(location.search).get("return");
+  $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the context" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
+    ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Save and Use" : "Save"}</button></div>` : ""}
+    ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">None yet.</p>`}
+    <h2>Memory (${mems.filter(m => m.state !== "archived").length}) ${info("Approve, edit or delete entries in the Memory tab of a conversation that uses this context.")}</h2>${mems.filter(m => m.state !== "archived").map(m => `<div class="mem"><div class="tx" dir="auto">${esc(m.text)}</div></div>`).join("") || `<p class="muted">Nothing yet.</p>`}`}`;
+  $("cxName").addEventListener("input", () => cxChanged());
+  cxDraw();
+  if (wid === "new") $("cxName").focus();
+}
+function cxDraw() {
+  const d = S.cx;
+  $("cxSrcs").innerHTML = CX_SRC.map(([k, n, ic]) => {
+    const s = d.sources[k];
+    const chips = s.rules.map((r, i) => `<span class="${r[0] === "+" ? "p" : "m"}" title="${r[0] === "+" ? "Only" : "Not"}: ${esc(r[3] || r[2])}">${r[0] === "+" ? "+" : "−"}${esc(r[3] || r[2])}<i onclick="cxDrop('${k}',${i})">✕</i></span>`).join("");
+    return `<div class="cxrow ${s.on ? "" : "off"}">
+      <button class="cxtile ${s.on ? "on" : ""}" onclick="cxToggle('${k}')" aria-pressed="${s.on}" data-tip="${s.on ? "On: click to turn off" : "Off: click to turn on"}">${icon(ic, 22)}<b>${n}</b><small>${s.on ? (s.rules.length ? "curated" : "everything") : "off"}</small></button>
+      <div class="cxright">${k === "folder" ? `<div class="cxpath"><code id="cxPath">${esc(s.path || "No folder chosen")}</code><button class="btn" ${s.on ? "" : "disabled"} onclick="cxPickFolder()">${icon("folder", 14)}Choose…</button></div>` : ""}
+        <div class="cxline" onclick="this.querySelector('input') && this.querySelector('input').focus()">${chips}<input data-k="${k}" ${s.on ? "" : "disabled"} spellcheck="false" placeholder="${s.rules.length ? "" : s.on ? `Everything. Type + or − and ${CX_HINT[k]}` : "Off"}"></div>
+        <div class="cxac" id="cxac-${k}" hidden></div></div></div>`;
+  }).join("");
+  document.querySelectorAll(".cxline input").forEach(inp => {
+    inp.addEventListener("input", () => cxSuggest(inp));
+    inp.addEventListener("keydown", e => cxKey(e, inp));
+    inp.addEventListener("blur", () => setTimeout(() => { const b = $("cxac-" + inp.dataset.k); if (b) b.hidden = true; }, 150));
+  });
+  iconize($("cxSrcs"));
+  const on = CX_SRC.filter(([k]) => d.sources[k].on);
+  $("cxSum").innerHTML = "<b>Takes in:</b> " + (on.map(([k, n]) => {
+    const r = d.sources[k].rules, plus = r.filter(x => x[0] === "+").map(x => x[3] || x[2]), minus = r.filter(x => x[0] !== "+").map(x => "not " + (x[3] || x[2]));
+    return `<b>${n}</b> ${esc([...(plus.length ? plus : [k === "folder" ? (d.sources.folder.path || "no folder yet") : "everything"]), ...minus].join(", "))}`;
+  }).join(" · ") || "nothing: answers from Claude alone");
+}
+function cxToggle(k) { S.cx.sources[k].on = !S.cx.sources[k].on; cxDraw(); cxChanged(); if (k === "folder" && S.cx.sources.folder.on && !S.cx.sources.folder.path) cxPickFolder(); }
+function cxDrop(k, i) { S.cx.sources[k].rules.splice(i, 1); cxDraw(); cxChanged(); }
+async function cxPickFolder() {
+  try { const p = await pickPath("folder", "Folder (full path):"); if (p) { S.cx.sources.folder.path = p.replace(/\/$/, ""); S.cx.sources.folder.on = true; cxDraw(); cxChanged(); } }
+  catch (e) { errN(e.message); }
+}
+let cxAC = {k: null, i: 0, list: [], sign: "+"}, cxT;
+async function cxSuggest(inp) {
+  const k = inp.dataset.k, box = $("cxac-" + k), m = inp.value.match(/^([+\-−])(.*)$/);
+  if (!m) { box.hidden = true; return; }
+  const q = m[2], sign = m[1] === "+" ? "+" : "-";
+  clearTimeout(cxT);
+  cxT = setTimeout(async () => {
+    let list = [];
+    try { list = await api(`/api/contexts-suggest?source=${k}&q=${encodeURIComponent(q)}&path=${encodeURIComponent(S.cx.sources.folder.path || "")}`, {quiet: true}); } catch (e) {}
+    const have = new Set(S.cx.sources[k].rules.map(r => r[1] + "|" + r[2]));
+    list = list.filter(o => !have.has(o.kind + "|" + o.value));
+    cxAC = {k, i: 0, list, sign};
+    box.innerHTML = `<div class="hd">${sign === "+" ? "Take in only…" : "Leave out…"}</div>` + (list.map((o, i) => `<div class="o ${i ? "" : "hi"}" onmousedown="cxPick(${i})"><span class="k">${esc(o.kind)}</span><span class="v">${esc(o.label)}</span><span class="c">${esc(String(o.count || ""))}</span></div>`).join("") || `<div class="hd">Nothing matches.</div>`);
+    box.hidden = false;
+  }, 120);
+}
+function cxKey(e, inp) {
+  const k = inp.dataset.k, box = $("cxac-" + k);
+  if (e.key === "Backspace" && !inp.value && S.cx.sources[k].rules.length) { S.cx.sources[k].rules.pop(); cxDraw(); cxChanged(); cxFocus(k); return; }
+  if (box.hidden) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!cxAC.list.length) return; cxAC.i = (cxAC.i + (e.key === "ArrowDown" ? 1 : cxAC.list.length - 1)) % cxAC.list.length; box.querySelectorAll(".o").forEach((o, i) => o.classList.toggle("hi", i === cxAC.i)); }
+  else if (e.key === "Enter") { e.preventDefault(); cxPick(cxAC.i); }
+  else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); inp.value = ""; box.hidden = true; }
+}
+function cxPick(i) {
+  const o = cxAC.list[i]; if (!o) return;
+  S.cx.sources[cxAC.k].rules.push([cxAC.sign, o.kind, o.value, o.label]);
+  const k = cxAC.k; cxDraw(); cxChanged(); cxFocus(k);
+}
+function cxFocus(k) { const i = document.querySelector(`.cxline input[data-k="${k}"]`); if (i) i.focus(); }
+let cxSaveT;
+function cxChanged() {
+  if (S.cx.id === "new") return;   // a new context: Save
+  clearTimeout(cxSaveT);
+  cxSaveT = setTimeout(async () => {
+    try {
+      S.cx = {...S.cx, ...(await api(`/api/contexts/${S.cx.id}`, {method: "PUT", body: JSON.stringify({title: $("cxName").value.trim() || S.cx.title, sources: S.cx.sources}), quiet: true}))};
+      tell("contexts");   // the app's lists and title bar read it again
+    } catch (e) { errN(e.message); }
+  }, 500);
+}
+async function cxSave() {
+  const title = $("cxName").value.trim();
+  if (!title) { $("cxName").focus(); errN("Give the context a name."); return; }
+  try {
+    const d = await api("/api/contexts", {method: "POST", body: JSON.stringify({title, sources: S.cx.sources})});
+    tell("contextSaved:" + d.id);   // the New conversation sheet takes it; the app's lists read it again
+    if (!new URLSearchParams(location.search).get("return")) tell(`nav:context:${d.id}`);   // the app shows its page, in the form's place
+  } catch (e) { errN(e.message); }
+}
+function cxCancel() { tell("close"); }
+
+/* ---------- a project (as in Claude): its conversations on the left; its instructions, files and memory, shared by
+   them, on the right. Everything saves as you type. ---------- */
+async function openProject(pid) {
+  showView("projView");
+  let p; try { p = await api(`/api/projects/${pid}`); } catch (e) { $("pjBody").innerHTML = `<p class="muted">This project is gone.</p>`; return; }
+  let mem = []; try { mem = await api(`/api/projects/${pid}/memory`, {quiet: true}); } catch (e) {}
+  S.pj = p;
+  const conv = p.conversations.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`;
+  const files = (p.files || []).map((f, i) => `<div class="pjfile">${icon("note", 14)}<span>${esc(f.name || f.id)}</span><button class="ib" data-tip="Remove from the project" onclick="pjDropFile(${i})">${icon("x", 13)}</button></div>`).join("") || `<p class="muted" style="margin:4px 0">None yet.</p>`;
+  const live = mem.filter(m => m.state !== "archived");
+  const mems = live.map(m => `<div class="pjmem ${m.state === "proposed" ? "prop" : ""}" dir="auto"><span>${esc(m.text)}</span>
+      <span class="acts">${m.state === "proposed" ? `<button class="ib" data-tip="Keep" onclick="pjMem('${m.id}','approved')">${icon("check", 13)}</button>` : ""}<button class="ib" data-tip="Forget" onclick="pjMem('${m.id}','archived')">${icon("x", 13)}</button></span></div>`).join("") || `<p class="muted" style="margin:4px 0">Nothing yet. What its conversations learn about your work is kept here, for all of them.</p>`;
+  $("pjBody").innerHTML = `<div class="pj">
+    <div class="pjmain">
+      <input class="cxname" id="pjName" value="${esc(p.name)}" placeholder="Name the project" spellcheck="false">
+      <textarea class="pjdesc" id="pjDesc" rows="2" placeholder="What the project is about (optional)">${esc(p.description || "")}</textarea>
+      <button class="btn primary" onclick="tell('projectnew:${pid}')">${icon("plus", 14)}New Conversation in This Project</button>
+      <h2>Conversations (${p.conversations.length})</h2>${conv}
+    </div>
+    <div class="pjside">
+      <div class="pjcard"><h3>Instructions ${info("Followed in every conversation of the project, like a skill: how to answer, what to keep in mind.")}</h3>
+        <textarea id="pjInstr" rows="6" placeholder="How Hoopoe should answer in this project">${esc(p.instructions || "")}</textarea></div>
+      <div class="pjcard"><h3>Files ${info("Read by every conversation of the project: text, Markdown or PDF.")}</h3>${files}
+        <button class="btn" onclick="tell('projectfiles:${pid}')">${icon("plus", 14)}Add Files…</button></div>
+      <div class="pjcard"><h3>Memory (${live.length}) ${info("Shared by the project's conversations. Proposed entries (faint) are kept with ✓.")}</h3>${mems}</div>
+    </div></div>`;
+  iconize($("pjBody"));
+  let t;
+  const save = () => { clearTimeout(t); t = setTimeout(async () => {
+    try { await api(`/api/projects/${pid}`, {method: "PATCH", body: JSON.stringify({name: $("pjName").value, description: $("pjDesc").value, instructions: $("pjInstr").value}), quiet: true}); tell("projects"); }
+    catch (e) { errN(e.message); } }, 600); };
+  ["pjName", "pjDesc", "pjInstr"].forEach(id => $(id).addEventListener("input", save));
+}
+async function pjDropFile(i) {
+  const files = [...(S.pj.files || [])]; files.splice(i, 1);
+  try { await api(`/api/projects/${S.pj.id}`, {method: "PATCH", body: JSON.stringify({files})}); openProject(S.pj.id); } catch (e) { errN(e.message); }
+}
+async function pjMem(mid, state) {
+  try { await api(`/api/memory/${mid}`, {method: "PATCH", body: JSON.stringify({state})}); openProject(S.pj.id); } catch (e) { errN(e.message); }
+}
+
+/* one line per source; actions on hover */
+function srcRow(s, wid, inside) {
+  const b = (tip, ic, fn) => `<button class="ib" data-tip="${tip}" onclick="${fn}">${icon(ic, 15)}</button>`;
+  return `<div class="src one" id="src-${s.key}" dir="auto" data-tip="${esc(s.key)}${s.pages && s.pages.length ? " · p. " + esc(s.pages.join(", ")) : ""}"><div class="bd">${esc(s.authors || "—")} (${esc(s.year || "n.d.")}) <i>${esc(s.title)}</i></div>
+    <div class="acts">${b("Open the PDF", "pdf", `openPdf('${s.key}')`)}${b("Show in Zotero", "reveal", `location.href='zotero://select/library/items/${s.key}'`)}
+      ${wid ? b(inside ? "Remove from the context" : "Add to the context", inside ? "minus" : "plus", `wsSources(${inside ? `{remove:['${s.key}']}` : `{add:['${s.key}']}`}, '${wid}')`) : ""}</div></div>`;
+}
+async function wsSources(change, wid) {
+  const w = S.wss.find(x => x.id === wid); if (!w) return;
+  const before = (S.items[wid] && S.items[wid].rule.tags || []).length;
+  try {
+    const r = await api(`/api/workspaces/${wid}/sources`, {method: "PUT", body: JSON.stringify(change)});
+    const what = change.tags ? (change.tags.length > before ? `Zotero tag “${change.tags[change.tags.length - 1]}” added` : "Zotero tag removed") : change.add ? (change.add.length > 1 ? `${change.add.length} sources added` : "Source added") : (change.remove.length > 1 ? `${change.remove.length} sources removed` : "Source removed");
+    ok(`${what}. “${w.title}” now has ${r.n_items} source${r.n_items === 1 ? "" : "s"}.`);
+    if (r.flagged) notice(`${r.flagged} memory entr${r.flagged === 1 ? "y cites" : "ies cite"} a removed source and ${r.flagged === 1 ? "is" : "are"} flagged for review.`, {level: "warn"});
+    await loadContexts(); await ctxItems(wid, true);
+    if (S.screen === "ctxview" && S.cxView === wid) openCtxView(wid);
+  } catch (e) { errN(e.message); }
+}
+
+/* =====================================================================
+   autocomplete with chips (tags, authors)
+   ===================================================================== */
+function makeAC(container, o) {
+  container.innerHTML = `<div class="acbox"><span class="chips" style="display:contents"></span><input placeholder="${esc(o.placeholder)}" autocomplete="off" spellcheck="false" aria-autocomplete="list"></div><div class="acl" role="listbox"></div>`;
+  const box = container.querySelector(".acbox"), inp = box.querySelector("input"), list = container.querySelector(".acl"), chipsEl = box.querySelector(".chips");
+  let items = [], idx = -1, seq = 0, t;
+  box.onclick = () => inp.focus();
+  const drawChips = () => { chipsEl.innerHTML = o.chips().map((c, i) => `<span class="tagchip" dir="auto">${icon(o.chipIcon || "tag", 12)}${esc(c)}<button tabindex="-1" data-x="${i}" aria-label="Remove">${icon("x", 11)}</button></span>`).join(""); };
+  chipsEl.onclick = e => { const b = e.target.closest("[data-x]"); if (b) { e.stopPropagation(); o.remove(+b.dataset.x); drawChips(); } };
+  const draw = () => {
+    list.innerHTML = items.map((it, i) => `<div class="${i === idx ? "on" : ""}" data-i="${i}" role="option"><span dir="auto">${esc(it.label)}</span><span class="muted">${esc(it.sub ?? "")}</span></div>`).join("");
+    list.classList.toggle("open", items.length > 0);
+    const on = list.querySelector(".on"); if (on) on.scrollIntoView({block: "nearest"});
+  };
+  const pick = it => { if (!it) return; o.add(it.value); inp.value = ""; items = []; draw(); drawChips(); };
+  inp.oninput = () => { clearTimeout(t); const q = inp.value.trim(); if (!q) { items = []; draw(); return; } const s = ++seq;
+    t = setTimeout(async () => { const r = await o.fetch(q); if (s !== seq) return; items = r; idx = items.length ? 0 : -1; draw(); }, o.debounce || 0); };
+  inp.onkeydown = e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (!items.length) return; e.preventDefault(); idx = (idx + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length; draw(); }
+    else if (e.key === "Enter" || (e.key === "Tab" && inp.value.trim() && items.length)) {
+      if (list.classList.contains("open") && idx >= 0) { e.preventDefault(); pick(items[idx]); }
+      else if (inp.value.trim() && o.free) { e.preventDefault(); const v = o.free(inp.value.trim()); if (v) pick({value: v}); }
+      else if (e.key === "Enter" && o.enter) { e.preventDefault(); o.enter(); }
+    }
+    else if (e.key === "Escape" && list.classList.contains("open")) { e.preventDefault(); e.stopPropagation(); items = []; draw(); }
+    else if (e.key === "Backspace" && !inp.value && o.chips().length) { o.remove(o.chips().length - 1); drawChips(); }
+  };
+  inp.onblur = () => setTimeout(() => { items = []; draw(); }, 150);
+  list.onmousedown = e => { const d = e.target.closest("[data-i]"); if (d) { e.preventDefault(); pick(items[+d.dataset.i]); } };
+  drawChips();
+  return {input: inp, redraw: drawChips};
+}
+async function zTags() { if (!S.tags) { try { S.tags = (await api("/api/tags")).tags; } catch (e) { S.tags = []; } } return S.tags; }
+
+/* =====================================================================
+   new context sheet
+   ===================================================================== */
+let wsAC;
+function openWsSheet() {
+  S.chips = []; S.picked = []; $("wtitle").value = ""; renderPicked();
+  wsAC = makeAC($("wsTagsAC"), {placeholder: "Zotero tags: type to search; * for wildcards", chips: () => S.chips,
+    add: v => { if (!S.chips.includes(v)) S.chips.push(v); previewWs(); }, remove: i => { S.chips.splice(i, 1); previewWs(); },
+    fetch: async q => { q = q.replace(/^#/, "").toLowerCase(); const tags = await zTags();
+      if (/[*?]/.test(q)) { const rx = new RegExp("^" + q.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i"); const n = tags.filter(t => rx.test(t.tag)).length; return [{value: q, label: q, sub: `${n} matching tag${n === 1 ? "" : "s"}`}]; }
+      return tags.filter(t => t.tag.toLowerCase().includes(q) && !S.chips.includes(t.tag)).sort((a, b) => (a.tag.toLowerCase().startsWith(q) ? 0 : 1) - (b.tag.toLowerCase().startsWith(q) ? 0 : 1) || a.tag.localeCompare(b.tag)).slice(0, 30).map(t => ({value: t.tag, label: t.tag, sub: t.numItems ?? ""})); },
+    free: v => { v = v.replace(/^#/, ""); if (/[*?]/.test(v) || (S.tags || []).some(t => t.tag.toLowerCase() === v.toLowerCase())) return v; notice(`No Zotero tag “${v}”. Pick one from the list, or use * as a wildcard.`, {level: "warn"}); return null; },
+    enter: () => createWs()});
+  openModal("wsSheet", () => { S.pickFor = null; });
+  zTags();
+}
+function renderPicked() {
+  $("pickedN").textContent = S.picked.length ? `${S.picked.length} item${S.picked.length === 1 ? "" : "s"} picked` : "";
+  $("wsCreate").disabled = !(S.chips.length || S.picked.length);
+}
+function pickForSheet() { S.pickFor = "sheet"; openPalette(sourcesProvider()); }
+let prevT, prevSeq = 0;
+function previewWs() {
+  renderPicked(); clearTimeout(prevT); const seq = ++prevSeq;
+  if (!S.chips.length && !S.picked.length) { $("wprev").textContent = "Add tags or items to see what the context holds."; return; }
+  $("wprev").textContent = "Counting items…";
+  prevT = setTimeout(async () => {
+    try {
+      const p = await api("/api/tags/preview", {method: "POST", body: JSON.stringify({title: "x", tags: S.chips, items: S.picked.map(x => x.key)})});
+      if (seq !== prevSeq) return;
+      $("wprev").innerHTML = `<b style="color:var(--text)">${p.n_items} item${p.n_items === 1 ? "" : "s"} in total</b>${p.unmatched_tags.length ? `<br><span class="err">No items: ${esc(p.unmatched_tags.join(", "))}</span>` : ""}` +
+        p.sample.slice(0, 10).map(s => `<div dir="auto">${esc(s.authors)} (${esc(s.year)}) ${esc(s.title).slice(0, 70)}</div>`).join("") + (p.n_items > 10 ? "<div>…</div>" : "");
+    } catch (e) { if (seq === prevSeq) $("wprev").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  }, 300);
+}
+$("wtitle").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); wsAC && wsAC.input.focus(); } });
+function createWs() { return once("createWs", "wsCreate", createWsNow); }
+async function createWsNow() {
+  if (!$("wtitle").value.trim()) { $("wtitle").focus(); return notice("Give the context a name.", {level: "warn"}); }
+  if (!S.chips.length && !S.picked.length) return notice("Add at least one tag or item.", {level: "warn"});
+  try {
+    const name = $("wtitle").value.trim();
+    const r = await api("/api/workspaces", {method: "POST", body: JSON.stringify({title: name, tags: S.chips, items: S.picked.map(x => x.key)})});
+    S.pickFor = null; await loadContexts();
+    if (r.unmatched_tags && r.unmatched_tags.length) notice(`No items carry: ${r.unmatched_tags.join(", ")}.`, {level: "warn"});
+    // The Mac app shows the new context's page; outside it, this page does.
+    S.screen = "leaving"; closeModal();
+    if (!tell("nav:context:" + r.id)) openCtxView(r.id);
+  } catch (e) { $("wprev").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+
+/* =====================================================================
+   voices
+   ===================================================================== */
+async function loadVoices() { try { S.voices = await api("/api/voices", {quiet: true}); } catch (e) { S.voices = []; } }
+/* new voice: authors autocomplete from the library; works with checkboxes to leave some out */
+let NV = {authors: [], exclude: new Set(), works: []};
+const creatorFetch = async q => { try { return (await api(`/api/creators?q=${encodeURIComponent(q)}`)).map(c => ({value: c.name, label: c.name, sub: `${c.count} item${c.count === 1 ? "" : "s"}${c.roles.includes("author") ? "" : " · " + c.roles.join(", ")}`})); } catch (e) { return []; } };
+function openVoiceSheet() {
+  NV = {authors: [], exclude: new Set(), works: []};
+  $("nvName").value = ""; $("nvWorks").style.display = "none"; $("nvCreate").disabled = true;
+  $("nvWorksHead").textContent = "Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like.";
+  makeAC($("nvAuthorsAC"), {placeholder: "Author, e.g. Deleuze", chipIcon: "user", chips: () => NV.authors, debounce: 200, fetch: creatorFetch,
+    add: v => { if (!NV.authors.includes(v)) NV.authors.push(v); nvPreview(); }, remove: i => { NV.authors.splice(i, 1); nvPreview(); }, free: v => v});
+  openModal("voiceSheet");
+}
+let nvSeq = 0;
+async function nvPreview() {
+  $("nvCreate").disabled = !NV.authors.length;
+  const seq = ++nvSeq;   // only the latest answer is shown (adding and removing authors quickly)
+  if (!NV.authors.length) { $("nvWorks").style.display = "none"; return; }
+  $("nvWorksHead").textContent = "Finding works…";
+  try {
+    const p = await api("/api/voices/preview", {method: "POST", body: JSON.stringify({authors: NV.authors})});
+    if (seq !== nvSeq) return;
+    NV.works = p.works;
+    $("nvWorksHead").innerHTML = `<b style="color:var(--text)">${p.n_works} work${p.n_works === 1 ? "" : "s"}</b> by ${esc(NV.authors.join("; "))}. Untick any to leave out.`;
+    $("nvWorks").style.display = p.n_works ? "" : "none";
+    $("nvWorks").innerHTML = p.works.map(w => `<label class="${NV.exclude.has(w.key) ? "out" : ""}"><input type="checkbox" data-k="${w.key}" ${NV.exclude.has(w.key) ? "" : "checked"}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}</span></label>`).join("");
+  } catch (e) { if (seq === nvSeq) $("nvWorksHead").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+}
+$("nvWorks").addEventListener("change", e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? NV.exclude.delete(k) : NV.exclude.add(k); e.target.closest("label").classList.toggle("out", !e.target.checked); });
+function createVoice() { return once("createVoice", "nvCreate", createVoiceNow); }
+async function createVoiceNow() {
+  if (!NV.authors.length) return;
+  const name = $("nvName").value.trim() || NV.authors[0].split(",")[0];
+  try { const v = await api("/api/voices", {method: "POST", body: JSON.stringify({name, authors: NV.authors, exclude: [...NV.exclude]})});
+    ok(`Voice “${v.name}” built from ${v.n_works} work${v.n_works === 1 ? "" : "s"}. Draft a profile from the texts, or write one.`, true);
+    S.screen = "leaving"; closeModal();
+    if (!tell("nav:voice:" + v.id)) openVoice(v.id); }
+  catch (e) { $("nvWorksHead").innerHTML = `<span class="err">${esc(e.message)}</span>`; if (/already/.test(e.message)) $("nvName").focus(); }
+}
+let vAC;
+async function openVoice(id) {
+  let v; try { v = await api(`/api/voices/${id}`); } catch (e) { return errN(e.message); }
+  S.voiceEdit = v; showView("voiceView"); clog("view.voice", {id});
+  $("vTitle").textContent = v.name; $("vName").value = v.name; $("vSlug").value = v.slug;
+  $("vProfile").value = v.profile || ""; $("vNotes").value = v.notes || ""; $("vSaved").textContent = "Saved";
+  vAC = makeAC($("vAuthorsAC"), {placeholder: "Add an author", chipIcon: "user", chips: () => S.voiceEdit.authors, debounce: 200, fetch: creatorFetch,
+    add: val => patchVoice({authors: [...S.voiceEdit.authors, val]}), remove: i => patchVoice({authors: S.voiceEdit.authors.filter((x, j) => j !== i)}), free: x => x});
+  renderVoiceWorks(); paintKeys($("voiceView"));
+}
+function renderVoiceWorks() {
+  const v = S.voiceEdit, all = [...v.works.map(w => ({...w, inc: true})), ...v.excluded_works.map(w => ({...w, inc: false}))];
+  $("vWorksHead").textContent = `Works (${v.works.length} in, ${v.excluded_works.length} left out)`;
+  $("vWorks").innerHTML = all.map(w => `<label class="${w.inc ? "" : "out"}"><input type="checkbox" data-k="${w.key}" ${w.inc ? "checked" : ""}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.coauthors && w.coauthors.length ? ` <span class="muted">· with ${esc(w.coauthors.join(", "))}</span>` : ""}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}${w.added ? ` <span class="via">added</span>` : ""}</span></label>`).join("") || `<div class="note" style="padding:6px">No works yet.</div>`;
+}
+$("vWorks").addEventListener("change", e => { const k = e.target.dataset.k; if (k) voiceWork(k, e.target.checked); });
+async function patchVoice(fields) {
+  try { S.voiceEdit = await api(`/api/voices/${S.voiceEdit.id}`, {method: "PATCH", body: JSON.stringify(fields)});
+    vAC && vAC.redraw(); renderVoiceWorks(); $("vTitle").textContent = S.voiceEdit.name; return true; }
+  catch (e) { errN(e.message); return false; }
+}
+async function voiceWork(key, include) {
+  const v = S.voiceEdit, inc = new Set(v.include || []), exc = new Set(v.exclude || []);
+  if (include) { exc.delete(key); if (!v.works.some(w => w.key === key)) inc.add(key); } else { inc.delete(key); exc.add(key); }
+  await patchVoice({include: [...inc], exclude: [...exc]});
+}
+/* A voice saves itself as you type (a moment after you stop), when a field loses the keyboard, on ↵ in its name or
+   command, on ⌘S, and when you leave the page: there's no Save button to forget. */
+let voiceT = null;
+const voiceFields = () => ({name: $("vName").value, slug: $("vSlug").value, profile: $("vProfile").value, notes: $("vNotes").value});
+function voiceChanged() {
+  if (!S.voiceEdit) return;
+  $("vSaved").textContent = "Edited"; clearTimeout(voiceT); voiceT = setTimeout(saveVoice, 900);
+}
+async function saveVoice(opts = {}) {
+  clearTimeout(voiceT); voiceT = null;
+  if (!S.voiceEdit) return;
+  const f = voiceFields(), v = S.voiceEdit;
+  if (f.name === v.name && f.slug === v.slug && f.profile === (v.profile || "") && f.notes === (v.notes || "")) { $("vSaved").textContent = "Saved"; return; }
+  if (!f.name.trim()) { $("vSaved").textContent = "Not saved: a voice needs a name"; return; }
+  $("vSaved").textContent = "Saving…";
+  try {
+    S.voiceEdit = await api(`/api/voices/${v.id}`, {method: "PATCH", body: JSON.stringify(f), quiet: true, keepalive: !!opts.leaving});
+    $("vTitle").textContent = S.voiceEdit.name; $("vSaved").textContent = "Saved";
+  } catch (e) { $("vSaved").textContent = "Not saved: " + e.message; }
+}
+["vName", "vSlug", "vProfile", "vNotes"].forEach(id => {
+  $(id).addEventListener("input", voiceChanged);
+  $(id).addEventListener("blur", () => { if (voiceT) saveVoice(); });
+});
+["vName", "vSlug"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveVoice(); e.target.blur(); } }));
+window.addEventListener("pagehide", () => { if (voiceT) saveVoice({leaving: true}); });
+// ⌘S saves a voice now (it saves on its own too).
+document.addEventListener("keydown", e => {
+  if (!(e.metaKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s")) return;
+  e.preventDefault();
+  if (S.screen === "voice") saveVoice();
+});
+// A click outside the Repeat editor closes it (what it holds is already saved).
+document.addEventListener("mousedown", e => {
+  const pop = $("repeatPop");
+  if (pop && !pop.hidden && !pop.contains(e.target) && !e.target.closest("#btnRepeat")) pop.hidden = true;
+});
+async function draftVoice() {
+  if ($("vProfile").value.trim() && !confirm("Replace the profile with a new draft?\n\nThe new draft is written from the texts. Copy the current profile first if you want to keep it.")) return;
+  const b = $("vDraft"); b.disabled = true;
+  try {
+    // The server reads on, round after round, until every work has been read (or five rounds).
+    const r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({})});
+    $("vProfile").value = r.profile; await patchVoice({profile: r.profile});
+    ok(r.exhausted ? "Draft saved. Some works are still unread: Draft again to go on from it." : "Profile drafted and saved. Edit it as you like.", true);
+  }
+  catch (e) { errN(e.message); }
+  b.disabled = false;
+}
+async function deleteVoice() {
+  const v = S.voiceEdit; if (!v || !confirm(`Delete the voice “${v.name}”?\n\nConversations keep their answers.`)) return;
+  try { await api(`/api/voices/${v.id}`, {method: "DELETE", quiet: true}); ok(`Voice “${v.name}” deleted.`, true); showNothing(); } catch (e) { errN(e.message); }
+}
+/* "Talk with this voice": the Mac app gives the voice to the conversation and goes there. */
+function useVoice() { tell("usevoice:" + S.voiceEdit.id); }
+
+/* =====================================================================
+   views: one at a time — a Settings pane (or the Feedback reports), a voice, a context; or none (only a sheet)
+   ===================================================================== */
+function showView(id) {
+  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "projView" ? "project" : "none";
+  ["settings", "voiceView", "ctxView", "projView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
+}
+/* Nothing left to show on this page (its voice was deleted): the Mac app goes back to where you were. */
+function showNothing() { showView(null); tell("close"); }
+/* A pane of Settings (appearance, index, activity), or the Feedback reports ("feedback"). From any other
+   page, Settings is the Mac app's own window: ask the app to open it. */
+function showSettings(tab) {
+  if (S.embedKind !== "settings" && S.embedKind !== "feedback") { tell("settings:" + (tab || "appearance")); return; }
+  showView("settings"); renderSwatches();
+  if (tab === "snapshot") { tab = "index"; S.idxTab = "Snapshots"; }   // Snapshot is a tab of Index now
+  const t = S.settingsTab = tab || S.settingsTab || "appearance";
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + t));
+  if (t === "index") { S.askedFailed = false; S.failedCount = null; loadIndexSettings(); loadMaintenance(); loadRepeat(); }
+  if (t === "feedback") loadFeedback();
+  if (t === "activity") loadActivity();
+  if (t === "updates") checkUpdate(false);
+}
+
+/* ---------- updates ---------- */
+async function checkUpdate(force) {
+  $("btnUpdCheck").disabled = true;
+  if (force) setHTML("updState", `<div class="big">Asking GitHub…</div>`);
+  try {
+    const u = S.update = await api(`/api/update?force=${!!force}&app=${encodeURIComponent(S.appVersion || "")}`, {quiet: true});
+    document.querySelectorAll('input[name=updMode]').forEach(r => r.checked = r.value === u.mode);
+    $("updDaily").checked = u.check_daily;
+    const when = `Checked at ${new Date(u.checked * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}.`;
+    setHTML("updState", u.error
+      ? `<div class="big"><span class="dot warn">●</span> Hoopoe ${esc(u.current)}</div><div class="err">${esc(u.error)}</div>`
+      : u.newer
+        ? `<div class="big"><span class="dot warn">●</span> Hoopoe ${esc(u.latest)} is out</div><div class="muted">You have ${esc(u.current)}${u.downloaded ? "; the new version is downloaded" : ""}. ${when}</div>`
+        : `<div class="big"><span class="dot ok">●</span> Hoopoe ${esc(u.current)} is up to date</div><div class="muted">${when}</div>`);
+    $("btnUpdInstall").hidden = !u.newer;
+    $("updNotesBox").hidden = !(u.newer && u.notes);
+    $("updNotes").textContent = u.notes || "";
+  } catch (e) { setHTML("updState", `<div class="err">${esc(e.message)}</div>`); }
+  finally { $("btnUpdCheck").disabled = false; }
+}
+async function installUpdate() {
+  if (!S.update || !S.update.newer) return;
+  await once("installUpdate", "btnUpdInstall", async () => {
+    try {
+      await api("/api/update/install", {method: "POST", body: JSON.stringify({version: S.update.latest})});
+      setHTML("updState", `<div class="big">Updating to Hoopoe ${esc(S.update.latest)}…</div><div class="muted">Hoopoe closes and opens again by itself in a minute or two.</div>`);
+    } catch (e) { errN(e.message); }
+  });
+}
+$("updModes").addEventListener("change", async e => {
+  try { await api("/api/update/settings", {method: "POST", body: JSON.stringify({mode: e.target.value}), quiet: true}); }
+  catch (x) { errN(x.message); }
+});
+$("updDaily").addEventListener("change", async e => {
+  try { await api("/api/update/settings", {method: "POST", body: JSON.stringify({check_daily: e.target.checked}), quiet: true}); }
+  catch (x) { errN(x.message); e.target.checked = !e.target.checked; }
+});
+
+/* ⓘ beside a setting: its explanation, shown while the pointer (or the keyboard) is on it. */
+const info = html => `<span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">${html}</span></span>`;
+// The explanation floats over everything (fixed), so a card's edge never cuts it off; it stays on screen.
+document.addEventListener("mouseover", e => placeTip(e.target.closest && e.target.closest(".info, .bang")));
+document.addEventListener("focusin", e => placeTip(e.target.closest && e.target.closest(".info, .bang")));
+function placeTip(el) {
+  if (!el) return;
+  const t = el.querySelector(".tip"); if (!t) return;
+  const r = el.getBoundingClientRect(), w = Math.min(300, innerWidth - 24);
+  t.style.width = w + "px";
+  t.style.left = Math.max(12, Math.min(r.left - 12, innerWidth - w - 12)) + "px";
+  const below = r.bottom + 8, h = t.offsetHeight || 80;
+  t.style.top = (below + h > innerHeight - 8 ? Math.max(8, r.top - h - 8) : below) + "px";
+}
+
+/* ---------- checking what's typed in Settings ----------
+   Every editable box with a rule: a wavy red line under just the entry that's wrong (as the spell checker does) and a
+   red ! at the box's right whose explanation shows on hover. A box with a mistake isn't saved: it keeps its last good
+   value, and Esc puts that back. */
+const okSite = s => /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(:\d+)?(\/[^\s;]*)?$/i.test(s.replace(/^https?:\/\//i, ""));
+// Entries separated by `sep`, each tested: [{start, end, why}] for the ones that fail.
+// `many` words it once for several (“a” and “b” aren't sites…) instead of repeating the sentence.
+const eachEntry = (sep, test, many) => v => {
+  const out = []; let at = 0;
+  for (const part of v.split(sep)) {
+    const lead = part.length - part.trimStart().length, t = part.trim();
+    const why = t ? test(t) : "";
+    if (why) out.push({start: at + lead, end: at + lead + t.length, why});
+    at += part.length + sep.length;
+  }
+  if (out.length > 1 && many) {
+    const names = out.map(b => `“${v.slice(b.start, b.end)}”`);
+    out.forEach(b => b.why = many(names.slice(0, -1).join(", ") + " and " + names[names.length - 1]));
+    out.joined = true;
+  }
+  return out;
+};
+const wholeBox = test => v => { const why = test(v); return why ? [{start: 0, end: v.length || 0, why}] : []; };
+const RULES = {
+  "set-WEB_DOMAINS": eachEntry(";", s => okSite(s) ? "" : `“${s}” isn't a site: use a domain like iep.utm.edu, optionally with a path.`,
+                               l => `${l} aren't sites: use domains like iep.utm.edu, optionally with a path.`),
+  "set-NOTES_EXCLUDE": eachEntry(",", s => s.includes("/") ? `“${s}” has a /: give folder names, not paths.` : "",
+                                 l => `${l} have a /: give folder names, not paths.`),
+  "set-NOTEXT_TAG": wholeBox(v => !v.trim() ? "The tag needs a name." : v.trim().length > 100 ? "At most 100 characters." : ""),
+  "set-OCR_LANGS": eachEntry("+", s => /^[a-z]{3}(_[a-z]+)*$/i.test(s) ? "" : `“${s}” isn't a Tesseract language code (like eng, fra, fas, chi_sim).`,
+                             l => `${l} aren't Tesseract language codes (like eng, fra, fas, chi_sim).`),
+  "set-EMBED_MODEL-other": wholeBox(v => !v.trim() || /^[\w.\-\/]+(:[\w.\-]+)?$/.test(v.trim()) ? "" : "An Ollama model name, like bge-m3 or nomic-embed-text."),
+  "set-RERANK_MODEL-other": wholeBox(v => !v.trim() || /^[\w.-]+\/[\w.-]+$/.test(v.trim()) ? "" : "A Hugging Face name, like BAAI/bge-reranker-v2-m3."),
+  "cmWords": wholeBox(v => { const n = Number(v); return v !== "" && Number.isInteger(n) && n >= 50 && n <= 600 ? "" : "A whole number of words, from 50 to 600."; }),
+};
+const isBad = el => !!(el && el.dataset.bad);
+function attachChecks(root = document) {
+  for (const [id, rule] of Object.entries(RULES)) {
+    const el = root.querySelector ? root.querySelector("#" + CSS.escape(id)) : null;
+    if (!el || el.dataset.checked) continue;
+    el.dataset.checked = "1";
+    el.dataset.good = el.value;
+    const wrap = document.createElement("span");
+    wrap.className = "vf" + (el.classList.contains("tagname") ? " inline" : "");
+    if (el.style.marginTop) { wrap.style.marginTop = el.style.marginTop; el.style.marginTop = "0"; }
+    el.parentNode.insertBefore(wrap, el);
+    wrap.appendChild(el);
+    const mirror = document.createElement("span"); mirror.className = "mirror"; mirror.setAttribute("aria-hidden", "true");
+    const bang = document.createElement("span"); bang.className = "bang"; bang.tabIndex = 0;
+    bang.innerHTML = `!<span class="tip" role="tooltip"></span>`;
+    wrap.append(mirror, bang);
+    const cs = getComputedStyle(el);
+    for (const p of ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderLeftWidth", "fontFamily", "fontSize", "fontWeight", "letterSpacing", "lineHeight"]) mirror.style[p] = cs[p];
+    mirror.style.borderStyle = "solid"; mirror.style.borderColor = "transparent";
+    const run = () => {
+      const v = el.value, bad = rule(v);
+      wrap.classList.toggle("bad", bad.length > 0);
+      if (bad.length) el.dataset.bad = "1"; else delete el.dataset.bad;
+      bang.querySelector(".tip").textContent = bad.length === 1 || bad.joined ? (bad[0] || {}).why || "" : bad.map(b => b.why).join(" ");
+      let html = "", at = 0;
+      for (const b of bad) { html += esc(v.slice(at, b.start)) + `<u>${esc(v.slice(b.start, b.end)) || "&nbsp;&nbsp;"}</u>`; at = b.end; }
+      mirror.innerHTML = html + esc(v.slice(at));
+      mirror.scrollLeft = el.scrollLeft;
+      el.setAttribute("aria-invalid", bad.length ? "true" : "false");
+      if (typeof idxDirty === "function") idxDirty();
+    };
+    el.addEventListener("input", run);
+    el.addEventListener("scroll", () => { mirror.scrollLeft = el.scrollLeft; });
+    el.addEventListener("keyup", () => { mirror.scrollLeft = el.scrollLeft; });
+    // Esc in a box with a mistake: its saved value back (and Settings stays open).
+    el.addEventListener("keydown", e => {
+      if (e.key === "Escape" && isBad(el)) { e.preventDefault(); e.stopPropagation(); el.value = el.dataset.good || ""; run(); }
+    });
+    el._check = run;
+    run();
+  }
+}
+
+/* ---------- index settings ---------- */
+async function loadIndexSettings() {
+  $("slist").innerHTML = `<p class="muted">Reading…</p>`;
+  S.idxOrig = {}; idxDirty();
+  try {
+    const d = await api("/api/index/settings");
+    try { const pr = await api("/api/prefs", {quiet: true}); S.tabOrder = pr.index_tabs || S.tabOrder; S.cardLayout = pr.index_cards || S.cardLayout; } catch (e) { /* the defaults */ }
+    const by = Object.fromEntries((d.settings || []).map(x => [x.key, x]));
+    const val = k => (by[k] || {}).value ?? "";
+    const rb = k => (by[k] || {}).needs_rebuild ? ' <span class="muted">(rebuild)</span>' : "";
+    // A checkbox; what depends on it sits under it, shown only while it's ticked.
+    const check = (k, label, desc, under = "") => `<label class="check"><input type="checkbox" id="set-${k}" data-yn data-reveals="${under ? "under-" + k : ""}" ${val(k) === "yes" ? "checked" : ""}> ${label}${rb(k)}${desc ? " " + info(esc(desc)) : ""}</label>
+      ${under ? `<div class="under" id="under-${k}" ${val(k) === "yes" ? "" : "hidden"}>${under}</div>` : ""}`;
+    const pathField = (k, pick = true) => `<div style="display:flex;gap:6px;min-width:0;align-items:flex-start;margin-top:6px"><textarea class="f path" id="set-${k}" readonly rows="1">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${icon("folder", 14)}Choose…</button>` : ""}</div>`;
+    const text = (k, ph = "") => `<input class="f" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" style="margin-top:6px">`;
+    const model = (k, kind, ph) => `<select class="f" id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}" style="margin-top:6px"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select>
+        <input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden style="margin-top:6px"><div class="sdesc" id="set-${k}-note"></div>`;
+    const TABS = {
+      Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero ${info("The folder where Zotero keeps your PDFs and EPUBs. Zotero must be running for Update Index to read your library.")}</label>
+          <div class="srcstate" id="zoteroState" hidden></div>${pathField("PDF_DIR")}
+          <div id="retryBox"></div>
+          <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Hoopoe reads the whole file instead.")}</div>
+          <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update Index changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Hoopoe's data folder (epub-originals).")}</div>
+          <div style="margin-top:10px"><div class="check tagrow"><input type="checkbox" id="set-ZOTERO_TAGS" data-yn data-reveals="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "checked" : ""}>
+            <label for="set-ZOTERO_TAGS">Tag Zotero items with no text with</label><input class="f tagname" id="set-NOTEXT_TAG" value="${esc(val("NOTEXT_TAG") || "hoopoe_notext")}" spellcheck="false" aria-label="Tag">
+            ${info("Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text, and moves to the new name if you change it. Written through Zotero's Debug Bridge plugin; Zotero must be running.")}</div>
+            <div class="under" id="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "" : "hidden"}>
+            <div class="flabel">Debug Bridge token ${info("The one in Zotero's Config Editor: extensions.zotero.debug-bridge.token.")}</div>
+             <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" title="Saved when you paste it or press ↵"></div>
+             <div class="sdesc" id="bridgeState"></div></div></div></div>
+        <div class="scard"><label>Notes · Obsidian</label>
+          <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
+          <div id="vaultMore" hidden><div class="flabel" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div></div>
+        <div class="scard"><label for="set-WEB_DOMAINS">Websites ${info("A path limits a site to that part of it. Read from each site's sitemap (or by following its links), as its robots.txt allows, one page a second at most. Searched with the whole library, not within a context.")}</label>
+          <div class="flabel">Semicolon-separated list</div>
+          ${text("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/")}</div>`,
+      Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")} ${info("Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the index.")}</label>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
+        <div class="scard">${check("RERANK", "<b>Rerank search results</b>", "A second model rereads the 40–100 passages found beside the question and keeps the best. A second or two slower; runs on this Mac.",
+          model("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3") + '<div class="sdesc" id="rerankState"></div>')}</div>
+        <div class="scard">${check("OCR_ENABLED", "<b>Read the text of scanned PDFs (OCR)</b>", "On one Mac only.",
+          `<div class="sdesc" id="ocrCounts">${esc(S.ocrCounts || "")}</div><div class="flabel">Languages, joined by + ${info("Tesseract's language codes, e.g. eng+fra+fas.")}</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>`,
+      Snapshots: `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>${info("The whole index in one file: a backup, or the index for another Mac.")}</div>
+        <div id="snapFiles" class="muted">…</div>`,
+      Log: `<div class="loghead">${info("Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.")}</div>
+        <div id="job"></div><div id="hist" class="muted">…</div>`,
+    };
+    // Four cards in the index card (drawn by renderCards, in your order: drag a card, or ⌥← ⌥→ on it; kept on both
+    // Macs); each opens its settings here, one at a time. All closed when you come back.
+    const saved = (S.tabOrder || []).map(n => n === "History" ? "Log" : n);   // History became Log (0.20.12)
+    S.cardNames = [...saved.filter(n => n in TABS), ...Object.keys(TABS).filter(n => !saved.includes(n))];
+    S.openCard = null;
+    $("slist").innerHTML = !d.available ? `<p class="err">Hoopoe's index isn't set up on this Mac yet.</p>` :
+      S.cardNames.map(n => `<section class="ipanel" data-g="${n}" role="tabpanel" hidden>
+          <div class="iphead">${icon(CARD_ICON[n], 16)}<b>${esc(n)}</b><button class="btn ib" aria-label="Close" title="Close (Esc)" onclick="openCard(null)">${icon("x", 13)}</button></div>
+          <div class="ipbody">${TABS[n]}</div></section>`).join("")
+      + `<p class="muted" id="idxDirty" hidden style="font-size:12px;margin-top:12px"></p>`;
+    S.idxVals = {web: val("WEB_DOMAINS"), embed: val("EMBED_MODEL"), rerank: val("RERANK") === "yes" ? val("RERANK_MODEL") : "", ocr: val("OCR_ENABLED") === "yes" ? val("OCR_LANGS") : ""};
+    renderCards();
+    attachChecks($("slist"));
+    if (!d.available) return;
+    iconize($("slist"));
+    if (S.snapFiles) renderSnapFiles(S.snapFiles);
+    if (S.lastHistory) renderHistory(S.lastHistory);
+    if (S.lastJob) { const j = $("job"); if (j) j._job = null; renderJob(S.lastJob); }
+    // Ticking a box shows what depends on it.
+    document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { $(c.dataset.reveals).hidden = !c.checked; fitPaths($("slist")); }); });
+    S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
+    S.idxRb = Object.fromEntries((d.settings || []).map(x => [x.key, x.needs_rebuild]));
+    // Saved as you go: a box when you press ↵ or leave it ("change"), a checkbox or menu when you change it.
+    tell("settings");   // the app saves the box being typed in before the pane closes
+    $("slist").oninput = e => { idxDirty(); if (e.target.id === "bridgeToken" && e.inputType === "insertFromPaste") saveBridgeToken(); };
+    $("slist").onchange = () => { idxDirty(); if (idxChanged().length) saveIndexSettings(); };
+    $("slist").onkeydown = e => {
+      if (e.key !== "Enter" || e.isComposing || e.shiftKey || !e.target.matches("input")) return;
+      e.preventDefault();
+      if (e.target.id === "bridgeToken") return saveBridgeToken();
+      if (e.target.type === "checkbox") { e.target.click(); return; }
+      e.target.blur();   // leaving the box saves it
+    };
+    fitPaths($("slist"));
+    document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
+    S.vaultSig = null; loadVaults(); zoteroState(); watchSources(); rerankState(); bridgeState();
+    if (S.snapFiles) renderSnapFiles(S.snapFiles);
+    setButtonsBusy();
+  } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+/* The Debug Bridge token: where Hoopoe found it, and whether Zotero accepts it. */
+async function bridgeState(check) {
+  const el = $("bridgeState"); if (!el) return;
+  try {
+    const b = check || await api("/api/zotero/bridge", {quiet: true});
+    el.style.color = b.works === false ? "var(--warn)" : "";
+    el.textContent = !b.set ? "No token yet." : b.works === false ? "⚠︎ " + (b.error || "Zotero didn't accept it.")
+      : `Token from ${b.from}${b.works ? ": ✓ Zotero accepts it." : "."}`;
+    $("bridgeToken").placeholder = b.set ? "•••••• (saved; type a new one to replace it)" : "the token";
+  } catch (e) { el.textContent = e.message; }
+}
+async function saveBridgeToken() {
+  const v = $("bridgeToken").value.trim();
+  try { bridgeState(await api("/api/zotero/bridge", {method: "POST", body: JSON.stringify({token: v}), quiet: true})); $("bridgeToken").value = ""; }
+  catch (e) { errN(e.message); }
+}
+/* Notes · Obsidian: a box for each vault Obsidian knows (ticking saves at once), and the folders to skip, shown only
+   while Obsidian answers; otherwise just what's wrong. Asked again every few seconds while the Sources card is open,
+   so opening Obsidian (or Zotero, for the References card) shows at once. */
+async function loadVaults() {
+  const box = $("vaultList"); if (!box) return;
+  let v; try { v = await api("/api/vaults", {quiet: true}); } catch (e) { v = {error: e.message, vaults: []}; }
+  const problem = !v.cli ? "Obsidian's command line is off. Turn it on in Obsidian: Settings → General → Command line interface."
+    : v.error ? v.error : !v.vaults.length ? "Obsidian knows no vault." : "";
+  const sig = problem || JSON.stringify([v.vaults, v.chosen]);
+  if (sig === S.vaultSig) return;   // unchanged: leave the boxes alone
+  S.vaultSig = sig;
+  if ($("vaultMore")) $("vaultMore").hidden = !!problem;
+  if (problem) { box.className = "srcstate"; box.textContent = problem; box.onchange = null; return; }
+  const chosen = new Set(v.chosen || []);
+  box.className = "";
+  box.innerHTML = v.vaults.map(n => `<label class="check" style="margin:4px 0"><input type="checkbox" data-vault="${esc(n)}" ${chosen.has(n) ? "checked" : ""}> ${esc(n)}</label>`).join("");
+  box.onchange = async e => {
+    e.stopPropagation();   // not an unsaved setting: saved now
+    const names = [...box.querySelectorAll("input[data-vault]")].filter(c => c.checked).map(c => c.dataset.vault);
+    try {
+      await api("/api/vaults/select", {method: "POST", body: JSON.stringify({names})});
+      S.vaultSig = JSON.stringify([v.vaults, names]);
+      ok(names.length ? `Notes indexed from ${names.join(", ")}: at the next update.` : "Notes won't be indexed.", true);
+    } catch (x) { errN(x.message); S.vaultSig = null; loadVaults(); }
+  };
+}
+async function zoteroState() {
+  const el = $("zoteroState"); if (!el) return;
+  let s; try { s = (await api("/api/sources/status", {quiet: true})).library; } catch (e) { return; }
+  el.hidden = !!(s && s.ok);
+  el.textContent = s && !s.ok ? "Zotero isn't running. Open it so Update Index can read your library." : "";
+}
+function watchSources() {
+  clearInterval(S.srcT);
+  S.srcT = setInterval(() => {
+    if (!$("vaultList") || document.hidden || !$("vaultList").offsetParent) return;   // the Sources card is closed
+    loadVaults(); zoteroState();
+  }, 3000);
+}
+/* Under the reranking checkbox: whether the model is downloading, ready, or why it couldn't load. */
+async function rerankState() {
+  const el = $("rerankState"); if (!el) return;
+  let r; try { r = (await api("/api/status", {quiet: true})).rerank; } catch (e) { return; }
+  if (!r) return;
+  const box = $("set-RERANK"), on = box ? box.checked : r.on;
+  const text = !on ? "" : r.state === "loading" ? `⏳ Getting ${r.model} ready (the first time: downloading it)…`
+    : r.ready ? `✓ ${r.model} loaded.` : r.state === "failed" ? "⚠︎ Couldn't load the reranker: " + r.error + ". Searches use the index's order meanwhile."
+    : "The reranker loads with the first search (or now, while this pane is open).";
+  el.textContent = text; el.style.color = r.state === "failed" && on ? "var(--warn)" : "";
+  if (on && r.state === "loading" && S.settingsTab === "index") setTimeout(rerankState, 3000);
+}
+
+/* Path fields as tall as their path, so the whole of it shows (also when the window is resized). */
+function fitPaths(root) {
+  (root || document).querySelectorAll("textarea.path").forEach(t => {
+    if (!t.offsetParent) return;   // on a hidden tab it measures 0: fitted when its tab is shown
+    t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px";
+  });
+}
+window.addEventListener("resize", () => fitPaths());
+// The window can open with no size yet, or a pane hidden: fit again whenever the settings list changes size.
+if (window.ResizeObserver && $("slist")) { let w = 0; new ResizeObserver(es => { const nw = es[0].contentRect.width; if (nw !== w) { w = nw; fitPaths($("slist")); } }).observe($("slist")); }
+async function pickInto(id, kind) {
+  try {
+    const path = await pickPath(kind, "Folder (full path):");
+    if (path) { $(id).value = path.replace(/\/$/, ""); fitPaths($(id).parentNode); idxDirty(); if (idxChanged().length) saveIndexSettings(); }
+  } catch (e) { errN(e.message); }
+}
+/* A setting's value as the index tool writes it: a checkbox is yes or no. */
+const idxVal = el => el.dataset.yn !== undefined ? (el.checked ? "yes" : "no")
+  : el.dataset.models && el.value === "__other" ? $(el.id + "-other").value.trim() || el.dataset.cur : el.value;
+
+/* Fill a model dropdown from the live list (Ollama's or Hugging Face's), keeping the current choice. */
+async function loadModels(sel) {
+  const note = $(sel.id + "-note"), cur = sel.dataset.cur;
+  let d; try { d = await api("/api/index/models?kind=" + sel.dataset.models, {quiet: true}); }
+  catch (e) { d = {options: [], errors: [e.message]}; }
+  const chosen = sel.value === "__other" ? "__other" : sel.value || cur;
+  sel.innerHTML = d.options.map(o => `<option value="${esc(o.id)}">${esc(o.id)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")
+    + `<option value="__other">Other…</option>`;
+  sel.value = [...sel.options].some(o => o.value === chosen) ? chosen : cur;
+  if (sel.value !== chosen && chosen !== "__other") sel.value = cur;
+  const other = $(sel.id + "-other");
+  sel.onchange = () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); idxDirty(); };
+  note.textContent = d.errors && d.errors.length ? d.errors.join(" · ") + ". The list shows what could be found." : "";
+}
+const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && !isBad($("set-" + k)) && !isBad($("set-" + k + "-other")) && idxVal($("set-" + k)) !== S.idxOrig[k]);
+/* A box with a mistake isn't saved: say so under the settings. */
+function idxDirty() {
+  const el = $("idxDirty"); if (!el) return;
+  const bad = $("slist").querySelectorAll("[data-bad]").length;
+  el.hidden = !bad;
+  el.textContent = bad > 1 ? `${bad} boxes have a mistake (marked): fix them to save them, or Esc in each for its saved value.`
+    : bad ? "A box has a mistake (marked): fix it to save it, or Esc for its saved value." : "";
+}
+/* Put a box back to its saved value (a change you didn't confirm). */
+function idxRevert(key) {
+  const el = $("set-" + key), v = S.idxOrig[key]; if (!el) return;
+  if (el.dataset.yn !== undefined) el.checked = v === "yes";
+  else if (el.dataset.models) { el.value = [...el.options].some(o => o.value === v) ? v : "__other"; const o = $(el.id + "-other"); if (o) { o.value = el.value === "__other" ? v : ""; o.hidden = el.value !== "__other"; } }
+  else el.value = v;
+  if (el.dataset.reveals) $(el.dataset.reveals).hidden = !el.checked;
+}
+async function saveIndexSettings() {
+  let keys = idxChanged(); if (!keys.length) return;
+  if (S.idxSaving) return; S.idxSaving = true;
+  try {
+  if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nThis only affects existing passages after a full rebuild of the index, which takes many hours.")) {
+    keys.filter(k => S.idxRb[k]).forEach(idxRevert);
+    keys = keys.filter(k => !S.idxRb[k]);
+    if (!keys.length) return;
+  }
+  for (const key of keys) {
+    const value = idxVal($("set-" + key));
+    try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; $("set-" + key).dataset.good = value; }
+    catch (e) { errN(`${key}: ${e.message}`); break; }
+  }
+  idxDirty(); ok(`Saved.`, true);
+  if (keys.includes("RERANK") || keys.includes("RERANK_MODEL")) setTimeout(rerankState, 500);
+  } finally { S.idxSaving = false; }
+}
+
+/* ---------- snapshot and maintenance ---------- */
+let maintT;
+async function loadMaintenance() {
+  clearTimeout(maintT);
+  let d; try { d = await api("/api/maintenance"); } catch (e) { $("snapInfo").innerHTML = `<span class="err">${esc(e.message)}</span>`; return; }
+  const running = d.job && !d.job.finished;
+  S.jobRunning = !!running;
+  S.idxBusy = !!(running || (d.snapshot && d.snapshot.busy));
+  S.snapFiles = d.files;
+  // From the last finished update: how many items it skipped because their text extraction failed before.
+  // How many items are skipped because their text extraction failed: the last finished update's count at once, then
+  // the index's own count (right even when the update ran outside Hoopoe or was cut off), asked once per visit.
+  const lastUp = [d.job, ...(d.history || [])].find(h => h && h.kind === "update" && h.finished);
+  const ix = lastUp && (lastUp.stages || []).find(st => st.id === "index");
+  if (S.failedCount == null) S.skippedFailed = (ix && ix.counts && ix.counts.skipped_failed) || 0;
+  if (!S.askedFailed && !running) {
+    S.askedFailed = true;
+    api("/api/index/failed", {quiet: true}).then(r => {
+      if (r.count == null) return;
+      S.failedCount = S.skippedFailed = r.count;
+      if (S.lastSnap) renderSnapInfo(S.lastSnap);
+    }).catch(() => {});
+  }
+  S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.` : "";
+  if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
+  S.exporting = !!(running && d.job.kind === "export");
+  renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
+  setButtonsBusy();
+  $("btnCancel").hidden = !running;
+  // A running update: Pause (stops cleanly, keeps its place, even across restarts) and Cancel.
+  $("btnPause").hidden = !(running && d.job && d.job.kind === "update");
+  renderStopped(running ? null : d.unfinished);
+  // A task that has just started opens the Log card (its progress shows on the card too).
+  if (running && !S.wasRunning) openCard("Log");
+  S.wasRunning = !!running;
+  renderCards();
+  const stamping = d.snapshot && d.snapshot.stamping;
+  if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
+}
+/* Update index's "Retry items that gave no text": on by default; your choice is kept. */
+function retryOn() { try { return localStorage.getItem("hoopoe.retryFailed") !== "no"; } catch (e) { return true; } }
+function setRetry(on) { try { localStorage.setItem("hoopoe.retryFailed", on ? "yes" : "no"); } catch (e) {} }
+/* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
+function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
+function renderSnapInfo(s) {
+  S.lastSnap = s;
+  if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
+  const i = s.index || {};
+  const rc = s.read_copy && s.read_copy.id;
+  // Items whose text extraction failed are skipped until they change; ticking this makes the next Update index try
+  // them again. (Kept across redraws while the card refreshes.)
+  // Always shown (the count can take a while to read, or be unknown), on unless you turned it off.
+  setHTML("retryBox", `<label class="check retry"><input type="checkbox" id="retryChk" ${retryOn() ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="setRetry(this.checked)">
+      Retry items that gave no text${S.skippedFailed ? ` (${S.skippedFailed} last time)` : ""}</label>`);
+  setHTML("snapInfo", i.id
+    ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
+       ${rc && rc !== i.id ? `<div class="err">Hoopoe still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Hoopoe has no copy of its own yet: searches use the working index.</div>` : ""}`
+    : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
+    : `<div class="big">No version yet</div><div class="muted">Hoopoe couldn't give the index a version: see Settings → Activity. Update Index gives it one.</div>`);
+  renderCards();
+  if (s.busy) showJobs(); else setHTML("jobsBox", "");
+}
+/* the snapshot files (.hoopoesnap; .ibidsnap until 0.27, .cqsnap before 0.19.8) in the folder Export… writes to, and how the last attempt went.
+   A list repeats no labeled button: each row has a small Show in Finder icon (as Safari's Downloads list does). */
+function renderSnapFiles(f) {
+  const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
+  S.snapFiles = f;
+  const reveal = p => `<button class="btn ib" aria-label="Show in Finder" title="Show in Finder" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("search", 13)}</button>`;
+  const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+  let html = "";
+  if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Last snapshot: <code class="path">${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
+    : `<div>No snapshot yet. <b>Export…</b> asks where to put it.</div>`;
+  else {
+    // The folder is a link (it opens in Finder); each file has the one Show in Finder button.
+    html = `<div>Saved in ${f.exists ? `<a class="lnk path" title="Open in Finder" onclick="revealPath(${esc(JSON.stringify(f.folder))})">${esc(f.folder)}</a>`
+      : `<code class="path">${esc(f.folder)}</code> <span class="err">(not found: on a drive that isn't connected?)</span>`}</div>`;
+    // The newest .partial file while an export runs is the one being written; any other .partial is left from an
+    // export that stopped.
+    const writing = S.exporting && f.files[0] && f.files[0].partial ? f.files[0].path : null;
+    html += f.files.length ? f.files.map(x => `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)">
+        <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(x.name)}">${esc(snapName(x.name))}</span>
+        <span class="muted" style="white-space:nowrap">${x.path === writing ? `being exported · ${mb(x.bytes)} so far`
+          : `${x.partial ? '<span class="err">stopped before the end</span> · ' : ""}${mb(x.bytes)} · ${esc(fmtFull(x.modified))}`}</span>${x.path === writing ? "" : reveal(x.path)}</div>`).join("")
+      : `<div style="margin-top:6px">No snapshot file in this folder.</div>`;
+  }
+  if (f.last && f.last.result !== "ok") {
+    const why = f.last.detail ? `: ${esc(f.last.detail)}` : "";
+    html += `<div class="err" style="margin-top:8px">The last export ${f.last.result === "cancelled" ? "was cancelled" : "didn't finish"} (${esc(fmtFull(f.last.finished))})${why}.</div>`;
+  }
+  setHTML(box, html);
+}
+/* "hoopoe-index-20261116-163332-studio-mac.hoopoesnap" → "Index of Nov 16, 8:03 PM" */
+function snapName(n) { const m = /(\d{8}-\d{6}[^.]*)/.exec(n); return m ? "Index of " + shortVer(m[1]) : n.replace(/\.partial$/, ""); }
+/* Finder, from the Mac app (a page can't open it itself) */
+function revealPath(p) { if (!tell("reveal:" + p)) notice(p, {level: "info", force: true}); }
+/* A file or folder chosen in a Mac open panel (shown by the app over this window, so only the panel closes on Cancel). */
+S.picks = {};
+function pickDone(id, path) { const r = S.picks[id]; delete S.picks[id]; if (r) r(path || null); }
+
+/* what exactly is running, for how long, and a way to stop it (a stuck job otherwise looks like a busy index for days) */
+async function showJobs() {
+  try {
+    const jobs = await api("/api/index/jobs", {quiet: true});
+    const running = S.jobRunning;
+    // Hoopoe's own update is already shown, with its progress, below: list only what else is running.
+    const others = jobs.filter(j => !(j.origin === "hoopoe" || (running && j.origin !== "terminal" && j.origin !== "scheduled")));
+    const who = {scheduled: "Hoopoe's scheduled update", terminal: "Started in Terminal"};
+    setHTML("jobsBox", !others.length ? "" : `<div class="card" style="margin-top:10px"><div style="color:var(--warn)">${others.length === 1 ? "Also running on this Mac" : `Also running on this Mac (${others.length})`}</div>` + others.map(j =>
+      `<div style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><div style="flex:1;min-width:0">
+          <div class="muted" style="font-size:12px">${esc(who[j.origin] || "")} · for ${esc(fmtElapsed(j.elapsed))}</div>
+          <code class="path">${esc(j.short || j.command)}</code>
+          <details><summary class="muted" style="cursor:pointer;font-size:12px">Full command</summary><code class="path">${esc(j.command)}</code></details></div>
+        <button class="btn" onclick="stopJob(${j.pid})">Stop</button></div>`).join("") + `</div>`);
+  } catch (e) {}
+}
+function fmtElapsed(e) {  // ps etime: [[dd-]hh:]mm:ss
+  const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(e || ""); if (!m) return e;
+  const d = +(m[1] || 0), h = +(m[2] || 0), min = +m[3];
+  return d ? `${d} day${d > 1 ? "s" : ""} ${h} h` : h ? `${h} h ${min} min` : `${min} min`;
+}
+async function stopJob(pid) {
+  if (!confirm("Stop this process?\n\nYou can start an update again from here afterwards.")) return;
+  try { await api("/api/index/jobs/stop", {method: "POST", body: JSON.stringify({pid})}); ok("Stopped.", true); setTimeout(loadMaintenance, 1500); } catch (e) { errN(e.message); }
+}
+const ST_ICON = {done: "check", failed: "x", warning: "flag", running: "refresh", pending: "history", skipped: "minus", cancelled: "minus"};
+/* The job's card is built once per job; each poll then moves the bar, rewrites what changed, and adds the log's new
+   lines (staying at the bottom only if you were there): no redraw, no jumping scroll bar, the Log stays as you left it. */
+function renderJob(j) {
+  S.lastJob = j;
+  const box = $("job"); if (!box) return;
+  if (!j || j.finished) { setHTML(box, ""); box._job = null; return; }
+  const counts = c => Object.entries(c || {}).filter(([k, v]) => v !== null && v !== undefined && k !== "workspaces").map(([k, v]) => `${k.replace(/_/g, " ")} ${esc(v)}`).join(" · ");
+  const clean = t => (t || "").replace(/corpus-query/g, "hoopoe");
+  if (box._job !== j.id) {
+    box._job = j.id; box._h = null; box._lines = [];
+    box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(j.title)}</b><span class="muted" data-r="state"></span></div>
+      <div class="jobbar" data-r="barbox"><div class="bar"><i data-r="bar"></i></div><div class="note" data-r="text"></div></div>
+      <div data-r="stages"></div>
+      <pre id="jobtail" class="log" style="margin-top:8px"></pre></div>`;
+  }
+  const r = k => box.querySelector(`[data-r="${k}"]`);
+  const p = j.progress || {}, pct = p.pct;
+  setHTML(r("state"), j.finished ? `${esc(j.result)} · ${fmtDur(j.finished - j.started)}`
+    : `${pct != null ? Math.floor(pct) + "% · " : ""}${p.eta != null ? "about " + fmtDur(p.eta) + " left · " : ""}running ${fmtDur(Date.now() / 1000 - j.started)}`);
+  r("barbox").style.display = j.finished ? "none" : "";
+  r("bar").parentNode.classList.toggle("ind", pct == null);
+  r("bar").style.width = (pct || 0) + "%";
+  setHTML(r("text"), esc(clean(p.text)));
+  setHTML(r("stages"), j.stages.map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc(s.message || "")}${counts(s.counts) ? " · " + counts(s.counts) : ""}</span></div>`).join(""));
+  const pre = $("jobtail"), lines = (j.tail || []).map(clean);
+  if (pre) {
+    const old = box._lines, atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
+    // The tail is a window on the log: find where the new lines start.
+    let k = 0; const last = old[old.length - 1];
+    if (last !== undefined) { const at = lines.lastIndexOf(last); k = at >= 0 ? at + 1 : 0; if (at < 0) pre.textContent = ""; }
+    const add = lines.slice(k);
+    if (add.length) {
+      pre.append((pre.textContent ? "\n" : "") + add.join("\n"));
+      while (pre.textContent.length > 60000) pre.textContent = pre.textContent.slice(-40000);
+      if (atBottom) pre.scrollTop = pre.scrollHeight;
+    }
+    box._lines = lines;
+  }
+}
+/* The Index cards as they stand now, left to right (read from the page each time: never an order kept from earlier). */
+const tabOrderNow = () => [...document.querySelectorAll("#icards .icard")].map(b => b.dataset.g);
+/* Move an Index card to position `to` (in the order as it stands); saved (and synced) at once. */
+async function moveTab(name, to, refocus) {
+  const tabs = tabOrderNow(), from = tabs.indexOf(name);
+  if (from < 0 || to < 0 || to >= tabs.length || to === from) return;
+  tabs.splice(to, 0, tabs.splice(from, 1)[0]);
+  S.tabOrder = tabs;
+  S.cardNames = tabs;
+  const bar = $("icards"), cards = Object.fromEntries([...bar.children].map(b => [b.dataset.g, b]));
+  tabs.forEach(n => bar.appendChild(cards[n]));   // lay them out in the new order
+  if (refocus) cards[name].focus();
+  try { await api("/api/prefs", {method: "POST", body: JSON.stringify({index_tabs: tabs}), quiet: true}); } catch (e) { errN(e.message); }
+}
+/* Past tasks, newest first: one row each (what, when, how it ended, how long); open a row for its steps and its log.
+   Rows stay open across refreshes (only a new run adds a row). */
+function renderHistory(h) {
+  S.lastHistory = h;
+  renderCards();
+  const box = $("hist"); if (!box) return;
+  if (!h || !h.length) { box.textContent = "No tasks yet."; box._ids = ""; return; }
+  const ids = h.map(r => r.id).join();
+  if (box._ids === ids) return;
+  const open = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.id));
+  box._ids = ids;
+  const word = {ok: "done", warnings: "done, with warnings", cancelled: "cancelled", paused: "paused", failed: "failed"};
+  setHTML(box, h.map(r => `<details class="run" data-id="${esc(r.id)}" ${open.has(r.id) ? "open" : ""} ontoggle="if (this.open) loadRunLog(this)">
+      <summary><span class="rt">${esc(r.title)}</span><span class="muted">${fmtFull(r.started)}${r.finished ? " · " + fmtDur(r.finished - r.started) : ""}</span>
+        <span class="pill ${r.result === "ok" ? "" : r.result === "warnings" || r.result === "paused" || r.result === "cancelled" ? "warn" : "err"}">${esc(word[r.result] || r.result || "")}</span></summary>
+      <div class="runbody">${(r.stages || []).map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc((s.message || "").replace(/corpus-query/g, "hoopoe"))}</span></div>`).join("")}
+        <pre class="log">Reading the log…</pre></div></details>`).join(""));
+  box.querySelectorAll("details[open]").forEach(loadRunLog);
+}
+async function loadRunLog(d) {
+  const pre = d.querySelector("pre"); if (d._loaded) return; d._loaded = true;
+  try {
+    const r = await fetch(`/api/maintenance/log/${d.dataset.id}`, {headers: {"X-Hoopoe-Token": TOKEN || ""}});
+    pre.textContent = (await r.text()).replace(/corpus-query/g, "hoopoe") || "This task left no log.";
+  } catch (e) { pre.textContent = e.message; d._loaded = false; }
+}
+function showIdxTab(n) { openCard(n); }
+const CARD_ICON = {Sources: "books", Model: "sparkle", Snapshots: "archive", Log: "history"};
+/* Card layout: four across, two by two, or one under another (never three and one), with column widths you drag
+   (the handles between columns); both kept on both Macs. */
+function cardLayout() { const l = S.cardLayout || {}; const cols = [1, 2, 4].includes(l.cols) ? l.cols : 4; return {cols, w: (l.w && l.w[cols]) || Array(cols).fill(1)}; }
+function applyCardLayout() {
+  const box = $("icards"); if (!box) return;
+  const {cols, w} = cardLayout();
+  box.style.gridTemplateColumns = w.map(x => `minmax(0, ${x}fr)`).join(" ");
+  document.querySelectorAll(".iclayout button").forEach(b => b.setAttribute("aria-checked", String(+b.dataset.cols === cols)));
+}
+function placeGrips() {
+  const box = $("icards"); if (!box) return;
+  const {cols} = cardLayout(), cards = [...box.querySelectorAll(".icard")].slice(0, cols);
+  box.querySelectorAll(".icgrip").forEach((g, k) => {
+    g.hidden = k >= cols - 1 || !cards[k + 1];
+    if (!g.hidden) g.style.left = (cards[k].offsetLeft + cards[k].offsetWidth + (cards[k + 1].offsetLeft - cards[k].offsetLeft - cards[k].offsetWidth) / 2 - 4) + "px";
+  });
+}
+function saveCardLayout() { api("/api/prefs", {method: "POST", body: JSON.stringify({index_cards: S.cardLayout}), quiet: true}).catch(e => errN(e.message)); }
+document.addEventListener("pointerdown", e => {
+  const g = e.target.closest && e.target.closest(".icgrip"); if (!g) return;
+  e.preventDefault(); g.setPointerCapture(e.pointerId);
+  const box = $("icards"), k = +g.dataset.k, {cols, w} = cardLayout(), total = w.reduce((a, b) => a + b, 0);
+  const x0 = e.clientX, width = box.clientWidth, a0 = w[k], b0 = w[k + 1], min = total * 120 / width;   // no card under 120 px
+  const move = ev => {
+    const d = (ev.clientX - x0) / width * total, a = Math.max(min, Math.min(a0 + b0 - min, a0 + d));
+    const nw = [...w]; nw[k] = a; nw[k + 1] = a0 + b0 - a;
+    S.cardLayout = {cols, w: {...((S.cardLayout || {}).w || {}), [cols]: nw.map(x => Math.round(x * 100) / 100)}};
+    applyCardLayout(); placeGrips();
+  };
+  const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); saveCardLayout(); };
+  g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest(".iclayout button"); if (!b) return;
+  S.cardLayout = {...(S.cardLayout || {}), cols: +b.dataset.cols};
+  applyCardLayout(); placeGrips(); saveCardLayout();
+});
+addEventListener("resize", () => placeGrips());
+/* Open a card's settings in the panel under the cards (a second click, ×, or Esc closes it). */
+function openCard(n) {
+  S.openCard = n;
+  document.querySelectorAll("#icards .icard").forEach(c => { c.classList.toggle("on", c.dataset.g === n); c.setAttribute("aria-selected", String(c.dataset.g === n)); });
+  document.querySelectorAll("#slist .ipanel").forEach(p => p.hidden = p.dataset.g !== n);
+  const p = n && document.querySelector(`#slist .ipanel[data-g="${n}"]`);
+  if (p) fitPaths(p);   // the page stays where it is: no scrolling to the panel
+}
+/* The four cards: a title and up to three short lines each; the Log card shows the running task's progress. */
+function renderCards() {
+  const box = $("icards"); if (!box || !S.cardNames) return;
+  if (!S.lastSnap) { setHTML(box, ""); return; }   // no cards of dashes before the index has been read
+  const s = S.lastSnap || {}, i = s.index || {}, v = S.idxVals || {}, j = S.jobRunning && S.lastJob, p = j && j.progress || {};
+  const gb = b => b == null ? "" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
+  const day = t => t ? new Date(t * 1000).toLocaleDateString([], {month: "short", day: "numeric"}) : "";
+  const sites = (v.web || "").split(";").filter(x => x.trim()).length;
+  // Every line is "What: value", the same way on every card, so a figure never stands without its name. A line whose
+  // value is unknown says so (–); one about something that never happened (no import yet) is left out.
+  const L = (k, v) => `<span class="ick">${k}</span> ${v}`;
+  const n0 = x => x == null ? "–" : num(x);
+  const lastRun = (S.lastHistory || [])[0];
+  const lines = {
+    Sources: [L("References", n0(i.items)), L("Notes", i.notes ? num(i.notes.notes) : "none"),
+              L("Web pages", i.web && i.web.pages ? num(i.web.pages) : sites ? "at the next update" : "none")],
+    Model: [L("Embedding", esc(v.embed || i.embedding_model || "–")), L("Reranking", v.rerank ? esc(v.rerank.split("/").pop()) : "off"),
+            L("OCR", v.ocr ? esc(v.ocr) : "off")],
+    Snapshots: [L("Size", s.size ? gb(s.size) : "–"), s.last_import ? L("Imported", day(s.last_import)) : "", s.last_export ? L("Exported", day(s.last_export)) : ""],
+    // The date of the last task; its result only when it didn't simply finish. While a task runs: its progress.
+    Log: j ? [esc(j.title), `${p.pct != null ? Math.floor(p.pct) + "%" : "running"}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""}`]
+           : lastRun ? [fmtFull(lastRun.started), ...(["ok", "warnings"].includes(lastRun.result) ? [] : [`<span class="err">${esc(lastRun.result)}</span>`])] : ["–"],
+  };
+  applyCardLayout();
+  const html = S.cardNames.map(n => `<button class="icard ${S.openCard === n ? "on" : ""}" role="tab" aria-selected="${S.openCard === n}" data-g="${n}" draggable="true">
+      <span class="ict">${icon(CARD_ICON[n], 14)}${esc(n)}</span>
+      ${lines[n].filter(Boolean).map(l => `<span class="icl">${l}</span>`).join("")}
+      ${n === "Log" && j ? `<span class="icbar"><i style="width:${p.pct || 0}%"></i></span>` : ""}</button>`).join("")
+    + `<span class="icgrip" data-k="0" title="Drag to resize the columns"></span><span class="icgrip" data-k="1"></span><span class="icgrip" data-k="2"></span>`;
+  if (box._h === html) { placeGrips(); return; }
+  setHTML(box, html);
+  placeGrips();
+  box.querySelectorAll(".icard").forEach(c => {
+    c.onclick = () => openCard(S.openCard === c.dataset.g ? null : c.dataset.g);
+    c.ondragstart = e => { e.dataTransfer.setData("text/plain", c.dataset.g); c.classList.add("dragging"); };
+    c.ondragend = () => c.classList.remove("dragging");
+    c.ondragover = e => { e.preventDefault(); c.classList.add("dropto"); };
+    c.ondragleave = () => c.classList.remove("dropto");
+    c.ondrop = e => { e.preventDefault(); c.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), tabOrderNow().indexOf(c.dataset.g)); };
+    c.onkeydown = e => {  // ←→ between the cards; ⌥← ⌥→ move this card; Esc closes the panel
+      if (e.key === "Escape" && S.openCard) { e.preventDefault(); e.stopPropagation(); openCard(null); return; }
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      const d = e.key === "ArrowRight" ? 1 : -1;
+      if (e.altKey) { moveTab(c.dataset.g, tabOrderNow().indexOf(c.dataset.g) + d, true); return; }
+      const cs = [...box.querySelectorAll(".icard")]; (cs[cs.indexOf(c) + d] || c).focus();
+    };
+  });
+}
+async function startUpdate() {
+  try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryOn()}), quiet: true});
+    if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
+  catch (e) { errN(e.message); }
+}
+/* While a task runs, Settings → Index follows it. Its progress and its milestones (every 10%, each step done) are
+   the Mac app's to announce, in its own window and its status bar. */
+let watching = false;
+async function watchJob() {
+  if (watching) return; watching = true;
+  while (true) {
+    let d; try { d = await api("/api/maintenance/job", {quiet: true}); } catch (e) { break; }
+    const j = d.job; if (!j) break;
+    if (S.screen === "settings" && S.settingsTab === "index") renderJob(j);
+    if (j.finished) { S.askedFailed = false; S.failedCount = null; if (S.settingsTab === "index") loadMaintenance(); break; }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  watching = false;
+}
+async function pauseJob() {
+  await once("pauseJob", "btnPause", async () => {
+    try { await api("/api/maintenance/pause", {method: "POST", quiet: true}); notice("Pausing: the update stops after what it's doing now…"); loadMaintenance(); }
+    catch (e) { errN(e.message); }
+  });
+}
+/* A stopped update (paused, interrupted by a restart, or failed): where it got to, Continue, Start over, Cancel. */
+function renderStopped(u) {
+  const box = $("stopped");
+  box.hidden = !u;
+  $("btnUpdate").hidden = !!u;
+  if (!u) return;
+  const how = {paused: "paused", interrupted: "stopped when Hoopoe or the Mac shut down", failed: "stopped by an error"}[u.state] || "stopped";
+  const when = u.at ? new Date(u.at * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
+  setHTML(box, `<div class="stopbox"><div><b>Index update ${esc(how)}</b>${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${when ? ` · ${esc(when)}` : ""}
+      <div class="muted">${esc((u.text || "").replace(/corpus-query/g, "hoopoe"))}</div>
+      </div>
+    <div class="stopbtns"><button class="btn primary" onclick="continueUpdate()">${icon("play")}Continue</button>
+      <button class="btn" onclick="startOver()">${icon("refresh")}Start Over</button>
+      <button class="btn danger" onclick="cancelJob()">${icon("x")}Cancel</button>
+      ${info("Continue picks up where it stopped. Start Over checks every file again. Either way, the index keeps what's already done.")}</div></div>`);
+}
+async function continueUpdate() {
+  await once("continue", null, async () => {
+    try { await api("/api/maintenance/resume", {method: "POST", quiet: true}); loadMaintenance(); } catch (e) { errN(e.message); }
+  });
+}
+async function startOver() {
+  if (!confirm("Start the update over?\n\nEvery file is compared again; items already indexed stay indexed.")) return;
+  await once("startOver", null, async () => {
+    try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryOn()}), quiet: true}); loadMaintenance(); }
+    catch (e) { errN(e.message); }
+  });
+}
+async function cancelJob() {
+  const stopped = !$("stopped").hidden;
+  if (!confirm(stopped ? "Drop the stopped update?\n\nThe index keeps what it already did; the next update compares every file again."
+                       : "Stop the running task?\n\nThe index keeps what it already did. To carry on later from here, use Pause instead.")) return;
+  try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Cancelling…", {level: "warn"}); } catch (e) { errN(e.message); }
+}
+async function pickPath(kind, ask, start = "") {
+  // In the Mac app: its own open panel, attached to this window (starting in `start` when given).
+  const id = Math.random().toString(36).slice(2);
+  const p = new Promise(r => { S.picks[id] = r; });
+  if (tell(`pick:${kind}:${id}` + (start ? ":" + start : ""))) return p;
+  delete S.picks[id];
+  try { return (await api("/api/pick", {method: "POST", body: JSON.stringify({kind})})).path; }
+  catch (e) { if (e.status === 501) return prompt(ask); errN(e.message); return null; }
+}
+/* Export…: the folder is asked each time, starting where the last export went. */
+async function exportSnap() {
+  const dest = await pickPath("folder", "Folder to write the snapshot to (full path):", S.prefs.snapshot_dir || ""); if (!dest) return;
+  S.prefs.snapshot_dir = dest;
+  api("/api/ui", {method: "POST", body: JSON.stringify({key: "snapshot_dir", value: dest}), quiet: true}).catch(() => {});
+  try { await api("/api/snapshot/export", {method: "POST", body: JSON.stringify({path: dest}), quiet: true}); watchJob(); if (S.settingsTab === "index") loadMaintenance();
+    } catch (e) { errN(e.message); }
+}
+async function importSnap() {
+  const file = await pickPath("file", "Snapshot file to import (full path to the .hoopoesnap file):"); if (!file) return;
+  let info;
+  try { info = await api("/api/snapshot/inspect", {method: "POST", body: JSON.stringify({path: file})}); } catch (e) { return errN(e.message); }
+  if (info.error) return errN(info.error);
+  const sn = info.snapshot, cur = info.current || {};
+  const what = `Snapshot of ${shortVer(sn.id)}, made on ${sn.host}\n${sn.items ?? "?"} items, ${sn.passages ?? "?"} passages, ${Math.round((sn.size_kb || 0) / 1024)} MB\n\nThis Mac: ${cur.id ? "index of " + shortVer(cur.id) : "no versioned index"}`;
+  let force = false;
+  if (info.relation === "older") { if (!confirm(`Install an older snapshot?\n\nThis snapshot is older than this Mac's index.\n\n${what}\n\nInstalling it replaces the newer index, which is kept for rollback.`)) return; force = true; }
+  else if (info.relation === "same") { if (!confirm(`Reinstall this snapshot?\n\nThis Mac already has this version.\n\n${what}`)) return; force = true; }
+  else if (!confirm(`Install this snapshot?\n\n${what}\n\nThis Mac's current index is kept for rollback.`)) return;
+  try { await api("/api/snapshot/import", {method: "POST", body: JSON.stringify({path: file, force}), quiet: true}); watchJob(); if (S.settingsTab === "index") loadMaintenance();
+    } catch (e) { errN(e.message); }
+}
+
+/* ---------- activity ---------- */
+function techLine(e) {
+  const skip = new Set(["t", "kind", "level", "msg", "trace"]);
+  return Object.entries(e).filter(([k]) => !skip.has(k)).map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" ").slice(0, 300);
+}
+$("actTech").addEventListener("change", () => loadActivity());
+async function loadActivity() {
+  try {
+    const d = await api(`/api/activity?limit=500&technical=${$("actTech").checked}`);
+    $("actlist").innerHTML = d.events.map(e => `<div class="act lv-${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
+      <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "hoopoe")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>${e.trace ? `<details class="trace"><summary>Traceback</summary><pre>${esc(e.trace)}</pre></details>` : ""}` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+  } catch (e) { $("actlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+/* ---------- feedback ---------- */
+function openFeedback() { $("fbText").value = ""; openModal("fbSheet"); clog("feedback.open"); }
+// ↵ in the new voice's name creates it (when there's something to create).
+$("nvName").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("nvCreate").disabled) createVoice(); } });
+$("fbText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendFeedback(); } });
+function viewState() {
+  return {screen: "the Mac app · " + (S.embedKind || ""), modals: S.modals.map(m => m.id), window: [innerWidth, innerHeight], user_agent: navigator.userAgent};
+}
+function sendFeedback() { return once("sendFeedback", null, sendFeedbackNow); }
+async function sendFeedbackNow() {
+  const text = $("fbText").value.trim(); if (!text) return $("fbText").focus();
+  try { await api("/api/feedback", {method: "POST", body: JSON.stringify({text, client_log: LOG, view: viewState()})});
+    $("fbText").value = "";
+    notice("Saved, with the app's logs. Find it under Help → Your Feedback Reports.", {level: "ok", important: true});
+    if (S.settingsTab === "feedback" && S.screen === "settings") { closeModal(); loadFeedback(); }
+    else setTimeout(closeModal, 1400);   // a moment to read the notice before the window closes
+  }
+  catch (e) { errN(e.message); }
+}
+async function loadFeedback() {
+  try { const l = await api("/api/feedback", {quiet: true});
+    $("fblist").innerHTML = l.length ? l.map(f => `<label class="fbr"><input type="checkbox" class="fbsel" value="${esc(f.id)}"><span><span class="muted" style="font-size:11.5px">${esc(f.heading)}${f.logs ? " · logs attached" : ""}</span><br><span dir="auto">${esc(f.text)}</span></span></label>`).join("") : `<p class="muted">No reports yet.</p>`;
+    $("fbAll").checked = false; fbButtons(); }
+  catch (e) { $("fblist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+const fbChosen = () => [...document.querySelectorAll(".fbsel:checked")].map(x => x.value);
+function fbButtons() { const n = fbChosen().length; $("fbExport").disabled = $("fbDelete").disabled = !n; $("fbExport").lastChild.textContent = n ? `Export ${n} selected` : "Export selected"; }
+$("fblist").addEventListener("change", fbButtons);
+$("fbAll").addEventListener("change", () => { document.querySelectorAll(".fbsel").forEach(x => x.checked = $("fbAll").checked); fbButtons(); });
+async function exportFeedback() {
+  try { const r = await api("/api/feedback/export", {method: "POST", body: JSON.stringify({ids: fbChosen(), logs: $("fbLogs").checked})});
+    notice(`${r.entries} report${r.entries === 1 ? "" : "s"} exported: ${r.zip}`, {level: "ok", important: true}); tell("reveal:" + r.zip); } catch (e) { errN(e.message); }
+}
+async function deleteFeedback() {
+  const ids = fbChosen(); if (!ids.length || !confirm(`Delete ${ids.length} report${ids.length === 1 ? "" : "s"}?\n\nTheir logs are deleted with them.`)) return;
+  try { const r = await api("/api/feedback/delete", {method: "POST", body: JSON.stringify({ids})}); ok(`${r.deleted} report${r.deleted === 1 ? "" : "s"} deleted.`, true); loadFeedback(); } catch (e) { errN(e.message); }
+}
+
+/* =====================================================================
+   start
+   ===================================================================== */
+(async () => {
+  clog("app.load", {ua: navigator.userAgent});
+  registerCommands(); iconize(); paintKeys();
+  try { S.prefs = await api("/api/ui", {quiet: true}); } catch (e) { S.prefs = {}; }
+  try {
+    const a = await api("/api/appearance", {quiet: true});
+    applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
+    $("prefEliFont").value = a.eli_font || "helvetica";
+    if (document.activeElement !== $("cmWords")) { $("cmWords").value = a.comment_words || 200; if ($("cmWords")._check) $("cmWords")._check(); }
+    if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";
+    S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
+    S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
+    $("prefSplit").checked = S.splitTips;
+    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefQStyle").value = a.question_style || "filled";
+    $("prefNotices").value = a.notice_position || "top-right";
+  } catch (e) { applyAccent(S.accent); }
+  await Promise.all([loadVoices(), loadContexts()]);
+  // Which page: ?embed=settings&tab=<pane> | feedback[&new=1] | voice&id=… | context&id=… | newvoice | newcontext
+  const Q = new URLSearchParams(location.search), embed = S.embedKind = Q.get("embed") || "settings", id = Q.get("id");
+  S.appVersion = Q.get("app") || "";   // the Mac app's version, which the app adds to the address
+  const typing = () => { const a = document.activeElement; return !!a && a.matches("input:not([type=radio]):not([type=checkbox]), textarea, select, [contenteditable=true]"); };
+  addEventListener("focusin", () => tell(typing() ? "typing" : "idle"));
+  addEventListener("focusout", () => setTimeout(() => tell(typing() ? "typing" : "idle"), 0));
+  // Esc, with no sheet open on the page, takes the Mac app back to where you were.
+  addEventListener("keydown", e => {
+    if (e.key !== "Escape" || S.modals.length || e.defaultPrevented) return;
+    // Esc closes the open Index card first. preventDefault tells WebKit the key was used, or it passes it on to the
+    // window, which closes Settings.
+    if (S.openCard && S.settingsTab === "index") { e.preventDefault(); openCard(null); return; }
+    tell("close");
+  });
+  if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
+  else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }
+  else if (embed === "voice" && id) openVoice(id);
+  else if (embed === "context" && id) openCtxView(id);
+  else if (embed === "project" && id) openProject(id);
+  else if (embed === "newvoice") openVoiceSheet();
+  else if (embed === "newcontext") openCtxView("new");
+  S.embedReady = true;   // from here on, a sheet closing over nothing means "go back" in the Mac app
+  if (Q.get("panel")) document.body.classList.add("inpanel");   // shown in a window of its own over the app (a form)
+  requestAnimationFrame(() => document.body.classList.add("ready"));
+})();
+
+/* =====================================================================
+   Repeat: when the index updates itself, set like a repeating to-do in Things (the button right of Update index)
+   ===================================================================== */
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const NTHS = [[1, "first"], [2, "second"], [3, "third"], [4, "fourth"], [-1, "last"]];
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ({1: "st", 2: "nd", 3: "rd"}[n % 10] || "th"));
+async function loadRepeat() {
+  try { showRepeatView(await api("/api/index/repeat", {quiet: true})); } catch (e) { /* the card says nothing then */ }
+}
+function showRepeatView(v) {
+  if (!v || v.error) return;
+  S.repeat = v.rule; S.repeatText = v.text;
+  if ($("repeatText")) $("repeatText").textContent = v.rule.kind === "never" ? "Repeat…" : v.text;
+  $("btnRepeat").classList.toggle("on", v.rule.kind !== "never");
+  $("btnRepeat").title = "Repeat: " + v.text;
+  if (!$("repeatPop").hidden) renderRepeatNext(v.next, v.rule);
+}
+function toggleRepeat() {
+  const pop = $("repeatPop");
+  pop.hidden = !pop.hidden;
+  if (!pop.hidden) { renderRepeat(S.repeat || {kind: "never"}); pop.querySelector("select").focus(); }
+}
+const opt = (v, label, cur) => `<option value="${v}" ${String(v) === String(cur) ? "selected" : ""}>${label}</option>`;
+/* The editor for one rule: only the fields its kind needs. Every change saves (after a moment) and shows the next dates. */
+function renderRepeat(r) {
+  const k = r.kind || "never", every = r.every || 1, t = r.time || "03:00";
+  const num = `<input class="f num" type="number" min="1" max="999" id="rpEvery" value="${every}">`;
+  const time = `at <input class="f" type="time" id="rpTime" value="${t}">`;
+  let line = "";
+  if (k === "daily") line = `Every ${num} ${every == 1 ? "day" : "days"} ${time}`;
+  if (k === "weekly") {
+    const days = r.days && r.days.length ? r.days : [0];
+    line = `Every ${num} ${every == 1 ? "week" : "weeks"} on ` + days.map((d, i) => `<select class="f rpDay">${WEEKDAYS.map((n, j) => opt(j, n, d)).join("")}</select>${days.length > 1 ? `<button class="btn ib" type="button" data-rmday="${i}" title="Remove this day">−</button>` : ""}`).join(" ")
+      + (days.length < 7 ? ` <button class="btn ib" type="button" id="rpAddDay" title="Add a day">+</button>` : "") + ` ${time}`;
+  }
+  if (k === "monthly") {
+    const on = r.on || {day: 1}, byWeekday = "weekday" in on;
+    const first = byWeekday ? NTHS.map(([n, l]) => opt(n, l, on.nth)).join("")
+      : [...Array(31)].map((_, i) => opt(i + 1, ordinal(i + 1), on.day)).join("") + opt(-1, "last", on.day);
+    line = `Every ${num} ${every == 1 ? "month" : "months"} on the <select class="f" id="rpFirst">${first}</select>
+      <select class="f" id="rpSecond">${opt("day", "day", byWeekday ? "" : "day")}${WEEKDAYS.map((n, j) => opt(j, n, byWeekday ? on.weekday : "")).join("")}</select> ${time}`;
+  }
+  if (k === "after") line = `${num} <select class="f" id="rpUnit">${["hours", "days", "weeks", "months"].map(u => opt(u, every == 1 ? u.slice(0, -1) : u, r.unit || "days")).join("")}</select> after the last update finished`;
+  $("repeatPop").innerHTML = `<div class="rprow"><span style="display:inline-flex">${icon("repeat", 16)}</span><b>Repeat</b>
+      <select class="f" id="rpKind">${[["never", "never"], ["daily", "daily"], ["weekly", "weekly"], ["monthly", "monthly"], ["after", "after completion"]].map(([v, l]) => opt(v, l, k)).join("")}</select></div>
+    ${k === "never" ? `<div class="rpline">Only when you press Update Index.</div>` : `<div class="rpbox"><div class="rpline">${line}</div><div class="rpline" id="rpNext"></div></div>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="rpLogin" ${r.login ? "checked" : ""}> Also when I log in</label>`}
+    <div class="sdesc err" id="rpErr"></div>`;
+  const pop = $("repeatPop");
+  pop.oninput = pop.onchange = e => { e.stopPropagation(); repeatChanged(e.target); };
+  pop.onclick = e => {
+    const rm = e.target.closest("[data-rmday]");
+    if (rm) { const d = readRepeat(); d.days.splice(+rm.dataset.rmday, 1); renderRepeat(d); saveRepeatSoon(d); }
+    if (e.target.closest("#rpAddDay")) { const d = readRepeat(); d.days.push([0, 1, 2, 3, 4, 5, 6].find(x => !d.days.includes(x))); renderRepeat(d); saveRepeatSoon(d); }
+  };
+  pop.onkeydown = e => {
+    if (e.key === "Escape") { e.stopPropagation(); pop.hidden = true; $("btnRepeat").focus(); }
+    // ↵ in a field: keep what's there and close (the change is saved at once instead of after a pause)
+    if (e.key === "Enter" && !e.isComposing && e.target.matches("input, select")) {
+      e.preventDefault(); e.stopPropagation(); clearTimeout(repeatT);
+      api("/api/index/repeat", {method: "POST", body: JSON.stringify({rule: readRepeat()}), quiet: true}).then(showRepeatView).catch(x => $("rpErr") && ($("rpErr").textContent = x.message));
+      pop.hidden = true; $("btnRepeat").focus();
+    }
+  };
+  previewRepeat(r);
+}
+/* the rule as the editor shows it now */
+function readRepeat() {
+  const k = $("rpKind").value, r = {kind: k};
+  if (k === "never") return r;
+  r.every = +($("rpEvery") && $("rpEvery").value) || 1;
+  r.login = !!($("rpLogin") && $("rpLogin").checked);
+  if ($("rpTime")) r.time = $("rpTime").value || "03:00";
+  // (Right after the kind changes, the fields are still the old kind's: what's missing takes its default.)
+  if (k === "weekly") { r.days = [...document.querySelectorAll("#repeatPop .rpDay")].map(x => +x.value); if (!r.days.length) r.days = [0]; }
+  if (k === "monthly") {
+    if ($("rpFirst") && $("rpSecond")) {
+      const a = $("rpFirst").value, b = $("rpSecond").value;
+      r.on = b === "day" ? {day: +a} : {nth: [1, 2, 3, 4, -1].includes(+a) ? +a : 1, weekday: +b};
+    } else r.on = {day: 1};
+  }
+  if (k === "after") r.unit = $("rpUnit") ? $("rpUnit").value : "days";
+  if (S.repeat && S.repeat.anchor) r.anchor = S.repeat.anchor;
+  return r;
+}
+function repeatChanged(target) {
+  let r = readRepeat();
+  // A new kind, or "day" ↔ a weekday in monthly, changes which fields there are: draw the editor again.
+  if (target.id === "rpKind") r = Object.assign({every: 1, time: "03:00", days: [0], login: !!(S.repeat && S.repeat.login)}, r, target.value === "after" ? {unit: "days", every: 1} : {});
+  if (target.id === "rpKind" || target.id === "rpSecond" || target.id === "rpEvery") {
+    const focus = target.id; renderRepeat(r); const el = $(focus); if (el) { el.focus(); if (focus === "rpEvery") el.select(); }
+  }
+  saveRepeatSoon(r);
+}
+let repeatT;
+function saveRepeatSoon(r) {
+  clearTimeout(repeatT);
+  repeatT = setTimeout(async () => {
+    try { const v = await api("/api/index/repeat", {method: "POST", body: JSON.stringify({rule: r}), quiet: true}); $("rpErr") && ($("rpErr").textContent = ""); showRepeatView(v); }
+    catch (e) { if ($("rpErr")) $("rpErr").textContent = e.message; }
+  }, 600);
+}
+async function previewRepeat(r) {
+  if (r.kind === "never") return;
+  try { const v = await api("/api/index/repeat/preview", {method: "POST", body: JSON.stringify({rule: r}), quiet: true}); if (!v.error) renderRepeatNext(v.next, r); } catch (e) {}
+}
+function renderRepeatNext(next, r) {
+  const el = $("rpNext"); if (!el) return;
+  const fmt = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", ...(r.kind === "after" ? {hour: "numeric", minute: "2-digit"} : {})});
+  el.innerHTML = next && next.length ? `Next: <span class="muted">${next.map(fmt).join(", ")}${r.kind === "after" ? "" : ", …"}</span>` : "";
+}
+
+/* Settings → Commentary: the length and the guidance for Hoopoe's answers to comments, saved as you change them. */
+async function saveCommentary(change) {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); $("cmSaved").textContent = "Saved"; tell("appearance"); }
+  catch (e) { $("cmSaved").textContent = ""; errN(e.message); }
+}
+$("cmWords").addEventListener("change", e => {
+  if (isBad(e.target)) return;   // marked: kept unsaved until it's fixed (Esc puts the last good one back)
+  e.target.dataset.good = e.target.value;
+  saveCommentary({comment_words: Number(e.target.value)});
+});
+attachChecks(document);
+let cmTimer;
+$("cmGuide").addEventListener("input", e => { $("cmSaved").textContent = ""; clearTimeout(cmTimer); cmTimer = setTimeout(() => saveCommentary({comment_guide: e.target.value}), 700); });
+$("cmReset").addEventListener("click", () => { if (!S.cmDefault) return; $("cmGuide").value = S.cmDefault; saveCommentary({comment_guide: S.cmDefault}); });
+
+// Scroll bars only while scrolling (see app.css): whatever is scrolling gets .scrolling, gone a moment after it stops.
+document.addEventListener("scroll", e => {
+  const el = e.target === document ? document.documentElement : e.target;
+  if (!el.classList) return;
+  el.classList.add("scrolling");
+  clearTimeout(el._scrollEnd);
+  el._scrollEnd = setTimeout(() => el.classList.remove("scrolling"), 900);
+}, true);

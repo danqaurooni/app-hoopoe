@@ -1,16 +1,16 @@
-# Hodhod
+# Hoopoe
 
-A research assistant over your Zotero library, as a Mac app. It answers from your index through your signed-in Claude Code, drawing on what each conversation is given (the library, the web, your Obsidian vaults, a folder of your files, saved contexts that take in all or part of each, attached files), with citations you can open at the page.
+A research assistant over your Zotero library, as a Mac app. (It was called Hodhod, the hoopoe in Persian, until 0.32, and Ibid. before that; `hodhod` and `ibid` still work as commands, and an update from either moves everything to the new name.) It answers from your index through your signed-in Claude Code, drawing on what each conversation is given (the library, the web, your Obsidian vaults, a folder of your files, saved contexts that take in all or part of each, attached files), with citations you can open at the page.
 
 Two parts, installed together:
 
 - **The Mac app** (`mac/`, SwiftUI): everything you see.
-- **The server** (`hodhod/`, Python): runs on this Mac only (127.0.0.1). The app starts it when it opens and stops it when it quits. It searches the index, talks to Claude Code and keeps your conversations.
+- **The server** (`hoopoe/`, Python): runs on this Mac only (127.0.0.1). The app starts it when it opens and stops it when it quits. It searches the index, talks to Claude Code and keeps your conversations.
 
 ## Before installing
 
-- The index set up (zotero-mcp, Ollama, the index built). Hodhod's index tool ships inside Hodhod and is installed with it.
-- Claude Code installed and signed in with your Claude plan: run `claude` once in Terminal. When that sign-in lapses, Hodhod asks you to sign in again (a sheet, then your browser) and from then on keeps its own one-year token from `claude setup-token` in your Keychain ("Ibid Claude token"), warning you a week before it runs out.
+- The index set up (zotero-mcp, Ollama, the index built). Hoopoe's index tool ships inside Hoopoe and is installed with it.
+- Claude Code installed and signed in with your Claude plan: run `claude` once in Terminal. When that sign-in lapses, Hoopoe asks you to sign in again (a sheet, then your browser) and from then on keeps its own one-year token from `claude setup-token` in your Keychain ("Ibid Claude token"), warning you a week before it runs out.
 - Zotero open, with "Allow other applications on this computer to communicate with Zotero" ticked.
 - For your notes: Obsidian running, with its command line on (Obsidian → Settings → General → Command line interface).
 
@@ -20,35 +20,35 @@ The first time on a Mac:
 
 ```
 brew install gh && gh auth login
-gh repo clone danqaurooni/app-ibid ~/.local/share/hodhod/src
-bash ~/.local/share/hodhod/src/install.sh
-hodhod update --app-only
+gh repo clone danqaurooni/app-ibid ~/.local/share/hoopoe/src
+bash ~/.local/share/hoopoe/src/install.sh
+hoopoe update --app-only
 ```
 
-`gh` is GitHub's command-line tool: the repository is private, and Hodhod fetches everything through your sign-in. `install.sh` installs the server and the `hodhod` command (`ibid` still works); `hodhod update --app-only` downloads the Mac app from the newest release and puts it in /Applications.
+`gh` is GitHub's command-line tool: the repository is private, and Hoopoe fetches everything through your sign-in. `install.sh` installs the server and the `hoopoe` command (`ibid` still works); `hoopoe update --app-only` downloads the Mac app from the newest release and puts it in /Applications.
 
 ## Update
 
 ```
-hodhod update
+hoopoe update
 ```
 
-fetches the newest Hodhod from GitHub, reinstalls the server and replaces the app in /Applications, then opens it again. `--server-only` and `--app-only` do one half. Hodhod also checks for new versions by itself (Settings → Updates).
+fetches the newest Hoopoe from GitHub, reinstalls the server and replaces the app in /Applications, then opens it again. `--server-only` and `--app-only` do one half. Hoopoe also checks for new versions by itself (Settings → Updates).
 
-## Where Hodhod keeps things
+## Where Hoopoe keeps things
 
 | | |
 |---|---|
-| Settings | `~/.config/hodhod/settings.json` |
-| Conversations (synced) | `~/Library/Mobile Documents/com~apple~CloudDocs/Hodhod` |
-| Conversations (this Mac's cache) | `~/Library/Application Support/Hodhod` |
-| Index settings, notes index | `~/.config/hodhod/index` |
-| Hodhod's copy of the index (what it searches) | `~/.local/share/hodhod/index/read-index` |
-| Logs | `~/Library/Logs/Hodhod/index.log`, `~/Library/Logs/Hodhod-server.log` |
+| Settings | `~/.config/hoopoe/settings.json` |
+| Conversations (synced) | `~/Library/Mobile Documents/com~apple~CloudDocs/Hoopoe` |
+| Conversations (this Mac's cache) | `~/Library/Application Support/Hoopoe` |
+| Index settings, notes index | `~/.config/hoopoe/index` |
+| Hoopoe's copy of the index (what it searches) | `~/.local/share/hoopoe/index/read-index` |
+| Logs | `~/Library/Logs/Hoopoe/index.log`, `~/Library/Logs/Hoopoe-server.log` |
 | The index itself | `~/.config/zotero-mcp` (zotero-mcp's) |
-| Snapshot files | `hodhod-index-<version>.hodhodsnap`, in the folder you export to |
+| Snapshot files | `hoopoe-index-<version>.hoopoesnap`, in the folder you export to |
 
-The index's commands (`hodhod index`, `hodhod snapshot`, `hodhod notes`, `hodhod web`, `hodhod search`) are Hodhod's own since 0.22. The old `corpus-query` command and its agent module are gone since 0.24.5.
+The index's commands (`hoopoe index`, `hoopoe snapshot`, `hoopoe notes`, `hoopoe web`, `hoopoe search`) are Hoopoe's own since 0.22. The old `corpus-query` command and its agent module are gone since 0.24.5.
 
 Folders with the old names (Research Companion, corpus-query) move here by themselves the first time 0.19.8 or later starts; the old places are left as links.
 
@@ -56,12 +56,12 @@ Folders with the old names (Research Companion, corpus-query) move here by thems
 
 Each push that changes the Mac app makes GitHub build it and publish a release, `v<version>`, on the repository's Releases page, with:
 
-- `Hodhod-<version>.dmg`: the disk image `hodhod update` installs (and `Ibid-<version>.dmg`, the same app, for Macs updating from Ibid. 0.26);
-- `Hodhod-<version>.tar.gz`: the app itself;
-- `hodhod-<version>-source.tar.gz`: the whole source, server and app;
+- `Hoopoe-<version>.dmg`: the disk image `hoopoe update` installs (and `Ibid-<version>.dmg`, the same app, for Macs updating from Ibid. 0.26);
+- `Hoopoe-<version>.tar.gz`: the app itself;
+- `hoopoe-<version>-source.tar.gz`: the whole source, server and app;
 - notes listing the changes since the previous release.
 
-`hodhod doctor` checks the setup (`--engine` also sends one short test request through Claude Code).
+`hoopoe doctor` checks the setup (`--engine` also sends one short test request through Claude Code).
 
 ## The window
 
@@ -72,28 +72,30 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **Middle**: the conversation and the question box. Under the box (hidden until ⌃⌘↓ or the pointer asks for them, unless Settings → Appearance says always; with the keyboard: ← → or Tab to move, ↑ ↓ to change, Return to do), from the left: + (attach a file, add another conversation's memory, reference a conversation), dictate; in the middle **Vault · Library · Web** (what this conversation may draw on; greyed out with the reason when one can't be reached); on the right the voice, **depth · length · language** (hover a chip to change it), the **model and effort**, and ⓘ on which model to use.
 
-- ⌃C (or the send button, a stop button while Hodhod answers) stops the answer.
+- ⌃C (or the send button, a stop button while Hoopoe answers) stops the answer.
 - The sidebar at the right (its button at the ribbon's right end; drag its edge to resize it), with four tabs as icons: the conversation's Abstract; its Compass, a next question in each of six directions (abstractly, specifically, antecedently, consequently, analogously, incidentally) from where the conversation stops (edit that edge to steer them; ↻ for another), drawing on your notes and library first, each with its sources as icons (hover for the name, click to open); its Commentary; and its Attachments.
 - Depth, length and language are the conversation's defaults. Saying "go deeper", "briefly" or "elaborate" in a question changes that one answer.
 - `/voice deleuze` at the start of a question switches the voice (`/voice neutral` switches back).
 - A citation opens its source at the page, with a button to open it in Zotero. **Sources (n)** under an answer lists what it drew on; above it, Copy, Regenerate (the last answer) and how long ago (hover for the date).
 - Select text for **Copy · Quote**, and in an answer **Comment** (or ⌥⌘M). From the keyboard: Tab into the pop-up, ← → to choose, Return.
 
-**Comments**, as in Google Docs: select words in an answer and choose **Comment**; the passage stays highlighted and a card opens in the sidebar's **Commentary** tab for your question. Hodhod answers in complete sentences, about 200 words, straight to the substance (never "the author explains…"). **Settings → Commentary** sets the length and what you want from these answers, written like a skill (it starts with: examples, contrasts, relationships, simplifications, whichever answers best). Ask in the comment for more when you want it. Reply in the card to go on; ✓ resolves a comment (its highlight goes; View → Show Resolved Comments brings it back to reopen); right-click a card to edit your question, copy the thread or delete it. Click a highlight to bring its card to the front; ⌥⌘] ⌥⌘[ go to the next and previous comment; ⌥⌘I shows or hides the Commentary tab (its icon carries the number of open comments); click a card to bring its passage into view. Comments are kept with the conversation and follow you to your other Mac.
+**Comments**, as in Google Docs: select words in an answer and choose **Comment**; the passage stays highlighted and a card opens in the sidebar's **Commentary** tab for your question. Hoopoe answers in complete sentences, about 200 words, straight to the substance (never "the author explains…"). **Settings → Commentary** sets the length and what you want from these answers, written like a skill (it starts with: examples, contrasts, relationships, simplifications, whichever answers best). Ask in the comment for more when you want it. Reply in the card to go on; ✓ resolves a comment (its highlight goes; View → Show Resolved Comments brings it back to reopen); right-click a card to edit your question, copy the thread or delete it. Click a highlight to bring its card to the front; ⌥⌘] ⌥⌘[ go to the next and previous comment; ⌥⌘I shows or hides the Commentary tab (its icon carries the number of open comments); click a card to bring its passage into view. Comments are kept with the conversation and follow you to your other Mac.
 
 **Attachments**: a paperclip tab on the right edge, with how many there are (none: no tab). Point at it and the list slides out over the conversation; move away and it goes.
 
 **New conversation** (⌘N) asks, in order: a name, a project (optional; its context comes with it), a voice and a context. **New project** (the + by Projects): a name, a description and a context.
 
-**Bottom bar**: sync, index and Claude status on the left (click for the activity log, where each answer says where its time went: context, Claude, searches, page reads); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Hodhod reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
+**Bottom bar**: sync, index and Claude status on the left (click for the activity log, where each answer says where its time went: context, Claude, searches, page reads); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Hoopoe reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
 
-**The hoopoe**: at each launch, before the window, a small box shows the hoopoe calling and raising its crest; then the box becomes the window (a click skips to it). Behind the conversation its crest sits faint in the lower right corner, breathing slowly, and sways in a breeze while Hodhod thinks. Settings → Appearance turns its split tips (the forked curls at each feather's end) on or off everywhere it appears, and the background crest on or off.
+**The hoopoe**: at each launch, before the window, a small box shows the hoopoe calling and raising its crest; then the box becomes the window (a click skips to it). Settings → Appearance turns its split tips (the forked curls at each feather's end) on or off everywhere it appears.
 
-**Sound**: the hoopoe's call ("oop-oop-oop") when an answer is ready, when Hodhod needs you, when the index finishes updating, and (one far call) for other notices; by default only while Hodhod is in the background. The opener has its own call, and a rising call the first time a new version opens. Settings → Sound turns each on or off and sets the volume.
+**Steps**: above each answer, "Worked for 12 s · 7 steps" opens to what Hoopoe did to answer, in order: each search, each reading, each lookup, with sources named by their title. While Hoopoe works, the steps appear as they happen.
+
+**Sound**: the hoopoe's call ("oop-oop-oop") when an answer is ready, when Hoopoe needs you, when the index finishes updating, and (one far call) for other notices; by default only while Hoopoe is in the background. The opener has its own call, and a rising call the first time a new version opens. Settings → Sound turns each on or off and sets the volume.
 
 ## Keys
 
-The keys Hodhod starts with. Change any of them in Settings → Hotkeys.
+The keys Hoopoe starts with. Change any of them in Settings → Hotkeys.
 
 | | |
 |---|---|
@@ -102,7 +104,7 @@ The keys Hodhod starts with. Change any of them in Settings → Hotkeys.
 | ⇧⌘P | Command palette |
 | ⌘R | Sources: search the library, add, remove, open (on a voice or context page: its own sources) |
 | ⌘1 … ⌘9 | Open a conversation (hold ⌘ to see the numbers) |
-| ⌃Tab, ⌃⇧Tab | Next, previous Hodhod window (main window, Settings, Feedback, a citation preview) |
+| ⌃Tab, ⌃⇧Tab | Next, previous Hoopoe window (main window, Settings, Feedback, a citation preview) |
 | ⌘[ · ⌘] | Back · Forward |
 | ⌃⌘ + arrows | ← to the sidebar, → to the question box; from the question box ↑ to the conversation, ↓ to the options under it |
 | ⌥⌘1 … ⌥⌘4 | Conversations · Contexts · Voices · Skills |
@@ -120,18 +122,18 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 ## Settings (⌘,)
 
 - **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
-- **Index**: the index card: this Mac's index version with **Update index** (Pause and Cancel while it runs) and **Repeat** (its schedule as the label) across from it, then four cards, each with up to three lines: **Sources** (references, notes, web pages), **Model** (embedding, reranking, OCR), **Snapshots** (size, last import, last export), **Log** (the last update, or the running task's progress). Click a card (or ← → and Space) and its settings open under the cards; click it again, ×, or Esc to close. Starting a task opens Log. Drag a card, or ⌥← ⌥→ on it, to reorder (kept on both Macs). Sources: Zotero's folder, whole books, the box to retry items that gave no text, `hodhod_notext` tagging, the Obsidian vaults, Websites (sites separated by semicolons). Model: embedding model, reranking, OCR. Snapshots: **Export…** (always the last complete version) and **Import…**, and the files. Log: the running task with its live log, then every past task, which opens to its steps and log.
+- **Index**: the index card: this Mac's index version with **Update index** (Pause and Cancel while it runs) and **Repeat** (its schedule as the label) across from it, then four cards, each with up to three lines: **Sources** (references, notes, web pages), **Model** (embedding, reranking, OCR), **Snapshots** (size, last import, last export), **Log** (the last update, or the running task's progress). Click a card (or ← → and Space) and its settings open under the cards; click it again, ×, or Esc to close. Starting a task opens Log. Drag a card, or ⌥← ⌥→ on it, to reorder (kept on both Macs). Sources: Zotero's folder, whole books, the box to retry items that gave no text, `hoopoe_notext` tagging, the Obsidian vaults, Websites (sites separated by semicolons). Model: embedding model, reranking, OCR. Snapshots: **Export…** (always the last complete version) and **Import…**, and the files. Log: the running task with its live log, then every past task, which opens to its steps and log.
 - **Hotkeys**: every command's key; click one (or ↵ on a row) and press the new key. Esc cancels, ⌫ leaves it without a key; the arrow at the end of a row puts the original back.
-- **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Hodhod → Check for Updates… checks at any time. Releases: see above.
-- **Activity**: everything Hodhod has told you and done, kept for two weeks.
+- **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Hoopoe → Check for Updates… checks at any time. Releases: see above.
+- **Activity**: everything Hoopoe has told you and done, kept for two weeks.
 
 Help → Send Feedback saves a report with the app's logs (nothing is sent anywhere); Help → Your Feedback Reports lists and exports them.
 
-`~/.config/hodhod/settings.json` also holds folders, the port, search budgets per depth, `auto_titles` / `title_model`, and `model_ids` (what Claude Code is asked for under a model's name, e.g. `{"fable": "claude-fable-5-2"}`).
+`~/.config/hoopoe/settings.json` also holds folders, the port, search budgets per depth, `auto_titles` / `title_model`, and `model_ids` (what Claude Code is asked for under a model's name, e.g. `{"fable": "claude-fable-5-2"}`).
 
 ## Two Macs
 
-Conversations, contexts, voices, skills and memory are small files in the synced folder's `records` (`iCloud Drive/Hodhod`); in Finder, right-click that folder → **Keep Downloaded**, on both Macs. Don't use both Macs at the same time. For the index: update on the Mac that runs OCR, export a snapshot to a folder both Macs see, and import it on the other. If the local database ever looks wrong: `hodhod rebuild-cache`.
+Conversations, contexts, voices, skills and memory are small files in the synced folder's `records` (`iCloud Drive/Hoopoe`); in Finder, right-click that folder → **Keep Downloaded**, on both Macs. Don't use both Macs at the same time. For the index: update on the Mac that runs OCR, export a snapshot to a folder both Macs see, and import it on the other. If the local database ever looks wrong: `hoopoe rebuild-cache`.
 
 ## Known limits
 
@@ -142,6 +144,6 @@ Conversations, contexts, voices, skills and memory are small files in the synced
 
 ## Working on it
 
-- Server: `hodhod/` (`server.py` the API, `engine.py` a turn with Claude Code and the library tools, `library.py` Zotero and the index, `records.py` the store, `vault.py` Obsidian's command line, `maintenance.py` index updates and snapshots, `repeat.py` Repeat, `rerank.py` reranking, `zotero_tags.py` Zotero tags). `HODHOD_FAKE_ENGINE=1` answers without Claude.
-- Pages the app shows from the server (Settings, Feedback, a voice, a context): `hodhod/static/`, chosen by `/?embed=…`.
+- Server: `hoopoe/` (`server.py` the API, `engine.py` a turn with Claude Code and the library tools, `library.py` Zotero and the index, `records.py` the store, `vault.py` Obsidian's command line, `maintenance.py` index updates and snapshots, `repeat.py` Repeat, `rerank.py` reranking, `zotero_tags.py` Zotero tags). `HOOPOE_FAKE_ENGINE=1` answers without Claude.
+- Pages the app shows from the server (Settings, Feedback, a voice, a context): `hoopoe/static/`, chosen by `/?embed=…`.
 - Mac app: `mac/` (see `mac/README.md`). Pushing a change under `mac/` builds it on GitHub and publishes the disk image as a release.

@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleName</key><string>Hodhod</string>
-	<key>CFBundleDisplayName</key><string>Hodhod</string>
-	<key>CFBundleIdentifier</key><string>local.hodhod.app</string>
-	<key>CFBundleExecutable</key><string>Hodhod</string>
-	<key>CFBundleIconFile</key><string>Hodhod</string>
+	<key>CFBundleName</key><string>Hoopoe</string>
+	<key>CFBundleDisplayName</key><string>Hoopoe</string>
+	<key>CFBundleIdentifier</key><string>local.hoopoe.app</string>
+	<key>CFBundleExecutable</key><string>Hoopoe</string>
+	<key>CFBundleIconFile</key><string>Hoopoe</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>0.32.0</string>
-	<key>CFBundleVersion</key><string>279</string>
+	<key>CFBundleShortVersionString</key><string>0.33.0</string>
+	<key>CFBundleVersion</key><string>280</string>
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.education</string>
 	<key>NSHighResolutionCapable</key><true/>

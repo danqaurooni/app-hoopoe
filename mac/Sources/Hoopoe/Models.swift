@@ -1,0 +1,561 @@
+import Foundation
+
+// SQLite gives 0/1 for booleans and the server sometimes sends numbers as strings: decode leniently.
+extension KeyedDecodingContainer {
+    func flexBool(_ key: Key) -> Bool {
+        if let b = try? decode(Bool.self, forKey: key) { return b }
+        if let i = try? decode(Int.self, forKey: key) { return i != 0 }
+        if let d = try? decode(Double.self, forKey: key) { return d != 0 }
+        return false
+    }
+    func flexDouble(_ key: Key) -> Double? {
+        if let d = try? decode(Double.self, forKey: key) { return d }
+        if let s = try? decode(String.self, forKey: key) { return Double(s) }
+        return nil
+    }
+    func flexString(_ key: Key) -> String? {
+        if let s = try? decode(String.self, forKey: key) { return s }
+        if let i = try? decode(Int.self, forKey: key) { return String(i) }
+        if let d = try? decode(Double.self, forKey: key) { return String(Int(d)) }
+        return nil
+    }
+    func flexStrings(_ key: Key) -> [String] {
+        if let a = try? decode([String].self, forKey: key) { return a }
+        if let a = try? decode([Int].self, forKey: key) { return a.map(String.init) }
+        return []
+    }
+}
+
+/// One thing a conversation draws on: Library, Web, the vault, a Zotero tag ("collection"), a context,
+/// a skill ("prompt"), an attachment (file or Obsidian note), or another conversation.
+/// A project: a folder of conversations sharing instructions, files and memory (as in Claude).
+/// A conversation's summary: Abstract, and Structure (problem, progress, edge). Rewritten after each answer.
+struct ConvSummary: Decodable, Equatable {
+    var abstract: String
+    var edge: String
+    var answers: Int?
+    var at: Double?
+}
+
+/// The Compass: from the conversation's edge, one question in each direction, with what it draws on.
+struct ConvCompass: Decodable, Equatable {
+    struct Source: Decodable, Equatable, Hashable {
+        var kind: String          // note, work, web
+        var label: String
+        var path: String?
+        var vault: String?
+        var key: String?
+        var page: Int?
+    }
+    struct Direction: Decodable, Equatable {
+        var q: String
+        var sources: [Source]?
+    }
+    var edge: String
+    var custom: Bool?
+    var directions: [String: Direction]
+    var answers: Int?
+    var at: Double?
+}
+
+struct Project: Decodable, Identifiable, Hashable {
+    struct File: Decodable, Hashable { var id: String; var name: String? }
+    let id: String
+    var name: String
+    var description: String?
+    var instructions: String?
+    var files: [File]?
+    var memory: Int?
+    var context: [Attachment]?    // where its new conversations start
+}
+
+struct Attachment: Codable, Hashable {
+    var type: String
+    var id: String? = nil
+    var path: String? = nil
+    var title: String? = nil
+    var name: String? = nil
+    var text: String? = nil   // a "brief": the conversation's description, as written in New conversation
+
+    var key: String { "\(type):\(id ?? path ?? "")" }
+    var dict: [String: Any] {
+        var d: [String: Any] = ["type": type]
+        if let id { d["id"] = id }
+        if let path { d["path"] = path }
+        if let title { d["title"] = title }
+        if let name { d["name"] = name }
+        if let text { d["text"] = text }
+        return d
+    }
+    static let library = Attachment(type: "library")
+    static let web = Attachment(type: "web")
+    static let vault = Attachment(type: "vault")
+    func same(_ o: Attachment) -> Bool { key == o.key }
+}
+
+struct Controls: Codable, Hashable {
+    var depth = "standard"
+    var length = "paragraph"
+    var language = "standard"
+    var voice = ""
+    // As in Claude Desktop, the last model and effort chosen carry over to new conversations.
+    var model = UserDefaults.standard.string(forKey: "model") ?? ""     // "" = Claude Code's default
+    var effort = UserDefaults.standard.string(forKey: "effort") ?? ""   // "" = the model's default
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        depth = (try? c.decode(String.self, forKey: .depth)) ?? "standard"
+        length = (try? c.decode(String.self, forKey: .length)) ?? "paragraph"
+        language = (try? c.decode(String.self, forKey: .language)) ?? "standard"
+        voice = (try? c.decode(String.self, forKey: .voice)) ?? ""
+        if let m = try? c.decode(String.self, forKey: .model) { model = m }
+        if let e = try? c.decode(String.self, forKey: .effort) { effort = e }
+    }
+    var dict: [String: Any] { ["depth": depth, "length": length, "language": language, "voice": voice, "model": model, "effort": effort] }
+
+    struct ModelChoice: Identifiable { let id: String; let name: String; let about: String }
+    static let models = [
+        ModelChoice(id: "", name: "Default", about: "Claude Code's own choice"),
+        ModelChoice(id: "fable", name: "Fable", about: "When Opus falls short: long, hard work"),
+        ModelChoice(id: "opus", name: "Opus", about: "Start here for most questions"),
+        ModelChoice(id: "sonnet", name: "Sonnet", about: "Smart and quick, for everyday questions"),
+        ModelChoice(id: "haiku", name: "Haiku", about: "Fastest, for quick lookups"),
+    ]
+    static let efforts: [Option] = [
+        Option(id: "", label: "Default"), Option(id: "low", label: "Low"), Option(id: "medium", label: "Medium"),
+        Option(id: "high", label: "High"), Option(id: "xhigh", label: "Extra high"), Option(id: "max", label: "Max"),
+    ]
+
+    struct Option: Identifiable { let id: String; let label: String }
+    struct Choice: Identifiable { let id: String; let title: String; let symbol: String; let options: [Option] }
+    static let choices: [Choice] = [
+        Choice(id: "depth", title: "Depth", symbol: "square.stack.3d.down.right",
+               options: [Option(id: "fast", label: "Fast"), Option(id: "standard", label: "Standard"), Option(id: "deep", label: "Deep")]),
+        Choice(id: "length", title: "Length", symbol: "text.alignleft",
+               options: [Option(id: "sentence", label: "Sentence"), Option(id: "paragraph", label: "Paragraph"), Option(id: "multi", label: "Several paragraphs")]),
+        Choice(id: "language", title: "Language", symbol: "textformat",
+               options: [Option(id: "simple", label: "Simple"), Option(id: "standard", label: "Standard"), Option(id: "technical", label: "Technical")]),
+    ]
+    static func label(_ key: String, _ value: String) -> String {
+        choices.first { $0.id == key }?.options.first { $0.id == value }?.label ?? value
+    }
+    subscript(key: String) -> String {
+        get { key == "depth" ? depth : key == "length" ? length : key == "language" ? language
+              : key == "model" ? model : key == "effort" ? effort : voice }
+        set {
+            switch key {
+            case "depth": depth = newValue
+            case "length": length = newValue
+            case "language": language = newValue
+            case "model": model = newValue
+            case "effort": effort = newValue
+            default: voice = newValue
+            }
+        }
+    }
+}
+
+struct Conversation: Decodable, Identifiable, Hashable {
+    let id: String
+    var title: String
+    var created: Double
+    var pinned: Bool
+    var archived: Bool
+    var deleted: Double
+    var controls: Controls?
+    var context: [Attachment]
+    var last: Double?
+    var snippet: String?
+    var project: String?   // the project (folder) it is in
+
+    enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet, project }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Conversation"
+        created = c.flexDouble(.created) ?? 0
+        pinned = c.flexBool(.pinned)
+        archived = c.flexBool(.archived)
+        deleted = c.flexDouble(.deleted) ?? 0
+        project = try? c.decodeIfPresent(String.self, forKey: .project)
+        controls = try? c.decode(Controls.self, forKey: .controls)
+        context = (try? c.decode([Attachment].self, forKey: .context)) ?? [.library]
+        last = c.flexDouble(.last)
+        snippet = try? c.decode(String.self, forKey: .snippet)
+    }
+    var time: Double { last ?? created }
+    var isDeleted: Bool { deleted > 0 }
+}
+
+struct ContextSet: Decodable, Identifiable, Hashable {
+    let id: String
+    var title: String
+    var tags: [String]
+    var nItems: Int
+    var nChanged: Int   // items added or removed by hand
+    enum CodingKeys: String, CodingKey { case id, title, tags, n_items, n_added, n_removed }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Context"
+        tags = c.flexStrings(.tags)
+        nItems = Int(c.flexDouble(.n_items) ?? 0)
+        nChanged = Int(c.flexDouble(.n_added) ?? 0) + Int(c.flexDouble(.n_removed) ?? 0)
+    }
+}
+
+struct Voice: Decodable, Identifiable, Hashable {
+    let id: String
+    var name: String
+    var slug: String
+    var nWorks: Int
+    enum CodingKeys: String, CodingKey { case id, name, slug, n_works }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Voice"
+        slug = (try? c.decode(String.self, forKey: .slug)) ?? ""
+        nWorks = Int(c.flexDouble(.n_works) ?? 0)
+    }
+}
+
+struct Prompt: Decodable, Identifiable, Hashable {
+    let id: String
+    var name: String
+    var body: String
+    /// The skill.md description line, else the first line of text.
+    var summary: String {
+        if let r = body.range(of: #"(?m)^description:\s*(.+)$"#, options: .regularExpression) {
+            return String(body[r]).replacingOccurrences(of: #"^description:\s*"#, with: "", options: .regularExpression)
+        }
+        return body.split(separator: "\n").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "# -").union(.whitespaces)) }
+            .first { !$0.isEmpty && $0 != "---" } ?? ""
+    }
+}
+
+struct Source: Decodable, Identifiable, Hashable {
+    let key: String
+    var authors: String
+    var year: String
+    var title: String
+    var pages: [String]
+    var via: String?
+    var id: String { key }
+    enum CodingKeys: String, CodingKey { case key, authors, year, title, pages, via }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = try c.decode(String.self, forKey: .key)
+        authors = (try? c.decode(String.self, forKey: .authors)) ?? ""
+        year = c.flexString(.year) ?? ""
+        title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        pages = c.flexStrings(.pages)
+        via = try? c.decode(String.self, forKey: .via)
+    }
+    var line: String { "\(authors.isEmpty ? "—" : authors) (\(year.isEmpty ? "n.d." : year)) \(title)" }
+}
+
+struct NoteRef: Decodable, Hashable {
+    var path: String
+    var title: String
+}
+
+struct RunInfo: Decodable, Hashable {
+    var sources: [Source] = []
+    var notes: [NoteRef] = []
+    var voice: String?
+    var log: [Step] = []          // what Hoopoe did to answer, in order (shown above the answer)
+    var duration: Double?         // how long it took, in seconds
+    enum CodingKeys: String, CodingKey { case sources, notes, voice, log, duration = "duration_s" }
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sources = (try? c.decode([Source].self, forKey: .sources)) ?? []
+        notes = (try? c.decode([NoteRef].self, forKey: .notes)) ?? []
+        voice = try? c.decode(String.self, forKey: .voice)
+        log = (try? c.decode([Step].self, forKey: .log)) ?? []
+        duration = try? c.decode(Double.self, forKey: .duration)
+    }
+}
+
+/// One step of an answer (a search, a reading, a lookup): its kind and what it was about. Sources are named by their
+/// title, never by their Zotero key.
+struct Step: Decodable, Hashable, Identifiable {
+    var id: String { "\(t)|\(kind)|\(query ?? term ?? key ?? path ?? "")" }
+    var t: Double = 0
+    var kind: String = ""
+    var query: String?
+    var term: String?
+    var key: String?
+    var title: String?
+    var path: String?
+    var pages: String?
+    var results: Int?
+    var error: String?
+    enum CodingKeys: String, CodingKey { case t, kind, query, term, key, title, path, pages, results, error }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        t = (try? c.decode(Double.self, forKey: .t)) ?? 0
+        kind = (try? c.decode(String.self, forKey: .kind)) ?? ""
+        query = try? c.decode(String.self, forKey: .query)
+        term = try? c.decode(String.self, forKey: .term)
+        key = try? c.decode(String.self, forKey: .key)
+        title = try? c.decode(String.self, forKey: .title)
+        path = try? c.decode(String.self, forKey: .path)
+        pages = try? c.decode(String.self, forKey: .pages)
+        results = try? c.decode(Int.self, forKey: .results)
+        error = try? c.decode(String.self, forKey: .error)
+    }
+    private var source: String { (title?.isEmpty == false ? title! : "a source") }
+    private func quoted(_ s: String?) -> String { "“\(s ?? "")”" }
+    /// The step in words: "Read The Social Construction of Facts and Artefacts, pp. 11–23".
+    var text: String {
+        switch kind {
+        case "search": return "Searched your library for \(quoted(query))"
+        case "outside": return "Searched beyond this conversation's sources for \(quoted(query))"
+        case "exact": return "Looked for the exact words \(quoted(term))"
+        case "find": return "Looked for \(quoted(term)) in \(source)"
+        case "read": return "Read \(source)" + (pages.map { ", pp. " + $0.replacingOccurrences(of: "-", with: "–") } ?? "")
+        case "metadata": return "Checked the record of \(source)"
+        case "notes": return "Searched your notes for \(quoted(query))"
+        case "note": return "Read the note " + ((path as NSString?)?.lastPathComponent.replacingOccurrences(of: ".md", with: "") ?? "")
+        case "sites": return "Searched the web for \(quoted(query))"
+        case "folder": return "Searched the folder for \(quoted(query))"
+        case "folder_file": return "Read " + ((path as NSString?)?.lastPathComponent ?? "a file")
+        case "conversation": return "Read an earlier conversation"
+        case "file": return "Read an attachment"
+        case "scope": return "Listed the sources it may use"
+        case "memory": return "Noted something for memory"
+        default: return kind.capitalized
+        }
+    }
+    /// What it found, when that's a count.
+    var found: String? {
+        if error != nil { return "failed" }
+        guard let n = results else { return nil }
+        let unit = ["search": "passage", "outside": "passage", "exact": "item", "notes": "note", "sites": "page", "folder": "file", "scope": "source"][kind] ?? "result"
+        return "\(n) \(unit)\(n == 1 ? "" : "s")"
+    }
+    var symbol: String {
+        ["search": "magnifyingglass", "outside": "magnifyingglass", "exact": "quote.opening", "find": "text.magnifyingglass",
+         "read": "doc.text", "metadata": "info.circle", "notes": "note.text", "note": "note.text", "sites": "globe",
+         "folder": "folder", "folder_file": "doc", "conversation": "bubble.left", "file": "paperclip", "scope": "list.bullet",
+         "memory": "bookmark"][kind] ?? "circle"
+    }
+}
+
+struct ChatMessage: Decodable, Identifiable, Hashable {
+    let id: String
+    var role: String
+    var content: String
+    var created: Double
+    var run: RunInfo?
+    enum CodingKeys: String, CodingKey { case id, role, content, created, run }
+    init(id: String = UUID().uuidString, role: String, content: String, created: Double = Date().timeIntervalSince1970, run: RunInfo? = nil) {
+        self.id = id; self.role = role; self.content = content; self.created = created; self.run = run
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        role = (try? c.decode(String.self, forKey: .role)) ?? "assistant"
+        content = (try? c.decode(String.self, forKey: .content)) ?? ""
+        created = c.flexDouble(.created) ?? 0
+        run = try? c.decode(RunInfo.self, forKey: .run)
+    }
+}
+
+/// A memory note: something an answer established, kept for later ones. Hoopoe proposes them; interpretations and open
+/// questions are used only once approved, findings and syntheses while still proposed (marked unreviewed).
+struct MemoryEntry: Decodable, Identifiable, Hashable {
+    let id: String
+    var home: String        // the context it belongs to, or the conversation
+    var text: String
+    var state: String       // proposed | approved | archived
+    var provenance: String  // source_evidence | assistant_synthesis | user_interpretation | open_question
+    var pinned: Bool
+    var flagged: Bool
+    var flagReason: String
+    var evidence: [Evidence]
+    struct Evidence: Decodable, Hashable { var key: String; var page: String? }
+    enum CodingKeys: String, CodingKey { case id, workspace_id, text, state, provenance, pinned, flagged, flag_reason, evidence }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        home = (try? c.decode(String.self, forKey: .workspace_id)) ?? ""
+        text = (try? c.decode(String.self, forKey: .text)) ?? ""
+        state = (try? c.decode(String.self, forKey: .state)) ?? "approved"
+        provenance = (try? c.decode(String.self, forKey: .provenance)) ?? ""
+        pinned = c.flexBool(.pinned)
+        flagged = c.flexBool(.flagged)
+        flagReason = (try? c.decode(String.self, forKey: .flag_reason)) ?? ""
+        evidence = (try? c.decode([Evidence].self, forKey: .evidence)) ?? []
+    }
+    var kind: String {
+        ["source_evidence": "Source", "assistant_synthesis": "Synthesis", "user_interpretation": "Your interpretation",
+         "open_question": "Open question"][provenance] ?? "Note"
+    }
+    /// Interpretations and open questions wait for approval before Hoopoe uses them.
+    var waits: Bool { state == "proposed" && (provenance == "user_interpretation" || provenance == "open_question") }
+}
+
+struct TagInfo: Decodable, Hashable {
+    var tag: String
+    var count: String
+    enum CodingKeys: String, CodingKey { case tag, numItems }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tag = (try? c.decode(String.self, forKey: .tag)) ?? ""
+        count = c.flexString(.numItems) ?? ""
+    }
+}
+
+struct ContextItems: Decodable {
+    var items: [Source]
+    var tags: [String]
+    enum CodingKeys: String, CodingKey { case items, rule }
+    enum RuleKeys: String, CodingKey { case tags }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = (try? c.decode([Source].self, forKey: .items)) ?? []
+        if let r = try? c.nestedContainer(keyedBy: RuleKeys.self, forKey: .rule) { tags = r.flexStrings(.tags) } else { tags = [] }
+    }
+}
+
+struct UsageBar: Decodable, Hashable {
+    var used: Double
+    var resetsAt: String?
+    var resets: Date?
+    enum CodingKeys: String, CodingKey { case used, resets_at, resets_ts }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        used = c.flexDouble(.used) ?? 0
+        resetsAt = try? c.decode(String.self, forKey: .resets_at)
+        if let t = c.flexDouble(.resets_ts) { resets = Date(timeIntervalSince1970: t) }
+        else if let iso = resetsAt {
+            // An older server: trim the fraction to milliseconds, which the parser accepts.
+            let trimmed = iso.replacingOccurrences(of: #"(\.\d{3})\d+"#, with: "$1", options: .regularExpression)
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            resets = f.date(from: trimmed) ?? ISO8601DateFormatter().date(from: trimmed)
+        }
+    }
+    var left: Double { max(0, min(100, 100 - used)) }
+}
+
+struct Usage: Decodable, Hashable {
+    var session: UsageBar?
+    var week: UsageBar?
+    var error: String?
+}
+
+// MARK: - UI state
+
+/// A page of Settings, shown in the Settings window.
+struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
+let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
+                     SettingsPane(id: "sound", title: "Sound", symbol: "speaker.wave.2"),
+                     SettingsPane(id: "commentary", title: "Commentary", symbol: "text.bubble"),
+                     SettingsPane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
+                     SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
+                     SettingsPane(id: "updates", title: "Updates", symbol: "arrow.down.circle"),
+                     SettingsPane(id: "activity", title: "Activity", symbol: "waveform.path.ecg")]
+
+/// One stop in the back/forward history: a conversation (nil = the new one) or a page.
+enum Nav: Equatable {
+    case conversation(String?)
+    case page(Screen)
+}
+
+enum Screen: Equatable {
+    case chat
+    case skill(String?)    // a skill, edited in the middle pane (nil: a new one)
+    case allConversations  // "View all": every conversation
+    case projects          // Contexts: every context with its conversations
+    case project(String)   // one context: its conversations
+    case configure(String) // Voices, Skills, as tiles ("voices", "skills")
+    case web(String)       // a page shown from Hoopoe's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
+}
+
+enum PaletteKind: Identifiable, Hashable {
+    case conversations, commands
+    case collections           // contexts and Zotero tags, for this conversation
+    case sources(String?)      // a context's id, or nil for this conversation's
+    case reference             // other conversations this one may read
+    case memory                // other conversations whose memory this one uses
+    case skills                // skills this conversation follows
+    var id: String {
+        switch self {
+        case .conversations: return "conversations"
+        case .commands: return "commands"
+        case .collections: return "collections"
+        case .sources(let w): return "sources:\(w ?? "")"
+        case .reference: return "reference"
+        case .memory: return "memory"
+        case .skills: return "skills"
+        }
+    }
+}
+
+/// How "View all" lists conversations.
+struct ViewOptions: Codable, Equatable {
+    var sort = "new"     // new | old
+    var voice = "*"      // * = all; "" = neutral; else a voice id
+}
+
+struct CitePreview: Identifiable {
+    var id: String { "\(key)#\(page)#\(quote.hashValue)" }
+    let key: String
+    let page: String
+    var quote = ""   // the words the answer quotes from it, highlighted in the preview
+}
+
+struct Notice: Identifiable, Equatable {
+    enum Level { case info, ok, warn, error }
+    let id = UUID()
+    let text: String
+    let level: Level
+    var action: (label: String, run: () -> Void)? = nil   // Undo, Update Now…
+    static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
+}
+
+enum PalResult { case keep, close, handled }
+
+struct PalAction: Identifiable {
+    let id = UUID()
+    let label: String
+    let symbol: String
+    let run: @MainActor () async -> PalResult
+}
+
+struct PalItem: Identifiable {
+    var id: String
+    var section: String
+    var symbol: String
+    var title: String
+    var sub: String = ""
+    var accessory: String = ""
+    var checked = false
+    var selKey = ""   // non-empty: the item can be checked, for acting on several at once
+    var actions: [PalAction]
+}
+
+struct PalSpec {
+    var placeholder: String
+    var scope: String = ""
+    var search: @MainActor (String) async -> [PalItem]
+    var many: (@MainActor ([PalItem]) -> [PalAction])? = nil
+    /// Set: the boxes show membership (checked = in it). Space checks or unchecks, ⌫ unchecks, ↵ runs the first action.
+    var setChecked: (@MainActor ([PalItem], Bool) async -> Void)? = nil
+    var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet." : "Nothing matches “\(q)”." }
+}
+
+/// An item as the preview shows it: its file, the link that opens it in Zotero, and who wrote what when.
+struct ItemFile: Equatable {
+    let kind: String?   // "pdf", "epub", or nil (no file on this Mac)
+    let path: String?
+    var zotero: URL? = nil
+    let title: String
+    let authors: String
+    let year: String
+}
+

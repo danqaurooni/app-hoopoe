@@ -1,14 +1,14 @@
-"""Turn the hoopoe's SVGs (node mac/art/hoopoe.mjs) into the files Hodhod uses. Needs Playwright and Chrome.
+"""Turn the hoopoe's SVGs (node mac/art/hoopoe.mjs) into the files Hoopoe uses. Needs Playwright and Chrome.
 
     node mac/art/hoopoe.mjs && python3 mac/art/render.py
 
 Writes:
-  hodhod/static/icons/hodhod-{head,crest}[-plain].svg   the web pages' icons (-plain: without split tips)
+  hoopoe/static/icons/hoopoe-{head,crest}[-plain].svg   the web pages' icons (-plain: without split tips)
   mac/Resources/Icons/{Head,Crest}[Plain].png             the app icon, 1024 px, applied at launch
   mac/Resources/Icons/{Head,Crest}Small{16,32}.png        the small sizes, always without split tips (they'd blur)
-  mac/Resources/Hodhod.iconset/                           the bundle's own icon (the head, split tips); build-app.sh
-                                                          makes Hodhod.icns from it with iconutil
-  mac/Resources/Layers/{opener,corner}-*.png              the layers the app moves (opener: 512 px; corner: 768 px)
+  mac/Resources/Hoopoe.iconset/                           the bundle's own icon (the head, split tips); build-app.sh
+                                                          makes Hoopoe.icns from it with iconutil
+  mac/Resources/Layers/{opener,corner}-*.png              the layers the opener moves (512 px)
 """
 import shutil
 from pathlib import Path
@@ -16,13 +16,13 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "mac/art/out"
-ICONS, LAYERS, ISET = ROOT / "mac/Resources/Icons", ROOT / "mac/Resources/Layers", ROOT / "mac/Resources/Hodhod.iconset"
+ICONS, LAYERS, ISET = ROOT / "mac/Resources/Icons", ROOT / "mac/Resources/Layers", ROOT / "mac/Resources/Hoopoe.iconset"
 for d in (ICONS, LAYERS, ISET):
     d.mkdir(parents=True, exist_ok=True)
 
 for name in ("head", "crest", "head-plain", "crest-plain"):
-    shutil.copy(OUT / f"{name}.svg", ROOT / f"hodhod/static/icons/hodhod-{name}.svg")
-shutil.copy(OUT / "head.svg", ROOT / "hodhod/static/icon.svg")
+    shutil.copy(OUT / f"{name}.svg", ROOT / f"hoopoe/static/icons/hoopoe-{name}.svg")
+shutil.copy(OUT / "head.svg", ROOT / "hoopoe/static/icon.svg")
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome")
@@ -45,7 +45,5 @@ with sync_playwright() as p:
                ISET / (f"icon_{px}x{px}" + ("@2x" if scale == 2 else "") + ".png"))
     for svg in sorted(OUT.glob("opener-*.svg")):
         render(svg.name, 512, LAYERS / svg.with_suffix(".png").name)
-    for svg in sorted(OUT.glob("corner-*.svg")):
-        render(svg.name, 768, LAYERS / svg.with_suffix(".png").name)
     browser.close()
 print("Done.")

@@ -1,20 +1,21 @@
 [project]
-name = "hodhod"
-version = "0.32.0"
-description = "Hodhod: a research correspondent over your Zotero library and notes, driven by Claude Code"
+name = "hoopoe"
+version = "0.33.0"
+description = "Hoopoe: a research correspondent over your Zotero library and notes, driven by Claude Code"
 requires-python = ">=3.10"
 dependencies = ["claude-agent-sdk>=0.2", "fastapi>=0.110", "uvicorn>=0.29", "pypdfium2>=4"]
 
 [project.scripts]
-hodhod = "hodhod.cli:main"
-ibid = "hodhod.cli:main"      # the command's first name, kept for scripts and habits
+hoopoe = "hoopoe.cli:main"
+hodhod = "hoopoe.cli:main"    # the earlier names, kept for scripts and habits
+ibid = "hoopoe.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["hodhod", "hodhod.indexer"]
+packages = ["hoopoe", "hoopoe.indexer"]
 
 [tool.setuptools.package-data]
-hodhod = ["static/*", "static/icons/*"]
+hoopoe = ["static/*", "static/icons/*"]

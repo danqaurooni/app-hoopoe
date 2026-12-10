@@ -1,0 +1,1172 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ChatView: View {
+    @Environment(AppModel.self) private var model
+    static let inset: CGFloat = 20   // above the first message
+
+    @ViewBuilder private var messages: some View {
+        LazyVStack(alignment: .leading, spacing: 14) { rows }
+    }
+
+    @ViewBuilder private var rows: some View {
+        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
+        if model.showsBusy {
+            // The steps so far, as they happen (as in Claude's desktop app); the last one still going.
+            VStack(alignment: .leading, spacing: 6) {
+                if !model.liveSteps.isEmpty { StepList(steps: model.liveSteps) }
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(model.liveSteps.isEmpty ? model.step : "Working…").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .padding(.leading, 4)
+        }
+        Color.clear.frame(height: 1).id("bottom")
+    }
+
+    var body: some View {
+        // The conversation, then the question box under it (comments are in the sidebar's Commentary tab).
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    messages
+                        .frame(minWidth: 340, maxWidth: model.transcriptWidth)
+                        .coordinateSpace(name: "transcript")
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, ChatView.inset)
+                        .frame(maxWidth: .infinity)
+                }
+                .onScrollGeometryChange(for: TranscriptScroll.self) {
+                    TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
+                } action: { _, new in model.transcriptScroll = new }
+                .defaultScrollAnchor(.bottom)
+                .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
+                // A conversation opens at its end, at once; again once long answers have been laid out.
+                .onChange(of: model.conversationLoaded) {
+                    proxy.scrollTo("bottom", anchor: .bottom)
+                    Task { try? await Task.sleep(for: .milliseconds(250)); proxy.scrollTo("bottom", anchor: .bottom) }
+                }
+                .onChange(of: model.busy) { proxy.scrollTo("bottom", anchor: .bottom) }
+                // ⌥⌘] ⌥⌘[: the answer with the comment now in front comes into view.
+                .onChange(of: model.scrollToComment) {
+                    if let id = model.focusedComment, let c = model.comments.first(where: { $0.id == id }) {
+                        withAnimation(.snappy) { proxy.scrollTo(c.message_id, anchor: .center) }
+                    }
+                }
+            }
+            Composer()
+                .padding(.horizontal, 20)
+                .padding(.bottom, 14)
+                .frame(maxWidth: model.transcriptWidth + 40)
+                .frame(maxWidth: .infinity)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
+            model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
+        }
+        .overlay {
+            if model.messages.isEmpty && !model.showsBusy {
+                if let id = model.loadingConversation, id == model.currentID {
+                    OpeningChat(title: model.conversations.first { $0.id == id }?.title ?? "").allowsHitTesting(false)
+                }
+            }
+        }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            for p in providers {
+                _ = p.loadObject(ofClass: URL.self) { url, _ in
+                    if let url { Task { @MainActor in await model.attach(url) } }
+                }
+            }
+            return true
+        }
+    }
+}
+
+/// While a conversation's messages load: a spinner and its name, shown after a moment (a quick load shows nothing,
+/// rather than a flash), fading in.
+struct OpeningChat: View {
+    let title: String
+    @Local private var shown = false
+    var body: some View {
+        VStack(spacing: 10) {
+            ProgressView().controlSize(.small)
+            Text(title.isEmpty ? "Opening the conversation…" : "Opening “\(title)”…").foregroundStyle(.secondary)
+        }
+        .opacity(shown ? 1 : 0)
+        .task {
+            try? await Task.sleep(for: .milliseconds(150))
+            withAnimation(.easeOut(duration: 0.2)) { shown = true }
+        }
+    }
+}
+
+struct MessageRow: View {
+    @Environment(AppModel.self) private var model
+    let message: ChatMessage
+    var index = 0   // its place in the conversation: ⌃⌘↑ ⌃⌘↓ move through messages by it
+
+    var body: some View {
+        if message.role == "user" {
+            HStack {
+                Spacer(minLength: 80)
+                // The question's Markdown (bold, italics, code, links) shows in its bubble.
+                let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
+                // Filled with the accent (white text), or tinted with it (a pale wash, ordinary text): Settings → Appearance.
+                let tinted = model.questionStyle == "tinted"
+                LinkText(text: Self.render(message.content), size: qf.size, design: qf.design,
+                         linkColor: tinted ? model.accent : .white, textColor: tinted ? nil : .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true,
+                         family: qf.family) { url in
+                    if url.scheme != "hoopoe" { NSWorkspace.shared.open(url) }
+                }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(tinted ? AnyShapeStyle(model.accent.opacity(0.18)) : AnyShapeStyle(model.accent), in: RoundedRectangle(cornerRadius: 18))
+                    .foregroundStyle(tinted ? Color.primary : .white)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                if let v = message.run?.voice, !v.isEmpty {
+                    Label(model.voiceName(v), systemImage: "person.wave.2").font(.caption).foregroundStyle(.secondary)
+                }
+                if let run = message.run, !run.log.isEmpty { StepsDisclosure(run: run) }
+                // AppKit-drawn, so the pointer turns into a hand over citations and note links. Its comments sit in a
+                // margin beside it, each card level with its passage.
+                let af = ConversationFont.resolve(model.answerFont, size: model.respSize)
+                let text = LinkText(text: Self.render(message.content), size: af.size, design: af.design,
+                                    linkColor: model.citeColor ?? model.accent, index: index, family: af.family,
+                                    messageID: message.id, highlights: model.highlights(on: message.id),
+                                    onHighlight: { model.focusedComment = $0 }) { url in
+                    if !handle(url) { NSWorkspace.shared.open(url) }
+                }
+                text
+                    // Where this answer's text starts in the conversation: its comments' cards line up with it.
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.textTops[message.id] = $0 }
+                AnswerActions(message: message)
+                if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
+            }
+            .padding(.trailing, 40)
+        }
+    }
+
+    static let marginWidth: CGFloat = 250
+
+    /// Hoopoe's own links (citations, notes); false for any other, which the system opens.
+    private func handle(_ url: URL) -> Bool {
+        guard url.scheme == "hoopoe" else { return false }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        if url.host == "cite", let key = parts.first {
+            let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let page = q.first { $0.name == "page" }?.value ?? "", quote = q.first { $0.name == "q" }?.value ?? ""
+            if page.isEmpty && quote.isEmpty { model.palette = .sources(nil) }
+            else { model.citePreview = CitePreview(key: key, page: page.isEmpty ? "1" : page, quote: quote) }
+        } else if url.host == "note", let title = parts.first {
+            model.openNote(title)
+        }
+        return true
+    }
+
+    /// Markdown with Hoopoe's citation forms made clickable: [ABCD1234] (a Zotero item, with the page
+    /// named just before it) and [[Note title]] (an Obsidian note).
+    /// "&q=…": the quotation for the preview to highlight (at most 600 characters).
+    static func quoteParam(_ q: String?) -> String {
+        guard let q, !q.isEmpty else { return "" }
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return "&q=" + (String(q.prefix(600)).addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+    }
+
+    /// The page a citation's link opens: the PDF's page. "(Della Rocca 2008, PDF p. 118, printed p. 103)" opens 118;
+    /// the last number (the printed page) opened PDF page 103, printed 88. Without "PDF", the first page not
+    /// marked "printed" (the index's pages are the PDF's).
+    static func citedPage(_ cite: String, last: Bool = false) -> String {
+        let ns = cite as NSString, all = NSRange(location: 0, length: ns.length)
+        if let rx = try? NSRegularExpression(pattern: #"PDF\s+pp?\.\s*(\d+)"#, options: .caseInsensitive),
+           let m = rx.firstMatch(in: cite, range: all) { return ns.substring(with: m.range(at: 1)) }
+        guard let rx = try? NSRegularExpression(pattern: #"(printed\s+|print\s+)?\bpp?\.\s*(\d+)"#, options: .caseInsensitive) else { return "" }
+        let ms = rx.matches(in: cite, range: all)
+        let pdf = ms.filter { $0.range(at: 1).location == NSNotFound }
+        if let m = last ? pdf.last : pdf.first { return ns.substring(with: m.range(at: 2)) }
+        return ms.last.map { ns.substring(with: $0.range(at: 2)) } ?? ""
+    }
+
+    static func render(_ text: String) -> AttributedString {
+        var s = text
+        if let rx = try? NSRegularExpression(pattern: #"\[\[([^\]|#]+)(?:#[^\]|]+)?\]\]"#) {
+            let ns = s as NSString
+            var out = "", last = 0
+            for m in rx.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
+                let title = ns.substring(with: m.range(at: 1))
+                out += "[\(title)](hoopoe://note/\(title.urlPath))"
+                last = m.range.location + m.range.length
+            }
+            s = out + ns.substring(from: last)
+        }
+        // "(Goffman & Lemert 2007, p. 78) [EFAFL2VK]": the citation itself becomes the link (in the citation color);
+        // the item keys after it are dropped. The page, if the citation gives one, goes with the link.
+        if let rx = try? NSRegularExpression(pattern: #"\(([^()\[\]]{3,200})\)((?:\s*\[[A-Z0-9]{8}\])+)"#),
+           let keyRx = try? NSRegularExpression(pattern: #"[A-Z0-9]{8}"#),
+           let pageRx = try? NSRegularExpression(pattern: #"\bpp?\.\s*(\d+)"#) {
+            let ns = s as NSString
+            var out = "", last = 0
+            for m in rx.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
+                let cite = ns.substring(with: m.range(at: 1))
+                let keys = ns.substring(with: m.range(at: 2)) as NSString
+                let key = keyRx.firstMatch(in: keys as String, range: NSRange(location: 0, length: keys.length)).map { keys.substring(with: $0.range) } ?? ""
+                let cns = cite as NSString
+                _ = (pageRx, cns)
+                let page = citedPage(cite)
+                out += "[(\(cite))](hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns))))"
+                last = m.range.location + m.range.length
+            }
+            s = out + ns.substring(from: last)
+        }
+        // A key on its own, with no bracketed citation before it. The words that name the source just before it
+        // become the link: "O'Hara 2019 [KEY]", "O'Hara (2019) [KEY]", a title in quotes or italics. With nothing
+        // to hang it on, a small ↗.
+        if let rx = try? NSRegularExpression(pattern: #"\s*\[([A-Z0-9]{8})\](?!\()"#),
+           let pageRx = try? NSRegularExpression(pattern: #"\bpp?\.\s*(\d+)"#),
+           let nameRx = try? NSRegularExpression(pattern: #"(\(?(?:\p{Lu}[\p{L}'’\-]+)(?:\s+(?:&|and)\s+\p{Lu}[\p{L}'’\-]+|\s+et al\.)?(?:['’]s)?,?\s+\(?\d{4}[a-z]?(?:,\s*pp?\.\s*[\d\-–]+)?\)?)$"#),
+           let titleRx = try? NSRegularExpression(pattern: #"(\*[^*\n]{3,160}\*|"[^"\n]{3,160}"|“[^”\n]{3,160}”)$"#) {
+            let ns = s as NSString
+            var out = "", last = 0
+            for m in rx.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                var seg = ns.substring(with: NSRange(location: last, length: m.range.location - last))
+                let key = ns.substring(with: m.range(at: 1))
+                let from = max(0, m.range.location - 70)
+                let before = ns.substring(with: NSRange(location: from, length: m.range.location - from))
+                let bns = before as NSString
+                _ = (pageRx, bns)
+                let page = citedPage(before, last: true)   // the words just before the key: the nearest page
+                let link = "hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
+                let sns = seg as NSString
+                let whole = NSRange(location: 0, length: sns.length)
+                if let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole) {
+                    let label = sns.substring(with: n.range(at: 1))
+                    seg = sns.substring(to: n.range(at: 1).location) + "[\(label)](\(link))"
+                    out += seg
+                } else {
+                    out += seg + " [↗](\(link))"
+                }
+                last = m.range.location + m.range.length
+            }
+            s = out + ns.substring(from: last)
+        }
+        // Inline Markdown only keeps line breaks; give lists and headings a plain-text form first.
+        s = s.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
+            var l = String(line)
+            if let r = l.range(of: #"^(\s*)[-*+] "#, options: .regularExpression) { l.replaceSubrange(r, with: l[r].replacingOccurrences(of: #"[-*+] "#, with: "• ", options: .regularExpression)) }
+            if let r = l.range(of: #"^#{1,6}\s+"#, options: .regularExpression) { l = "**" + l[r.upperBound...] + "**" }
+            return l
+        }.joined(separator: "\n")
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: s, options: options)) ?? AttributedString(text)
+    }
+}
+
+// MARK: - the question box
+
+struct Composer: View {
+    @Environment(AppModel.self) private var model
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 8) {
+                AttachedChips()
+                HStack(alignment: .bottom, spacing: 8) {
+                    TextField("Ask about your sources", text: $model.draft, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .font(ConversationFont.swiftUI(model.questionFont, size: NSFont.systemFontSize + 1))   // as the question will look
+                        .lineLimit(1...10)
+                        .focused($focused)
+                        .onSubmit { model.send() }
+                        .padding(.vertical, 4)
+                    if model.busy && model.busyIn == (model.currentID ?? "") {
+                        // While the answer is being written, the send button stops it.
+                        Button { model.stopAnswer() } label: {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(model.accent))
+                        }
+                        .buttonStyle(.plain)
+                        .help(model.hotkeys.hint("Stop", "stop"))
+                    } else {
+                        Button { model.send() } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(canSend ? model.accent : Color.secondary.opacity(0.4)))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!canSend)
+                        .help("Send (↵)")
+                    }
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .fieldBox(radius: 16)
+
+            // Under the box, always: attach and dictate on the left; the groups of options right-aligned, in the
+            // order chosen by dragging them.
+            VStack(spacing: 4) {
+                ComposerOptions()
+                if model.optionsFocused {
+                    Text(model.optionCaption).font(.caption).foregroundStyle(.secondary)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: model.optionsFocused)
+        .onChange(of: model.focusAsk) { focused = true }
+        .onChange(of: focused) { _, f in model.composerFocused = f; if f { model.leaveOptions() } }
+        .onAppear { focused = true }
+    }
+
+    private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// The row of options under the question box: attach and dictate on the left; to the right, right-aligned, the groups
+/// (voice, depth, length, language, model, sources by default), which ⌘-drag puts in another order. Each stop has
+/// a ring while the keyboard is on it.
+struct ComposerOptions: View {
+    @Environment(AppModel.self) private var model
+    // ⌘-drag moves a group, as with the icons in the menu bar (a plain drag would fight the menus and buttons in them).
+    @Local private var dragging: String? = nil
+    @Local private var dragX: CGFloat = 0
+    @Local private var target: String? = nil      // the group the dragged one would go before ("" : the end)
+    @Local private var frames: [String: CGRect] = [:]
+
+    var body: some View {
+        OptionsRow(spacing: 10) {
+            HStack(spacing: 6) {
+                Menu {
+                    Button("Attach a File…", systemImage: "doc") { model.attachFiles() }
+                    Button("Add Memory of a Conversation…", systemImage: "brain") { model.palette = .memory }
+                    Button("Reference a Conversation…", systemImage: "bubble.left.and.bubble.right") { model.palette = .reference }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 13, weight: .medium)).frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .plainMenu()
+                .help(model.hotkeys.hint("Attach a file, a conversation’s memory or a reference", "attach"))
+                .optionRing("attach")
+                IconButton("mic", help: "Dictate") { model.dictate() }.optionRing("mic")
+                Menu {
+                    Button("Start Dictation") { model.dictate() }
+                    Button("Dictation Language and Shortcut…") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+                    }
+                } label: { Image(systemName: "chevron.down").font(.caption2).frame(height: 18) }
+                    .plainMenu()
+                    .help("Dictation options")
+            }
+            .fixedSize()
+            ForEach(model.optionOrder, id: \.self) { g in
+                group(g)
+                    .fixedSize()
+                    .padding(.horizontal, 2)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("options")) } action: { frames[g] = $0 }
+                    // Where the dragged group would land: a line on this one's left (or the last one's right).
+                    .overlay(alignment: .leading) { marker.offset(x: -7).opacity(target == g ? 1 : 0) }
+                    .overlay(alignment: .trailing) { marker.offset(x: 7).opacity(target == "" && g == model.optionOrder.last ? 1 : 0) }
+                    .overlay {
+                        // While ⌘ is held, a cover takes the drag from the menus and buttons beneath.
+                        if model.cmdDown || dragging == g {
+                            Color.clear.contentShape(Rectangle())
+                                .onHover { $0 ? NSCursor.openHand.push() : NSCursor.pop() }
+                                .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("options"))
+                                    .onChanged { v in
+                                        if dragging == nil { NSCursor.closedHand.push() }
+                                        dragging = g; dragX = v.translation.width
+                                        target = landing(at: v.location.x, moving: g)
+                                    }
+                                    .onEnded { _ in
+                                        if let t = target { model.moveOptionGroup(g, before: t.isEmpty ? nil : t) }
+                                        NSCursor.pop()
+                                        withAnimation(.snappy(duration: 0.2)) { dragging = nil; dragX = 0; target = nil }
+                                    })
+                        }
+                    }
+                    .offset(x: dragging == g ? dragX : 0)
+                    .zIndex(dragging == g ? 1 : 0)
+                    .shadow(color: .black.opacity(dragging == g ? 0.18 : 0), radius: 4, y: 1)
+            }
+        }
+        .coordinateSpace(name: "options")
+        .padding(.horizontal, 8)
+        .foregroundStyle(.secondary)
+        .help(model.cmdDown ? "Drag to move" : "")
+    }
+
+    private var marker: some View { Capsule().fill(model.accent).frame(width: 2).padding(.vertical, -2) }
+
+    /// The group a dragged one would go before, at this x: the first other group whose middle is right of it ("" for
+    /// the end); nil where it would stay put.
+    private func landing(at x: CGFloat, moving g: String) -> String? {
+        let others = model.optionOrder.filter { $0 != g }
+        let before = others.first { (frames[$0]?.midX ?? .infinity) > x } ?? ""
+        let now = model.optionOrder.firstIndex(of: g).flatMap { i in i + 1 < model.optionOrder.count ? model.optionOrder[i + 1] : "" }
+        return before == now ? nil : before
+    }
+
+    @ViewBuilder private func group(_ g: String) -> some View {
+        switch g {
+        case "sources": SourceToggles()
+        case "voice": VoiceMenu().optionRing("voice")
+        case "model":
+            HStack(spacing: 6) {
+                ModelMenu()
+                ModelInfo().optionRing("info")
+            }
+        default: AnswerChip(key: g).optionRing(g)
+        }
+    }
+}
+
+/// Attach and dictate at the left; the rest right-aligned at the right, in order. When they don't fit on one row, the
+/// right-hand groups wrap onto more rows below, each right-aligned.
+struct OptionsRow: Layout {
+    var spacing: CGFloat = 10
+    var rowSpacing: CGFloat = 6
+
+    private func rows(_ z: [CGSize], width: CGFloat) -> [[Int]] {
+        guard z.count > 1 else { return [] }
+        var out: [[Int]] = [[]], used = z[0].width + spacing   // the first row also holds attach and dictate
+        for i in 1..<z.count {
+            let w = z[i].width + (out[out.count - 1].isEmpty ? 0 : spacing)
+            if used + w > width, !out[out.count - 1].isEmpty { out.append([i]); used = z[i].width }
+            else { out[out.count - 1].append(i); used += w }
+        }
+        return out
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let z = subviews.map { $0.sizeThatFits(.unspecified) }
+        let w = proposal.width ?? z.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, z.count - 1))
+        let r = rows(z, width: w)
+        let hs = r.enumerated().map { k, row in (row.map { z[$0].height } + (k == 0 && !z.isEmpty ? [z[0].height] : [])).max() ?? 0 }
+        return CGSize(width: w, height: hs.reduce(0, +) + rowSpacing * CGFloat(max(0, hs.count - 1)))
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let z = subviews.map { $0.sizeThatFits(.unspecified) }
+        guard !z.isEmpty else { return }
+        var y = b.minY
+        for (k, row) in rows(z, width: b.width).enumerated() {
+            let h = (row.map { z[$0].height } + (k == 0 ? [z[0].height] : [])).max() ?? 0
+            if k == 0 { subviews[0].place(at: CGPoint(x: b.minX, y: y + (h - z[0].height) / 2), proposal: ProposedViewSize(z[0])) }
+            var x = b.maxX
+            for i in row.reversed() {
+                x -= z[i].width
+                subviews[i].place(at: CGPoint(x: x, y: y + (h - z[i].height) / 2), proposal: ProposedViewSize(z[i]))
+                x -= spacing
+            }
+            y += h + rowSpacing
+        }
+    }
+}
+
+extension View {
+    /// The accent ring around an option under the question box while the keyboard is on it.
+    func optionRing(_ id: String) -> some View { modifier(OptionRing(id: id)) }
+}
+
+private struct OptionRing: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let id: String
+    func body(content: Content) -> some View {
+        content.overlay {
+            RoundedRectangle(cornerRadius: 6).strokeBorder(model.accent, lineWidth: 2)
+                .padding(-3)
+                .opacity(model.optionStop == id ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Vault, Library and Web: what this conversation may draw on. Each is only its picture: bright on a light tile when on,
+/// dimmed when off. Click, or Space when it has the keyboard, to switch it.
+struct SourceToggles: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach([Attachment.vault, .library, .web], id: \.key) { a in
+                // Usable only when it can be reached: a connected vault, Zotero running, an internet connection.
+                let why = a.type == "vault" ? (model.vaultReady ? nil : model.vaultProblem) : model.sourceProblems[a.type]
+                let off = why != nil
+                let on = model.has(a.type) && !off
+                let l = model.label(a)
+                Button { model.toggle(a) } label: {
+                    ToggleTile(on: on) { if a.type == "vault" { VaultGlyph() } else { Symbol(l.symbol) } }
+                }
+                .buttonStyle(.plain)
+                .disabled(off)
+                .opacity(off ? 0.5 : 1)
+                .help(off ? "\(l.title): \(why ?? "")" : "\(l.title): \(on ? "on" : "off")")
+                .accessibilityLabel(l.title)
+                .accessibilityValue(on ? "On" : "Off")
+                .accessibilityAddTraits(.isToggle)
+                .optionRing(a.type)
+            }
+        }
+    }
+}
+
+/// Model and effort, as in Claude Desktop: the model's name at the right of the composer, a menu of models and
+/// effort levels. The choice stays with the conversation and becomes the default for new ones.
+struct ModelMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let c = model.controls
+        let name = Controls.models.first { $0.id == c.model }?.name ?? c.model.capitalized
+        let effort = c.model == "haiku" ? "" : c.effort
+        Menu {
+            Section("Model") {
+                ForEach(Controls.models) { m in
+                    Toggle(isOn: Binding(get: { c.model == m.id }, set: { if $0 { model.setControl("model", m.id) } })) {
+                        Text(m.name)
+                        Text(m.about)
+                    }
+                }
+            }
+            Section("Effort") {
+                ForEach(Controls.efforts) { e in
+                    Toggle(e.label, isOn: Binding(get: { c.effort == e.id }, set: { if $0 { model.setControl("effort", e.id) } }))
+                        .disabled(c.model == "haiku" && !e.id.isEmpty)
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(name).optionRing("model")
+                // The effort shows when one is chosen, or while the keyboard is on it.
+                if !effort.isEmpty || model.optionStop == "effort" {
+                    Text(Controls.efforts.first { $0.id == effort }?.label ?? "Default effort").foregroundStyle(.tertiary)
+                        .optionRing("effort")
+                }
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .font(.system(size: 12))
+        }
+        .plainMenu()
+        .help("Model: \(name)" + (effort.isEmpty ? "" : " · effort: \(effort)") + (c.model == "haiku" ? " (Haiku has no effort setting)" : ""))
+    }
+}
+
+/// The ⓘ beside the model menu: which model and effort to use, as a card that shows while the pointer is on it
+/// (a click keeps it open until you click elsewhere).
+struct ModelInfo: View {
+    @Environment(AppModel.self) private var model
+    @Local private var hovering = false
+    @Local private var pinned = false
+    @Local private var shown = false
+
+    var body: some View {
+        IconButton("info.circle", help: "Which model to use", tint: shown ? model.accent : nil) { pinned.toggle(); shown = pinned || hovering }
+        .onHover { h in
+            hovering = h
+            if h {
+                // a short pause, so passing over it doesn't flash the card
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if hovering { shown = true } }
+            } else if !pinned {
+                shown = false
+            }
+        }
+        .popover(isPresented: Binding(get: { shown || model.cheatSheetShown },
+                                      set: { shown = $0; if !$0 { pinned = false; model.cheatSheetShown = false } }), arrowEdge: .top) {
+            ModelCheatSheet()
+        }
+    }
+}
+
+private struct ModelCheatSheet: View {
+    private let lines: [(String, String)] = [
+        ("Opus", "for most questions."),
+        ("Turn effort up", "before switching models. Medium is Claude Code's default."),
+        ("Fable", "when Opus falls short: long research, hard synthesis, a finished piece of writing. Twice Opus's price."),
+        ("Sonnet, Haiku", "for quick lookups."),
+        ("Max effort", "costs the most; save it for questions that need it."),
+    ]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Which model?").font(.system(size: 12, weight: .semibold))
+            ForEach(lines, id: \.0) { l in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("•").foregroundStyle(.secondary)
+                    (Text(l.0).bold() + Text(" " + l.1))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.system(size: 12))
+        .padding(14)
+        .frame(width: 320, alignment: .leading)
+    }
+}
+
+/// Who answers: Neutral, or a voice. Its own control, apart from the answer settings.
+struct VoiceMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let v = model.controls.voice
+        Menu {
+            Picker("Voice", selection: Binding(get: { model.controls.voice }, set: { model.setControl("voice", $0) })) {
+                Text("Neutral").tag("")
+                ForEach(model.voices) { v in Text(v.name).tag(v.id) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "person.wave.2")
+                Text(model.voiceName(v)).lineLimit(1).truncationMode(.tail).frame(maxWidth: 140, alignment: .leading).fixedSize()
+            }
+        }
+        .plainMenu()
+        .help("Voice: " + model.voiceName(v))
+    }
+}
+
+/// Skills and referenced conversations, above the question: × removes one. Attached files are under the paperclip tab on the right edge.
+struct AttachedChips: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let items = model.env.filter { $0.type == "prompt" || $0.type == "conversation" }
+        if !items.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(items, id: \.key) { a in
+                        let l = model.label(a)
+                        HStack(spacing: 5) {
+                            Symbol(l.symbol).foregroundStyle(.secondary)
+                            Text(l.title).lineLimit(1).truncationMode(.middle).frame(maxWidth: 220, alignment: .leading).help(l.sub.isEmpty ? l.title : l.title + "\n" + l.sub)
+                            Button { model.remove(a) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).frame(width: 14, height: 14).contentShape(Rectangle()) }
+                                .buttonStyle(.borderless).help("Remove from this conversation")
+                        }
+                        .font(.caption)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.primary.opacity(0.06), in: Capsule())
+                        .contentShape(Capsule())
+                        .onTapGesture(count: 2) { openChip(a) }
+                        .contextMenu { AttachmentActions(a: a) }
+                        .help(l.sub.isEmpty ? l.title : l.sub)
+                    }
+                }
+            }
+        }
+    }
+
+    private func openChip(_ a: Attachment) {
+        switch a.type {
+        case "prompt": if let id = a.id { model.editSkill(id) }
+        case "conversation": if let id = a.id { model.open(id) }
+        default: break
+        }
+    }
+}
+
+/// Depth, Length or Language as a wordless chip showing the conversation's default. Hover (or focus it) and the other
+/// choices slide out beside it; click one. ←→ change it from the keyboard. Asking for more or less in a question
+/// ("elaborate", "briefly") changes that one answer and leaves this default alone.
+struct AnswerChip: View {
+    @Environment(AppModel.self) private var model
+    let key: String
+    @Local private var hover = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let choice = Controls.choices.first { $0.id == key }!
+        let current = model.controls[key]
+        let open = hover || focused
+        HStack(spacing: 2) {
+            ForEach(choice.options) { o in
+                if open || o.id == current {
+                    Button { model.setControl(key, o.id) } label: {
+                        AnswerGlyph(key: key, value: o.id)
+                            .frame(width: 26, height: 22)
+                            .foregroundStyle(o.id == current ? Color.primary : Color.secondary)
+                            .background(o.id == current && open ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("\(choice.title): \(o.label)")
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                }
+            }
+        }
+        .padding(2)
+        .background(open ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .animation(.snappy(duration: 0.18), value: open)
+        .onHover { hover = $0 }
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onKeyPress(.leftArrow) { step(-1, choice) }
+        .onKeyPress(.rightArrow) { step(1, choice) }
+        .help("\(choice.title): \(Controls.label(key, current))")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(choice.title): \(Controls.label(key, current))")
+    }
+
+    private func step(_ d: Int, _ choice: Controls.Choice) -> KeyPress.Result {
+        let ids = choice.options.map(\.id)
+        guard let i = ids.firstIndex(of: model.controls[key]) else { return .ignored }
+        let j = max(0, min(ids.count - 1, i + d))
+        if j != i { model.setControl(key, ids[j]) }
+        return .handled
+    }
+}
+
+/// The pictures on the chips. Depth: one layer, two, three. Length: a line and a half, a paragraph, two paragraphs.
+/// Language: "ab" and "Ab" in a plain face, and the AB monogram (TechnicalAB) for technical.
+struct AnswerGlyph: View {
+    let key: String
+    let value: String
+
+    var body: some View {
+        switch key {
+        case "depth":
+            // Layers stacked upward: one for Fast, two for Standard, three for Deep.
+            if value == "fast" {
+                Path { p in
+                    p.move(to: CGPoint(x: 1, y: 8)); p.addLine(to: CGPoint(x: 8, y: 4.5)); p.addLine(to: CGPoint(x: 15, y: 8))
+                    p.addLine(to: CGPoint(x: 8, y: 11.5)); p.closeSubpath()
+                }
+                .stroke(style: StrokeStyle(lineWidth: 1.4, lineJoin: .round))
+                .frame(width: 16, height: 16)
+            } else {
+                Image(systemName: value == "standard" ? "square.2.layers.3d" : "square.3.layers.3d")
+                    .font(.system(size: 14))
+                    .frame(width: 18, height: 16)
+            }
+        case "length":
+            let blocks: [[CGFloat]] = value == "sentence" ? [[14, 7]] : value == "paragraph" ? [[14, 14, 14, 8]] : [[14, 14, 8], [14, 14, 6]]
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(blocks.indices, id: \.self) { b in
+                    VStack(alignment: .leading, spacing: 1.6) {
+                        ForEach(blocks[b].indices, id: \.self) { l in Capsule().frame(width: blocks[b][l], height: 1.6) }
+                    }
+                }
+            }
+            .frame(width: 16, height: 16)
+        default:
+            // Simple and Standard: "ab" and "Ab" in a plain sans. Technical: the AB monogram with its swash.
+            if value == "technical" {
+                TechnicalAB().fill(style: FillStyle(eoFill: true))
+                    .frame(width: 13 * TechnicalAB.aspect, height: 13)
+            } else {
+                Text(value == "simple" ? "ab" : "Ab").font(.system(size: 12, weight: .medium))
+                    .frame(width: 20, height: 16)
+            }
+        }
+    }
+}
+
+/// Under each answer: Copy, Regenerate (the last answer only), and when it came, in words ("5 minutes ago"), with the
+/// date and time on hover.
+struct AnswerActions: View {
+    @Environment(AppModel.self) private var model
+    let message: ChatMessage
+    @Local private var copied = false
+
+    var body: some View {
+        let last = model.messages.last?.id == message.id
+        HStack(spacing: 2) {
+            IconButton(copied ? "checkmark" : "hoopoe.copy", help: "Copy the answer") {
+                copyText(message.content)
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
+            }
+            if last && !model.busy {
+                IconButton("arrow.clockwise", help: "Regenerate") {
+                    model.regenerate(message.id)
+                }
+            }
+            TimelineView(.periodic(from: .now, by: 60)) { _ in
+                Text(Self.ago(message.created)).font(.caption).foregroundStyle(.tertiary)
+                    .padding(.leading, 6)
+                    .help(Date(timeIntervalSince1970: message.created).formatted(date: .complete, time: .shortened))
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    static func ago(_ t: Double) -> String {
+        let s = Date().timeIntervalSince1970 - t
+        if s < 60 { return "just now" }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        return f.localizedString(for: Date(timeIntervalSince1970: t), relativeTo: Date())
+    }
+}
+
+// MARK: - a cited page
+
+/// Under an answer: the sources it drew on, folded to one line; unfolded, each source with its pages.
+/// A source opens in the preview at its first page.
+struct SourcesList: View {
+    @Environment(AppModel.self) private var model
+    let sources: [Source]
+    @Local private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button { withAnimation(.snappy(duration: 0.15)) { open.toggle() } } label: {
+                HStack(spacing: 4) {
+                    Text("Sources (\(sources.count))")
+                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? "Hide the sources" : "The sources this answer drew on")
+            if open {
+                ForEach(sources) { s in
+                    Button {
+                        if let p = s.pages.first { model.citePreview = CitePreview(key: s.key, page: p) } else { model.showInZotero(s.key) }
+                    } label: {
+                        (Text(s.authors.isEmpty ? (s.title.isEmpty ? "Zotero item \(s.key)" : "—") : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
+                         + Text(s.title).italic() + Text(s.pages.isEmpty ? "" : ", p. " + s.pages.prefix(6).joined(separator: ", ")))
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .pointerStyle(.link)
+                    .help(s.pages.isEmpty ? "Show in Zotero" : "Open at page \(s.pages[0])")
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.top, 2)
+    }
+}
+
+/// A citation's source, opened where it was cited: a PDF at its page (scroll or ←→ through the whole document),
+/// an EPUB at the cited passage (←→ to the passages before and after). One button: open it in Zotero.
+struct CitePreviewView: View {
+    @Environment(AppModel.self) private var model
+    let cite: CitePreview
+    @Local private var info: ItemFile? = nil
+    @Local private var passagePage = 0
+    @Local private var passage: String? = nil
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(info.map { $0.title.isEmpty ? "Untitled" : $0.title } ?? " ")
+                        .font(.headline).lineLimit(2)
+                    Text(info.map { [$0.authors, $0.year].filter { !$0.isEmpty }.joined(separator: " · ") } ?? " ")
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                if !cite.quote.isEmpty, found == false {
+                    Label("Quotation not found in this file", systemImage: "text.badge.xmark")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .help("Not found in the PDF's text; opens at the cited page")
+                }
+                ZoteroButton { model.showInZotero(cite.key, page: info?.kind == "pdf" ? currentPDFPage : "\(passagePage)") }
+            }
+            // On the traffic lights' row, to their right: no empty band above the title.
+            .padding(.leading, 78).padding(.trailing, 12)
+            .padding(.top, 5)
+            .padding(.bottom, 8)
+            Divider()
+            Group {
+                if let info {
+                    if info.kind == "pdf", let path = info.path {
+                        PDFPreview(path: path, page: Int(cite.page) ?? 1, quote: cite.quote, current: $pdfPage, found: $found)
+                    } else {
+                        epub(info)
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        // As tall as the screen allows (a 13-inch MacBook has less than 820 points to spare).
+        .frame(width: 680, height: min(820, (NSScreen.main?.visibleFrame.height ?? 900) - 40))
+        .background(EscCloses { model.citePreview = nil })
+        .task {
+            passagePage = Int(cite.page) ?? 1
+            info = await model.itemInfo(cite.key, page: cite.page)
+            if info?.kind != "pdf" { await loadPassage() }
+        }
+    }
+
+    @Local private var pdfPage = 0
+    @Local private var found: Bool? = nil   // whether the quotation was found (nil: none to find, or still looking)
+    private var currentPDFPage: String { pdfPage > 0 ? "\(pdfPage)" : cite.page }
+
+    @ViewBuilder private func epub(_ info: ItemFile) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                Text(marked(passage ?? (info.kind == nil ? "This item has no PDF or EPUB on this Mac." : "Reading…")))
+                    .font(.system(size: model.respSize))
+                    .textSelection(.enabled)
+                    .lineSpacing(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            }
+            if info.kind != nil {
+                Divider()
+                HStack {
+                    Button { step(-1) } label: { Image(systemName: "chevron.left").frame(width: 28, height: 22) }
+                        .buttonStyle(.borderless).disabled(passagePage <= 1).help("Before (←)")
+                    Text("Location \(passagePage)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: 28, height: 22) }
+                        .buttonStyle(.borderless).help("After (→)")
+                }
+                .padding(8)
+            }
+        }
+        .focusable()
+        .focused($focused)
+        .focusEffectDisabled()
+        .onAppear { focused = true }
+        .onKeyPress(.leftArrow) { step(-1); return .handled }
+        .onKeyPress(.upArrow) { step(-1); return .handled }
+        .onKeyPress(.rightArrow) { step(1); return .handled }
+        .onKeyPress(.downArrow) { step(1); return .handled }
+    }
+
+    /// The passage with the quotation highlighted, when it is in it.
+    private func marked(_ text: String) -> AttributedString {
+        var a = AttributedString(text)
+        guard !cite.quote.isEmpty, passage != nil else { return a }
+        for r in QuoteMatch.ranges(of: cite.quote, in: text) {
+            guard let sr = Range(r, in: text), let lo = AttributedString.Index(sr.lowerBound, within: a),
+                  let hi = AttributedString.Index(sr.upperBound, within: a) else { continue }
+            a[lo..<hi].backgroundColor = Color.yellow.opacity(0.45)
+        }
+        return a
+    }
+
+    private func step(_ d: Int) {
+        let n = max(1, passagePage + d)
+        guard n != passagePage else { return }
+        passagePage = n
+        Task { await loadPassage() }
+    }
+
+    private func loadPassage() async {
+        passage = nil
+        guard let api = model.api,
+              let d = try? await api.json("/api/items/\(cite.key)/passage/\(passagePage)") as? [String: Any] else {
+            passage = "Nothing more here."
+            return
+        }
+        passage = (d["text"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Nothing more here."
+    }
+}
+
+/// "Show in Zotero": Zotero's red Z and an arrow out, in a pill (option D).
+struct ZoteroButton: View {
+    let action: () -> Void
+    @Local private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                ZoteroMark().fill(Color(red: 0.8, green: 0.16, blue: 0.21)).frame(width: 14, height: 14)
+                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold))
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(Color.primary.opacity(hover ? 0.14 : 0.08), in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help("Show in Zotero")
+        .accessibilityLabel("Show in Zotero")
+    }
+}
+
+/// Zotero's Z (its shape from Simple Icons, CC0).
+struct ZoteroMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 21.231, y: 2.462))
+        p.addLine(to: CGPoint(x: 7.180, y: 20.923))
+        p.addLine(to: CGPoint(x: 21.744, y: 20.923))
+        p.addLine(to: CGPoint(x: 21.744, y: 24.000))
+        p.addLine(to: CGPoint(x: 2.256, y: 24.000))
+        p.addLine(to: CGPoint(x: 2.256, y: 21.538))
+        p.addLine(to: CGPoint(x: 16.308, y: 3.076))
+        p.addLine(to: CGPoint(x: 2.975, y: 3.076))
+        p.addLine(to: CGPoint(x: 2.975, y: 0.000))
+        p.addLine(to: CGPoint(x: 21.231, y: 0.000))
+        p.addLine(to: CGPoint(x: 21.231, y: 2.462))
+        p.closeSubpath()
+        let k = min(rect.width, rect.height) / 24
+        return p.applying(CGAffineTransform(scaleX: k, y: k).concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
+    }
+}
+
+// MARK: - skills
+
+let newSkillTemplate = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- "
+
+/// A skill, in the middle pane: its name and its SKILL.md text. A skill already made saves itself as you type
+/// (and when you leave the page); a new one is made with Create, ↵ in its name, or ⌘S.
+struct SkillPage: View {
+    @Environment(AppModel.self) private var model
+    let id: String?
+    @Local private var name: String
+    @Local private var text: String
+    @Local private var saved: (name: String, text: String)
+    @Local private var saving: Task<Void, Never>? = nil
+    @Local private var status = ""
+    @FocusState private var field: Field?
+    enum Field { case name, body }
+
+    /// Made with the skill's text already in hand, so the page appears complete.
+    init(id: String?, prompt: Prompt?) {
+        self.id = id
+        let n = prompt?.name ?? "", t = prompt?.body ?? newSkillTemplate
+        _name = Local(wrappedValue: n)
+        _text = Local(wrappedValue: t)
+        _saved = Local(wrappedValue: (n, t))
+    }
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespaces) }
+    private var changed: Bool { trimmedName != saved.name || text != saved.text }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Name, e.g. Close reading", text: $name)
+                .textFieldStyle(.plain)
+                .font(.title2.weight(.semibold))
+                .focused($field, equals: .name)
+                .onSubmit { if id == nil { create() } else { field = .body } }
+            TextEditor(text: $text)
+                .font(.system(.body, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(10)
+                .fieldBox()
+                .focused($field, equals: .body)
+            HStack {
+                Text("Written like a SKILL.md: Hoopoe follows it in every answer of the conversations it's added to.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if id != nil {
+                    Text(status).font(.caption).foregroundStyle(.secondary).animation(.easeOut(duration: 0.15), value: status)
+                    Button("Delete…", role: .destructive) {
+                        guard let id else { return }
+                        saving?.cancel()
+                        if model.deleteSkill(id) { saved = (trimmedName, text) } else { edited() }   // cancelled: keep saving
+                    }
+                    Button("") { saveNow() }.keyboardShortcut("s").opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                } else {
+                    Button("Create") { create() }
+                        .keyboardShortcut("s")
+                        .disabled(trimmedName.isEmpty)
+                        .help(trimmedName.isEmpty ? "Name the skill first" : "Create the skill (⌘S)")
+                }
+            }
+        }
+        .padding(.bottom, 20)
+        .page()
+        .onAppear { field = trimmedName.isEmpty ? .name : .body }
+        .onChange(of: name) { edited() }
+        .onChange(of: text) { edited() }
+        .onDisappear { saveNow() }   // leaving with edits not yet saved (after a delete there are none)
+    }
+
+    private func edited() {
+        guard id != nil else { return }
+        status = changed ? "Edited" : status
+        saving?.cancel()
+        saving = Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            guard !Task.isCancelled else { return }
+            saveNow()
+        }
+    }
+
+    /// Saves the skill as it stands, quietly (a skill with no name keeps its last saved name until it has one).
+    private func saveNow() {
+        saving?.cancel()
+        guard let id, changed, !trimmedName.isEmpty else { return }
+        let n = trimmedName, body = text
+        status = "Saving…"
+        Task {
+            if await model.saveSkill(id, name: n, body: body, quiet: true) != nil {
+                saved = (n, body)
+                if !changed { status = "Saved" }
+            } else { status = "Not saved" }
+        }
+    }
+
+    private func create() {
+        guard id == nil, !trimmedName.isEmpty else { field = .name; return }
+        let n = trimmedName, body = text
+        Task {
+            // Shown from now on under its own id, so later edits save themselves.
+            if let new = await model.saveSkill(nil, name: n, body: body) { model.editSkill(new) }
+        }
+    }
+}
+
+
+// MARK: - An answer's steps
+
+/// Above an answer: "Worked for 12 s · 7 steps", which opens to every step in order (as in Claude's desktop app).
+struct StepsDisclosure: View {
+    let run: RunInfo
+    @Local private var open = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { withAnimation(.snappy(duration: 0.18)) { open.toggle() } } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
+                    Text(summary).font(.callout)
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? "Hide the steps" : "Show the steps")
+            if open { StepList(steps: run.log).transition(.opacity) }
+        }
+    }
+    private var summary: String {
+        let n = run.log.count, steps = "\(n) step\(n == 1 ? "" : "s")"
+        guard let d = run.duration, d >= 1 else { return steps }
+        let took = d < 60 ? "\(Int(d.rounded())) s" : "\(Int(d) / 60) min \(Int(d) % 60) s"
+        return "Worked for \(took) · \(steps)"
+    }
+}
+
+/// The steps, one per line, with a thin line down their left side.
+struct StepList: View {
+    let steps: [Step]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(steps) { s in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: s.symbol).font(.caption).foregroundStyle(.tertiary).frame(width: 14)
+                    Text(s.text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                    Spacer(minLength: 8)
+                    if let f = s.found { Text(f).font(.caption).foregroundStyle(s.error != nil ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary)) }
+                }
+            }
+        }
+        .padding(.leading, 10)
+        .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 1.5) }
+        .padding(.leading, 4)
+    }
+}
