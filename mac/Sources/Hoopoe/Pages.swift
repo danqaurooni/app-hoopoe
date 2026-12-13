@@ -261,18 +261,40 @@ struct ProjectPage: View {
 struct AllConversationsPage: View {
     @Environment(AppModel.self) private var model
     @Local private var query = ""
+    @Local private var hits: [Conversation]? = nil   // the server's full-text matches for the query (nil: none asked yet)
     @Local private var selection: String? = nil
     @FocusState private var listFocused: Bool
     @FocusState private var filterFocused: Bool
 
+    /// Every word of the query, anywhere in a conversation (its title, its questions, its answers): the server's matches,
+    /// in the order the sliders set; before they come, titles alone.
+    private var shown: [Conversation] {
+        let base = model.view.arrange(model.conversations.filter { !$0.isDeleted && !$0.archived })
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return base }
+        if let hits {
+            let snip = Dictionary(hits.map { ($0.id, $0.snippet) }, uniquingKeysWith: { a, _ in a })
+            return base.filter { snip[$0.id] != nil }.map { c in var c = c; c.snippet = snip[c.id] ?? nil; return c }
+        }
+        let words = q.lowercased().split(separator: " ")
+        return base.filter { c in words.allSatisfy { c.title.lowercased().contains($0) } }
+    }
+
     var body: some View {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let all = model.visible().filter { q.isEmpty || $0.title.lowercased().contains(q) }
+        let all = shown
+        let grouped = model.view.group == "date" && model.view.sort != "title"
+        let sections: [(String, [Conversation])] = grouped
+            ? all.reduce(into: [(String, [Conversation])]()) { acc, c in
+                let g = model.view.dateGroup(c)
+                if acc.last?.0 == g { acc[acc.count - 1].1.append(c) } else { acc.append((g, [c])) }
+              }
+            : [("", all)]
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                // Type to filter; ↓ to the list; ↵ opens the chosen conversation, or the first; Esc clears the filter.
-                TextField("Filter by title", text: $query).textFieldStyle(.plain)
+                // Type to search every word of every conversation; ↓ to the list; ↵ opens the chosen one, or the first;
+                // Esc clears the search.
+                TextField("Search conversations", text: $query).textFieldStyle(.plain)
                     .focused($filterFocused)
                     .onSubmit { if let id = (all.first { $0.id == selection } ?? all.first)?.id { model.open(id) } }
                     .onKeyPress(.downArrow) {
@@ -280,18 +302,31 @@ struct AllConversationsPage: View {
                         listFocused = true; return .handled
                     }
                     .onKeyPress(.escape) { if query.isEmpty { return .ignored }; query = ""; return .handled }
-                ViewMenu()
+                ViewMenu(grouping: true)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .fieldBox()
             Text(all.count == 1 ? "1 conversation" : "\(all.count) conversations").font(.caption).foregroundStyle(.secondary)
             // Click (or ↵) opens a conversation; ↑↓ move.
             List(selection: $selection) {
-                ForEach(all) { c in
-                    ConvRow(c: c, number: nil, highlighted: selection == c.id).tag(c.id)
-                        .contentShape(Rectangle())
-                        .simultaneousGesture(TapGesture().onEnded { model.open(c.id) })
+                ForEach(sections, id: \.0) { title, convs in
+                    Section {
+                        ForEach(convs) { c in
+                            VStack(alignment: .leading, spacing: 2) {
+                                ConvRow(c: c, number: nil, highlighted: selection == c.id)
+                                if let s = c.snippet, !s.isEmpty {
+                                    Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(2).padding(.leading, 2)
+                                }
+                            }
+                            .tag(c.id)
+                            .contentShape(Rectangle())
+                            .simultaneousGesture(TapGesture().onEnded { model.open(c.id) })
+                        }
+                    } header: {
+                        if !title.isEmpty { Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+                    }
                 }
+                if all.isEmpty, !query.isEmpty { Text("Nothing has every word of “\(query)”.").foregroundStyle(.secondary) }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
@@ -300,6 +335,13 @@ struct AllConversationsPage: View {
         }
         .page()
         .onAppear { filterFocused = true }
+        .task(id: query) {
+            let q = query.trimmingCharacters(in: .whitespaces)
+            guard !q.isEmpty else { hits = nil; return }
+            try? await Task.sleep(for: .milliseconds(250))   // after a pause in typing
+            guard !Task.isCancelled, let api = model.api else { return }
+            if let found = try? await api.get("/api/conversations/search?q=\(q.urlQuery)", as: [Conversation].self), !Task.isCancelled { hits = found }
+        }
     }
 }
 

@@ -37,17 +37,6 @@ struct ConvSummary: Decodable, Equatable {
     var at: Double?
 }
 
-struct Project: Decodable, Identifiable, Hashable {
-    struct File: Decodable, Hashable { var id: String; var name: String? }
-    let id: String
-    var name: String
-    var description: String?
-    var instructions: String?
-    var files: [File]?
-    var memory: Int?
-    var context: [Attachment]?    // where its new conversations start
-}
-
 struct Attachment: Codable, Hashable {
     var type: String
     var id: String? = nil
@@ -146,9 +135,8 @@ struct Conversation: Decodable, Identifiable, Hashable {
     var context: [Attachment]
     var last: Double?
     var snippet: String?
-    var topics: [String]   // the topics it belongs to: any number (one conversation can sit in several)
 
-    enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet, project, topics }
+    enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -157,8 +145,6 @@ struct Conversation: Decodable, Identifiable, Hashable {
         pinned = c.flexBool(.pinned)
         archived = c.flexBool(.archived)
         deleted = c.flexDouble(.deleted) ?? 0
-        // A server from before 0.34 sends the one project it was in.
-        topics = (try? c.decode([String].self, forKey: .topics)) ?? ((try? c.decodeIfPresent(String.self, forKey: .project)).map { [$0] } ?? [])
         controls = try? c.decode(Controls.self, forKey: .controls)
         context = (try? c.decode([Attachment].self, forKey: .context)) ?? [.library]
         last = c.flexDouble(.last)
@@ -484,9 +470,48 @@ enum PaletteKind: Identifiable, Hashable {
 }
 
 /// How "View all" lists conversations.
+/// How the conversations are listed (the sliders over Recents and on View all), as in Claude Desktop: sorted, filtered,
+/// grouped. Kept on this Mac.
 struct ViewOptions: Codable, Equatable {
-    var sort = "new"     // new | old
-    var voice = "*"      // * = all; "" = neutral; else a voice id
+    var sort = "activity"   // activity (last message) | created | title
+    var since = "any"       // any | day | week | month: last activity within
+    var voice = "*"         // * = all; "" = neutral; else a voice id
+    var group = "date"      // date | none (View all)
+    init() {}
+    init(from decoder: Decoder) throws {   // a missing key (saved by an earlier version) keeps its default
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let s = (try? c.decode(String.self, forKey: .sort)) ?? "activity"
+        sort = ["activity", "created", "title"].contains(s) ? s : "activity"   // "new" and "old" before 0.34.1
+        since = (try? c.decode(String.self, forKey: .since)) ?? "any"
+        voice = (try? c.decode(String.self, forKey: .voice)) ?? "*"
+        group = (try? c.decode(String.self, forKey: .group)) ?? "date"
+    }
+    /// Different from the defaults in what it shows (the sliders are tinted then).
+    var filters: Bool { since != "any" || voice != "*" }
+
+    func arrange(_ list: [Conversation], now: Date = Date()) -> [Conversation] {
+        var out = list
+        if voice != "*" { out = out.filter { ($0.controls?.voice ?? "") == voice } }
+        let days = ["day": 1.0, "week": 7.0, "month": 30.0][since]
+        if let days { let cut = now.timeIntervalSince1970 - days * 86400; out = out.filter { $0.time >= cut } }
+        switch sort {
+        case "created": out.sort { $0.created > $1.created }
+        case "title": out.sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        default: out.sort { $0.time > $1.time }
+        }
+        return out
+    }
+
+    /// The date a conversation is grouped under: Today, Yesterday, Previous 7 days, Previous 30 days, then by month.
+    func dateGroup(_ c: Conversation, now: Date = Date()) -> String {
+        let d = Date(timeIntervalSince1970: sort == "created" ? c.created : c.time), cal = Calendar.current
+        if cal.isDateInToday(d) { return "Today" }
+        if cal.isDateInYesterday(d) { return "Yesterday" }
+        let age = now.timeIntervalSince(d) / 86400
+        if age < 7 { return "Previous 7 days" }
+        if age < 30 { return "Previous 30 days" }
+        return d.formatted(.dateTime.month(.wide).year())
+    }
 }
 
 struct CitePreview: Identifiable {

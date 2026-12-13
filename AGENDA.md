@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.34.0, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.35.0, 2026-12-14.)
 
 ## To do
 
@@ -178,6 +178,11 @@ What's still open, newest state on top of each section. Updated with every chang
 123. Registers (0.34.0; at the researcher's request). Depth is now Register: Skim, Read, Study (the saved values stay fast, standard, deep). The prompt asks for doubts inline, in the sentence that makes the claim, with no caveats section.
 124. Citation dots (0.34.0; at the researcher's request). A citation is a dot after its claim, in its circle's color (notes green, library terracotta, web slate), filled when Hoopoe read the source's text, hollow when it saw only its record; hover for the source, click as before. Settings → Appearance → Citations: Dots or Author and year. Links to notes and the web take their circle's color too. Comments find their passage again when citations are drawn the other way.
 125. Topics (0.34.0; at the researcher's request). Projects are topics; a conversation can be in any number (its menu → Topics, checked; dragging onto a topic adds it). Its instructions, files and memory come from all its topics; new memory goes to the first. The header shows every topic. A conversation's one project from before becomes its first topic. Internally still "projects" (the API and records).
+126. No topics, no projects (0.35.0; at the researcher's request). The sidebar's Topics, the conversation menu's Topics, the header's topic names, New conversation's Topic row, the topic page and the API are gone. Their records (instructions, files, memory) stay in the store, unused: no conversation draws on them now.
+127. /note-relate is a turn (0.35.0; at the researcher's request). It adds the question and an answer listing each connection: the passage's words, *verb* [[Note]], why. 0.34.0's skill is updated in place.
+128. "/" lists the skills (0.35.0; at the researcher's request). Above the question box, filtered as you type; ↑↓, Return or Tab to choose, Esc to close; /voice is in it.
+129. Search and sort (0.35.0; at the researcher's request). Search had matched the query as one exact phrase; it now finds conversations with every word anywhere (title, questions, answers), titles first, with the passage. View all searches that way, groups by date; sliders (on Recents and View all) sort by last activity, date created or title, filter by last activity and voice.
+130. Calm (open; the researcher asked for this). Prototype first.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

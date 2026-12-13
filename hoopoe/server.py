@@ -79,16 +79,6 @@ class NewConv(BaseModel):
     description: str = ""
     context: list = []
     controls: dict = {}
-    project: str = ""      # before 0.34: one project
-    topics: list = []      # the topics it belongs to (any number)
-
-
-class ProjectIn(BaseModel):
-    name: str | None = None
-    description: str | None = None
-    instructions: str | None = None
-    files: list | None = None
-    context: list | None = None      # where its new conversations start (attachments, as a conversation's)
 
 
 class NewWorkspace(BaseModel):
@@ -121,8 +111,6 @@ class ConvUpdate(BaseModel):
     context: list | None = None
     archived: bool | None = None
     deleted: bool | None = None
-    project: str | None = None   # before 0.34: the one project it was in ("": none)
-    topics: list | None = None   # the topics it belongs to: any number, [] for none
 
 
 class Rename(BaseModel):
@@ -322,6 +310,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not store.prompt(sk["id"]):
                 store.save_prompt(None, new_id=sk["id"], **{k: v for k, v in sk.items() if k != "id"})
             seeded.append(sk["id"])
+    old_nr = store.prompt("skill-note-relate")   # 0.34.0's note-relate made margin comments; now it is a turn
+    if old_nr and (old_nr.get("body") or "").startswith("Review the conversation so far and annotate it"):
+        nr = next(sk for sk in BUILTIN_SKILLS if sk["id"] == "skill-note-relate")
+        store.save_prompt("skill-note-relate", body=nr["body"], kind=nr["kind"])
     if seeded != list(settings.get("skills_seeded") or []):
         settings.save(skills_seeded=seeded)
     library = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
@@ -646,8 +638,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.description.strip():
             ctx = [a for a in ctx if a["type"] != "brief"] + [{"type": "brief", "id": "brief", "text": body.description.strip()[:4000]}]
         c = store.create_conversation("", title)
-        store.update_conversation(c["id"], context=ctx, controls=clean_controls({**body.controls, "named": bool(body.title.strip())}),
-                                  topics=[t for t in dict.fromkeys(body.topics + [body.project]) if t and store.project(t)])
+        store.update_conversation(c["id"], context=ctx, controls=clean_controls({**body.controls, "named": bool(body.title.strip())}))
         return store.conversation(c["id"])
 
     @app.get("/api/collections/items")
@@ -934,13 +925,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             fields["controls"] = clean_controls({**fields["controls"], "named": named})
         if "title" in fields:      # renamed by hand: Hoopoe no longer retitles it
             fields["controls"] = clean_controls({**(fields.get("controls") or store.conversation(cid).get("controls") or {}), "named": True})
-        if "project" in fields:   # an app from before 0.34
-            p = fields.pop("project")
-            fields.setdefault("topics", [p] if p else [])
-        if "topics" in fields:
-            fields["topics"] = [t for t in dict.fromkeys(str(t) for t in fields["topics"]) if t]
-            if any(not store.project(t) for t in fields["topics"]):
-                raise HTTPException(400, "No such topic.")
         if "context" in fields:
             fields["context"] = clean_context(fields["context"])
         if "deleted" in fields:
@@ -1172,16 +1156,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             readable.update(a["id"] for a in conv_atts)
         if cid:
             mems += store.memories(cid, include_archived=False)
-        # The topics the conversation belongs to: each one's instructions, files and memory, shared by its conversations.
-        topics = [t for t in (store.project(t) for t in ((store.conversation(cid) or {}).get("topics") or [])) if t] if cid else []
-        for proj in topics:
-            mems += store.memories(proj["id"], include_archived=False)
-            if (proj.get("instructions") or "").strip():
-                extra.append(f"THE TOPIC “{proj.get('name')}” — ITS INSTRUCTIONS (follow them unless they conflict with the rules above):\n{proj['instructions'].strip()}")
-            if (proj.get("description") or "").strip():
-                extra.append(f"WHAT THE TOPIC “{proj.get('name')}” IS ABOUT:\n{proj['description'].strip()}")
-            ctx = ctx + [{"type": "file", "id": f["id"], "name": f.get("name")} for f in proj.get("files", []) if f.get("id")]
-        proj = topics[0] if topics else None   # where this conversation's new memory goes
         # Memory brought in from other conversations (the + under the question box).
         for a in ctx:
             if a["type"] == "memory" and a.get("id"):
@@ -1240,7 +1214,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return {"ws": ws, "scope": scope, "notes": "vault" in has,
                 "notes_only": has <= {"vault", "note", "prompt", "file", "conversation", "brief", "context", "folder"} and "vault" in has and not zotero,
                 "extra": "\n\n".join(([principles_text()] if principles_text() else []) + extra), "readers": readers, "no_library": not zotero,
-                "brief": brief(mems, question), "memory_home": proj["id"] if proj else (ctx_ids[0] if ctx_ids else cid)}
+                "brief": brief(mems, question), "memory_home": ctx_ids[0] if ctx_ids else cid}
 
     @app.get("/api/conversations")
     async def all_convs():
@@ -1250,57 +1224,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.get("/api/conversations/search")
     async def conv_search(q: str = ""):
         return store.search_all(q.strip()) if q.strip() else []
-
-    # ---------- projects: folders of conversations sharing instructions, files and memory (as in Claude) ----------
-
-    def project_view(p: dict) -> dict:
-        convs = [c for c in store.all_conversations() if p["id"] in (c.get("topics") or []) and not c.get("deleted")]
-        return {**p, "conversations": [{"id": c["id"], "title": c["title"], "last": c.get("last") or c["created"]} for c in convs],
-                "memory": len(store.memories(p["id"], include_archived=False))}
-
-    @app.get("/api/projects")
-    async def projects_list():
-        store.ingest()
-        return [project_view(p) for p in store.projects()]
-
-    @app.get("/api/projects/{pid}")
-    async def project_get(pid: str):
-        return project_view(store.project(pid) or _404())
-
-    @app.post("/api/projects")
-    async def project_new(body: ProjectIn):
-        name = (body.name or "").strip()[:80]
-        if not name:
-            raise HTTPException(400, "A topic needs a name.")
-        p = store.save_project(None, name=name, description=(body.description or "")[:4000], instructions=(body.instructions or "")[:20000],
-                               context=clean_context(body.context or []) or [{"type": "library"}])
-        log("project.created", f"Topic “{name}” made", project=p["id"])
-        return project_view(p)
-
-    @app.patch("/api/projects/{pid}")
-    async def project_save(pid: str, body: ProjectIn):
-        store.project(pid) or _404()
-        fields = {k: v for k, v in body.model_dump().items() if v is not None}
-        if "name" in fields:
-            fields["name"] = fields["name"].strip()[:80] or "Untitled topic"
-        if "files" in fields:
-            fields["files"] = [{"id": str(f.get("id")), "name": str(f.get("name") or "")[:200]} for f in fields["files"]
-                               if isinstance(f, dict) and re.fullmatch(r"[\w-]+", str(f.get("id") or ""))]
-        if "context" in fields:
-            fields["context"] = clean_context(fields["context"]) or [{"type": "library"}]
-        return project_view(store.save_project(pid, **fields))
-
-    @app.delete("/api/projects/{pid}")
-    async def project_delete(pid: str):
-        p = store.project(pid) or _404()
-        store.delete_project(pid)
-        log("project.deleted", f"Topic “{p.get('name')}” deleted (its conversations stay)")
-        return {"ok": True}
-
-    @app.get("/api/projects/{pid}/memory")
-    async def project_memory(pid: str):
-        store.project(pid) or _404()
-        return store.memories(pid)
 
     @app.delete("/api/conversations/{cid}/messages/{mid}")
     async def message_remove(cid: str, mid: str):
@@ -1320,49 +1243,48 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 out += store.memories(a["id"])
         return out + store.memories(cid)
 
-    async def annotate(cid: str, skill: dict):
-        """The note-relate skill: the conversation's answers so far, annotated with comments that relate a passage to one
-        of the researcher's notes by a link verb. Nothing is added to the conversation itself."""
+    async def relate_turn(cid: str, skill: dict, asked: str):
+        """The note-relate skill, as a turn of the conversation: the answers so far, related passage by passage to the
+        researcher's notes, each connection with a link verb and a reason. The notes are raw material to develop, not
+        sources to cite: the turn says which notes this conversation could develop, and how."""
+        t0 = time.time()
         yield _sse({"type": "conversation", "id": cid})
         msgs = [m for m in store.messages(cid) if m["role"] == "assistant"]
         passages = []
         for m in msgs[-6:]:
             for para in re.split(r"\n\s*\n", m["content"]):
                 t = para.strip()
-                if len(t) > 120 and not t.startswith(("#", "Sources", "**Sources")):
+                if len(t) > 120 and not t.startswith(("#", "Sources", "**Sources", "- **", "> ")):
                     passages.append({"message_id": m["id"], "text": t[:1500]})
         passages = passages[-14:]
+        store.add_message(cid, "user", asked, {"skill": skill_slug(skill["name"])})
+        found, err = [], ""
         if not passages:
-            yield _sse({"type": "error", "text": "Nothing to annotate yet: ask a question first."})
-            return
-        yield _sse({"type": "status", "text": f"Relating {len(passages)} passages to your notes…"})
-        vaults = [v for v in (settings.get("vaults") or []) if v]
-        try:
-            found = await note_relate(settings, library, passages, vaults, settings.get("vault_name") or "")
-        except Exception as e:
-            log("note_relate.error", f"/note-relate failed: {e}", "error")
-            yield _sse({"type": "error", "text": f"Couldn't relate notes: {e}"})
-            return
-        made = 0
-        have = {(c["message_id"], c["quote"]) for c in store.comments(cid)}
-        for f in found:
-            msg = next((m for m in msgs if m["id"] == f["message_id"]), None)
-            start = msg["content"].find(f["quote"]) if msg else -1
-            if start < 0 and msg:   # the quote, whitespace aside
-                mm = re.search(r"\s+".join(map(re.escape, f["quote"].split())), msg["content"])
-                start, f["quote"] = (mm.start(), mm.group(0)) if mm else (-1, f["quote"])
-            if start < 0 or (f["message_id"], f["quote"]) in have:
-                continue
-            n = f["note"]
-            link = "obsidian://open?" + urllib.parse.urlencode({"vault": n["vault"], "file": n["path"]}, quote_via=urllib.parse.quote)
-            rid = "c_" + uuid.uuid4().hex[:12]
-            store.append("comment.created", {"id": rid, "conversation_id": cid, "message_id": f["message_id"], "quote": f["quote"],
-                                             "start": start, "length": len(f["quote"]), "skill": "note-relate"})
-            store.append("comment.entry", {"comment_id": rid, "entry": {"id": "e_" + uuid.uuid4().hex[:12], "role": "ibid",
-                                           "text": f"*{f['verb']}* [{n['title']}]({link}) — {f['why']}".strip(" —")}})
-            made += 1
-        log("note_relate", f"/note-relate: {made} comment{'s' if made != 1 else ''} relating the conversation to notes", conversation=cid)
-        yield _sse({"type": "annotated", "id": cid, "count": made})
+            err = "Nothing to relate yet: ask a question first."
+        else:
+            yield _sse({"type": "status", "text": f"Relating {len(passages)} passages to your notes…"})
+            try:
+                found = await note_relate(settings, library, passages, [v for v in (settings.get("vaults") or []) if v],
+                                          settings.get("vault_name") or "")
+            except Exception as e:
+                log("note_relate.error", f"/note-relate failed: {e}", "error")
+                err = f"Couldn't relate notes: {e}"
+        if err:
+            answer = err
+        elif not found:
+            answer = "No strong connections between this conversation and your notes yet."
+        else:
+            lines = []
+            for f in found:
+                q = f["quote"] if len(f["quote"]) <= 160 else f["quote"][:157].rsplit(" ", 1)[0] + "…"
+                lines.append(f"- “{q}” *{f['verb']}* [[{f['note']['title']}]]. {f['why']}".rstrip())
+            answer = ("Where this conversation meets your notes (read each as: the passage *verb* the note):\n\n"
+                      + "\n".join(lines))
+        notes = list({f["note"]["path"]: {"path": f["note"]["path"], "title": f["note"]["title"]} for f in found}.values())
+        run = {"sources": [], "notes": notes, "log": [], "skill": "note-relate", "duration_s": round(time.time() - t0, 1)}
+        mid = store.add_message(cid, "assistant", answer, run)["id"]
+        log("note_relate", f"/note-relate: {len(found)} connection{'s' if len(found) != 1 else ''} to notes", conversation=cid)
+        yield _sse({"type": "done", "answer": answer, "run": run, "message_id": mid})
 
     @app.post("/api/ask")
     async def ask_conv(body: AskConv):
@@ -1390,6 +1312,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not q:
                 raise HTTPException(400, "Add a question after the voice.")
         skill = None
+        q_raw = q
         sm = re.match(r"^/([a-z0-9][a-z0-9-]*)\b\s*", q, re.I)
         if sm and sm.group(1).lower() != "voice":   # "/compass", "/note-relate": a skill for this question only
             skill = next((p for p in store.prompts() if skill_slug(p.get("name", "")) == sm.group(1).lower()), None)
@@ -1397,10 +1320,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 names = ", ".join("/" + skill_slug(p.get("name", "")) for p in store.prompts()) or "none yet"
                 raise HTTPException(400, f"No skill “/{sm.group(1)}”. Skills: {names}.")
             q = q[sm.end():].strip() or skill.get("ask") or ""
-            if skill.get("kind") == "annotate":
+            if skill.get("kind") in ("relate", "annotate"):
                 if not cid:
-                    raise HTTPException(400, f"/{skill_slug(skill['name'])} annotates a conversation: use it in one.")
-                return StreamingResponse(annotate(cid, skill), media_type="text/event-stream",
+                    raise HTTPException(400, f"/{skill_slug(skill['name'])} relates a conversation to your notes: use it in one.")
+                return StreamingResponse(relate_turn(cid, skill, q_raw), media_type="text/event-stream",
                                          headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
             if not q:
                 raise HTTPException(400, f"Add a question after /{skill_slug(skill['name'])}.")

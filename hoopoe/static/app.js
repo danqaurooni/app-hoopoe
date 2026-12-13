@@ -732,47 +732,6 @@ async function cxSave() {
 }
 function cxCancel() { tell("close"); }
 
-/* ---------- a project (as in Claude): its conversations on the left; its instructions, files and memory, shared by
-   them, on the right. Everything saves as you type. ---------- */
-async function openProject(pid) {
-  showView("projView");
-  let p; try { p = await api(`/api/projects/${pid}`); } catch (e) { $("pjBody").innerHTML = `<p class="muted">This topic is gone.</p>`; return; }
-  let mem = []; try { mem = await api(`/api/projects/${pid}/memory`, {quiet: true}); } catch (e) {}
-  S.pj = p;
-  const conv = p.conversations.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`;
-  const files = (p.files || []).map((f, i) => `<div class="pjfile">${icon("note", 14)}<span>${esc(f.name || f.id)}</span><button class="ib" data-tip="Remove from the topic" onclick="pjDropFile(${i})">${icon("x", 13)}</button></div>`).join("") || `<p class="muted" style="margin:4px 0">None yet.</p>`;
-  const live = mem.filter(m => m.state !== "archived");
-  const mems = live.map(m => `<div class="pjmem ${m.state === "proposed" ? "prop" : ""}" dir="auto"><span>${esc(m.text)}</span>
-      <span class="acts">${m.state === "proposed" ? `<button class="ib" data-tip="Keep" onclick="pjMem('${m.id}','approved')">${icon("check", 13)}</button>` : ""}<button class="ib" data-tip="Forget" onclick="pjMem('${m.id}','archived')">${icon("x", 13)}</button></span></div>`).join("") || `<p class="muted" style="margin:4px 0">Nothing yet. What its conversations learn about your work is kept here, for all of them.</p>`;
-  $("pjBody").innerHTML = `<div class="pj">
-    <div class="pjmain">
-      <input class="cxname" id="pjName" value="${esc(p.name)}" placeholder="Name the topic" spellcheck="false">
-      <textarea class="pjdesc" id="pjDesc" rows="2" placeholder="What the topic is about (optional)">${esc(p.description || "")}</textarea>
-      <button class="btn primary" onclick="tell('projectnew:${pid}')">${icon("plus", 14)}New Conversation in This Topic</button>
-      <h2>Conversations (${p.conversations.length})</h2>${conv}
-    </div>
-    <div class="pjside">
-      <div class="pjcard"><h3>Instructions ${info("Followed in every conversation of the topic, like a skill: how to answer, what to keep in mind.")}</h3>
-        <textarea id="pjInstr" rows="6" placeholder="How Hoopoe should answer in this topic">${esc(p.instructions || "")}</textarea></div>
-      <div class="pjcard"><h3>Files ${info("Read by every conversation of the topic: text, Markdown or PDF.")}</h3>${files}
-        <button class="btn" onclick="tell('projectfiles:${pid}')">${icon("plus", 14)}Add Files…</button></div>
-      <div class="pjcard"><h3>Memory (${live.length}) ${info("Shared by the topic's conversations. Proposed entries (faint) are kept with ✓.")}</h3>${mems}</div>
-    </div></div>`;
-  iconize($("pjBody"));
-  let t;
-  const save = () => { clearTimeout(t); t = setTimeout(async () => {
-    try { await api(`/api/projects/${pid}`, {method: "PATCH", body: JSON.stringify({name: $("pjName").value, description: $("pjDesc").value, instructions: $("pjInstr").value}), quiet: true}); tell("projects"); }
-    catch (e) { errN(e.message); } }, 600); };
-  ["pjName", "pjDesc", "pjInstr"].forEach(id => $(id).addEventListener("input", save));
-}
-async function pjDropFile(i) {
-  const files = [...(S.pj.files || [])]; files.splice(i, 1);
-  try { await api(`/api/projects/${S.pj.id}`, {method: "PATCH", body: JSON.stringify({files})}); openProject(S.pj.id); } catch (e) { errN(e.message); }
-}
-async function pjMem(mid, state) {
-  try { await api(`/api/memory/${mid}`, {method: "PATCH", body: JSON.stringify({state})}); openProject(S.pj.id); } catch (e) { errN(e.message); }
-}
-
 /* one line per source; actions on hover */
 function srcRow(s, wid, inside) {
   const b = (tip, ic, fn) => `<button class="ib" data-tip="${tip}" onclick="${fn}">${icon(ic, 15)}</button>`;
@@ -1006,8 +965,8 @@ function useVoice() { tell("usevoice:" + S.voiceEdit.id); }
    views: one at a time — a Settings pane (or the Feedback reports), a voice, a context; or none (only a sheet)
    ===================================================================== */
 function showView(id) {
-  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "projView" ? "project" : "none";
-  ["settings", "voiceView", "ctxView", "projView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
+  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : "none";
+  ["settings", "voiceView", "ctxView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
 }
 /* Nothing left to show on this page (its voice was deleted): the Mac app goes back to where you were. */
 function showNothing() { showView(null); tell("close"); }
@@ -1863,7 +1822,6 @@ async function deleteFeedback() {
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }
   else if (embed === "voice" && id) openVoice(id);
   else if (embed === "context" && id) openCtxView(id);
-  else if (embed === "project" && id) openProject(id);
   else if (embed === "newvoice") openVoiceSheet();
   else if (embed === "newcontext") openCtxView("new");
   S.embedReady = true;   // from here on, a sheet closing over nothing means "go back" in the Mac app

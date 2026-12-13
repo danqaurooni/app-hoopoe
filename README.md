@@ -65,7 +65,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 ## The window
 
-**Left sidebar**: New conversation (⌘N), Search (⌘F or ⌘O), Contexts, Configure; then **Topics** (conversations that share instructions, files and memory; a conversation can be in several: its menu → Topics, or drag it onto one; the chevron opens a topic, its name opens its page), your conversations, **Pinned** and **Recents**, and **View all**. Trash is at the bottom (30 days, then gone for good); the archive is above the top of the list (pull down), or in the Go menu.
+**Left sidebar**: New conversation (⌘N), Search (⌘F or ⌘O), Contexts, Configure; then your conversations, **Pinned** and **Recents** (the sliders on the Recents heading sort them by last activity, date created or title, and filter them by last activity and voice, as in Claude Desktop), and **View all**, which searches every word of every conversation (titles, questions, answers; all the words, in any order; "quotes" for a phrase), with the passage that matched under each, grouped by date. Trash is at the bottom (30 days, then gone for good); the archive is above the top of the list (pull down), or in the Go menu.
 
 - **Contexts**: named sets of sources (Zotero tags and items picked one by one), each with the conversations that use it; pin one to the sidebar.
 - **Configure**, five tabs: **Principles** (ranked, always on), **Skills** (SKILL.md-style instructions, invoked with /name), **Contexts**, **Voices** (an author’s manner, from their works) and **Comments** (how Hoopoe answers in the margin: length and guidance). Right-click a tile for what else it can do. A conversation's ⋯ (or right-click) has Export as Markdown….
@@ -74,7 +74,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 - ⌃C (or the send button, a stop button while Hoopoe answers) stops the answer.
 - The sidebar at the right (its button at the ribbon's right end; drag its edge to resize it), with three tabs as icons: the conversation's Abstract, its Commentary, and its Attachments.
-- Skills are invoked with /name at the start of a question, for that question only: /compass (where the conversation could go next, in six directions), /note-relate (comments in the margin relating passages to your vault notes, each with a link verb), and your own. **Principles** (Configure → Principles) are always on: ranked stances every answer and comment follows.
+- Skills are invoked with /name at the start of a question, for that question only: /compass (where the conversation could go next, in six directions), /note-relate (a turn relating the conversation's passages to your vault notes, each with a link verb and why). Type / in the question box for the list (↑↓, Return or Tab to choose), and your own. **Principles** (Configure → Principles) are always on: ranked stances every answer and comment follows.
 - Citations are dots after their claims, colored by circle (notes, library, web), filled when Hoopoe read the source, hollow when it saw only its record; hover for the source. Settings → Appearance → Citations: Dots or Author and year.
 - Register, length and language are the conversation’s defaults; answers keep their doubts inline, where a claim is weak. Saying "go deeper", "briefly" or "elaborate" in a question changes that one answer.
 - `/voice deleuze` at the start of a question switches the voice (`/voice neutral` switches back).
@@ -85,9 +85,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **Attachments**: a paperclip tab on the right edge, with how many there are (none: no tab). Point at it and the list slides out over the conversation; move away and it goes.
 
-**New conversation** (⌘N) asks, in order: a name, a topic (optional; its context comes with it), a voice and a context. **New topic** (the + by Topics): a name, a description and a context.
-
-**Bottom bar**: sync, index and Claude status on the left (click for the activity log, where each answer says where its time went: context, Claude, searches, page reads); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Hoopoe reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
+**New conversation** (⌘N) asks, in order: a name, a voice and a context. **Bottom bar**: sync, index and Claude status on the left (click for the activity log, where each answer says where its time went: context, Claude, searches, page reads); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Hoopoe reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
 
 **The hoopoe**: at each launch, before the window, a small box shows the hoopoe calling and raising its crest; then the box becomes the window (a click skips to it). Settings → Appearance turns its split tips (the forked curls at each feather's end) on or off everywhere it appears.
 

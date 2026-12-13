@@ -879,12 +879,12 @@ sentence on which you would take first and why:
 Ground each question in this conversation's own sources: search the researcher's notes first, then the library, and
 cite what each draws on. Only Incidentally may reach beyond them. Don't repeat questions already asked here."""
 
-SKILL_NOTE_RELATE = """Review the conversation so far and annotate it with the researcher's notes: where a passage
+SKILL_NOTE_RELATE = """Review the conversation so far and relate it to the researcher's notes: where a passage
 connects to one of the notes in their vault, say how, with one link verb, and why, in a sentence. The notes are the
 researcher's raw material for writing, to be developed and linked; the point is to show which notes this conversation
 could develop. Link verbs: Agreement: supports, extends, parallels. Disagreement: contradicts, qualifies. Shaping:
 articulates, constitutes, constrains, conditions, specifies, answers. Structure: is an instance of, is part of,
-presupposes. Provenance: borrows from, reinterprets. The annotations appear as comments in the conversation's margin."""
+presupposes. Provenance: borrows from, reinterprets. The connections come as a turn of the conversation."""
 
 LINK_VERBS = ["supports", "extends", "parallels", "contradicts", "qualifies", "articulates", "constitutes", "constrains",
               "conditions", "specifies", "answers", "is an instance of", "is part of", "presupposes", "borrows from",
@@ -893,7 +893,7 @@ LINK_VERBS = ["supports", "extends", "parallels", "contradicts", "qualifies", "a
 BUILTIN_SKILLS = [
     {"id": "skill-compass", "name": "compass", "body": SKILL_COMPASS, "kind": "answer", "builtin": True,
      "ask": "Where could this conversation go next?"},
-    {"id": "skill-note-relate", "name": "note-relate", "body": SKILL_NOTE_RELATE, "kind": "annotate", "builtin": True},
+    {"id": "skill-note-relate", "name": "note-relate", "body": SKILL_NOTE_RELATE, "kind": "relate", "builtin": True},
 ]
 
 

@@ -7,6 +7,7 @@ database is only a cache: `rebuild()` recreates it from the records.
 from __future__ import annotations
 
 import json
+import re
 import os
 import socket
 import sqlite3
@@ -315,20 +316,47 @@ class Store:
             out.append(d)
         return out
 
-    def search_all(self, q: str) -> list[dict]:
-        like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    def search_all(self, q: str, limit: int = 60) -> list[dict]:
+        """Conversations whose title or text has every word of `q` (in any order, anywhere: its title, a question, an answer),
+        titles first, then the latest. Each with a snippet around the words in the text that matched best."""
+        words = [w for w in re.findall(r"[^\s\"“”]+|\"[^\"]+\"|“[^”]+”", q.strip()) if w]
+        words = [w.strip("\"“”") for w in words if w.strip("\"“”")][:8]
+        if not words:
+            return []
+        esc = lambda w: "%" + w.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"   # noqa: E731
+        conds, args = [], []
+        for w in words:
+            conds.append("(c.title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id "
+                         "AND m.content LIKE ? ESCAPE '\\'))")
+            args += [esc(w), esc(w)]
         rows = self.db.execute(
-            "SELECT c.id, c.title, c.pinned, c.archived, c.deleted, (SELECT content FROM messages m WHERE m.conversation_id=c.id AND "
-            "m.content LIKE ? ESCAPE '\\' ORDER BY created DESC LIMIT 1) AS hit, "
-            "(SELECT MAX(created) FROM messages m WHERE m.conversation_id=c.id) AS last FROM conversations c "
-            "WHERE c.title LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id=c.id "
-            "AND m.content LIKE ? ESCAPE '\\') ORDER BY COALESCE(last, c.created) DESC LIMIT 50", (like, like, like)).fetchall()
+            "SELECT c.id, c.title, c.created, c.pinned, c.archived, c.deleted, c.controls, c.context, "
+            "(SELECT MAX(created) FROM messages m WHERE m.conversation_id=c.id) AS last FROM conversations c WHERE "
+            + " AND ".join(conds) + " ORDER BY COALESCE(last, c.created) DESC LIMIT ?", (*args, limit * 2)).fetchall()
         out = []
         for r in rows:
-            d = dict(r); hit = " ".join((d.pop("hit") or "").split()); i = hit.lower().find(q.lower())
-            d["snippet"] = ("…" if i > 40 else "") + hit[max(0, i - 40): i + 100] if hit else ""
+            d = dict(r)
+            d["controls"] = json.loads(d["controls"]) if d["controls"] else None
+            d["context"] = json.loads(d["context"]) if d["context"] else []
+            low = [w.lower() for w in words]
+            d["in_title"] = all(w in d["title"].lower() for w in low)
+            best, score = "", 0
+            for (text,) in self.db.execute("SELECT content FROM messages WHERE conversation_id=? ORDER BY created DESC", (d["id"],)):
+                t = " ".join(text.split()); tl = t.lower()
+                n = sum(w in tl for w in low)
+                if n > score:
+                    best, score = t, n
+                    if n == len(low):
+                        break
+            if best:
+                tl = best.lower()
+                i = min((tl.find(w) for w in low if w in tl), default=0)
+                d["snippet"] = ("…" if i > 50 else "") + best[max(0, i - 50): i + 130] + ("…" if i + 130 < len(best) else "")
+            else:
+                d["snippet"] = ""
             out.append(d)
-        return out
+        out.sort(key=lambda d: not d["in_title"])   # stable: titles first, each part latest first
+        return out[:limit]
 
     # ---------- prompts (skill.md-style instructions attached as context) ----------
 

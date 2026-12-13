@@ -288,6 +288,27 @@ struct MessageRow: View {
 struct Composer: View {
     @Environment(AppModel.self) private var model
     @FocusState private var focused: Bool
+    @Local private var slashIndex = 0
+    @Local private var slashClosed = ""   // the box's text when Esc closed the skills list (it stays closed for it)
+
+    /// "/" at the start of the box, then letters with no space yet: what is typed after the slash, to find a skill.
+    private var slashQuery: String? {
+        let d = model.draft
+        guard d.hasPrefix("/"), !d.contains(where: \.isWhitespace), d != slashClosed else { return nil }
+        return String(d.dropFirst()).lowercased()
+    }
+    /// The skills (and /voice) that match: those starting with it first, then those containing it.
+    private var slashItems: [SlashItem] {
+        guard let q = slashQuery else { return [] }
+        let all = model.prompts.map { SlashItem(slug: $0.slug, sub: $0.summary) }
+            + [SlashItem(slug: "voice", sub: "Speak in an author's voice from here on: /voice name (neutral for none)")]
+        return all.filter { $0.slug.hasPrefix(q) } + all.filter { !$0.slug.hasPrefix(q) && $0.slug.contains(q) }
+    }
+    private func choose(_ item: SlashItem) {
+        model.draft = "/\(item.slug) "
+        slashIndex = 0
+        focused = true
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -300,7 +321,29 @@ struct Composer: View {
                         .font(ConversationFont.swiftUI(model.questionFont, size: NSFont.systemFontSize + 1))   // as the question will look
                         .lineLimit(1...10)
                         .focused($focused)
-                        .onSubmit { model.send() }
+                        .onSubmit {   // with the skills list open, Return chooses; otherwise it sends
+                            let items = slashItems
+                            if !items.isEmpty { choose(items[min(slashIndex, items.count - 1)]) } else { model.send() }
+                        }
+                        .onKeyPress(.upArrow) {
+                            guard !slashItems.isEmpty else { return .ignored }
+                            slashIndex = max(0, slashIndex - 1); return .handled
+                        }
+                        .onKeyPress(.downArrow) {
+                            let n = slashItems.count
+                            guard n > 0 else { return .ignored }
+                            slashIndex = min(n - 1, slashIndex + 1); return .handled
+                        }
+                        .onKeyPress(.tab) {
+                            let items = slashItems
+                            guard !items.isEmpty else { return .ignored }
+                            choose(items[min(slashIndex, items.count - 1)]); return .handled
+                        }
+                        .onKeyPress(.escape) {
+                            guard !slashItems.isEmpty else { return .ignored }
+                            slashClosed = model.draft; return .handled
+                        }
+                        .onChange(of: model.draft) { slashIndex = 0 }
                         .padding(.vertical, 4)
                     if model.busy && model.busyIn == (model.currentID ?? "") {
                         // While the answer is being written, the send button stops it.
@@ -329,6 +372,15 @@ struct Composer: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .fieldBox(radius: 16)
+            // "/": the skills, above the box, as in Claude Desktop. ↑↓ to move, Return or Tab to choose, Esc to close.
+            .overlay(alignment: .topLeading) {
+                let items = slashItems
+                if !items.isEmpty {
+                    SlashMenu(items: items, index: min(slashIndex, items.count - 1)) { choose($0) }
+                        .alignmentGuide(.top) { $0[.bottom] + 6 }
+                        .transition(.opacity)
+                }
+            }
 
             // Under the box, always: attach and dictate on the left; the groups of options right-aligned, in the
             // order chosen by dragging them.
@@ -1185,5 +1237,44 @@ struct StepList: View {
         .padding(.leading, 10)
         .overlay(alignment: .leading) { Rectangle().fill(.quaternary).frame(width: 1.5) }
         .padding(.leading, 4)
+    }
+}
+
+/// One line of the "/" list: a skill (or /voice) and what it does.
+struct SlashItem: Identifiable, Hashable {
+    let slug: String
+    let sub: String
+    var id: String { slug }
+}
+
+/// The list "/" opens above the question box: skills by their /name, the chosen one marked; a click chooses.
+struct SlashMenu: View {
+    @Environment(AppModel.self) private var model
+    let items: [SlashItem]
+    let index: Int
+    let pick: (SlashItem) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Skills").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
+            ForEach(Array(items.prefix(8).enumerated()), id: \.element.id) { i, item in
+                Button { pick(item) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text("/" + item.slug).font(.system(size: 13, weight: .medium, design: .monospaced))
+                        Text(item.sub).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
     }
 }

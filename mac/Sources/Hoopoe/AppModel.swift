@@ -198,15 +198,8 @@ final class AppModel {
     var commentWords = 200
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
-    var projects: [Project] = []
-    var projectsOpen: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "projectsOpen") ?? []) {
-        didSet { UserDefaults.standard.set(Array(projectsOpen), forKey: "projectsOpen") }
     }
-    var projectsSectionOpen = UserDefaults.standard.object(forKey: "projectsSectionOpen") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(projectsSectionOpen, forKey: "projectsSectionOpen") }
     }
-    var newConversationProject: String? = nil
-    var newProjectSheet = false
     var summary: ConvSummary? = nil          // the conversation on screen's Abstract
     var rightOpen = UserDefaults.standard.object(forKey: "rightOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(rightOpen, forKey: "rightOpen") } }
     var rightTab = UserDefaults.standard.string(forKey: "rightTab") ?? "abstract" { didSet { UserDefaults.standard.set(rightTab, forKey: "rightTab") } }
@@ -297,8 +290,7 @@ final class AppModel {
         async let b: () = loadContexts()
         async let c: () = loadVoices()
         async let d: () = loadPrompts()
-        async let e: () = loadProjects()
-        _ = await (a, b, c, d, e)
+        _ = await (a, b, c, d)
     }
 
     func loadConversations() async {
@@ -473,10 +465,7 @@ final class AppModel {
 
     /// Every conversation (or, in the archive, every archived one), as "View all" sorts and filters them.
     func visible() -> [Conversation] {
-        var list = conversations.filter { !$0.isDeleted && $0.archived == archiveMode }
-        if view.voice != "*" { list = list.filter { ($0.controls?.voice ?? "") == view.voice } }
-        list.sort { view.sort == "old" ? $0.time < $1.time : $0.time > $1.time }
-        return list
+        view.arrange(conversations.filter { !$0.isDeleted && $0.archived == archiveMode })
     }
     var trashed: [Conversation] { conversations.filter(\.isDeleted).sorted { $0.deleted > $1.deleted } }
     var archivedCount: Int { conversations.filter { $0.archived && !$0.isDeleted }.count }
@@ -493,7 +482,7 @@ final class AppModel {
     /// doesn't move it; a new question in it does. As many as fit the sidebar's height; View all when there are more.
     var recentsAll: [String] {
         // A conversation in a project is in Recents too, as in Claude Desktop (and in its project's folder).
-        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }.sorted { $0.time > $1.time }.map(\.id)
+        view.arrange(conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }).map(\.id)
     }
     var recents: [String] {
         let all = recentsAll
@@ -728,7 +717,6 @@ final class AppModel {
         case .web(let e) where e.hasPrefix("context&id="): return contexts.contains { $0.id == e.dropFirst(11) }
         case .skill(let id?): return prompts.contains { $0.id == id }
         case .project(let id): return contexts.contains { $0.id == id }
-        case .web(let e) where e.hasPrefix("project&id="): return projects.contains { $0.id == e.dropFirst(11) }
         default: return true
         }
     }
@@ -869,7 +857,6 @@ final class AppModel {
         case .web(let e):
             if e.hasPrefix("voice&id=") { return voiceName(String(e.dropFirst(9))) }
             if e.hasPrefix("context&id=") { let id = String(e.dropFirst(11)); return contexts.first { $0.id == id }?.title ?? "Context" }
-            if e.hasPrefix("project&id=") { let id = String(e.dropFirst(11)); return projects.first { $0.id == id }?.name ?? "Topic" }
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
         case .skill(let id):
             return id.flatMap { i in prompts.first { $0.id == i }?.name } ?? "New skill"
@@ -1009,14 +996,6 @@ final class AppModel {
                         guard (currentID ?? "") == convID else { break }
                         messages.append(ChatMessage(id: ev["message_id"] as? String ?? UUID().uuidString, role: "assistant",
                                                     content: answer.isEmpty ? "(no answer)" : answer, run: run))
-                    case "annotated":   // a skill like /note-relate: comments in the margin, nothing added to the conversation
-                        Sounds.shared.play(.answer)
-                        guard (currentID ?? "") == convID else { break }
-                        if again == nil, let i = messages.lastIndex(where: { $0.role == "user" }), messages[i].content == q { messages.remove(at: i) }
-                        await loadComments()
-                        let n = ev["count"] as? Int ?? 0
-                        if n > 0 { rightOpen = true; rightTab = "commentary" }
-                        notify(n == 0 ? "No strong connections to your notes yet." : "\(n) comment\(n == 1 ? "" : "s") relating this conversation to your notes.", .ok)
                     case "summary":
                         if let id = ev["id"] as? String, id == currentID, let s: ConvSummary = decodeJSON(ev["summary"]) { summary = s }
                     case "title":

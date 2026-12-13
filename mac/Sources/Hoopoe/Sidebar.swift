@@ -125,30 +125,6 @@ struct SidebarList: View {
                     .buttonStyle(.plain)
                     .help("Archived conversations")
                 }
-                // Topics: conversations sharing instructions, files and memory; one conversation can be in several.
-                Group {
-                    HeadingRow {
-                        HStack {
-                            FoldTitle(title: "Topics", open: $model.projectsSectionOpen)
-                            Spacer()
-                            Button { model.newProject() } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
-                                .buttonStyle(HoverStyle(width: 20, height: 20, radius: 5)).foregroundStyle(.secondary).help("New topic")
-                        }
-                    }
-                    if model.projectsSectionOpen {
-                        ForEach(model.projects) { p in
-                            ProjectFolder(p: p).tag("projectfolder:" + p.id).selectionDisabled()
-                            if model.projectsOpen.contains(p.id) {
-                                ForEach(model.conversations(inProject: p.id)) { c in
-                                    ConvRow(c: c, number: nil).tag(c.id).draggedAs(c.id).padding(.leading, 18)
-                                }
-                                if model.conversations(inProject: p.id).isEmpty {
-                                    Text("No conversations yet").font(.caption).foregroundStyle(.tertiary).padding(.leading, 36).selectionDisabled()
-                                }
-                            }
-                        }
-                    }
-                }
                 let pinned = model.pinnedItems
                 if pinned.isEmpty && model.draggingConversation {
                     // While a conversation is dragged and nothing is pinned yet: a place to drop it.
@@ -177,7 +153,7 @@ struct SidebarList: View {
                 Group {
                     // Recents keep their order (latest activity first): dragging only starts a pin, and a pinned row
                     // dropped on this heading is unpinned.
-                    HeadingRow { FoldTitle(title: "Recents", open: $model.recentsOpen) }
+                    HeadingRow { HStack { FoldTitle(title: "Recents", open: $model.recentsOpen); Spacer(); ViewMenu() } }
                         .dropDestination(for: String.self) { ids, _ in
                             ids.forEach { model.dropPinned($0, at: nil) }
                             return !ids.isEmpty
@@ -315,36 +291,53 @@ struct FoldTitle: View {
 }
 
 /// View all: newest or oldest first, one voice or all; and the way to the archive and the trash.
+/// The sliders over the conversations (Recents, View all): sort, filter and group, as in Claude Desktop.
 struct ViewMenu: View {
     @Environment(AppModel.self) private var model
+    var grouping = false   // View all groups by date; the sidebar's Recents don't
 
     var body: some View {
         @Bindable var model = model
-        let filtered = model.view != ViewOptions()
         Menu {
-            Picker("Sort", selection: $model.view.sort) {
-                Text("Newest first").tag("new")
-                Text("Oldest first").tag("old")
+            Picker("Sort by", selection: $model.view.sort) {
+                Text("Last activity").tag("activity")
+                Text("Date created").tag("created")
+                Text("Title").tag("title")
             }
             .pickerStyle(.inline)
-            Picker("Show", selection: $model.view.voice) {
+            Picker("Last activity", selection: $model.view.since) {
+                Text("Any time").tag("any")
+                Text("Today").tag("day")
+                Text("Past week").tag("week")
+                Text("Past month").tag("month")
+            }
+            .pickerStyle(.inline)
+            Picker("Voice", selection: $model.view.voice) {
                 Text("All voices").tag("*")
                 Text("Neutral only").tag("")
                 ForEach(model.voices) { v in Text("\(v.name) only").tag(v.id) }
             }
             .pickerStyle(.inline)
+            if grouping {
+                Picker("Group by", selection: $model.view.group) {
+                    Text("Date").tag("date")
+                    Text("None").tag("none")
+                }
+                .pickerStyle(.inline)
+            }
             Divider()
+            if model.view != ViewOptions() { Button("Reset") { model.view = ViewOptions() } }
             Button("Archived Conversations") { model.showArchive() }
             Button("Trash") { model.archiveMode = false; model.trashMode = true }
         } label: {
-            Image(systemName: "line.3.horizontal.decrease")
-                .foregroundStyle(filtered ? model.accent : .secondary)
+            Image(systemName: "slider.horizontal.3")
+                .foregroundStyle(model.view.filters ? model.accent : .secondary)
                 .frame(width: 18, height: 18)
         }
         .plainMenu()
         .menuIndicator(.hidden)
         .frame(width: 18, height: 18)
-        .help("Sort and filter")
+        .help(model.view.filters ? "Sort and filter (filtered)" : "Sort and filter")
     }
 }
 
@@ -410,14 +403,6 @@ struct ConvActions: View {
         Divider()
         Button("Rename…") { model.rename(c.id) }
         Button("Export as Markdown…") { model.exportMarkdown(c.id) }
-        Menu("Topics") {   // checked: in it; choosing one adds or removes it, the others stay
-            ForEach(model.projects) { p in
-                let on = c.topics.contains(p.id)
-                Button { model.setTopic(c.id, p.id, !on) } label: { if on { Label(p.name, systemImage: "checkmark") } else { Text(p.name) } }
-            }
-            if !model.projects.isEmpty { Divider() }
-            Button("New Topic…") { model.newProject() }
-        }
         Button(c.archived ? "Unarchive" : "Archive") { model.toggleArchive(c.id) }
         if c.id != model.currentID {
             Button("Use in This Conversation") { model.add(Attachment(type: "conversation", id: c.id)) }

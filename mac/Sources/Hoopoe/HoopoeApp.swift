@@ -352,9 +352,6 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { model.newConversationSheet }, set: { model.newConversationSheet = $0 })) {
             NewConversationSheet().environment(model).tint(model.accent)
         }
-        .sheet(isPresented: Binding(get: { model.newProjectSheet }, set: { model.newProjectSheet = $0 })) {
-            NewProjectSheet { id in model.newProjectSheet = false; if let id { model.openProject(id) } }.environment(model).tint(model.accent)
-        }
         // Claude's sign-in expired: a sheet from the title bar (see SignIn.swift).
         .sheet(isPresented: Binding(get: { model.signIn != nil }, set: { if !$0 { model.cancelSignIn() } })) {
             SignInSheet().environment(model).tint(model.accent)
@@ -416,17 +413,7 @@ struct PaneHeader: View {
                 Color.clear.frame(width: max(0, model.trafficRight - 2))
                 WindowControls()
             }
-            // A conversation in topics: "Topic · Topic / Conversation" (a topic's name opens its page).
             HStack(spacing: 5) {
-                if model.screen == .chat, let c = model.current, !c.topics.isEmpty {
-                    ForEach(Array(model.topicNames(c).enumerated()), id: \.element.id) { i, p in
-                        if i > 0 { Text("·").foregroundStyle(.tertiary) }
-                        Button(p.name) { model.openProject(p.id) }
-                            .buttonStyle(HoverStyle(height: 26)).foregroundStyle(.secondary)
-                            .help("Open the topic")
-                    }
-                    Text("/").foregroundStyle(.tertiary)
-                }
                 Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
             }
             .font(.system(size: 15, weight: .semibold))
