@@ -428,3 +428,16 @@ body.inpanel #ctxView.view{padding-top:34px}
 
 .act .trace summary{cursor:default;color:var(--muted);font-size:11px}
 .act .trace pre{font:11px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:260px;overflow:auto;margin:4px 0 0;user-select:text}
+
+/* Configure → Principles: a ranked list, each a stance and what it rules out */
+.prlist{list-style:none;margin:0;padding:0;counter-reset:pr}
+.prlist li{counter-increment:pr;display:grid;grid-template-columns:22px 1fr auto;gap:4px 8px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.prlist li:last-child{border-bottom:1px solid var(--line)}
+.prlist li::before{content:counter(pr);color:var(--muted);font-variant-numeric:tabular-nums;padding-top:6px;text-align:right}
+.prlist li.drag{opacity:.4}
+.prlist textarea,.prlist input{width:100%;box-sizing:border-box;font:inherit;border:0;background:transparent;color:inherit;resize:none;padding:5px 6px;border-radius:6px}
+.prlist textarea{font-weight:600}
+.prlist input{font-size:12.5px;color:var(--muted);grid-column:2}
+.prlist textarea:focus,.prlist input:focus{background:var(--field);outline:none}
+.prlist .acts{display:flex;gap:2px;grid-row:1/3;grid-column:3;opacity:0;transition:opacity .15s}
+.prlist li:hover .acts,.prlist li:focus-within .acts{opacity:1}

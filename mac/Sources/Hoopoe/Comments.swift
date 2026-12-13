@@ -45,10 +45,40 @@ extension AppModel {
         comments.filter { $0.message_id == messageID }.sorted { $0.start < $1.start }
     }
 
+    /// An answer as drawn: citations as dots or text (Settings → Appearance), the dots filled for sources read.
+    func rendered(_ m: ChatMessage) -> AttributedString {
+        let key = "\(m.id)|\(citeDots)|\(m.content.count)"
+        if let r = renderCache[key] { return r }
+        let read = m.run.map { Set($0.sources.filter { !$0.pages.isEmpty }.map(\.key)) }
+        let r = MessageRow.render(m.content, dots: citeDots, read: read)
+        renderCache[key] = r
+        return r
+    }
+
+    /// Where a comment's passage is in the answer as drawn now: where it was made, or, if the text moved (citations
+    /// drawn another way; a comment made by a skill from the answer's Markdown), where its words are, the nearest
+    /// to where it was. Nil when the words can't be found: better no mark than a wrong one.
+    func passageRange(_ c: Comment) -> NSRange? {
+        guard let m = messages.first(where: { $0.id == c.message_id }) else { return nil }
+        let text = String(rendered(m).characters) as NSString
+        let at = NSRange(location: c.start, length: c.length)
+        if NSMaxRange(at) <= text.length, text.substring(with: at) == c.quote { return at }
+        for q in [c.quote, c.quote.replacingOccurrences(of: #"[*_`]"#, with: "", options: .regularExpression)] {
+            var found: [NSRange] = [], from = 0
+            while from < text.length {
+                let r = text.range(of: q, range: NSRange(location: from, length: text.length - from))
+                if r.location == NSNotFound { break }
+                found.append(r); from = NSMaxRange(r)
+            }
+            if let best = found.min(by: { abs($0.location - c.start) < abs($1.location - c.start) }) { return best }
+        }
+        return nil
+    }
+
     /// The passages to mark in an answer.
     func highlights(on messageID: String) -> [Highlight] {
         var out = comments.filter { $0.message_id == messageID && !$0.resolved }
-            .map { Highlight(id: $0.id, range: NSRange(location: $0.start, length: $0.length), focused: focusedComment == $0.id) }
+            .compactMap { c in passageRange(c).map { Highlight(id: c.id, range: $0, focused: focusedComment == c.id) } }
         if let d = commentDraft, d.messageID == messageID {
             out.append(Highlight(id: "draft", range: NSRange(location: d.start, length: d.length), focused: true))
         }

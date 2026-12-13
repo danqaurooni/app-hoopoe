@@ -31,6 +31,8 @@
           <select id="prefPalette"><option value="grey">Grey and blue</option><option value="patina">Patina</option><option value="sand">Sand</option></select></div>
         <div class="pref"><label for="prefQStyle">Question bubbles</label>
           <select id="prefQStyle"><option value="filled">Filled with the accent</option><option value="tinted">Tinted with the accent</option></select></div>
+        <div class="pref"><label for="prefCiteStyle">Citations</label>
+          <select id="prefCiteStyle"><option value="dots">Dots (● read, ○ looked at; hover for the source)</option><option value="text">Author and year, as text</option></select></div>
       </div>
       <div class="sdesc">Accent</div><div class="swatches" id="swatches"></div>
       <div class="sdesc">Citations</div><div class="swatches" id="citeSwatches"></div>
@@ -78,6 +80,14 @@
           <button role="radio" data-cols="1" title="One under another"><i data-i="lay1"></i></button></div>
       </div>
       <div id="slist"></div>
+    </div>
+    <!-- Principles: the researcher's standing stances, ranked, followed in every answer (Configure → Principles). -->
+    <div class="pane" id="pane-principles">
+      <h2>Principles <span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">Stances Hoopoe holds in every answer and comment, in every conversation. Unlike a skill, a principle is never invoked: it is always on. Keep each short, and say what it rules out: a principle nobody would argue against does no work. Ranked: where two pull apart, the higher one wins.</span></span></h2>
+      <p class="muted" style="margin:0 0 10px">Ranked, top first. Drag a principle, or use the arrows, to change its rank.</p>
+      <ol class="prlist" id="prList"></ol>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+        <button class="btn" id="prAdd"><i data-i="plus"></i>Add a Principle</button><span class="muted" id="prSaved" style="font-size:12px"></span></div>
     </div>
     <!-- Commentary: Hoopoe's answers to comments in the margin, their length and what you want from them (like a skill). -->
     <div class="pane" id="pane-commentary">

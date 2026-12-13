@@ -74,7 +74,7 @@ class Store:
                           ("context_ts", "REAL NOT NULL DEFAULT 0"), ("archived", "INTEGER NOT NULL DEFAULT 0"), ("deleted", "REAL NOT NULL DEFAULT 0"),
                           ("deleted_ts", "REAL NOT NULL DEFAULT 0"), ("project", "TEXT"), ("project_ts", "REAL NOT NULL DEFAULT 0"),
                           ("archived_ts", "REAL NOT NULL DEFAULT 0"), ("summary", "TEXT"), ("summary_ts", "REAL NOT NULL DEFAULT 0"),
-                          ("compass", "TEXT"), ("compass_ts", "REAL NOT NULL DEFAULT 0")):
+                          ("compass", "TEXT"), ("compass_ts", "REAL NOT NULL DEFAULT 0"), ("topics", "TEXT")):
             if col not in cols:  # cache made by 0.1.4 or earlier
                 self.db.execute(f"ALTER TABLE conversations ADD COLUMN {col} {decl}")
         self.pending_downloads = 0
@@ -175,9 +175,10 @@ class Store:
             if "compass" in d:   # the Compass: the edge and a question in each direction
                 x("UPDATE conversations SET compass=?, compass_ts=? WHERE id=? AND compass_ts<=?",
                   (json.dumps(d["compass"]) if d["compass"] else None, ts, d["id"], ts))
-            if "project" in d:   # the project (folder) it is in; "" for none
-                x("UPDATE conversations SET project=?, project_ts=? WHERE id=? AND project_ts<=?",
-                  (d["project"] or None, ts, d["id"], ts))
+            if "topics" in d or "project" in d:   # the topics it belongs to (any number); before 0.34, one project or ""
+                tops = [t for t in (d["topics"] if "topics" in d else [d["project"]]) if t]
+                x("UPDATE conversations SET topics=?, project=?, project_ts=? WHERE id=? AND project_ts<=?",
+                  (json.dumps(tops), tops[0] if tops else None, ts, d["id"], ts))
             if "archived" in d:
                 x("UPDATE conversations SET archived=?, archived_ts=? WHERE id=? AND archived_ts<=?",
                   (1 if d["archived"] else 0, ts, d["id"], ts))
@@ -209,7 +210,9 @@ class Store:
                 x("UPDATE projects SET data=?, updated=? WHERE id=?", (json.dumps(data), ts, d["id"]))
         elif t == "project.deleted":
             x("UPDATE projects SET deleted=1, updated=? WHERE id=?", (ts, d["id"]))
-            x("UPDATE conversations SET project=NULL WHERE project=?", (d["id"],))
+            for r in x("SELECT id, topics, project FROM conversations WHERE project=? OR topics LIKE ?", (d["id"], f'%"{d["id"]}"%')).fetchall():
+                tops = [t for t in self._topics(r["topics"], r["project"]) if t != d["id"]]
+                x("UPDATE conversations SET topics=?, project=? WHERE id=?", (json.dumps(tops), tops[0] if tops else None, r["id"]))
         elif t == "prompt.deleted":
             x("UPDATE prompts SET deleted=1, updated=? WHERE id=?", (ts, d["id"]))
         elif t == "memory.created":
@@ -300,7 +303,7 @@ class Store:
 
     def all_conversations(self) -> list[dict]:
         rows = self.db.execute(
-            "SELECT c.id, c.workspace_id, c.title, c.created, c.pinned, c.archived, c.deleted, c.controls, c.context, c.project, "
+            "SELECT c.id, c.workspace_id, c.title, c.created, c.pinned, c.archived, c.deleted, c.controls, c.context, c.project, c.topics, "
             "(SELECT MAX(created) FROM messages m WHERE m.conversation_id=c.id) AS last "
             "FROM conversations c ORDER BY COALESCE(last, created) DESC").fetchall()
         out = []
@@ -308,6 +311,7 @@ class Store:
             d = dict(r)
             d["controls"] = json.loads(d["controls"]) if d["controls"] else None
             d["context"] = json.loads(d["context"]) if d["context"] else self.default_context(d["workspace_id"])
+            d["topics"] = self._topics(d.pop("topics"), d.pop("project"))
             out.append(d)
         return out
 
@@ -335,11 +339,12 @@ class Store:
     def prompt(self, pid: str) -> dict | None:
         return next((p for p in self.prompts() if p["id"] == pid), None)
 
-    def save_prompt(self, pid: str | None, **data) -> dict:
+    def save_prompt(self, pid: str | None, new_id: str | None = None, **data) -> dict:
+        """Saves a skill (once called a prompt); new_id gives a new one a fixed id (the built-in skills)."""
         if pid and self.prompt(pid):
             self.append("prompt.updated", {"id": pid, **data})
         else:
-            pid = str(uuid.uuid4())
+            pid = new_id or str(uuid.uuid4())
             self.append("prompt.created", {"id": pid, **data})
         return self.prompt(pid)
 
@@ -387,8 +392,19 @@ class Store:
         d["controls"] = json.loads(d["controls"]) if d.get("controls") else None
         d["context"] = json.loads(d["context"]) if d.get("context") else self.default_context(d.get("workspace_id"))
         d["summary"] = json.loads(d["summary"]) if d.get("summary") else None
-        d["compass"] = json.loads(d["compass"]) if d.get("compass") else None
+        d.pop("compass", None); d.pop("compass_ts", None)   # the Compass of 0.24–0.33 (now a skill): kept in the records, unused
+        d["topics"] = self._topics(d.pop("topics", None), d.pop("project", None))
         return d
+
+    @staticmethod
+    def _topics(raw, project) -> list[str]:
+        """A conversation's topics: the list, or (saved before 0.34) its one project."""
+        if raw:
+            try:
+                return [t for t in json.loads(raw) if t]
+            except ValueError:
+                pass
+        return [project] if project else []
 
     # ---------- voices ----------
 

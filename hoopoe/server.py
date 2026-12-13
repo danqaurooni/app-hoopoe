@@ -27,7 +27,7 @@ from pydantic import BaseModel
 from . import __version__, claude_auth, folder_source
 from .config import Settings
 from .engine import (_fake, COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
-                     compass_limits, fallback_title, make_compass, make_summary, make_title, run_turn)
+                     fallback_title, make_summary, make_title, run_turn, BUILTIN_SKILLS, note_relate, skill_slug)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
@@ -79,7 +79,8 @@ class NewConv(BaseModel):
     description: str = ""
     context: list = []
     controls: dict = {}
-    project: str = ""
+    project: str = ""      # before 0.34: one project
+    topics: list = []      # the topics it belongs to (any number)
 
 
 class ProjectIn(BaseModel):
@@ -120,7 +121,8 @@ class ConvUpdate(BaseModel):
     context: list | None = None
     archived: bool | None = None
     deleted: bool | None = None
-    project: str | None = None   # the project it is in ("": none)
+    project: str | None = None   # before 0.34: the one project it was in ("": none)
+    topics: list | None = None   # the topics it belongs to: any number, [] for none
 
 
 class Rename(BaseModel):
@@ -177,9 +179,10 @@ class Appearance(BaseModel):
     response_font: str | None = None
     question_font: str | None = None
     eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
-    comment_words: int | None = None   # about how many words Hoopoe's answer to a comment has (Settings → Commentary)
+    comment_words: int | None = None   # about how many words Hoopoe's answer to a comment has (Configure → Comments)
     comment_guide: str | None = None   # what the researcher wants from those answers, like a skill
     cite_color: str | None = None
+    cite_style: str | None = None      # dots (a colored dot per source) or text (Author Year, p. N)
     transcript_width: str | None = None
     icon_font: str | None = None
     voice_searches: int | None = None
@@ -211,11 +214,6 @@ class PathIn(BaseModel):
 
 class PickIn(BaseModel):
     kind: str
-
-
-class CompassIn(BaseModel):
-    edge: str | None = None          # the researcher's own edge: the whole Compass from there
-    direction: str | None = None     # one direction's ↻
 
 
 class Activity(BaseModel):
@@ -258,7 +256,8 @@ def slugify(name: str) -> str:
 # Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of Settings → Index's tabs.
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order")
 SYNCED_PREFS = {
-    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color",
+    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color", "cite_style",
+    "principles",
     "transcript_width", "icon_style", "split_tips", "palette", "question_style", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
@@ -317,6 +316,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         moved = moved + [repeat.install(cli, (settings.get("repeat") or {}).get("kind", "never") != "never")]
     store = Store(settings["data_dir"], settings["sync_dir"])
     sync_prefs(settings, store)
+    seeded = list(settings.get("skills_seeded") or [])
+    for sk in BUILTIN_SKILLS:   # the built-in skills, once: edited or deleted, they stay so
+        if sk["id"] not in seeded:
+            if not store.prompt(sk["id"]):
+                store.save_prompt(None, new_id=sk["id"], **{k: v for k, v in sk.items() if k != "id"})
+            seeded.append(sk["id"])
+    if seeded != list(settings.get("skills_seeded") or []):
+        settings.save(skills_seeded=seeded)
     library = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
     library.reranker = Reranker(lambda: settings.get("rerank_model") or RERANK_DEFAULT)
     library.rerank_on = lambda: bool(settings.get("rerank"))
@@ -640,7 +647,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             ctx = [a for a in ctx if a["type"] != "brief"] + [{"type": "brief", "id": "brief", "text": body.description.strip()[:4000]}]
         c = store.create_conversation("", title)
         store.update_conversation(c["id"], context=ctx, controls=clean_controls({**body.controls, "named": bool(body.title.strip())}),
-                                  **({"project": body.project} if body.project and store.project(body.project) else {}))
+                                  topics=[t for t in dict.fromkeys(body.topics + [body.project]) if t and store.project(t)])
         return store.conversation(c["id"])
 
     @app.get("/api/collections/items")
@@ -717,6 +724,32 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except LibraryError as e:
             raise HTTPException(404, str(e))
 
+    # ---------- principles: the researcher's standing stances, ranked, followed in every answer ----------
+
+    def principles() -> list[dict]:
+        return [p for p in (settings.get("principles") or []) if isinstance(p, dict) and (p.get("text") or "").strip()]
+
+    def principles_text() -> str:
+        ps = principles()
+        if not ps:
+            return ""
+        lines = [f"{i + 1}. {p['text'].strip()}" + (f" (Rather than: {p['not'].strip()}.)" if (p.get("not") or "").strip() else "")
+                 for i, p in enumerate(ps)]
+        return ("THE RESEARCHER'S PRINCIPLES, ranked: follow them in every answer; where two pull apart, the higher one wins "
+                "(they give way only to the rules above):\n" + "\n".join(lines))
+
+    @app.get("/api/principles")
+    async def principles_get():
+        return principles()
+
+    @app.put("/api/principles")
+    async def principles_put(body: list[dict]):
+        clean = [{"id": str(p.get("id") or uuid.uuid4().hex[:8]), "text": str(p.get("text") or "").strip()[:600],
+                  "not": str(p.get("not") or "").strip()[:300]} for p in body[:20] if isinstance(p, dict)]
+        settings.save(principles=[p for p in clean if p["text"]])
+        log("principles", f"Principles saved ({len(principles())})")
+        return principles()
+
     # ---------- comments in an answer's margin (as in Google Docs): a passage, then a thread ----------
 
     def comment_words() -> int:
@@ -746,8 +779,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/comments/{rid}/ask")
     async def ask_comment(rid: str, body: dict):
-        """The researcher's question on a comment, then Hoopoe's answer, streamed: about the length set in Settings →
-        Commentary, written to the guidance there."""
+        """The researcher's question on a comment, then Hoopoe's answer, streamed: about the length set in Configure →
+        Comments, written to the guidance there."""
         c = store.comment(rid)
         if not c:
             raise HTTPException(404, "That comment is gone.")
@@ -767,8 +800,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             got = ""
             yield _sse({"type": "entry", "entry": mine})
             try:
-                async for piece in comment_stream(settings, c["quote"], answer, question, thread, words,
-                                                  settings.get("comment_guide") or ""):
+                guide = "\n\n".join(x for x in (principles_text(), settings.get("comment_guide") or "") if x)
+                async for piece in comment_stream(settings, c["quote"], answer, question, thread, words, guide):
                     got += piece
                     yield _sse({"type": "text", "text": piece})
                 entry = {"id": "e_" + uuid.uuid4().hex[:12], "role": "ibid", "text": got.strip()}
@@ -901,8 +934,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             fields["controls"] = clean_controls({**fields["controls"], "named": named})
         if "title" in fields:      # renamed by hand: Hoopoe no longer retitles it
             fields["controls"] = clean_controls({**(fields.get("controls") or store.conversation(cid).get("controls") or {}), "named": True})
-        if "project" in fields and fields["project"] and not store.project(fields["project"]):
-            raise HTTPException(400, "No such project.")
+        if "project" in fields:   # an app from before 0.34
+            p = fields.pop("project")
+            fields.setdefault("topics", [p] if p else [])
+        if "topics" in fields:
+            fields["topics"] = [t for t in dict.fromkeys(str(t) for t in fields["topics"]) if t]
+            if any(not store.project(t) for t in fields["topics"]):
+                raise HTTPException(400, "No such topic.")
         if "context" in fields:
             fields["context"] = clean_context(fields["context"])
         if "deleted" in fields:
@@ -1134,15 +1172,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             readable.update(a["id"] for a in conv_atts)
         if cid:
             mems += store.memories(cid, include_archived=False)
-        # The project the conversation is in: its instructions, its files and its memory, shared by its conversations.
-        proj = store.project((store.conversation(cid) or {}).get("project") or "") if cid else None
-        if proj:
+        # The topics the conversation belongs to: each one's instructions, files and memory, shared by its conversations.
+        topics = [t for t in (store.project(t) for t in ((store.conversation(cid) or {}).get("topics") or [])) if t] if cid else []
+        for proj in topics:
             mems += store.memories(proj["id"], include_archived=False)
             if (proj.get("instructions") or "").strip():
-                extra.append(f"THE PROJECT “{proj.get('name')}” — ITS INSTRUCTIONS (follow them unless they conflict with the rules above):\n{proj['instructions'].strip()}")
+                extra.append(f"THE TOPIC “{proj.get('name')}” — ITS INSTRUCTIONS (follow them unless they conflict with the rules above):\n{proj['instructions'].strip()}")
             if (proj.get("description") or "").strip():
-                extra.append(f"WHAT THE PROJECT “{proj.get('name')}” IS ABOUT:\n{proj['description'].strip()}")
+                extra.append(f"WHAT THE TOPIC “{proj.get('name')}” IS ABOUT:\n{proj['description'].strip()}")
             ctx = ctx + [{"type": "file", "id": f["id"], "name": f.get("name")} for f in proj.get("files", []) if f.get("id")]
+        proj = topics[0] if topics else None   # where this conversation's new memory goes
         # Memory brought in from other conversations (the + under the question box).
         for a in ctx:
             if a["type"] == "memory" and a.get("id"):
@@ -1200,7 +1239,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
               "exclude": sorted(spec["exclude"]), "vaults": spec["vaults"], "vault_in": spec["vault_in"], "vault_out": spec["vault_out"]}
         return {"ws": ws, "scope": scope, "notes": "vault" in has,
                 "notes_only": has <= {"vault", "note", "prompt", "file", "conversation", "brief", "context", "folder"} and "vault" in has and not zotero,
-                "extra": "\n\n".join(extra), "readers": readers, "no_library": not zotero,
+                "extra": "\n\n".join(([principles_text()] if principles_text() else []) + extra), "readers": readers, "no_library": not zotero,
                 "brief": brief(mems, question), "memory_home": proj["id"] if proj else (ctx_ids[0] if ctx_ids else cid)}
 
     @app.get("/api/conversations")
@@ -1215,7 +1254,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # ---------- projects: folders of conversations sharing instructions, files and memory (as in Claude) ----------
 
     def project_view(p: dict) -> dict:
-        convs = [c for c in store.all_conversations() if c.get("project") == p["id"] and not c.get("deleted")]
+        convs = [c for c in store.all_conversations() if p["id"] in (c.get("topics") or []) and not c.get("deleted")]
         return {**p, "conversations": [{"id": c["id"], "title": c["title"], "last": c.get("last") or c["created"]} for c in convs],
                 "memory": len(store.memories(p["id"], include_archived=False))}
 
@@ -1232,10 +1271,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def project_new(body: ProjectIn):
         name = (body.name or "").strip()[:80]
         if not name:
-            raise HTTPException(400, "A project needs a name.")
+            raise HTTPException(400, "A topic needs a name.")
         p = store.save_project(None, name=name, description=(body.description or "")[:4000], instructions=(body.instructions or "")[:20000],
                                context=clean_context(body.context or []) or [{"type": "library"}])
-        log("project.created", f"Project “{name}” made", project=p["id"])
+        log("project.created", f"Topic “{name}” made", project=p["id"])
         return project_view(p)
 
     @app.patch("/api/projects/{pid}")
@@ -1243,7 +1282,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         store.project(pid) or _404()
         fields = {k: v for k, v in body.model_dump().items() if v is not None}
         if "name" in fields:
-            fields["name"] = fields["name"].strip()[:80] or "Untitled project"
+            fields["name"] = fields["name"].strip()[:80] or "Untitled topic"
         if "files" in fields:
             fields["files"] = [{"id": str(f.get("id")), "name": str(f.get("name") or "")[:200]} for f in fields["files"]
                                if isinstance(f, dict) and re.fullmatch(r"[\w-]+", str(f.get("id") or ""))]
@@ -1255,7 +1294,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def project_delete(pid: str):
         p = store.project(pid) or _404()
         store.delete_project(pid)
-        log("project.deleted", f"Project “{p.get('name')}” deleted (its conversations stay, outside any project)")
+        log("project.deleted", f"Topic “{p.get('name')}” deleted (its conversations stay)")
         return {"ok": True}
 
     @app.get("/api/projects/{pid}/memory")
@@ -1280,6 +1319,50 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if a.get("type") == "context":
                 out += store.memories(a["id"])
         return out + store.memories(cid)
+
+    async def annotate(cid: str, skill: dict):
+        """The note-relate skill: the conversation's answers so far, annotated with comments that relate a passage to one
+        of the researcher's notes by a link verb. Nothing is added to the conversation itself."""
+        yield _sse({"type": "conversation", "id": cid})
+        msgs = [m for m in store.messages(cid) if m["role"] == "assistant"]
+        passages = []
+        for m in msgs[-6:]:
+            for para in re.split(r"\n\s*\n", m["content"]):
+                t = para.strip()
+                if len(t) > 120 and not t.startswith(("#", "Sources", "**Sources")):
+                    passages.append({"message_id": m["id"], "text": t[:1500]})
+        passages = passages[-14:]
+        if not passages:
+            yield _sse({"type": "error", "text": "Nothing to annotate yet: ask a question first."})
+            return
+        yield _sse({"type": "status", "text": f"Relating {len(passages)} passages to your notes…"})
+        vaults = [v for v in (settings.get("vaults") or []) if v]
+        try:
+            found = await note_relate(settings, library, passages, vaults, settings.get("vault_name") or "")
+        except Exception as e:
+            log("note_relate.error", f"/note-relate failed: {e}", "error")
+            yield _sse({"type": "error", "text": f"Couldn't relate notes: {e}"})
+            return
+        made = 0
+        have = {(c["message_id"], c["quote"]) for c in store.comments(cid)}
+        for f in found:
+            msg = next((m for m in msgs if m["id"] == f["message_id"]), None)
+            start = msg["content"].find(f["quote"]) if msg else -1
+            if start < 0 and msg:   # the quote, whitespace aside
+                mm = re.search(r"\s+".join(map(re.escape, f["quote"].split())), msg["content"])
+                start, f["quote"] = (mm.start(), mm.group(0)) if mm else (-1, f["quote"])
+            if start < 0 or (f["message_id"], f["quote"]) in have:
+                continue
+            n = f["note"]
+            link = "obsidian://open?" + urllib.parse.urlencode({"vault": n["vault"], "file": n["path"]}, quote_via=urllib.parse.quote)
+            rid = "c_" + uuid.uuid4().hex[:12]
+            store.append("comment.created", {"id": rid, "conversation_id": cid, "message_id": f["message_id"], "quote": f["quote"],
+                                             "start": start, "length": len(f["quote"]), "skill": "note-relate"})
+            store.append("comment.entry", {"comment_id": rid, "entry": {"id": "e_" + uuid.uuid4().hex[:12], "role": "ibid",
+                                           "text": f"*{f['verb']}* [{n['title']}]({link}) — {f['why']}".strip(" —")}})
+            made += 1
+        log("note_relate", f"/note-relate: {made} comment{'s' if made != 1 else ''} relating the conversation to notes", conversation=cid)
+        yield _sse({"type": "annotated", "id": cid, "count": made})
 
     @app.post("/api/ask")
     async def ask_conv(body: AskConv):
@@ -1306,6 +1389,21 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             changed = ["voice"]
             if not q:
                 raise HTTPException(400, "Add a question after the voice.")
+        skill = None
+        sm = re.match(r"^/([a-z0-9][a-z0-9-]*)\b\s*", q, re.I)
+        if sm and sm.group(1).lower() != "voice":   # "/compass", "/note-relate": a skill for this question only
+            skill = next((p for p in store.prompts() if skill_slug(p.get("name", "")) == sm.group(1).lower()), None)
+            if not skill:
+                names = ", ".join("/" + skill_slug(p.get("name", "")) for p in store.prompts()) or "none yet"
+                raise HTTPException(400, f"No skill “/{sm.group(1)}”. Skills: {names}.")
+            q = q[sm.end():].strip() or skill.get("ask") or ""
+            if skill.get("kind") == "annotate":
+                if not cid:
+                    raise HTTPException(400, f"/{skill_slug(skill['name'])} annotates a conversation: use it in one.")
+                return StreamingResponse(annotate(cid, skill), media_type="text/event-stream",
+                                         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+            if not q:
+                raise HTTPException(400, f"Add a question after /{skill_slug(skill['name'])}.")
         voice = store.voice(controls["voice"]) if controls.get("voice") else None
         if controls.get("voice") and not voice:
             controls["voice"] = ""   # a deleted voice
@@ -1319,12 +1417,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": ((store.conversation(cid) or {}).get("controls") or {}).get("named")}))
         t_ctx = time.time()
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
+        if skill:
+            bc["extra"] = "\n\n".join(x for x in (bc["extra"], f"THE RESEARCHER INVOKED THE SKILL “{skill['name']}” FOR THIS "
+                                                   f"QUESTION (follow it unless it conflicts with the rules above):\n{skill['body']}") if x)
+            q_saved = f"/{skill_slug(skill['name'])} {q}"
+        else:
+            q_saved = q
         ctx_s = round(time.time() - t_ctx, 1)   # gathering the context (memory, notes, files, project) before Claude
         history = store.messages(cid)
-        if body.retry and history and history[-1]["role"] == "user" and history[-1]["content"].strip() == q:
+        if body.retry and history and history[-1]["role"] == "user" and history[-1]["content"].strip() in (q, q_saved):
             history = history[:-1]   # asked already, unanswered: answered now
         else:
-            store.add_message(cid, "user", q, {**controls, "context": ctx})
+            store.add_message(cid, "user", q_saved, {**controls, "context": ctx})
         log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]),
             no_library=bc["no_library"])
 
@@ -1389,11 +1493,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 if summ:
                     store.update_conversation(cid, summary=summ)
                     yield _sse({"type": "summary", "id": cid, "summary": summ})
-                    comp = await compass_for(cid, summ.get("edge") or "", summ.get("abstract") or "", custom=False)
-                    if comp:
-                        yield _sse({"type": "compass", "id": cid, "compass": comp})
             except Exception as e:
-                log("summary.error", f"Couldn't summarize the conversation or set its Compass: {e}", "warn")
+                log("summary.error", f"Couldn't summarize the conversation: {e}", "warn")
             try:
                 if ((store.conversation(cid) or {}).get("controls") or {}).get("named"):
                     return   # named by the researcher: kept
@@ -1407,66 +1508,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
         return StreamingResponse(stream(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
-
-    compass_material: dict[str, dict] = {}   # per conversation, what its Compass drew on (kept for each direction's ↻)
-
-    async def limits_for(cid: str, edge: str) -> dict:
-        """The Compass searches only what the conversation's context includes, as its answers do."""
-        c = store.conversation(cid) or {}
-        bc = await asyncio.to_thread(build_context, c.get("context") or [], cid, edge)
-        return compass_limits(bc)
-
-    async def compass_for(cid: str, edge: str, abstract: str, custom: bool) -> dict | None:
-        if not edge.strip():
-            return None
-        r = await make_compass(settings, library, edge, abstract, await limits_for(cid, edge))
-        if not r:
-            return None
-        compass_material[cid] = r["material"]
-        answers = sum(1 for m in store.messages(cid) if m["role"] == "assistant")
-        comp = {"edge": edge, "custom": custom, "directions": r["directions"], "answers": answers, "at": time.time()}
-        store.update_conversation(cid, compass=comp)
-        return comp
-
-    @app.get("/api/conversations/{cid}/compass")
-    async def conv_compass(cid: str):
-        c = store.conversation(cid)
-        if not c:
-            raise HTTPException(404, "No such conversation")
-        return {"compass": c.get("compass")}
-
-    @app.post("/api/conversations/{cid}/compass")
-    async def conv_compass_make(cid: str, body: CompassIn):
-        """The Compass again: from an edge the researcher wrote, all of it; or one direction (its ↻)."""
-        c = store.conversation(cid)
-        if not c:
-            raise HTTPException(404, "No such conversation")
-        summ, comp = c.get("summary") or {}, c.get("compass") or {}
-        if body.direction:
-            if body.direction not in ("abstractly", "specifically", "antecedently", "consequently", "analogously", "incidentally") or not comp:
-                raise HTTPException(400, "No such direction, or no Compass yet")
-            dirs = dict(comp.get("directions") or {})
-            if "basically" in dirs:   # named Antecedently since 0.25.9
-                dirs.setdefault("antecedently", dirs.pop("basically"))
-                comp = {**comp, "directions": dirs}
-            old = dirs.get(body.direction) or {}
-            mat = None if body.direction == "incidentally" else compass_material.get(cid)   # a new random item each time
-            r = await make_compass(settings, library, comp["edge"], summ.get("abstract") or "", await limits_for(cid, comp["edge"]),
-                                   only=body.direction,
-                                   avoid=[old.get("q", "")] + [x for x in (old.get("before") or [])][-4:], material=mat)
-            if not r or body.direction not in r["directions"]:
-                raise HTTPException(502, "No new question came back; try again")
-            if body.direction != "incidentally":
-                compass_material[cid] = r["material"]
-            new = {**r["directions"][body.direction], "before": ((old.get("before") or []) + [old.get("q", "")])[-5:]}
-            comp = {**comp, "directions": {**comp["directions"], body.direction: new}}
-            store.update_conversation(cid, compass=comp)
-            return {"compass": comp}
-        edge = (body.edge or "").strip() or summ.get("edge") or ""
-        comp = await compass_for(cid, edge, summ.get("abstract") or "", custom=bool((body.edge or "").strip()))
-        if not comp:
-            raise HTTPException(502, "The Compass couldn't be set; try again")
-        return {"compass": comp}
 
     @app.get("/api/conversations/{cid}/summary")
     async def conv_summary(cid: str):
@@ -1722,7 +1763,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "question_style": settings.get("question_style") or "filled", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "question_style": settings.get("question_style") or "filled", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": settings.get("cite_style") or "dots", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1779,6 +1820,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.palette not in ("grey", "patina", "sand"):
                 raise HTTPException(400, "The theme is grey, patina or sand.")
             settings.save(palette=body.palette)
+        if body.cite_style is not None:
+            if body.cite_style not in ("dots", "text"):
+                raise HTTPException(400, "Citations are dots or text.")
+            settings.save(cite_style=body.cite_style)
         if body.question_style is not None:
             if body.question_style not in ("filled", "tinted"):
                 raise HTTPException(400, "Questions are filled or tinted.")

@@ -208,8 +208,6 @@ final class AppModel {
     var newConversationProject: String? = nil
     var newProjectSheet = false
     var summary: ConvSummary? = nil          // the conversation on screen's Abstract
-    var compass: ConvCompass? = nil          // …and its Compass
-    var compassBusy: Set<String> = []        // directions being asked again ("all": the whole Compass)
     var rightOpen = UserDefaults.standard.object(forKey: "rightOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(rightOpen, forKey: "rightOpen") } }
     var rightTab = UserDefaults.standard.string(forKey: "rightTab") ?? "abstract" { didSet { UserDefaults.standard.set(rightTab, forKey: "rightTab") } }
     var rightWidth: CGFloat = {
@@ -232,6 +230,8 @@ final class AppModel {
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
     var vaultProblem = "Tick a vault first: Settings → Index → Sources."
     var citeColor: Color? = nil        // Citation color; nil: the accent
+    @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
+    var citeDots = true                // citations as dots colored by circle (Settings → Appearance), or as text
     var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
     var iconStyle = "head"     // the app icon: "head" (the hoopoe's head) or "crest"
     var splitTips = true       // the crest's tips fork, wherever the hoopoe appears (Settings → Appearance)
@@ -615,7 +615,7 @@ final class AppModel {
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
-        summary = nil; compass = nil; compassBusy = []
+        summary = nil
         comments = []; commentDraft = nil; focusedComment = nil
         screen = .chat
         loadingConversation = id   // the transcript says "Opening …" until the messages are here, instead of a blank
@@ -641,8 +641,6 @@ final class AppModel {
             if let msgs { withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1 }
             struct S: Decodable { let summary: ConvSummary? }
             if let s = try? await api.get("/api/conversations/\(id)/summary", as: S.self), openToken == token { summary = s.summary }
-            struct K: Decodable { let compass: ConvCompass? }
-            if let k = try? await api.get("/api/conversations/\(id)/compass", as: K.self), openToken == token { compass = k.compass }
             loadingConversation = nil
             await loadComments()
             await loadMemory()
@@ -776,7 +774,7 @@ final class AppModel {
         switch which {
         case "projects": go(.projects)
         case "contexts": go(.configure("contexts"))   // where the Configure tile goes: the tile shows this shortcut
-        case "voices", "skills": go(.configure(which))
+        case "voices", "skills", "principles", "comments": go(.configure(which))
         default: focusSidebar += 1
         }
     }
@@ -871,7 +869,7 @@ final class AppModel {
         case .web(let e):
             if e.hasPrefix("voice&id=") { return voiceName(String(e.dropFirst(9))) }
             if e.hasPrefix("context&id=") { let id = String(e.dropFirst(11)); return contexts.first { $0.id == id }?.title ?? "Context" }
-            if e.hasPrefix("project&id=") { let id = String(e.dropFirst(11)); return projects.first { $0.id == id }?.name ?? "Project" }
+            if e.hasPrefix("project&id=") { let id = String(e.dropFirst(11)); return projects.first { $0.id == id }?.name ?? "Topic" }
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
         case .skill(let id):
             return id.flatMap { i in prompts.first { $0.id == i }?.name } ?? "New skill"
@@ -990,7 +988,7 @@ final class AppModel {
                             notify("Voice → \(voiceName(controls.voice)) for this conversation")
                         }
                         if let once = ev["once"] as? [String], !once.isEmpty, let answer = ev["answer"] as? [String: Any] {
-                            notify("This answer: " + once.map { "\($0.capitalized) → \(Controls.label($0, answer[$0] as? String ?? ""))" }.joined(separator: ", "))
+                            notify("This answer: " + once.map { k in "\(Controls.choices.first { $0.id == k }?.title ?? k.capitalized) → \(Controls.label(k, answer[k] as? String ?? ""))" }.joined(separator: ", "))
                         }
                     case "tool":
                         step = stepText(ev)
@@ -1011,8 +1009,14 @@ final class AppModel {
                         guard (currentID ?? "") == convID else { break }
                         messages.append(ChatMessage(id: ev["message_id"] as? String ?? UUID().uuidString, role: "assistant",
                                                     content: answer.isEmpty ? "(no answer)" : answer, run: run))
-                    case "compass":
-                        if let id = ev["id"] as? String, id == currentID, let k: ConvCompass = decodeJSON(ev["compass"]) { compass = k }
+                    case "annotated":   // a skill like /note-relate: comments in the margin, nothing added to the conversation
+                        Sounds.shared.play(.answer)
+                        guard (currentID ?? "") == convID else { break }
+                        if again == nil, let i = messages.lastIndex(where: { $0.role == "user" }), messages[i].content == q { messages.remove(at: i) }
+                        await loadComments()
+                        let n = ev["count"] as? Int ?? 0
+                        if n > 0 { rightOpen = true; rightTab = "commentary" }
+                        notify(n == 0 ? "No strong connections to your notes yet." : "\(n) comment\(n == 1 ? "" : "s") relating this conversation to your notes.", .ok)
                     case "summary":
                         if let id = ev["id"] as? String, id == currentID, let s: ConvSummary = decodeJSON(ev["summary"]) { summary = s }
                     case "title":
@@ -1445,7 +1449,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "transcript_width", "cite_color", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "palette", "question_style"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "transcript_width", "cite_color", "cite_style", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "palette", "question_style"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -1467,6 +1471,7 @@ final class AppModel {
         if let n = a["voice_searches"] as? Int { voiceSearches = n }
         noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
+        citeDots = (a["cite_style"] as? String ?? "dots") == "dots"
         transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
         iconStyle = a["icon_style"] as? String ?? "head"
         splitTips = a["split_tips"] as? Bool ?? true

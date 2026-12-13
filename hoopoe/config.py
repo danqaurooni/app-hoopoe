@@ -51,7 +51,7 @@ DEFAULTS: dict = {
     "notext_tag": "hoopoe_notext",
     "claude_token_at": 0,
     "notext_tag_prev": None,
-    "comment_words": 200,      # about how many words Hoopoe's answer to a margin comment has (Settings → Commentary)
+    "comment_words": 200,      # about how many words Hoopoe's answer to a margin comment has (Configure → Comments)
     "comment_guide": "",       # what the researcher wants from those answers ("" : the built-in guidance)
     "notice_position": "top-right",
     "rerank": False,          # rerank semantic search results (Settings → Index → Model)

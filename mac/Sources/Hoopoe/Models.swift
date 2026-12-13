@@ -37,27 +37,6 @@ struct ConvSummary: Decodable, Equatable {
     var at: Double?
 }
 
-/// The Compass: from the conversation's edge, one question in each direction, with what it draws on.
-struct ConvCompass: Decodable, Equatable {
-    struct Source: Decodable, Equatable, Hashable {
-        var kind: String          // note, work, web
-        var label: String
-        var path: String?
-        var vault: String?
-        var key: String?
-        var page: Int?
-    }
-    struct Direction: Decodable, Equatable {
-        var q: String
-        var sources: [Source]?
-    }
-    var edge: String
-    var custom: Bool?
-    var directions: [String: Direction]
-    var answers: Int?
-    var at: Double?
-}
-
 struct Project: Decodable, Identifiable, Hashable {
     struct File: Decodable, Hashable { var id: String; var name: String? }
     let id: String
@@ -130,8 +109,8 @@ struct Controls: Codable, Hashable {
     struct Option: Identifiable { let id: String; let label: String }
     struct Choice: Identifiable { let id: String; let title: String; let symbol: String; let options: [Option] }
     static let choices: [Choice] = [
-        Choice(id: "depth", title: "Depth", symbol: "square.stack.3d.down.right",
-               options: [Option(id: "fast", label: "Fast"), Option(id: "standard", label: "Standard"), Option(id: "deep", label: "Deep")]),
+        Choice(id: "depth", title: "Register", symbol: "square.stack.3d.down.right",   // the ids stay: saved conversations use them
+               options: [Option(id: "fast", label: "Skim"), Option(id: "standard", label: "Read"), Option(id: "deep", label: "Study")]),
         Choice(id: "length", title: "Length", symbol: "text.alignleft",
                options: [Option(id: "sentence", label: "Sentence"), Option(id: "paragraph", label: "Paragraph"), Option(id: "multi", label: "Several paragraphs")]),
         Choice(id: "language", title: "Language", symbol: "textformat",
@@ -167,9 +146,9 @@ struct Conversation: Decodable, Identifiable, Hashable {
     var context: [Attachment]
     var last: Double?
     var snippet: String?
-    var project: String?   // the project (folder) it is in
+    var topics: [String]   // the topics it belongs to: any number (one conversation can sit in several)
 
-    enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet, project }
+    enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet, project, topics }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -178,7 +157,8 @@ struct Conversation: Decodable, Identifiable, Hashable {
         pinned = c.flexBool(.pinned)
         archived = c.flexBool(.archived)
         deleted = c.flexDouble(.deleted) ?? 0
-        project = try? c.decodeIfPresent(String.self, forKey: .project)
+        // A server from before 0.34 sends the one project it was in.
+        topics = (try? c.decode([String].self, forKey: .topics)) ?? ((try? c.decodeIfPresent(String.self, forKey: .project)).map { [$0] } ?? [])
         controls = try? c.decode(Controls.self, forKey: .controls)
         context = (try? c.decode([Attachment].self, forKey: .context)) ?? [.library]
         last = c.flexDouble(.last)
@@ -224,6 +204,10 @@ struct Prompt: Decodable, Identifiable, Hashable {
     let id: String
     var name: String
     var body: String
+    /// What invokes it at the start of a question: "/compass" (as the server reads the name).
+    var slug: String {
+        name.lowercased().replacingOccurrences(of: #"[^a-z0-9]+"#, with: "-", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+    }
     /// The skill.md description line, else the first line of text.
     var summary: String {
         if let r = body.range(of: #"(?m)^description:\s*(.+)$"#, options: .regularExpression) {
@@ -458,7 +442,6 @@ struct Usage: Decodable, Hashable {
 struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
                      SettingsPane(id: "sound", title: "Sound", symbol: "speaker.wave.2"),
-                     SettingsPane(id: "commentary", title: "Commentary", symbol: "text.bubble"),
                      SettingsPane(id: "index", title: "Index", symbol: "slider.horizontal.3"),
                      SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
                      SettingsPane(id: "updates", title: "Updates", symbol: "arrow.down.circle"),
@@ -476,7 +459,7 @@ enum Screen: Equatable {
     case allConversations  // "View all": every conversation
     case projects          // Contexts: every context with its conversations
     case project(String)   // one context: its conversations
-    case configure(String) // Voices, Skills, as tiles ("voices", "skills")
+    case configure(String) // Principles, Skills, Contexts, Voices, Comments ("principles", "skills", "contexts", "voices", "comments")
     case web(String)       // a page shown from Hoopoe's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
 }
 

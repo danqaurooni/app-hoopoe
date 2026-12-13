@@ -136,8 +136,8 @@ struct MessageRow: View {
                 // AppKit-drawn, so the pointer turns into a hand over citations and note links. Its comments sit in a
                 // margin beside it, each card level with its passage.
                 let af = ConversationFont.resolve(model.answerFont, size: model.respSize)
-                let text = LinkText(text: Self.render(message.content), size: af.size, design: af.design,
-                                    linkColor: model.citeColor ?? model.accent, index: index, family: af.family,
+                let text = LinkText(text: model.rendered(message), size: af.size, design: af.design,
+                                    linkColor: model.citeColor ?? model.accent, circles: model.citeDots, index: index, family: af.family,
                                     messageID: message.id, highlights: model.highlights(on: message.id),
                                     onHighlight: { model.focusedComment = $0 }) { url in
                     if !handle(url) { NSWorkspace.shared.open(url) }
@@ -193,7 +193,17 @@ struct MessageRow: View {
         return ms.last.map { ns.substring(with: $0.range(at: 2)) } ?? ""
     }
 
-    static func render(_ text: String) -> AttributedString {
+    /// "&t=…": a dot's source, shown when the pointer rests on it.
+    static func tipParam(_ t: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return "&t=" + (String(t.prefix(300)).addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
+    }
+
+    /// With `dots`, a citation is a dot in its circle's color, filled when Hoopoe read the source's text, hollow when
+    /// it saw only its record or abstract (`read`: the keys it read; nil: unknown, drawn filled).
+    static func render(_ text: String, dots: Bool = false, read: Set<String>? = nil) -> AttributedString {
+        func dot(_ key: String) -> String { read == nil || read!.contains(key) ? "●" : "○" }
         var s = text
         if let rx = try? NSRegularExpression(pattern: #"\[\[([^\]|#]+)(?:#[^\]|]+)?\]\]"#) {
             let ns = s as NSString
@@ -221,7 +231,8 @@ struct MessageRow: View {
                 let cns = cite as NSString
                 _ = (pageRx, cns)
                 let page = citedPage(cite)
-                out += "[(\(cite))](hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns))))"
+                let link = "hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
+                out += dots ? "[\(dot(key))](\(link)\(tipParam(cite)))" : "[(\(cite))](\(link))"
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)
@@ -246,7 +257,10 @@ struct MessageRow: View {
                 let link = "hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
                 let sns = seg as NSString
                 let whole = NSRange(location: 0, length: sns.length)
-                if let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole) {
+                if dots {   // the words naming the source stay prose; the dot follows them
+                    let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole)
+                    out += seg + " [\(dot(key))](\(link)\(tipParam(n.map { sns.substring(with: $0.range(at: 1)) } ?? key)))"
+                } else if let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole) {
                     let label = sns.substring(with: n.range(at: 1))
                     seg = sns.substring(to: n.range(at: 1).location) + "[\(label)](\(link))"
                     out += seg

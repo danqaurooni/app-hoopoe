@@ -340,7 +340,7 @@ struct MainView: View {
                 .animation(.easeInOut(duration: 0.15), value: String(describing: model.screen))
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)
-                // The conversation's own sidebar: Abstract, Compass, Attachments (see Compass.swift).
+                // The conversation's own sidebar: Abstract, Commentary, Attachments (see ConversationSidebar.swift).
                 if model.screen == .chat, model.rightOpen {
                     SidebarEdge()   // the line between, dragged to resize the sidebar
                     RightSidebar().frame(width: model.rightWidth).transition(.move(edge: .trailing))
@@ -416,12 +416,15 @@ struct PaneHeader: View {
                 Color.clear.frame(width: max(0, model.trafficRight - 2))
                 WindowControls()
             }
-            // A conversation in a project: "Project / Conversation" (the project's name opens its page).
+            // A conversation in topics: "Topic · Topic / Conversation" (a topic's name opens its page).
             HStack(spacing: 5) {
-                if model.screen == .chat, let pid = model.current?.project, let p = model.projects.first(where: { $0.id == pid }) {
-                    Button(p.name) { model.openProject(pid) }
-                        .buttonStyle(HoverStyle(height: 26)).foregroundStyle(.secondary)
-                        .help("Open the project")
+                if model.screen == .chat, let c = model.current, !c.topics.isEmpty {
+                    ForEach(Array(model.topicNames(c).enumerated()), id: \.element.id) { i, p in
+                        if i > 0 { Text("·").foregroundStyle(.tertiary) }
+                        Button(p.name) { model.openProject(p.id) }
+                            .buttonStyle(HoverStyle(height: 26)).foregroundStyle(.secondary)
+                            .help("Open the topic")
+                    }
                     Text("/").foregroundStyle(.tertiary)
                 }
                 Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines

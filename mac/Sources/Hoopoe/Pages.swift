@@ -111,15 +111,23 @@ struct Tile<Menu: View>: View {
 
 private let tileColumns = [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 14)]
 
-/// Configure: Voices and Skills as tiles. A tile opens that voice's or skill's setup. (Contexts have their own page.)
+/// Configure: what shapes every conversation, from the most general to the most particular. Principles (always on,
+/// ranked) and Comments (how Hoopoe answers in the margin) are pages from the server; Skills, Contexts and Voices are
+/// tiles, each opening its setup.
 struct ConfigurePage: View {
     @Environment(AppModel.self) private var model
     let tab: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            TabPills(tabs: [.init(id: "contexts", title: "Contexts"), .init(id: "voices", title: "Voices"), .init(id: "skills", title: "Skills")],
+            TabPills(tabs: [.init(id: "principles", title: "Principles"), .init(id: "skills", title: "Skills"), .init(id: "contexts", title: "Contexts"),
+                            .init(id: "voices", title: "Voices"), .init(id: "comments", title: "Comments")],
                      selection: Binding(get: { tab }, set: { model.replacePage(.configure($0)) }))   // a tab is the same step: Back leaves Configure
+            if tab == "principles" || tab == "comments" {
+                if let url = model.webURL("settings&tab=\(tab == "comments" ? "commentary" : tab)") {
+                    WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab)
+                } else { ProgressView() }
+            } else {
             ScrollView {
                 LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
                     switch tab {
@@ -141,7 +149,7 @@ struct ConfigurePage: View {
                         Tile(symbol: "plus", title: "New skill", sub: "Write one, or import a SKILL.md", dashed: true,
                              open: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }
                         ForEach(model.prompts) { p in
-                            Tile(symbol: KindIcon.skill, title: p.name, sub: p.summary, open: { model.editSkill(p.id) }) {
+                            Tile(symbol: KindIcon.skill, title: p.name, sub: "/\(p.slug) · " + p.summary, open: { model.editSkill(p.id) }) {
                                 Button("Open") { model.editSkill(p.id) }
                                 Button("Use in This Conversation") { model.add(Attachment(type: "prompt", id: p.id)) }
                                 Divider()
@@ -161,6 +169,7 @@ struct ConfigurePage: View {
                     }
                 }
                 .padding(.bottom, 24)
+            }
             }
         }
         .page(maxWidth: 1100)

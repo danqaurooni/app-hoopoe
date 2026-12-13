@@ -23,7 +23,7 @@ struct Sidebar: View {
                 SideTile(symbol: "plus", help: "New conversation", key: model.hotkeys.key("newConversation")?.display,
                          active: model.newConversationSheet) { model.askNewConversation() }
                 SideTile(symbol: "magnifyingglass", help: "Search", key: model.hotkeys.key("find")?.display, active: false) { model.palette = .conversations }
-                SideTile(symbol: "slider.horizontal.3", help: "Configure: contexts, voices, skills", key: model.hotkeys.key("goProjects")?.display,
+                SideTile(symbol: "slider.horizontal.3", help: "Configure: principles, skills, contexts, voices, comments", key: model.hotkeys.key("goProjects")?.display,
                          active: { if case .configure = model.screen { return true }
                                    if case .project = model.screen { return true }
                                    return model.screen == .projects || model.isContextPage || model.isVoicePage || { if case .skill = model.screen { return true }; return false }() }()) {
@@ -125,14 +125,14 @@ struct SidebarList: View {
                     .buttonStyle(.plain)
                     .help("Archived conversations")
                 }
-                // Projects: folders of conversations sharing instructions, files and memory.
+                // Topics: conversations sharing instructions, files and memory; one conversation can be in several.
                 Group {
                     HeadingRow {
                         HStack {
-                            FoldTitle(title: "Projects", open: $model.projectsSectionOpen)
+                            FoldTitle(title: "Topics", open: $model.projectsSectionOpen)
                             Spacer()
                             Button { model.newProject() } label: { Image(systemName: "plus").font(.system(size: 10, weight: .semibold)) }
-                                .buttonStyle(HoverStyle(width: 20, height: 20, radius: 5)).foregroundStyle(.secondary).help("New project")
+                                .buttonStyle(HoverStyle(width: 20, height: 20, radius: 5)).foregroundStyle(.secondary).help("New topic")
                         }
                     }
                     if model.projectsSectionOpen {
@@ -410,13 +410,13 @@ struct ConvActions: View {
         Divider()
         Button("Rename…") { model.rename(c.id) }
         Button("Export as Markdown…") { model.exportMarkdown(c.id) }
-        Menu("Move to Project") {
+        Menu("Topics") {   // checked: in it; choosing one adds or removes it, the others stay
             ForEach(model.projects) { p in
-                Button { model.move(c.id, toProject: p.id) } label: { if c.project == p.id { Label(p.name, systemImage: "checkmark") } else { Text(p.name) } }
+                let on = c.topics.contains(p.id)
+                Button { model.setTopic(c.id, p.id, !on) } label: { if on { Label(p.name, systemImage: "checkmark") } else { Text(p.name) } }
             }
             if !model.projects.isEmpty { Divider() }
-            if c.project != nil { Button("Remove from Project") { model.move(c.id, toProject: nil) } }
-            Button("New Project…") { model.newProject() }
+            Button("New Topic…") { model.newProject() }
         }
         Button(c.archived ? "Unarchive" : "Archive") { model.toggleArchive(c.id) }
         if c.id != model.currentID {

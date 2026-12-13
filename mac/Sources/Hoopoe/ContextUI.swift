@@ -264,10 +264,10 @@ struct NewConversationSheet: View {
                     .focused($nameFocused).onSubmit { start() }
             }
             Divider()
-            SheetRow(n: 2, label: "Project") {
+            SheetRow(n: 2, label: "Topic") {
                 HStack(spacing: 5) {
-                    TileMenu(on: p != nil, symbol: p == nil ? "folder" : "folder.fill", title: p?.name ?? "None",
-                             help: p.map { "Project: \($0.name)" } ?? "Put it in a project") {
+                    TileMenu(on: p != nil, symbol: "number", title: p?.name ?? "None",
+                             help: p.map { "Topic: \($0.name) (add more later from the conversation's menu)" } ?? "Put it in a topic") {
                         Button { choose(nil) } label: { if project == nil { Label("None", systemImage: "checkmark") } else { Text("None") } }
                         if !model.projects.isEmpty { Divider() }
                         ForEach(model.projects) { q in
@@ -275,7 +275,7 @@ struct NewConversationSheet: View {
                         }
                     }
                     Divider().frame(height: 26)
-                    NewTile(help: "New project") { makingProject = true }
+                    NewTile(help: "New topic") { makingProject = true }
                 }
             }
             Divider()
@@ -293,7 +293,7 @@ struct NewConversationSheet: View {
                 ContextStrip(env: env, padded: false) { env = $0; fromProject = false }
             }
             if fromProject, let p {
-                Label("\(p.name)’s context", systemImage: "folder.fill").font(.caption).foregroundStyle(.secondary)
+                Label("\(p.name)’s context", systemImage: "number").font(.caption).foregroundStyle(.secondary)
                     .padding(.leading, 94).padding(.bottom, 4)
             }
             HStack(spacing: 8) {
@@ -329,7 +329,7 @@ struct NewConversationSheet: View {
     }
 }
 
-/// New project: Name, Description, Context (its new conversations start there).
+/// New topic: Name, Description, Context (its new conversations start there).
 struct NewProjectSheet: View {
     static let width = sheetWidth
     @Environment(AppModel.self) private var model
@@ -343,7 +343,7 @@ struct NewProjectSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetRow(n: 1, label: "Name") {
-                TextField("Name the project", text: $name)
+                TextField("Name the topic", text: $name)
                     .textFieldStyle(.plain).font(.system(size: 14, weight: .semibold)).focused($nameFocused)
             }
             Divider()
@@ -426,7 +426,7 @@ extension AppModel {
             do {
                 let made = try await api.call("/api/conversations", body: ["title": name, "description": description,
                                                                            "context": env.map(\.dict), "controls": c,
-                                                                           "project": project ?? ""] as [String: Any])
+                                                                           "topics": project.map { [$0] } ?? []] as [String: Any])
                 if let project { projectsOpen.insert(project) }
                 await loadConversations()
                 if let id = made["id"] as? String { open(id) }
@@ -496,36 +496,40 @@ extension AppModel {
         } catch { fail(error); return nil }
     }
     func renameProject(_ id: String) {
-        guard let p = projects.first(where: { $0.id == id }), let t = ask("Rename the project", value: p.name) else { return }
+        guard let p = projects.first(where: { $0.id == id }), let t = ask("Rename the topic", value: p.name) else { return }
         Task { _ = try? await api?.call("/api/projects/\(id)", method: "PATCH", body: ["name": t]); await loadProjects() }
     }
     func deleteProject(_ id: String) {
         guard let p = projects.first(where: { $0.id == id }) else { return }
         let a = NSAlert()
-        a.messageText = "Delete the project “\(p.name)”?"
-        a.informativeText = "Its instructions, files and memory go. Its conversations stay, outside any project."
+        a.messageText = "Delete the topic “\(p.name)”?"
+        a.informativeText = "Its instructions, files and memory go. Its conversations stay, in their other topics if they have any."
         a.addButton(withTitle: "Delete"); a.addButton(withTitle: "Cancel")
         a.buttons.first?.hasDestructiveAction = true
         guard a.runModal() == .alertFirstButtonReturn else { return }
         Task { _ = try? await api?.call("/api/projects/\(id)", method: "DELETE"); await reloadAll() }
     }
-    /// A conversation into a project (nil: out of any).
-    func move(_ cid: String, toProject pid: String?) {
+    /// A conversation into a topic, or out of it; it stays in its other topics.
+    func setTopic(_ cid: String, _ pid: String, _ on: Bool = true) {
+        guard let c = conversations.first(where: { $0.id == cid }) else { return }
+        let next = on ? (c.topics.contains(pid) ? c.topics : c.topics + [pid]) : c.topics.filter { $0 != pid }
+        guard next != c.topics else { return }
         Task {
-            await patch(cid, ["project": pid ?? ""])
+            await patch(cid, ["topics": next])
             await loadConversations()
-            if let pid { projectsOpen.insert(pid) }
+            if on { projectsOpen.insert(pid) }
         }
     }
     func conversations(inProject pid: String) -> [Conversation] {
-        conversations.filter { $0.project == pid && !$0.isDeleted && !$0.archived }.sorted { $0.time > $1.time }
+        conversations.filter { $0.topics.contains(pid) && !$0.isDeleted && !$0.archived }.sorted { $0.time > $1.time }
     }
+    func topicNames(_ c: Conversation) -> [Project] { c.topics.compactMap { t in projects.first { $0.id == t } } }
     /// Files for a project, chosen in an open panel, read like a conversation's attachments.
     func addProjectFiles(_ pid: String) {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.message = "Add text, Markdown or PDF files to the project"
+        panel.message = "Add text, Markdown or PDF files to the topic"
         guard panel.runModal() == .OK, let api else { return }
         Task {
             var files = (projects.first { $0.id == pid }?.files ?? []).map { ["id": $0.id, "name": $0.name ?? ""] }
@@ -545,7 +549,8 @@ extension AppModel {
     }
 }
 
-/// The sidebar's Projects: folders that open to show their conversations; the name opens the project's page.
+/// The sidebar's Topics: each opens to show its conversations (a conversation can be in several); the name opens the
+/// topic's page. A # rather than a folder: a folder holds a thing in one place, a topic doesn't.
 struct ProjectFolder: View {
     @Environment(AppModel.self) private var model
     let p: Project
@@ -563,7 +568,7 @@ struct ProjectFolder: View {
                     if hover {
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
                     } else {
-                        Image(systemName: "folder")
+                        Image(systemName: "number")
                     }
                 }
                 .frame(width: 20, height: 20)
@@ -573,7 +578,7 @@ struct ProjectFolder: View {
             .buttonStyle(.plain).foregroundStyle(.secondary)
             .onHover { iconHover = $0 }
             .help(open ? "Hide its conversations" : "Show its conversations")
-            Text(p.name).fontWeight(.bold).lineLimit(1...4)   // bold: a project, not a conversation
+            Text(p.name).fontWeight(.bold).lineLimit(1...4)   // bold: a topic, not a conversation
             Spacer(minLength: 4)
         }
         .contentShape(Rectangle())
@@ -587,12 +592,12 @@ struct ProjectFolder: View {
         .help("Open “\(p.name)”")
         .contextMenu {
             Button("Open") { model.openProject(p.id) }
-            Button("New Conversation in This Project") { model.askNewConversation(project: p.id) }
+            Button("New Conversation in This Topic") { model.askNewConversation(project: p.id) }
             Divider()
             Button("Rename…") { model.renameProject(p.id) }
             Button("Delete…", role: .destructive) { model.deleteProject(p.id) }
         }
-        .dropDestination(for: String.self) { ids, _ in ids.forEach { model.move($0, toProject: p.id) }; return !ids.isEmpty }
+        .dropDestination(for: String.self) { ids, _ in ids.forEach { model.setTopic($0, p.id) }; return !ids.isEmpty }   // added; its other topics stay
     }
 }
 
@@ -609,7 +614,8 @@ extension AppModel {
                 let date = DateFormatter.localizedString(from: Date(timeIntervalSince1970: c.time), dateStyle: .long, timeStyle: .none)
                 var md = "# \(c.title)\n\n"
                 var meta: [String] = []
-                if let pid = c.project, let p = projects.first(where: { $0.id == pid }) { meta.append("Project: \(p.name)") }
+                let tops = topicNames(c).map(\.name)
+                if !tops.isEmpty { meta.append((tops.count == 1 ? "Topic: " : "Topics: ") + tops.joined(separator: ", ")) }
                 meta.append(date)
                 md += "*" + meta.joined(separator: " · ") + "*\n\n"
                 for m in msgs {

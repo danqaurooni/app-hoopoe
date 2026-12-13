@@ -22,6 +22,8 @@ const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
   flag: '<path d="M5 21V4h12l-2 4 2 4H5"/>',
   books: '<path d="M5 4h3v16H5zM10 4h3v16h-3zM15.2 5.2l2.9-.8 3.6 14.6-2.9.8z"/>',
   library: '<path d="M4 20h16M5 17V9M9 17V9M15 17V9M19 17V9M3.5 8 12 3.5 20.5 8z"/>',
@@ -576,6 +578,9 @@ $("prefPalette").addEventListener("change", async e => {
 $("prefQStyle").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({question_style: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
 });
+$("prefCiteStyle").addEventListener("change", async e => {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({cite_style: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+});
 $("prefNotices").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({notice_position: e.target.value}), quiet: true}); tell("appearance"); }
   catch (x) { errN(x.message); }
@@ -731,27 +736,27 @@ function cxCancel() { tell("close"); }
    them, on the right. Everything saves as you type. ---------- */
 async function openProject(pid) {
   showView("projView");
-  let p; try { p = await api(`/api/projects/${pid}`); } catch (e) { $("pjBody").innerHTML = `<p class="muted">This project is gone.</p>`; return; }
+  let p; try { p = await api(`/api/projects/${pid}`); } catch (e) { $("pjBody").innerHTML = `<p class="muted">This topic is gone.</p>`; return; }
   let mem = []; try { mem = await api(`/api/projects/${pid}/memory`, {quiet: true}); } catch (e) {}
   S.pj = p;
   const conv = p.conversations.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`;
-  const files = (p.files || []).map((f, i) => `<div class="pjfile">${icon("note", 14)}<span>${esc(f.name || f.id)}</span><button class="ib" data-tip="Remove from the project" onclick="pjDropFile(${i})">${icon("x", 13)}</button></div>`).join("") || `<p class="muted" style="margin:4px 0">None yet.</p>`;
+  const files = (p.files || []).map((f, i) => `<div class="pjfile">${icon("note", 14)}<span>${esc(f.name || f.id)}</span><button class="ib" data-tip="Remove from the topic" onclick="pjDropFile(${i})">${icon("x", 13)}</button></div>`).join("") || `<p class="muted" style="margin:4px 0">None yet.</p>`;
   const live = mem.filter(m => m.state !== "archived");
   const mems = live.map(m => `<div class="pjmem ${m.state === "proposed" ? "prop" : ""}" dir="auto"><span>${esc(m.text)}</span>
       <span class="acts">${m.state === "proposed" ? `<button class="ib" data-tip="Keep" onclick="pjMem('${m.id}','approved')">${icon("check", 13)}</button>` : ""}<button class="ib" data-tip="Forget" onclick="pjMem('${m.id}','archived')">${icon("x", 13)}</button></span></div>`).join("") || `<p class="muted" style="margin:4px 0">Nothing yet. What its conversations learn about your work is kept here, for all of them.</p>`;
   $("pjBody").innerHTML = `<div class="pj">
     <div class="pjmain">
-      <input class="cxname" id="pjName" value="${esc(p.name)}" placeholder="Name the project" spellcheck="false">
-      <textarea class="pjdesc" id="pjDesc" rows="2" placeholder="What the project is about (optional)">${esc(p.description || "")}</textarea>
-      <button class="btn primary" onclick="tell('projectnew:${pid}')">${icon("plus", 14)}New Conversation in This Project</button>
+      <input class="cxname" id="pjName" value="${esc(p.name)}" placeholder="Name the topic" spellcheck="false">
+      <textarea class="pjdesc" id="pjDesc" rows="2" placeholder="What the topic is about (optional)">${esc(p.description || "")}</textarea>
+      <button class="btn primary" onclick="tell('projectnew:${pid}')">${icon("plus", 14)}New Conversation in This Topic</button>
       <h2>Conversations (${p.conversations.length})</h2>${conv}
     </div>
     <div class="pjside">
-      <div class="pjcard"><h3>Instructions ${info("Followed in every conversation of the project, like a skill: how to answer, what to keep in mind.")}</h3>
-        <textarea id="pjInstr" rows="6" placeholder="How Hoopoe should answer in this project">${esc(p.instructions || "")}</textarea></div>
-      <div class="pjcard"><h3>Files ${info("Read by every conversation of the project: text, Markdown or PDF.")}</h3>${files}
+      <div class="pjcard"><h3>Instructions ${info("Followed in every conversation of the topic, like a skill: how to answer, what to keep in mind.")}</h3>
+        <textarea id="pjInstr" rows="6" placeholder="How Hoopoe should answer in this topic">${esc(p.instructions || "")}</textarea></div>
+      <div class="pjcard"><h3>Files ${info("Read by every conversation of the topic: text, Markdown or PDF.")}</h3>${files}
         <button class="btn" onclick="tell('projectfiles:${pid}')">${icon("plus", 14)}Add Files…</button></div>
-      <div class="pjcard"><h3>Memory (${live.length}) ${info("Shared by the project's conversations. Proposed entries (faint) are kept with ✓.")}</h3>${mems}</div>
+      <div class="pjcard"><h3>Memory (${live.length}) ${info("Shared by the topic's conversations. Proposed entries (faint) are kept with ✓.")}</h3>${mems}</div>
     </div></div>`;
   iconize($("pjBody"));
   let t;
@@ -1017,6 +1022,7 @@ function showSettings(tab) {
   if (t === "index") { S.askedFailed = false; S.failedCount = null; loadIndexSettings(); loadMaintenance(); loadRepeat(); }
   if (t === "feedback") loadFeedback();
   if (t === "activity") loadActivity();
+  if (t === "principles") loadPrinciples();
   if (t === "updates") checkUpdate(false);
 }
 
@@ -1835,7 +1841,7 @@ async function deleteFeedback() {
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
     S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
     $("prefSplit").checked = S.splitTips;
-    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefQStyle").value = a.question_style || "filled";
+    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefQStyle").value = a.question_style || "filled"; $("prefCiteStyle").value = a.cite_style || "dots";
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);
@@ -1976,6 +1982,41 @@ function renderRepeatNext(next, r) {
   const fmt = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", ...(r.kind === "after" ? {hour: "numeric", minute: "2-digit"} : {})});
   el.innerHTML = next && next.length ? `Next: <span class="muted">${next.map(fmt).join(", ")}${r.kind === "after" ? "" : ", …"}</span>` : "";
 }
+
+/* Configure → Principles: ranked stances, followed in every answer; saved as you change them. */
+let prTimer;
+function prRows() {
+  return [...document.querySelectorAll("#prList li")].map(li => ({id: li.dataset.id, text: li.querySelector("textarea").value, not: li.querySelector("input").value}));
+}
+function prSave(now) {
+  $("prSaved").textContent = ""; clearTimeout(prTimer);
+  prTimer = setTimeout(async () => {
+    try { await api("/api/principles", {method: "PUT", body: JSON.stringify(prRows().filter(p => p.text.trim())), quiet: true}); $("prSaved").textContent = "Saved"; }
+    catch (e) { errN(e.message); }
+  }, now ? 0 : 700);
+}
+function prRender(list) {
+  $("prList").innerHTML = list.map(p => `<li draggable="true" data-id="${esc(p.id || "")}">
+    <textarea rows="1" dir="auto" placeholder="A stance, e.g. Treat the AI as a clever but superficial colleague">${esc(p.text || "")}</textarea>
+    <span class="acts"><button class="ib" data-tip="Up" onclick="prMove(this,-1)">${icon("up", 13)}</button><button class="ib" data-tip="Down" onclick="prMove(this,1)">${icon("down", 13)}</button><button class="ib" data-tip="Delete" onclick="this.closest('li').remove();prSave(true)">${icon("x", 13)}</button></span>
+    <input dir="auto" placeholder="Rather than… (what it rules out)" value="${esc(p.not || "")}"></li>`).join("");
+  iconize($("prList"));
+  $("prList").querySelectorAll("textarea").forEach(t => { const fit = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }; fit(); t.addEventListener("input", () => { fit(); prSave(); }); });
+  $("prList").querySelectorAll("input").forEach(i => i.addEventListener("input", () => prSave()));
+  let dragged = null;
+  $("prList").querySelectorAll("li").forEach(li => {
+    li.addEventListener("dragstart", () => { dragged = li; li.classList.add("drag"); });
+    li.addEventListener("dragend", () => { li.classList.remove("drag"); dragged = null; prSave(true); });
+    li.addEventListener("dragover", e => { e.preventDefault(); if (!dragged || dragged === li) return;
+      const r = li.getBoundingClientRect(); li.parentNode.insertBefore(dragged, e.clientY < r.top + r.height / 2 ? li : li.nextSibling); });
+  });
+}
+function prMove(btn, d) {
+  const li = btn.closest("li"), to = d < 0 ? li.previousElementSibling : li.nextElementSibling;
+  if (!to) return; li.parentNode.insertBefore(li, d < 0 ? to : to.nextSibling); prSave(true);
+}
+async function loadPrinciples() { try { prRender(await api("/api/principles", {quiet: true})); } catch (e) { errN(e.message); } }
+$("prAdd").addEventListener("click", () => { prRender([...prRows(), {text: "", not: ""}]); const ts = $("prList").querySelectorAll("textarea"); ts[ts.length - 1].focus(); });
 
 /* Settings → Commentary: the length and the guidance for Hoopoe's answers to comments, saved as you change them. */
 async function saveCommentary(change) {

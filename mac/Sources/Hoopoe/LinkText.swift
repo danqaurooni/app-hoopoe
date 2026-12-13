@@ -9,6 +9,7 @@ struct LinkText: NSViewRepresentable {
     let size: CGFloat
     let design: Font.Design
     let linkColor: Color
+    var circles = false              // links in their circle's color: notes, library, web (citations as dots)
     var textColor: Color? = nil      // nil: the label color
     var index = -1                   // the message's place, so ⌃⌘↑ ⌃⌘↓ can find it
     var maxWidth: CGFloat? = nil     // never wider than this
@@ -48,7 +49,8 @@ struct LinkText: NSViewRepresentable {
         context.coordinator.highlights = highlights
         Transcript.shared.register(tv, at: index)
         (tv as? TranscriptTextView)?.messageID = messageID
-        tv.linkTextAttributes = [.foregroundColor: NSColor(linkColor), .cursor: NSCursor.pointingHand]
+        // With circles, each link carries its own color (see build); otherwise all take the citation color.
+        tv.linkTextAttributes = circles ? [.cursor: NSCursor.pointingHand] : [.foregroundColor: NSColor(linkColor), .cursor: NSCursor.pointingHand]
         let built = build()
         if tv.textStorage?.isEqual(to: built) != true { tv.textStorage?.setAttributedString(built) }
         mark(highlights, in: tv)
@@ -117,7 +119,18 @@ struct LinkText: NSViewRepresentable {
             }
             var attrs: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: textColor.map { NSColor($0) } ?? NSColor.labelColor, .paragraphStyle: para]
             if let i = run.inlinePresentationIntent, i.contains(.strikethrough) { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-            if let link = run.link { attrs[.link] = link }
+            if let link = run.link {
+                attrs[.link] = link
+                if circles {
+                    attrs[.foregroundColor] = Circles.color(of: link)
+                    let q = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    if let t = q.first(where: { $0.name == "t" })?.value {   // a dot: its source on hover, a little smaller
+                        attrs[.toolTip] = t
+                        attrs[.font] = NSFont.systemFont(ofSize: size * 0.72)
+                        attrs[.baselineOffset] = size * 0.12
+                    }
+                }
+            }
             out.append(NSAttributedString(string: String(text[run.range].characters), attributes: attrs))
         }
         return out
@@ -405,3 +418,24 @@ private struct SelectionActions: View {
 }
 
 extension Notification.Name { static let transcriptClicked = Notification.Name("HoopoeTranscriptClicked") }
+
+/// The circles around a conversation, near to far: the researcher's notes, their library, the web. Their colors mark
+/// the links that reach into each (and the citation dots).
+enum Circles {
+    static func dynamic(_ light: UInt32, _ dark: UInt32) -> NSColor {
+        func c(_ v: UInt32) -> NSColor {
+            NSColor(srgbRed: CGFloat((v >> 16) & 0xff) / 255, green: CGFloat((v >> 8) & 0xff) / 255, blue: CGFloat(v & 0xff) / 255, alpha: 1)
+        }
+        return NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? c(dark) : c(light) }
+    }
+    static let notes = dynamic(0x6f8a5b, 0x9fb98a)
+    static let library = dynamic(0xb0714f, 0xd39573)
+    static let web = dynamic(0x5f7a93, 0x93abc2)
+    static func color(of url: URL) -> NSColor {
+        switch (url.scheme ?? "", url.host ?? "") {
+        case ("hoopoe", "note"), ("obsidian", _): notes
+        case ("hoopoe", _), ("zotero", _): library
+        default: web
+        }
+    }
+}

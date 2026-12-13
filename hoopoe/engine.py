@@ -71,9 +71,9 @@ LANGUAGE_TEXT = {
     "technical": "Write for a specialist: use the field's technical vocabulary without simplifying, and be exact about theoretical positions.",
 }
 DEPTH_TEXT = {
-    "fast": "Fast: answer from one to three well-chosen searches. Be brief. Still cite every claim.",
-    "standard": "Standard: search with a few different phrasings, read key passages in context, then answer.",
-    "deep": ("Deep: work as a research loop. Break the question into parts; search each with varied terms, both "
+    "fast": "Skim: answer from one to three well-chosen searches. Be brief. Still cite every claim.",
+    "standard": "Read: search with a few different phrasings, read key passages in context, then answer.",
+    "deep": ("Study: work as a research loop. Break the question into parts; search each with varied terms, both "
              "by meaning and by exact words; read passages in context; deliberately look for evidence that "
              "complicates or contradicts the emerging answer; compare sources; verify every claim against its "
              "passage before writing."),
@@ -112,15 +112,17 @@ Rules:
 - Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it. Omit the page only if none was given.
 - Quote exactly, and cite every quotation.
 - Say what kind of access supports a claim when it isn't a full-text passage (abstract or metadata only).
-- If the evidence is thin, contradictory or missing, say so briefly. "Not retrieved" is not "not present".
+- Keep your doubts in the answer itself, where they arise: when the evidence is thin, contradictory or missing, or a
+  claim rests on one passage, a translation or your reading, say so in the sentence that makes the claim, in a few
+  words ("on this one passage", "the sources disagree"). No separate caveats section. "Not retrieved" is not "not present".
 - Mention a gap in coverage only when it matters for the answer, in one clause.
 - Don't add your own interpretation unless asked; if you do give one, mark it as yours in a few words.
 - This is a conversation: answer exactly what was asked, nothing adjacent. The researcher will ask for more.
 
 {scope_text}
-Depth. {DEPTH_TEXT[depth]}
+Register. {DEPTH_TEXT[depth]}
 Language. {LANGUAGE_TEXT[language]}
-Length. {LENGTH_TEXT[length]} The length limit applies at every depth: depth decides how much you search and check, not how much you write.
+Length. {LENGTH_TEXT[length]} The length limit applies at every depth: the register (skim, read, study) decides how much you search and check, not how much you write.
 Answer in the language of the question unless asked otherwise. Sources may be in English, French or Persian.
 
 Memory. When this turn establishes something worth keeping across sessions, call propose_memory (at most two per turn):
@@ -855,7 +857,7 @@ async def make_summary(settings, messages: list[dict]) -> dict | None:
     # Haiku still opens with "This study…" now and then: a conversation is not a study.
     for k in out:   # plain text: the edge is edited in a plain field (it showed "*A Thousand Plateaus*")
         out[k] = re.sub(r"(\*\*|\*)(?=\S)(.+?)(?<=\S)\1", r"\2", out[k])
-    for k in out:   # the edge (the Compass's starting point) too
+    for k in out:
         out[k] = re.sub(r"\b[Tt]his (study|paper|article|essay|analysis|research)\b",
                         lambda m: "The conversation" if m.group(0)[0] == "T" else "the conversation", out[k])
     if not out["abstract"]:
@@ -863,162 +865,105 @@ async def make_summary(settings, messages: list[dict]) -> dict | None:
     return {**out, "answers": answers, "at": time.time()}
 
 
-COMPASS_DIRECTIONS = {
-    "abstractly": "toward abstraction: the principle, the general thesis, the wider question behind the edge",
-    "specifically": "toward details: the texts, passages, wording, cases, figures",
-    "antecedently": "toward grounds: assumptions, causes, antecedents, precedents, conditions",
-    "consequently": "toward consequences: implications, effects, follow-ups",
-    "analogously": "toward resonance: analogy, correlation, isomorphism, contrast, combination with something else",
-    "incidentally": "a random connection: tie the edge to the RANDOM item given, however unexpected",
-}
-COMPASS_PROMPT = """You suggest where a research conversation could go next, from its edge (where it stops).
-For each direction asked, write ONE question the researcher could ask next: short (at most 30 words), concrete,
-in the conversation's language, phrased as the researcher would ask it. Directions:
-{dirs}
-Draw only on the material given (the conversation's context): the researcher's Obsidian notes (N1, N2…) above all,
-then works in their library (W1, W2…). Name what each question draws on in "uses" (e.g. ["N2", "W1"]).{web}
-Don't repeat any question listed under AVOID. Reply with JSON only:
-{{"<direction>": {{"q": "...", "uses": ["N1", "W3"]}}, ...}}"""
+# ---------- the built-in skills: invoked with /name at the start of a question ----------
+
+SKILL_COMPASS = """Answer this turn as a compass: from where the conversation now stands (its edge, the point it has
+reached), give ONE question the researcher could pursue next in each of six directions, each a single line, then a
+sentence on which you would take first and why:
+- Abstractly: toward the principle, the general thesis, the wider question behind the edge.
+- Specifically: toward the texts, passages, wording, cases, figures.
+- Antecedently: toward grounds: assumptions, causes, precedents, conditions.
+- Consequently: toward implications, effects, follow-ups.
+- Analogously: toward resonance: analogy, contrast, isomorphism, combination with something else.
+- Incidentally: a chance connection to something unexpected.
+Ground each question in this conversation's own sources: search the researcher's notes first, then the library, and
+cite what each draws on. Only Incidentally may reach beyond them. Don't repeat questions already asked here."""
+
+SKILL_NOTE_RELATE = """Review the conversation so far and annotate it with the researcher's notes: where a passage
+connects to one of the notes in their vault, say how, with one link verb, and why, in a sentence. The notes are the
+researcher's raw material for writing, to be developed and linked; the point is to show which notes this conversation
+could develop. Link verbs: Agreement: supports, extends, parallels. Disagreement: contradicts, qualifies. Shaping:
+articulates, constitutes, constrains, conditions, specifies, answers. Structure: is an instance of, is part of,
+presupposes. Provenance: borrows from, reinterprets. The annotations appear as comments in the conversation's margin."""
+
+LINK_VERBS = ["supports", "extends", "parallels", "contradicts", "qualifies", "articulates", "constitutes", "constrains",
+              "conditions", "specifies", "answers", "is an instance of", "is part of", "presupposes", "borrows from",
+              "reinterprets"]
+
+BUILTIN_SKILLS = [
+    {"id": "skill-compass", "name": "compass", "body": SKILL_COMPASS, "kind": "answer", "builtin": True,
+     "ask": "Where could this conversation go next?"},
+    {"id": "skill-note-relate", "name": "note-relate", "body": SKILL_NOTE_RELATE, "kind": "annotate", "builtin": True},
+]
 
 
-def compass_limits(bc: dict) -> dict:
-    """What a conversation's context lets the Compass draw on: the same as an answer (see run_turn)."""
-    ws = bc["ws"]
-    items = ws["manifest"].get("items", {})
-    library_on = not bc["no_library"] and not bc["notes_only"]
-    return {"library": library_on,
-            "keys": (list(items.keys()) if bc["scope"] == "workspace" else None) if library_on else [],
-            "exclude": set(ws.get("exclude") or []),
-            "notes": bool(bc["notes"]), "vault_in": list(ws.get("vault_in") or []), "vault_out": list(ws.get("vault_out") or []),
-            "web": bc["scope"] == "web"}
+def skill_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")
 
 
-def _note_in(limits: dict, vault_name: str, path: str) -> bool:
-    full = f"{vault_name}/{path.lstrip('/')}" if vault_name else path
-    under = lambda p: full == p or full.startswith(p.rstrip("/") + "/")   # noqa: E731
-    if limits["vault_in"] and not any(under(p) for p in limits["vault_in"]):
-        return False
-    return not any(under(p) for p in limits["vault_out"])
+NOTE_RELATE_PROMPT = """You relate a research conversation to the researcher's own notes (an Obsidian vault).
+The conversation's passages are numbered P1, P2…; candidate notes N1, N2… (title and an excerpt).
+Find the strongest connections, at most {most}: a passage, a note, and how the passage relates to the note, with
+exactly one of these link verbs: {verbs}. Read the verb as "the passage <verb> the note" (e.g. "extends",
+"contradicts", "is an instance of"). Prefer connections that would help the researcher develop the note; skip weak or
+merely topical ones: an empty list is a fine answer. For each, quote the passage's own words that carry the
+connection (5 to 25 words, copied EXACTLY from the passage), and say why in one sentence.
+Reply with JSON only: [{{"passage": "P3", "quote": "...", "verb": "extends", "note": "N2", "why": "..."}}]"""
 
 
-def compass_material(library: Library, edge: str, abstract: str, limits: dict) -> dict:
-    """What the Compass may draw on: notes and works close to the edge, within the conversation's context only; and,
-    for Incidentally, one note or work at random from anywhere (it alone goes beyond the context)."""
-    import random
-    query = (edge + " " + abstract)[:900]
-    notes, works = [], []
-    if limits["notes"] and library.notes_dir():
-        try:
-            notes = [h for h in library.notes_search(query, 16) if _note_in(limits, h.get("vault") or "", h.get("path") or "")][:8]
-        except Exception:
-            notes = []
-    keys = limits["keys"]
-    if limits["library"] and keys != []:
-        try:
-            works = [h for h in library.semantic(query, 16, keys) if h["key"] not in limits["exclude"]][:8]
-        except Exception:
-            works = []
-    rnd = None
-    # Incidentally goes beyond the context (the researcher): its random note or work comes from all the vaults and the whole library.
-    if library.notes_dir():
-        try:   # a random note (a chunk of the notes index), from any vault
-            library.notes_search("x", 1)          # opens the notes collection
-            col = library._notes_col
-            n = col.count()
-            for _ in range(12 if n else 0):
-                r = col.get(offset=random.randrange(n), limit=1, include=["metadatas", "documents"])
-                m = (r.get("metadatas") or [{}])[0] or {}
-                if m.get("path"):
-                    rnd = {"kind": "note", "title": m.get("title") or "", "path": m.get("path") or "", "vault": m.get("vault") or "",
-                           "text": ((r.get("documents") or [""])[0] or "")[:500]}
-                    break
-        except Exception:
-            rnd = None
-    if rnd is None or random.random() < 0.5:   # half the time a work instead of a note, from anywhere in the library
-        try:
-            pool = library.semantic(random.choice(["history", "body", "language", "power", "time", "technology", "nature",
-                                                   "city", "ritual", "machine", "memory", "money", "illness", "image"]), 30, None, rerank=False)
-            h = random.choice(pool) if pool else {}
-            if h.get("key"):
-                rnd = {"kind": "work", "key": h["key"], "title": h.get("title") or "", "authors": h.get("authors") or "",
-                       "year": h.get("year") or "", "page": h.get("page"), "text": (h.get("text") or "")[:500]}
-        except Exception:
-            pass   # the note picked above, if any, stays
-    return {"notes": [{"kind": "note", "title": h.get("title") or "", "path": h.get("path") or "", "vault": h.get("vault") or "",
-                       "text": (h.get("text") or "")[:400]} for h in notes],
-            "works": [{"kind": "work", "key": h["key"], "title": h.get("title") or "", "authors": h.get("authors") or "",
-                       "year": h.get("year") or "", "page": h.get("page"), "text": (h.get("text") or h.get("snippet") or "")[:400]}
-                      for h in works],
-            "random": rnd, "web": limits["web"]}
-
-
-def _source_label(s: dict) -> str:
-    if s["kind"] == "note":
-        return s.get("title") or s.get("path") or "a note"
-    who = " ".join(x for x in (s.get("authors", "").split(",")[0].split(";")[0].strip(), str(s.get("year") or "")) if x)
-    return (who or s.get("title") or "a work") + (f", p. {s['page']}" if s.get("page") else "")
-
-
-async def make_compass(settings, library: Library, edge: str, abstract: str, limits: dict, only: str | None = None,
-                       avoid: list[str] | None = None, material: dict | None = None) -> dict | None:
-    """Questions toward each direction from the edge (or one direction, for its ↻)."""
-    dirs = [only] if only else list(COMPASS_DIRECTIONS)
-    mat = material or await asyncio.to_thread(compass_material, library, edge, abstract, limits)
-    if _fake():
-        out = {d: {"q": f"(Test engine) {d.capitalize()}: what about {edge[:40]}?",
-                   "sources": ([{**mat["notes"][0], "label": _source_label(mat["notes"][0])}] if mat["notes"] else [])} for d in dirs}
-        return {"directions": out, "material": mat}
-    from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
-    refs = {}
-    lines = [f"EDGE: {edge}", f"ABSTRACT: {abstract}", "NOTES (the researcher's Obsidian notes):"]
-    for i, n in enumerate(mat["notes"], 1):
-        refs[f"N{i}"] = n; lines.append(f"N{i}. {n['title']}: {n['text'][:300]}")
-    lines.append("WORKS (in the researcher's library):")
-    for i, w in enumerate(mat["works"], 1):
-        refs[f"W{i}"] = w; lines.append(f"W{i}. {_source_label(w)}, {w['title']}: {w['text'][:300]}")
-    if "incidentally" in dirs and mat.get("random"):
-        r = mat["random"]; refs["R"] = r
-        lines.append(f"RANDOM (for incidentally only, and it may lie outside the context; cite it as R): {_source_label(r)}: "
-                     f"{r.get('title', '')}: {r.get('text', '')[:300]}")
-    if avoid:
-        lines.append("AVOID: " + " | ".join(avoid))
-    if "incidentally" in dirs and not mat.get("random"):
-        dirs = [d for d in dirs if d != "incidentally"]   # nothing in the context to pick at random
-        if not dirs:
-            return None
-    web = (' Use ["web"] only when nothing given fits.' if mat.get("web")
-           else " The web is not part of this context: never use it, and ask nothing that only the web could answer.")
-    system = COMPASS_PROMPT.format(dirs="\n".join(f"- {d}: {COMPASS_DIRECTIONS[d]}" for d in dirs), web=web)
-    options = ClaudeAgentOptions(env=claude_auth.env(), system_prompt=system, tools=[], setting_sources=[], max_turns=1,
-                                 model=settings["title_model"] or None, cli_path=settings.claude_cli,
-                                 cwd=str(Path(settings["data_dir"]) / "engine"))
-    result = None
-    async for m in query(prompt="\n".join(lines), options=options):
-        if isinstance(m, ResultMessage):
-            result = m
-    if result is None or result.is_error or not result.result:
-        return None
-    raw = result.result.strip()
-    raw = raw[raw.find("{"):raw.rfind("}") + 1] if "{" in raw else raw
+async def note_relate(settings, library: Library, passages: list[dict], vaults: list[str], vault_name: str,
+                      most: int = 6) -> list[dict]:
+    """The note-relate skill: connections between the conversation's passages and the researcher's notes, each
+    [{"message_id", "quote", "verb", "note": {"title", "path", "vault"}, "why"}]. Raises LibraryError when no notes can
+    be searched."""
+    if not (library.notes_dir() or vault.cli()):
+        raise LibraryError("Hoopoe can't reach your notes: index them (Settings → Index) or turn on Obsidian's command line.")
+    notes: dict[str, dict] = {}
+    for p in passages:
+        hits = []
+        if library.notes_dir():
+            try:
+                hits = await asyncio.to_thread(library.notes_search, p["text"][:600], 4)
+            except LibraryError:
+                hits = []
+        if not hits and vault.cli():
+            words = " ".join(re.findall(r"[A-Za-z][\w'-]{4,}", p["text"])[:6])
+            for v in vaults or [vault_name]:
+                try:
+                    hits += [dict(h, vault=v) for h in await asyncio.to_thread(vault.search, words, v, 3)]
+                except vault.VaultError:
+                    pass
+        for h in hits:
+            key = (h.get("vault") or vault_name, h["path"])
+            if key not in notes and len(notes) < 24:
+                notes[key] = {"title": h.get("title") or Path(h["path"]).stem, "path": h["path"], "vault": key[0],
+                              "text": (h.get("text") or "")[:500]}
+    if not notes:
+        return []
+    nlist = list(notes.values())
+    prompt = ("PASSAGES:\n" + "\n\n".join(f"P{i + 1}: {p['text']}" for i, p in enumerate(passages))
+              + "\n\nNOTES:\n" + "\n\n".join(f"N{i + 1}: [[{n['title']}]]\n{n['text']}" for i, n in enumerate(nlist)))
+    system = NOTE_RELATE_PROMPT.format(most=most, verbs=", ".join(LINK_VERBS))
+    raw = "".join([piece async for piece in stream_text(settings, system, prompt)])
+    m = re.search(r"\[.*\]", raw, re.S)
     try:
-        d = json.loads(raw)
+        items = json.loads(m.group(0)) if m else []
     except ValueError:
-        return None
-    out = {}
-    for k in dirs:
-        v = d.get(k) or {}
-        q = str(v.get("q") or "").strip()
-        if not q:
+        items = []
+    out = []
+    for it in items if isinstance(items, list) else []:
+        try:
+            p = passages[int(str(it.get("passage", "")).lstrip("Pp")) - 1]
+            n = nlist[int(str(it.get("note", "")).lstrip("Nn")) - 1]
+        except (ValueError, IndexError, TypeError):
             continue
-        src = []
-        for u in v.get("uses") or []:
-            u = str(u).strip()
-            if u in refs:
-                src.append({**refs[u], "label": _source_label(refs[u]), "text": None})
-            elif u.lower() == "web" and mat.get("web"):
-                src.append({"kind": "web", "label": "the web"})
-        out[k] = {"q": q, "sources": src}
-    return {"directions": out, "material": mat} if out else None
+        verb = str(it.get("verb") or "").strip().lower()
+        quote = " ".join(str(it.get("quote") or "").split())
+        if verb not in LINK_VERBS or not quote:
+            continue
+        out.append({"message_id": p["message_id"], "quote": quote, "verb": verb, "note": {k: n[k] for k in ("title", "path", "vault")},
+                    "why": str(it.get("why") or "").strip()})
+    return out[:most]
 
 
 async def draft_profile(settings, library: Library, voice: dict, previous: str = "") -> tuple[str, bool, int]:
@@ -1093,7 +1038,7 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
     yield {"type": "done", "answer": answer, "run": rec}
 
 
-# A margin comment's answer: the fixed rules, then the researcher's own guidance (Settings → Commentary), which
+# A margin comment's answer: the fixed rules, then the researcher's own guidance (Configure → Comments), which
 # starts as COMMENT_GUIDE.
 COMMENT = ("You answer a researcher's comment in the margin of an answer they are reading: a question about one "
            "passage of it. Write complete sentences, about {words} words; finish your thought rather than stopping at "
