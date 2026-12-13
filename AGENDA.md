@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.33.0, 2026-12-10.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.33.1, 2026-12-13.)
 
 ## To do
 
@@ -170,6 +170,7 @@ What's still open, newest state on top of each section. Updated with every chang
 115. No background crest (0.33.0; at the researcher's request). The crest behind the conversation, its breathing and breeze, and Settings → Appearance's Background and Crest size are gone, with their layers.
 116. An answer's steps (0.33.0; at the researcher's request). While Hoopoe works, its steps appear under the question as they happen; when the answer comes they fold into one line above it, "Worked for 12 s · 7 steps", which opens them again. Each step in words, with its count ("Searched your library for “closure” · 11 passages", "Read The Social Construction of Facts and Artefacts, pp. 11–23"); a source is always named by its title (looked up when it wasn't known yet), never by its Zotero key; the status line too. Claude's own thinking isn't shown: Hoopoe doesn't ask Claude for it (it would cost time and tokens); open question.
 117. Hoopoe (0.33.0; at the researcher's request). Hodhod becomes Hoopoe, as Ibid. became Hodhod: the app (Hoopoe.app, local.hoopoe.app; its settings copied from local.hodhod.app or local.ibid.app; it moves itself from Hodhod.app or Ibid.app), the command (hoopoe; hodhod and ibid still answer), the Python package, every folder (moved by paths.migrate() from Hodhod's or Ibid.'s, with links left behind except in iCloud), the Keychain item, the scheduled check (local.hoopoe.repeat, replacing Hodhod's or Ibid.'s at startup), the Zotero tag (hoopoe_notext; the old names, even both, come off at the next tagging), snapshots (.hoopoesnap; earlier ones still open). Each release also ships Hodhod-<ver>.dmg and Ibid-<ver>.dmg for updaters from before the renames. The repository keeps its name (app-ibid) until the researcher renames it.
+118. Four fixes (0.33.1; at the researcher's request). Usage: it was read with Claude Code's sign-in only, which no longer renews since Hoopoe signs in on its own (answers used to renew it); now Hoopoe's own sign-in first, then Claude Code's, and the tooltip and activity log say what failed. Progress: "Reading the conversation…", then "Starting Claude…", a running clock beside it, and Claude's thinking (asked for, summarized) as steps of their own, in italics, between the searches; they aren't counted as steps. Comments: the reply box showed only while the card was in front, and a click on its text didn't bring it to front; it is now always under an open thread. Opener: the call and the end were timed from when the box was made, the picture from its first frame, so a slow launch put the sound ahead; both now run on the animation's clock, which starts with its first frame, and the sound is loaded beforehand.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

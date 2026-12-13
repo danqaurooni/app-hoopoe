@@ -221,7 +221,9 @@ struct CommentCard: View {
                     Spacer()
                     Button("Reopen") { model.resolveComment(comment.id, false) }.controlSize(.small)
                 }
-            } else if focused && model.commentAnswering[comment.id] == nil {
+            } else if !compact && model.commentAnswering[comment.id] == nil {
+                // Always there under an open thread, so a thread can go on as long as you like (it used to show only
+                // while the card was in front, and a click that didn't bring it to front left no way to reply).
                 TextField("Reply…", text: $reply, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1...6)

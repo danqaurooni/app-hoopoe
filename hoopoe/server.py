@@ -961,28 +961,40 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return ""
 
     def fetch_usage() -> dict:
+        """The plan's usage, read with Hoopoe's own sign-in first, then Claude Code's. (Since Hoopoe signs in on its
+        own, answers no longer renew Claude Code's sign-in, which lapses unless Claude Code itself runs: reading usage
+        with it alone left "Claude usage unavailable" for good.)"""
         import urllib.error
         import urllib.request
-        tok = claude_token()
-        if not tok:
-            return {"error": "Not signed in to Claude Code on this Mac (run claude once)."}
-        req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage",
-                                     headers={"Authorization": f"Bearer {tok}", "anthropic-beta": "oauth-2025-04-20",
-                                              "User-Agent": "hoopoe"})
-        try:
-            with urllib.request.urlopen(req, timeout=10) as r:
-                d = json.loads(r.read().decode())
-        except urllib.error.HTTPError as e:
-            if e.code == 429:
-                wait = int(e.headers.get("retry-after") or 600)
-                usage_cache["until"] = time.time() + max(wait, 300)
-                return {"error": "Anthropic asked Hoopoe to check less often; it will try again in a few minutes."}
-            if e.code == 401:
-                # Claude Code's sign-in token has expired; Claude Code renews it the next time it runs (an answer here does).
-                return {"error": "Claude Code's sign-in has expired. It renews with your next question (or run claude once in Terminal)."}
-            return {"error": f"Couldn't read your plan's usage (HTTP {e.code})."}
-        except Exception as e:
-            return {"error": f"Couldn't read your plan's usage ({e})."}
+        tokens = [("Hoopoe's sign-in", claude_auth.token()), ("Claude Code's sign-in", claude_token())]
+        tokens = [(name, t) for name, t in tokens if t]
+        if not tokens:
+            return {"error": "Not signed in to Claude (Settings → Claude → Sign In)."}
+        errors = []
+        for name, tok in tokens:
+            req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage",
+                                         headers={"Authorization": f"Bearer {tok}", "anthropic-beta": "oauth-2025-04-20",
+                                                  "User-Agent": "hoopoe"})
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    d = json.loads(r.read().decode())
+                break
+            except urllib.error.HTTPError as e:
+                if e.code == 429:
+                    wait = int(e.headers.get("retry-after") or 600)
+                    usage_cache["until"] = time.time() + max(wait, 300)
+                    return {"error": "Anthropic asked Hoopoe to check less often; it will try again in a few minutes."}
+                body = ""
+                try:
+                    body = e.read().decode()[:200]
+                except Exception:
+                    pass
+                errors.append(f"{name}: HTTP {e.code}" + (f" ({body})" if body else ""))
+            except Exception as e:
+                errors.append(f"{name}: {e}")
+        else:
+            log("usage.failed", "Couldn't read the plan's usage: " + "; ".join(errors), "warn")
+            return {"error": "Couldn't read your plan's usage. " + "; ".join(errors)}
         def stamp(iso):
             # Epoch seconds, so the app needn't parse the ISO string (it has microseconds, which macOS's parser refuses).
             try:

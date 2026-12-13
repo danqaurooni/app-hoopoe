@@ -42,6 +42,7 @@ final class AppModel {
     var busyIn: String? = nil   // the conversation the answer being written belongs to ("" = a new one)
     var showsBusy: Bool { busy && busyIn == (currentID ?? "") }
     var liveSteps: [Step] = []   // the steps of the answer being made, as they happen
+    var busySince = Date()       // when the answer being made began
     var step = ""
     /// The question box: each conversation keeps its own unsent text ("" for the new one), kept on this Mac as you
     /// type, so it's there again when you come back, after quitting too.
@@ -955,7 +956,7 @@ final class AppModel {
         let q = (again ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy, let api else { return }
         if again == nil { draft = ""; messages.append(ChatMessage(role: "user", content: q)) }
-        busy = true; step = "Thinking…"; liveSteps = []
+        busy = true; step = "Reading the conversation…"; liveSteps = []; busySince = Date()
         Sounds.shared.play(.sent)
         let sentFrom = currentID
         var convID = currentID ?? ""

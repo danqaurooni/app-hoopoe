@@ -19,6 +19,9 @@ struct ChatView: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(model.liveSteps.isEmpty ? model.step : "Working…").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    // how long so far, so a slow start reads as time passing, not as being stuck
+                    Text(timerInterval: model.busySince...Date.distantFuture, countsDown: false)
+                        .font(.callout.monospacedDigit()).foregroundStyle(.tertiary)
                 }
             }
             .padding(.leading, 4)
@@ -1143,7 +1146,7 @@ struct StepsDisclosure: View {
         }
     }
     private var summary: String {
-        let n = run.log.count, steps = "\(n) step\(n == 1 ? "" : "s")"
+        let n = run.log.filter { !$0.isThought }.count, steps = "\(n) step\(n == 1 ? "" : "s")"   // thoughts aren't steps
         guard let d = run.duration, d >= 1 else { return steps }
         let took = d < 60 ? "\(Int(d.rounded())) s" : "\(Int(d) / 60) min \(Int(d) % 60) s"
         return "Worked for \(took) · \(steps)"
@@ -1158,7 +1161,7 @@ struct StepList: View {
             ForEach(steps) { s in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: s.symbol).font(.caption).foregroundStyle(.tertiary).frame(width: 14)
-                    Text(s.text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(s.text).font(.callout).italic(s.isThought).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                     Spacer(minLength: 8)
                     if let f = s.found { Text(f).font(.caption).foregroundStyle(s.error != nil ? AnyShapeStyle(.red) : AnyShapeStyle(.tertiary)) }

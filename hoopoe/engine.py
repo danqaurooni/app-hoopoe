@@ -47,8 +47,12 @@ def model_options(settings, model: str = "", effort: str = "") -> dict:
     m = model if model in MODELS and model else (settings["model"] or None)
     m = {**MODEL_IDS, **(settings.get("model_ids") or {})}.get(m, m)
     out = {"model": m}
-    if effort in EFFORTS and effort and m != "haiku" and "effort" in {f.name for f in dataclasses.fields(ClaudeAgentOptions)}:
+    fields = {f.name for f in dataclasses.fields(ClaudeAgentOptions)}
+    if effort in EFFORTS and effort and m != "haiku" and "effort" in fields:
         out["effort"] = effort
+    # Claude's thinking, summarized, so the steps can show what it weighs before (and between) its searches.
+    if "thinking" in fields and m != "haiku":
+        out["thinking"] = {"type": "adaptive", "display": "summarized"}
     return out
 
 LENGTH_TEXT = {
@@ -674,6 +678,10 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
         return
 
     from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, ResultMessage, TextBlock, query
+    try:
+        from claude_agent_sdk import ThinkingBlock
+    except ImportError:   # an older Claude library
+        ThinkingBlock = ()
 
     workdir = Path(settings["data_dir"]) / "engine"
     workdir.mkdir(parents=True, exist_ok=True)
@@ -708,6 +716,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
             await queue.put(("end", None))
 
     task = asyncio.create_task(pump())
+    yield {"type": "status", "text": "Starting Claude…"}
     try:
         while True:
             # interleave tool events (from the tools) with engine messages
@@ -731,6 +740,11 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                 first_msg = time.time() - started
             if isinstance(msg, AssistantMessage):
                 for block in msg.content:
+                    if ThinkingBlock and isinstance(block, ThinkingBlock) and (block.thinking or "").strip():
+                        # what Claude is weighing, as a step of its own (the start of its summary)
+                        t = " ".join(block.thinking.split())
+                        run._note("thought", text=t[:420] + ("…" if len(t) > 420 else ""))
+                        continue
                     if isinstance(block, TextBlock) and block.text.strip():
                         text_parts.append(block.text)
                         yield {"type": "text", "text": block.text}

@@ -28,6 +28,7 @@ enum HoopoeArt {
     private static let state = State()
     private static var hidden: NSWindow?    // the main window, kept out of sight until the box becomes it
     private static var done = false
+    private static var call: Sound = .opens
 
     static func show(splitTips: Bool, updated: Bool) {
         let size = NSSize(width: 250, height: 280)
@@ -38,19 +39,17 @@ enum HoopoeArt {
         p.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
         let f = screen.visibleFrame
         p.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2 + f.height * 0.08))
-        p.contentView = NSHostingView(rootView: OpenerView(splitTips: splitTips, start: Date(), state: state, skip: { finish() }))
+        call = updated ? .updated : .opens
+        Sounds.shared.prepare(call)   // loaded now, so it starts the moment it's asked for
+        p.contentView = NSHostingView(rootView: OpenerView(splitTips: splitTips, state: state, called: { Sounds.shared.play(call) },
+                                                           over: { finish() }, skip: { finish() }))
         p.alphaValue = 0
         p.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.28; p.animator().alphaValue = 1 }
         panel = p
         hideMainWindow(until: Date().addingTimeInterval(1.5))
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        Task {
-            try? await Task.sleep(for: .milliseconds(reduce ? 150 : 600))
-            if !done { Sounds.shared.play(updated ? .updated : .opens) }
-            try? await Task.sleep(for: .milliseconds(reduce ? 1150 : 2100))
-            finish()
-        }
+        // The call and the end are timed by the animation itself (OpenerView), from its first frame on screen: a slow
+        // launch delays both together instead of letting the sound run ahead of the picture.
     }
 
     /// SwiftUI makes the main window a moment after launch: hide it as soon as it exists, until the box becomes it.
@@ -93,9 +92,11 @@ enum HoopoeArt {
 
 private struct OpenerView: View {
     let splitTips: Bool
-    let start: Date
     let state: Opener.State
+    let called: () -> Void   // the first call: the sound, on the same frame as the first bob
+    let over: () -> Void     // the end: the box becomes the window
     let skip: () -> Void
+    @State private var start: Date? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static func easeOut(_ x: Double) -> Double { 1 - pow(1 - min(max(x, 0), 1), 3) }
@@ -114,7 +115,7 @@ private struct OpenerView: View {
                 .fill(Color(red: 246 / 255, green: 239 / 255, blue: 226 / 255).opacity(0.97))
                 .overlay(RoundedRectangle(cornerRadius: state.morphing ? 10 : 22, style: .continuous).strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
             TimelineView(.animation(paused: state.morphing)) { tl in
-                let t = reduceMotion ? 3 : tl.date.timeIntervalSince(start)
+                let t = reduceMotion ? 3 : tl.date.timeIntervalSince(start ?? tl.date)
                 let k = Self.raised(t), bob = Self.bob(t)
                 let bird = Self.easeOut(t / 0.45), name = Self.easeOut((t - 1.75) / 0.45)
                 VStack(spacing: 0) {
@@ -139,8 +140,19 @@ private struct OpenerView: View {
                     Text("Hoopoe").font(.system(size: 24, weight: .semibold)).foregroundStyle(Color(red: 0.23, green: 0.17, blue: 0.13))
                         .opacity(name).offset(y: 4 * (1 - name) - 4)
                 }
+                // The sound and the end, on the animation's own clock: the call on the frame of the first bob.
+                .onChange(of: start != nil && t >= 0.6) { _, now in if now { called() } }
+                .onChange(of: start != nil && t >= 2.7) { _, now in if now { over() } }
             }
             .opacity(state.morphing ? 0 : 1)
+        }
+        .onAppear {
+            // The clock starts with the first frame on screen, not when the box was made.
+            start = Date()
+            if reduceMotion {   // no movement: the call at once, and the box goes a little later
+                called()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { over() }
+            }
         }
         .animation(.easeOut(duration: 0.12), value: state.morphing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)   // stretches with the box as it becomes the window

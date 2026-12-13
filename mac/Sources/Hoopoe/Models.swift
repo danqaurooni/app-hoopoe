@@ -292,7 +292,8 @@ struct Step: Decodable, Hashable, Identifiable {
     var pages: String?
     var results: Int?
     var error: String?
-    enum CodingKeys: String, CodingKey { case t, kind, query, term, key, title, path, pages, results, error }
+    var thought: String?          // a thought: what Claude was weighing (its own summary)
+    enum CodingKeys: String, CodingKey { case t, kind, query, term, key, title, path, pages, results, error, thought = "text" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         t = (try? c.decode(Double.self, forKey: .t)) ?? 0
@@ -305,7 +306,9 @@ struct Step: Decodable, Hashable, Identifiable {
         pages = try? c.decode(String.self, forKey: .pages)
         results = try? c.decode(Int.self, forKey: .results)
         error = try? c.decode(String.self, forKey: .error)
+        thought = try? c.decode(String.self, forKey: .thought)
     }
+    var isThought: Bool { kind == "thought" }
     private var source: String { (title?.isEmpty == false ? title! : "a source") }
     private func quoted(_ s: String?) -> String { "“\(s ?? "")”" }
     /// The step in words: "Read The Social Construction of Facts and Artefacts, pp. 11–23".
@@ -326,6 +329,7 @@ struct Step: Decodable, Hashable, Identifiable {
         case "file": return "Read an attachment"
         case "scope": return "Listed the sources it may use"
         case "memory": return "Noted something for memory"
+        case "thought": return thought ?? ""
         default: return kind.capitalized
         }
     }
@@ -340,7 +344,7 @@ struct Step: Decodable, Hashable, Identifiable {
         ["search": "magnifyingglass", "outside": "magnifyingglass", "exact": "quote.opening", "find": "text.magnifyingglass",
          "read": "doc.text", "metadata": "info.circle", "notes": "note.text", "note": "note.text", "sites": "globe",
          "folder": "folder", "folder_file": "doc", "conversation": "bubble.left", "file": "paperclip", "scope": "list.bullet",
-         "memory": "bookmark"][kind] ?? "circle"
+         "memory": "bookmark", "thought": "asterisk"][kind] ?? "circle"
     }
 }
 

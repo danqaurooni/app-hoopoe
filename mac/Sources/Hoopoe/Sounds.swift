@@ -43,6 +43,14 @@ final class Sounds {
     var onlyInBackground: Bool { d.object(forKey: "sound.background") as? Bool ?? true }
     func isOn(_ s: Sound) -> Bool { d.object(forKey: "sound." + s.rawValue) as? Bool ?? s.initiallyOn }
 
+    private var prepared: [Sound: NSSound] = [:]
+    /// Loads a sound ahead of time (the opener's), so it starts the moment it's played.
+    func prepare(_ s: Sound) {
+        guard let url = Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds"),
+              let sound = NSSound(contentsOf: url, byReference: false) else { return }
+        prepared[s] = sound
+    }
+
     /// Plays it if sounds are on, this one is on, and (if so set) Hoopoe isn't the app in front; the opener's sounds
     /// play in front too. A calm notice right after another sound is left out. `preview` plays it anyway.
     func play(_ s: Sound, preview: Bool = false) {
@@ -50,8 +58,9 @@ final class Sounds {
         guard preview || (on && isOn(s) && (anywhere || !(onlyInBackground && NSApp.isActive))) else { return }
         if !preview, s == .calm, Date().timeIntervalSince(lastPlayed) < 2 { return }
         lastPlayed = Date()
-        guard let url = Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds"),
-              let sound = NSSound(contentsOf: url, byReference: true) else { return }
+        guard let sound = prepared.removeValue(forKey: s)
+                ?? Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds").flatMap({ NSSound(contentsOf: $0, byReference: true) })
+        else { return }
         playing?.stop()
         sound.volume = Float(volume)
         playing = sound
