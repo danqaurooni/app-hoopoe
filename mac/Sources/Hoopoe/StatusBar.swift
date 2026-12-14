@@ -1,69 +1,52 @@
 import AppKit
 import SwiftUI
 
-/// Under the middle: Claude usage, at the right. (Its left side, the server's and the index's state, went in 0.37.2:
-/// the Index at the foot of the sidebar says it once; the server's trouble shows there too.)
-struct StatusBar: View {
+/// Claude usage, shown only when it matters (0.37.6): a ring around Send for the five-hour session and one for the
+/// week, each appearing once it passes the share set in Settings → Appearance (75% unless changed); amber, red past
+/// 95%. Their figures on hover, and any time from ⌘K → Claude usage. (The window's status bar, which showed the
+/// usage always, is gone.)
+struct UsageRings: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 0) {
-            UsageView()
-                .fixedSize()   // the usage meter keeps its size; a long status line shortens in the middle instead
-                .frame(maxWidth: .infinity, alignment: .trailing)
+        let u = model.usage, from = Double(model.usageFrom)
+        let s = u?.session.flatMap { $0.used >= from ? $0 : nil }, w = u?.week.flatMap { $0.used >= from ? $0 : nil }
+        ZStack {
+            if let s { ring(s.used, size: 34) }
+            if let w { ring(w.used, size: 41) }
         }
-        .font(.caption)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(Surface.pane)
+        .opacity(u?.stale != nil ? 0.55 : 1)
+        .animation(.easeOut(duration: 0.4), value: model.usage)
+        .allowsHitTesting(false)
+    }
+
+    private func ring(_ used: Double, size: CGFloat) -> some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.1), lineWidth: 2)
+            Circle().trim(from: 0, to: min(1, used / 100))
+                .stroke(used >= 95 ? Color.red : Color.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: size, height: size)
     }
 }
 
-struct UsageView: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if let u = model.usage, u.error == nil, let s = u.session {
-            HStack(spacing: 14) {
-                bar("Session", s)
-                if let w = u.week { bar("Week", w) }
-            }
-            .opacity(u.stale != nil ? 0.55 : 1)   // a kept reading, not a fresh one (its tooltip says when)
-        } else {
-            Button { Task { await model.loadUsage(force: true) } } label: {
-                Text("Claude usage unavailable").foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help((model.usage?.error ?? "No usage reported yet.") + "\nClick to try again.")
+/// Claude usage in words: for the rings' tooltip and ⌘K → Claude usage.
+enum UsageText {
+    @MainActor static func summary(_ model: AppModel) -> String {
+        guard let u = model.usage, u.error == nil, let s = u.session else {
+            return "Claude usage isn't available: " + (model.usage?.error ?? "none reported yet.")
         }
-    }
-
-    /// Each bar is its own button, so its tooltip (when it resets) shows on hover.
-    private func bar(_ label: String, _ b: UsageBar) -> some View {
-        Button { Task { await model.loadUsage(force: true) } } label: {
-            HStack(spacing: 6) {
-                Text(label).foregroundStyle(.secondary)
-                ProgressView(value: b.left, total: 100)
-                    .progressViewStyle(.linear)
-                    .tint(b.left < 15 ? .red : b.left < 35 ? .orange : .green)
-                    .frame(width: 70)
-                Text("\(Int(b.left.rounded()))% left")
-            }
-            .contentShape(Rectangle())
+        var lines = ["Session: \(Int(s.used.rounded()))% used. " + resets(s.resets)]
+        if let w = u.week { lines.append("Week: \(Int(w.used.rounded()))% used. " + resets(w.resets)) }
+        if u.stale != nil, let t = u.as_of {
+            lines.append("As of " + Date(timeIntervalSince1970: t).formatted(date: .omitted, time: .shortened) + ". " + (u.stale ?? ""))
         }
-        .buttonStyle(.plain)
-        .help("\(label): \(Int(b.used.rounded()))% used\n\(resets(b.resets))" + staleNote + "\nClick to refresh")
-    }
-
-    /// A reading kept from before, because the last request failed: when it was taken, and why it's not newer.
-    private var staleNote: String {
-        guard let u = model.usage, u.stale != nil else { return "" }
-        let when = u.as_of.map { "\nAs of " + Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened) + "." } ?? ""
-        return when + ((u.stale ?? "").isEmpty ? "" : " " + (u.stale ?? ""))
+        return lines.joined(separator: "\n")
     }
 
     /// "Resets in 2 hours (today at 23:30)", "Resets in 3 days (Thu 18 Nov at 09:00)".
-    private func resets(_ d: Date?) -> String {
+    static func resets(_ d: Date?) -> String {
         guard let d else { return "Reset time not reported." }
         if d <= Date() { return "Resetting now." }
         let rel = RelativeDateTimeFormatter()

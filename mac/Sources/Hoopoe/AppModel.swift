@@ -37,6 +37,13 @@ final class AppModel {
     /// A new conversation was asked for (⌘N, New): its question box shows. With neither this nor a conversation open,
     /// the middle is empty: no voice, no sidebar, no box (at launch, after Esc, after the open one is trashed).
     var composing = false
+    var usageFrom = 75                   // Claude usage shows around Send from this share used (Settings → Appearance; 101: never)
+    /// Under Send's tooltip, once a ring shows: the figures.
+    var usageHint: String {
+        guard let u = usage, u.error == nil else { return "" }
+        let shown = [u.session, u.week].contains { ($0?.used ?? 0) >= Double(usageFrom) }
+        return shown ? "\n\n" + UsageText.summary(self) : ""
+    }
     var makingConversation = false    // the sheet's new conversation is being made (startConversation)
     var sendWhenStarted = false       // a question asked meanwhile: sent once it exists
     var openFailed: (id: String, why: String)? = nil   // the conversation whose messages couldn't be read, and why
@@ -1506,7 +1513,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "margins", "cite_color", "cite_style", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "palette"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "margins", "cite_color", "cite_style", "usage_from", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "palette"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -1528,6 +1535,7 @@ final class AppModel {
         noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         citeDots = (a["cite_style"] as? String ?? "dots") == "dots"
+        usageFrom = a["usage_from"] as? Int ?? 75
         // Margins (Settings → Appearance): the column, names' margin included; wider margins, a narrower column.
         transcriptWidth = ["wide": 560, "narrow": 820][a["margins"] as? String ?? ""] ?? 660
         iconStyle = a["icon_style"] as? String ?? "head"

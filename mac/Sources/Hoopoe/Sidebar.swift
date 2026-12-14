@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Like Claude's: the window controls; New conversation, Search, Contexts, Configure; then Pinned, Recents and View all;
-/// at the foot, the Index (StatusBar). Trash is in the command bar (⌘K) and the filter menu over Recents. The sidebar
+/// at the foot, the Index (IndexFoot, StatusBar.swift). Trash is in the command bar (⌘K) and the filter menu over Recents. The sidebar
 /// is for conversations; voices, contexts and skills are under Configure.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model

@@ -360,7 +360,8 @@ extension AppModel {
             ("Sound", "speaker.wave.2", { self.showSettings("sound"); return .close }),
             ("Snapshots", "externaldrive", { self.showSettings("snapshot"); return .close }),
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
-            ("Refresh Claude usage", "gauge.with.dots.needle.33percent", { Task { await self.loadUsage(force: true) }; return .close }),
+            ("Claude usage", "gauge.with.dots.needle.33percent", {
+                Task { await self.loadUsage(force: true); self.notify(UsageText.summary(self)) }; return .close }),
         ]
         // The index update: pause it while it runs, continue it once stopped.
         if jobStopped != nil {

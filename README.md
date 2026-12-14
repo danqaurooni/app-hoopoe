@@ -121,7 +121,7 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 
 ## Settings (⌘,)
 
-- **Appearance**: theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
+- **Appearance**: Claude usage (rings around Send, for the session and the week, from 75% used unless changed; ⌘K → Claude usage any time), theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
 - **Index** is no longer here: it has its own place, at the foot of the sidebar (see above). What follows describes its page.
 - **Index**: the index card: this Mac's index version with **Update index** (Pause and Cancel while it runs) and **Repeat** (its schedule as the label) across from it, then four cards, each with up to three lines: **Sources** (references, notes, web pages), **Model** (embedding, reranking, OCR), **Snapshots** (size, last import, last export), **Log** (the last update, or the running task's progress). Click a card (or ← → and Space) and its settings open under the cards; click it again, ×, or Esc to close. Starting a task opens Log. Drag a card, or ⌥← ⌥→ on it, to reorder (kept on both Macs). Sources: Zotero's folder, whole books, the box to retry items that gave no text, `hoopoe_notext` tagging, the Obsidian vaults, Websites (sites separated by semicolons). Model: embedding model, reranking, OCR. Snapshots: **Export…** (always the last complete version) and **Import…**, and the files. Log: the running task with its live log, then every past task, which opens to its steps and log.
 - **Hotkeys**: every command's key; click one (or ↵ on a row) and press the new key. Esc cancels, ⌫ leaves it without a key; the arrow at the end of a row puts the original back.

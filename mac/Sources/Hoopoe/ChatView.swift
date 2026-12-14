@@ -439,7 +439,8 @@ struct Composer: View {
                                 .background(Circle().fill(model.accent))
                         }
                         .buttonStyle(.plain)
-                        .help(model.hotkeys.hint("Stop", "stop"))
+                        .overlay { UsageRings() }
+                        .help(model.hotkeys.hint("Stop", "stop") + model.usageHint)
                     } else {
                         Button { model.send() } label: {
                             Image(systemName: "arrow.up")
@@ -450,7 +451,8 @@ struct Composer: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!canSend)
-                        .help("Send (↵)")
+                        .overlay { UsageRings() }
+                        .help("Send (↵)" + model.usageHint)
                     }
                 }
             }

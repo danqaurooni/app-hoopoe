@@ -318,9 +318,6 @@ struct MainView: View {
                     }
                     .animation(.easeInOut(duration: 0.15), value: String(describing: model.screen))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // The status bar: the middle's width only, ending where the right sidebar begins (0.37.2).
-                    Divider()
-                    StatusBar()
                 }
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)

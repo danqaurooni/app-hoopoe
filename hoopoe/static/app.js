@@ -575,6 +575,9 @@ $("prefPalette").addEventListener("change", async e => {
   const p = e.target.value; applyPalette(p); applyAccent(THEME_ACCENT[p]);
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({palette: p, accent: THEME_ACCENT[p]}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
 });
+$("prefUsageFrom").addEventListener("change", async e => {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({usage_from: +e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+});
 $("prefCiteStyle").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({cite_style: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
 });
@@ -1797,7 +1800,7 @@ async function deleteFeedback() {
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "newyork";
     S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
     $("prefSplit").checked = S.splitTips;
-    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefCiteStyle").value = a.cite_style || "dots";
+    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefCiteStyle").value = a.cite_style || "dots"; $("prefUsageFrom").value = String(a.usage_from ?? 75);
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);
