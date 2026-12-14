@@ -274,10 +274,10 @@ extension AppModel {
     /// Start: a conversation made with its name, description, voice and context, opened, the question box ready.
     /// The sheet's conversation is made on the server, which takes a moment. A question asked in that moment used to
     /// go out with no conversation, so the server started another, named from the question, and the named one stayed
-    /// empty ("Conversation A", 0.37.5). Now the question waits for it (starting, sendWhenStarted) and goes there.
+    /// empty ("Conversation A", 0.37.5). Now the question waits for it (makingConversation, sendWhenStarted) and goes there.
     func startConversation(name: String, description: String, voice: String, env: [Attachment]) {
         guard let api else { return }
-        starting = true
+        makingConversation = true
         Task {
             var c = controls.dict
             c["voice"] = voice
@@ -288,11 +288,11 @@ extension AppModel {
                 let typed = draft   // what was typed meanwhile comes along (opening loads the conversation's own draft)
                 if let id = made["id"] as? String { open(id) }
                 if !typed.isEmpty { draft = typed }
-                starting = false
+                makingConversation = false
                 focusAsk += 1
                 if sendWhenStarted { sendWhenStarted = false; send() }
             } catch {
-                starting = false; sendWhenStarted = false
+                makingConversation = false; sendWhenStarted = false
                 notify("Couldn't start the conversation: \(error.localizedDescription)", .error)
             }
         }
