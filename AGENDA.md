@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.36.5, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.36.6, 2026-12-14.)
 
 ## To do
 
@@ -190,6 +190,7 @@ What's still open, newest state on top of each section. Updated with every chang
 135. Usage, refused (0.36.3; at the researcher's request). The usage endpoint answers 429 when asked often. Hoopoe asked every 5 minutes, after every answer, and again on every launch (its wait was forgotten), and on a 429 with its own sign-in it didn't try Claude Code's. Now: at most every 10 minutes (an answer or a click after 2); a 429 tries the other sign-in, then waits 5 minutes, doubling to an hour on each refusal in a row; the wait and the last good reading are kept across restarts (data/usage.json), so the bars show the last reading, dimmed, with "As of …" and the reason in their tooltip, rather than "unavailable". The message names the time it will ask again.
 136. No keys in thoughts (0.36.4; at the researcher's request). The steps already named works by title; Claude's own thinking, shown as steps since 0.33.1, quoted keys ("page 23 of 2THJ5KAK"). Each key in a thought now becomes the work's short title in quotes (up to its colon), or "a source" before the work is known. A one-page read says "p. 22", not "pp. 22–22".
 137. Usage and the empty middle (0.36.5; at the researcher's request). Hoopoe's own sign-in (a setup token) can't read usage at all; 0.33.1's fix rested on a guess that it could. Usage is read with Claude Code's sign-in only; when that has lapsed (401), Claude Code is run once with its own sign-in ("Reply with OK.", Haiku), at most every 6 hours, which renews it; without it, the message says to sign in to Claude Code. The middle is empty (no voice, sidebar or box) until a conversation is opened or New is chosen: at launch, after Esc on a conversation, after the open one is trashed.
+138. Conversations that show nothing or take no clicks (0.36.6; at the researcher's request). Not seen; by reading the code. A name wrapping to several lines (80) could still leave its row's height behind its text, so it covered the row under it, which took no clicks (as in 87). The lines a name takes are now counted from the sidebar's width and the row given exactly that height. And no conversation is a blank page: one whose messages couldn't be read says so, with the error and Try Again (the error went to a notice before, and the page stayed blank); one with no questions says "No questions yet"; a list that comes back empty for a conversation that has messages is logged in Activity.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

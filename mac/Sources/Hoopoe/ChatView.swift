@@ -13,6 +13,19 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var rows: some View {
+        // Never a blank page: a conversation that couldn't be read says so; one with no questions yet says that.
+        if model.messages.isEmpty && model.loadingConversation == nil && !model.showsBusy, let id = model.currentID {
+            if let f = model.openFailed, f.id == id {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Couldn't open this conversation.").font(.headline)
+                    Text(f.why).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Button("Try Again") { model.open(id, record: false) }
+                }
+                .padding(.top, 40)
+            } else {
+                Text("No questions yet.").foregroundStyle(.secondary).padding(.top, 40)
+            }
+        }
         ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
         if model.showsBusy {
             // The steps so far, as they happen (as in Claude's desktop app); the last one still going.

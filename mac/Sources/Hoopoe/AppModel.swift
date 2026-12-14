@@ -37,6 +37,17 @@ final class AppModel {
     /// A new conversation was asked for (⌘N, New): its question box shows. With neither this nor a conversation open,
     /// the middle is empty: no voice, no sidebar, no box (at launch, after Esc, after the open one is trashed).
     var composing = false
+    var openFailed: (id: String, why: String)? = nil   // the conversation whose messages couldn't be read, and why
+    var sidebarListWidth: CGFloat = 240   // the sidebar's list, as laid out: how many lines a name takes (titleLines)
+    static let rowLine: CGFloat = ceil(NSLayoutManager().defaultLineHeight(for: NSFont.systemFont(ofSize: NSFont.systemFontSize)))
+    /// How many lines (1–4) a conversation's name takes in the sidebar: measured, so the row's height is exact.
+    func titleLines(_ title: String, voice: Bool) -> Int {
+        // the list's insets (about 10 + 8 a side), the ⋯ (18 + 6), a voice's mark (about 16 + 6)
+        let w = max(60, sidebarListWidth - 36 - 24 - (voice ? 22 : 0))
+        let h = (title as NSString).boundingRect(with: NSSize(width: w, height: 10_000), options: [.usesLineFragmentOrigin],
+                                                 attributes: [.font: NSFont.systemFont(ofSize: NSFont.systemFontSize)]).height
+        return min(4, max(1, Int((h / Self.rowLine).rounded(.up))))
+    }
     var idle: Bool { screen == .chat && currentID == nil && !composing }
     var messages: [ChatMessage] = []
     var env: [Attachment] = [.library]
@@ -602,6 +613,7 @@ final class AppModel {
         SelectionMenu.shared.close()   // the pop-up over a selection belongs to the conversation being left
         currentID = id
         composing = false
+        openFailed = nil
         loadDraft()
         env = c.context
         controls = c.controls ?? Controls()
@@ -622,15 +634,20 @@ final class AppModel {
                 do { msgs = try await api.get("/api/conversations/\(id)/messages", as: [ChatMessage].self); break }
                 catch {
                     if attempt == 1 {
-                        fail(error)
                         activity("conversation.open", "Couldn't open “\(c.title)”: \(error)", level: "warn")
+                        if openToken == token { openFailed = (id, "\(error)") }
                     }
                     else { try? await Task.sleep(for: .milliseconds(400)) }
                 }
                 if openToken != token { return }
             }
             guard openToken == token, currentID == id else { return }
-            if let msgs { withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1 }
+            if let msgs {
+                withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1
+                if msgs.isEmpty, c.last != nil {
+                    activity("conversation.open", "“\(c.title)” came back with no messages, though it has some", level: "warn")
+                }
+            }
             struct S: Decodable { let summary: ConvSummary? }
             if let s = try? await api.get("/api/conversations/\(id)/summary", as: S.self), openToken == token { summary = s.summary }
             loadingConversation = nil

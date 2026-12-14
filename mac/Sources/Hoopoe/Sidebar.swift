@@ -181,6 +181,9 @@ struct SidebarList: View {
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+            if abs(w - model.sidebarListWidth) > 0.5 { model.sidebarListWidth = w }
+        }
         .listStyle(.sidebar)
         // A fresh list whenever the pins change. Pinning or unpinning moves rows between sections, and the list's own
         // selection then pointed at the wrong row: a click on that row "was already selected" and did nothing.
@@ -353,8 +356,13 @@ struct ConvRow: View {
         HStack(spacing: 6) {
             if showIcon { Image(systemName: KindIcon.conversation).foregroundStyle(.secondary).frame(width: 18) }
             // A long name wraps (up to four lines). Not with fixedSize: the list measures rows ahead, and self-sizing
-            // text left its heights stale, so rows went undrawn (all of Recents, once) and one hid another's clicks.
-            Text(c.title).lineLimit(1...4)
+            // text left its heights stale, so rows went undrawn (all of Recents, once) and one hid another's clicks. Not
+            // with lineLimit(1...4) alone either: that still let a row's height lag its text, and a long name covered the
+            // row under it, which then took no clicks (0.36.6). The lines are counted here, from the sidebar's width,
+            // and the row is given exactly that height.
+            let lines = model.titleLines(c.title, voice: !(c.controls?.voice ?? "").isEmpty)
+            Text(c.title).lineLimit(lines)
+                .frame(height: CGFloat(lines) * AppModel.rowLine, alignment: .topLeading)
             if let v = c.controls?.voice, !v.isEmpty { Image(systemName: KindIcon.voice).foregroundStyle(.secondary).font(.caption) }
             Spacer(minLength: 0)
             // Right: ⋯ on hover; its ⌘ number over the same spot while ⌘ is held. The ⋯ always keeps its place, so
