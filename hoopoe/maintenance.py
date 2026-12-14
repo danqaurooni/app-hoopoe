@@ -105,7 +105,8 @@ class Maintenance:
     def state(self) -> dict:
         job = self.job
         if job:
-            job = {k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-60:]}
+            job = {k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-60:],
+                                                                    "progress": self._live(job["progress"])}
         info = self.snapshot_info()
         # An index that works but has no version (it was built before versions, or its last update was interrupted):
         # give it one now, and Hoopoe its own copy to search, instead of waiting for the next update.
@@ -261,7 +262,19 @@ class Maintenance:
         if status in ("done", "failed", "skipped", "warning"):
             s["ended"] = time.time()
 
-    def _progress(self, pct=None, text=None):
+    @staticmethod
+    def _live(p: dict) -> dict:
+        """The progress as shown: the time left counts down from when it was worked out, and once it has run out with
+        no news it is dropped ("4 s left" stood for minutes while the last book was read, 0.38.1)."""
+        eta, at = p.get("eta"), p.get("eta_at")
+        if eta is None or at is None:
+            return {**p, "eta": None}
+        left = eta - (time.time() - at)
+        return {**p, "eta": round(left) if left > 0 else None, "late": left <= 0}
+
+    def _progress(self, pct=None, text=None, units: int | None = None):
+        """units: how many things the % counts. Few (under 50) say nothing about time: one of 23 items can be a whole
+        book, and an estimate from the others' pace was minutes off. Then there is no time left shown."""
         p = self.job["progress"]
         if pct is not None:
             pct = max(0.0, min(100.0, round(pct, 1)))
@@ -274,7 +287,9 @@ class Maintenance:
             while len(samples) > 2 and now - samples[0][0] > 600:
                 samples.popleft()
             t0, p0 = samples[0]
-            p["eta"] = (round((100 - pct) * (now - t0) / (pct - p0)) if pct > p0 and now - t0 >= 30 and pct < 100 else None)
+            p["eta"] = (round((100 - pct) * (now - t0) / (pct - p0))
+                        if pct > p0 and now - t0 >= 30 and pct < 100 and (units is None or units >= 50) else None)
+            p["eta_at"] = now
             p["pct"] = pct
         if text:
             p["text"] = text
@@ -323,7 +338,7 @@ class Maintenance:
                     "pct": rec.get("pct"), "eta": None, "text": rec.get("text") or "", "stages": []}
         if not job:
             return None
-        p = job["progress"]
+        p = self._live(job["progress"])
         return {"id": job["id"], "kind": job["kind"], "title": job["title"], "doing": DOING.get(job["kind"], job["title"]),
                 "finished": job.get("finished"),
                 "result": job.get("result"), "started": job["started"], "pct": p.get("pct"), "eta": p.get("eta"),
@@ -411,7 +426,8 @@ class Maintenance:
 
     def job_only(self) -> dict | None:
         job = self.job
-        return ({k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-20:]}) if job else None
+        return ({k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-20:],
+                                                                   "progress": self._live(job["progress"])}) if job else None
 
     def _line(self, text: str):
         self.job["lines"].append(time.strftime("%H:%M:%S ") + text)
@@ -585,7 +601,7 @@ class Maintenance:
                               notes=ev.get("notes"), changed=ev.get("changed"), removed=ev.get("removed"),
                               indexed=ev.get("indexed"), passages=ev.get("passages"))
                 elif st == "web" and status == "progress" and ev.get("to_index"):
-                    self._progress(ev.get("indexed", 0) / max(1, ev["to_index"]) * 100)
+                    self._progress(ev.get("indexed", 0) / max(1, ev["to_index"]) * 100, units=ev["to_index"])
                 elif st == "publish":
                     self._stage("index")["counts"]["version"] = ev.get("id")
 
@@ -594,7 +610,7 @@ class Maintenance:
                 if m := _PROGRESS.search(line):
                     s["counts"].update(indexed=int(m.group(2)), to_index=int(m.group(3)))
                     self._progress(int(m.group(2)) / max(1, int(m.group(3))) * 100,
-                                   f"Indexing: {m.group(2)} of {m.group(3)} items")
+                                   f"Indexing: {m.group(2)} of {m.group(3)} items", units=int(m.group(3)))
                 elif m := _EXTRACT.search(line):
                     s["counts"].update(to_index=int(m.group(1)), up_to_date=int(m.group(2)))
                 elif m := _SKIPPED.search(line):

@@ -1488,7 +1488,7 @@ function renderJob(j) {
   const r = k => box.querySelector(`[data-r="${k}"]`);
   const p = j.progress || {}, pct = p.pct;
   setHTML(r("state"), j.finished ? `${esc(j.result)} · ${fmtDur(j.finished - j.started)}`
-    : `${pct != null ? Math.floor(pct) + "% · " : ""}${p.eta != null ? "about " + fmtDur(p.eta) + " left · " : ""}running ${fmtDur(Date.now() / 1000 - j.started)}`);
+    : `${pct != null ? Math.floor(pct) + "% · " : ""}${p.eta != null ? "about " + fmtDur(p.eta) + " left · " : p.late ? "taking longer than it looked · " : ""}running ${fmtDur(Date.now() / 1000 - j.started)}`);
   r("barbox").style.display = j.finished ? "none" : "";
   r("bar").parentNode.classList.toggle("ind", pct == null);
   r("bar").style.width = (pct || 0) + "%";
