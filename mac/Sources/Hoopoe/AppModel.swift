@@ -198,8 +198,6 @@ final class AppModel {
     var commentWords = 200
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
-    }
-    }
     var summary: ConvSummary? = nil          // the conversation on screen's Abstract
     var rightOpen = UserDefaults.standard.object(forKey: "rightOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(rightOpen, forKey: "rightOpen") } }
     var rightTab = UserDefaults.standard.string(forKey: "rightTab") ?? "abstract" { didSet { UserDefaults.standard.set(rightTab, forKey: "rightTab") } }

@@ -232,7 +232,10 @@ struct MessageRow: View {
                 _ = (pageRx, cns)
                 let page = citedPage(cite)
                 let link = "hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
-                out += dots ? "[\(dot(key))](\(link)\(tipParam(cite)))" : "[(\(cite))](\(link))"
+                if dots {   // the dot keeps to its claim: a no-break space, never a line of its own
+                    while out.last?.isWhitespace == true { out.removeLast() }
+                    out += "\u{00A0}[\(dot(key))](\(link)\(tipParam(cite)))"
+                } else { out += "[(\(cite))](\(link))" }
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)
@@ -259,7 +262,9 @@ struct MessageRow: View {
                 let whole = NSRange(location: 0, length: sns.length)
                 if dots {   // the words naming the source stay prose; the dot follows them
                     let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole)
-                    out += seg + " [\(dot(key))](\(link)\(tipParam(n.map { sns.substring(with: $0.range(at: 1)) } ?? key)))"
+                    let tip = n.map { sns.substring(with: $0.range(at: 1)) } ?? key
+                    while seg.last?.isWhitespace == true { seg.removeLast() }
+                    out += seg + "\u{00A0}[\(dot(key))](\(link)\(tipParam(tip)))"
                 } else if let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole) {
                     let label = sns.substring(with: n.range(at: 1))
                     seg = sns.substring(to: n.range(at: 1).location) + "[\(label)](\(link))"
