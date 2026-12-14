@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 /// The hoopoe's moving part: the opener at launch. Their layers
@@ -29,6 +30,7 @@ enum HoopoeArt {
     private static var hidden: NSWindow?    // the main window, kept out of sight until the box becomes it
     private static var done = false
     private static var call: Sound = .opens
+    private static let clock = OpenerClock()
 
     static func show(splitTips: Bool, updated: Bool) {
         let size = NSSize(width: 250, height: 280)
@@ -40,16 +42,15 @@ enum HoopoeArt {
         let f = screen.visibleFrame
         p.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2 + f.height * 0.08))
         call = updated ? .updated : .opens
-        Sounds.shared.prepare(call)   // loaded now, so it starts the moment it's asked for
-        p.contentView = NSHostingView(rootView: OpenerView(splitTips: splitTips, state: state, called: { Sounds.shared.play(call) },
+        clock.player = Sounds.shared.opener(call)   // loaded and the audio woken now, before the animation starts
+        p.contentView = NSHostingView(rootView: OpenerView(splitTips: splitTips, state: state, clock: clock,
                                                            over: { finish() }, skip: { finish() }))
         p.alphaValue = 0
         p.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { $0.duration = 0.28; p.animator().alphaValue = 1 }
         panel = p
         hideMainWindow(until: Date().addingTimeInterval(1.5))
-        // The call and the end are timed by the animation itself (OpenerView), from its first frame on screen: a slow
-        // launch delays both together instead of letting the sound run ahead of the picture.
+        // The animation starts once frames come steadily (OpenerClock); from the first call on, it follows the sound.
     }
 
     /// SwiftUI makes the main window a moment after launch: hide it as soon as it exists, until the box becomes it.
@@ -90,13 +91,47 @@ enum HoopoeArt {
     }
 }
 
+/// The opener's clock. It starts only once frames come steadily (at launch the app is busy, and frames stall); at
+/// 0.6 s the call starts, and from then until it ends the clock is the sound's own position, so a stalled frame can
+/// make the picture skip but never fall behind or run ahead of the call.
+@MainActor final class OpenerClock {
+    var player: AVAudioPlayer?
+    private var start: Date?
+    private var last: Date?
+    private var steady = 0
+    private var anchor: (wall: Date, t: Double)?   // the last time read from the sound, and when
+    private var called = false
+
+    /// The animation's time at frame `d` (0 until frames are steady).
+    func time(at d: Date) -> Double {
+        guard let start else {
+            if let l = last, d.timeIntervalSince(l) < 0.04 { steady += 1 } else { steady = 0 }
+            last = d
+            if steady >= 4 { self.start = d }   // four frames in a row, each within 40 ms
+            return 0
+        }
+        if let p = player, called, p.isPlaying {
+            anchor = (d, 0.6 + p.currentTime)
+            return anchor!.t
+        }
+        if let a = anchor { return a.t + d.timeIntervalSince(a.wall) }   // after the call: on from where it ended
+        let t = d.timeIntervalSince(start)
+        if t >= 0.6 && !called {
+            called = true
+            if let p = player { p.play(); anchor = (d, 0.6) }
+        }
+        return t
+    }
+    /// With Reduce Motion: the call at once.
+    func callNow() { if !called { called = true; player?.play() } }
+}
+
 private struct OpenerView: View {
     let splitTips: Bool
     let state: Opener.State
-    let called: () -> Void   // the first call: the sound, on the same frame as the first bob
+    let clock: OpenerClock   // the time: the frames', then the sound's
     let over: () -> Void     // the end: the box becomes the window
     let skip: () -> Void
-    @State private var start: Date? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static func easeOut(_ x: Double) -> Double { 1 - pow(1 - min(max(x, 0), 1), 3) }
@@ -115,7 +150,7 @@ private struct OpenerView: View {
                 .fill(Color(red: 246 / 255, green: 239 / 255, blue: 226 / 255).opacity(0.97))
                 .overlay(RoundedRectangle(cornerRadius: state.morphing ? 10 : 22, style: .continuous).strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
             TimelineView(.animation(paused: state.morphing)) { tl in
-                let t = reduceMotion ? 3 : tl.date.timeIntervalSince(start ?? tl.date)
+                let t = reduceMotion ? 3 : clock.time(at: tl.date)
                 let k = Self.raised(t), bob = Self.bob(t)
                 let bird = Self.easeOut(t / 0.45), name = Self.easeOut((t - 1.75) / 0.45)
                 VStack(spacing: 0) {
@@ -140,17 +175,14 @@ private struct OpenerView: View {
                     Text("Hoopoe").font(.system(size: 24, weight: .semibold)).foregroundStyle(Color(red: 0.23, green: 0.17, blue: 0.13))
                         .opacity(name).offset(y: 4 * (1 - name) - 4)
                 }
-                // The sound and the end, on the animation's own clock: the call on the frame of the first bob.
-                .onChange(of: start != nil && t >= 0.6) { _, now in if now { called() } }
-                .onChange(of: start != nil && t >= 2.7) { _, now in if now { over() } }
+                // The end, on the same clock (the call is the clock's own, at 0.6 s).
+                .onChange(of: t >= 2.7) { _, now in if now && !reduceMotion { over() } }
             }
             .opacity(state.morphing ? 0 : 1)
         }
         .onAppear {
-            // The clock starts with the first frame on screen, not when the box was made.
-            start = Date()
             if reduceMotion {   // no movement: the call at once, and the box goes a little later
-                called()
+                clock.callNow()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { over() }
             }
         }

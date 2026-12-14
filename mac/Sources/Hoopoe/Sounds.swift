@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SwiftUI
 
 /// The moments Hoopoe can sound, each the hoopoe's call ("oop-oop-oop") in its own shape. The files are in
@@ -43,12 +44,15 @@ final class Sounds {
     var onlyInBackground: Bool { d.object(forKey: "sound.background") as? Bool ?? true }
     func isOn(_ s: Sound) -> Bool { d.object(forKey: "sound." + s.rawValue) as? Bool ?? s.initiallyOn }
 
-    private var prepared: [Sound: NSSound] = [:]
-    /// Loads a sound ahead of time (the opener's), so it starts the moment it's played.
-    func prepare(_ s: Sound) {
-        guard let url = Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds"),
-              let sound = NSSound(contentsOf: url, byReference: false) else { return }
-        prepared[s] = sound
+    /// The opener's call, ready to play: loaded and the audio hardware woken (prepareToPlay), so it starts the moment
+    /// it is asked for; nil when it wouldn't sound. The opener follows its clock (currentTime) while it plays, so the
+    /// picture keeps to the sound however busy the launch is.
+    func opener(_ s: Sound) -> AVAudioPlayer? {
+        guard on, isOn(s), let url = Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds"),
+              let p = try? AVAudioPlayer(contentsOf: url) else { return nil }
+        p.volume = Float(volume)
+        p.prepareToPlay()
+        return p
     }
 
     /// Plays it if sounds are on, this one is on, and (if so set) Hoopoe isn't the app in front; the opener's sounds
@@ -58,8 +62,7 @@ final class Sounds {
         guard preview || (on && isOn(s) && (anywhere || !(onlyInBackground && NSApp.isActive))) else { return }
         if !preview, s == .calm, Date().timeIntervalSince(lastPlayed) < 2 { return }
         lastPlayed = Date()
-        guard let sound = prepared.removeValue(forKey: s)
-                ?? Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds").flatMap({ NSSound(contentsOf: $0, byReference: true) })
+        guard let sound = Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds").flatMap({ NSSound(contentsOf: $0, byReference: true) })
         else { return }
         playing?.stop()
         sound.volume = Float(volume)
