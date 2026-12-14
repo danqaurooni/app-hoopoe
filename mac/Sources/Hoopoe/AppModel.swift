@@ -677,6 +677,43 @@ final class AppModel {
         focusAsk += 1
     }
 
+    /// The keys of the menus Hoopoe no longer shows (Go, Format): Back, Forward, the lists, the palette; Markdown in the
+    /// question box. Whether one was pressed and done.
+    func menulessKey(_ e: NSEvent) -> Bool {
+        let go: [(String, () -> Void)] = [
+            ("back", { self.goBack() }), ("forward", { self.goForward() }),
+            ("goConversations", { self.focusSection("conversations") }), ("allConversations", { self.go(.allConversations) }),
+            ("goProjects", { self.focusSection("contexts") }), ("goVoices", { self.focusSection("voices") }),
+            ("goSkills", { self.focusSection("skills") }), ("archived", { self.showArchive() }),
+            ("trashList", { self.archiveMode = false; self.trashMode = true }), ("palette", { self.palette = .commands }),
+        ]
+        for (k, run) in go where hotkeys.matches(k, e) { run(); return true }
+        if composerFocused && palette == nil {
+            let marks: [(String, MarkdownStyle)] = [("bold", .bold), ("italic", .italic), ("code", .code), ("strike", .strike), ("link", .link)]
+            for (k, m) in marks where hotkeys.matches(k, e) { format(m); return true }
+        }
+        return false
+    }
+
+    /// File → Rebuild from Saved Records: the conversations' cache made again from the records in iCloud Drive.
+    func rebuildRecords() {
+        let a = NSAlert()
+        a.messageText = "Rebuild the conversations from the saved records?"
+        a.informativeText = "Hoopoe reads every record saved in iCloud Drive and makes its list of conversations and messages again. Nothing saved changes. It takes a few seconds. Hoopoe also checks this by itself at every launch."
+        a.addButton(withTitle: "Rebuild"); a.addButton(withTitle: "Cancel")
+        guard a.runModal() == .alertFirstButtonReturn, let api else { return }
+        Task {
+            do {
+                let r = try await api.call("/api/records/rebuild", method: "POST")
+                await loadConversations()
+                if let id = currentID { open(id, record: false) }
+                notify("Rebuilt: \(r["conversations"] as? Int ?? 0) conversations, \(r["messages"] as? Int ?? 0) messages.", .ok)
+            } catch {
+                notify("Couldn't rebuild: \(error.localizedDescription)", .error)
+            }
+        }
+    }
+
     /// Nothing open: the empty middle (see idle).
     func clearConversation() {
         SelectionMenu.shared.close()

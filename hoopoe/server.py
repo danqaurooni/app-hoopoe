@@ -716,6 +716,36 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except LibraryError as e:
             raise HTTPException(404, str(e))
 
+    # ---------- the conversations' cache: checked against the saved records, rebuilt from them ----------
+
+    def check_cache():
+        """After launch: the cache against the saved records. What's missing is rebuilt from them (never the other way)."""
+        try:
+            v = store.verify()
+            if v["messages_missing"] or v["conversations_missing"]:
+                log("cache.repair", f"The conversations' cache was missing {v['messages_missing']} message(s) and "
+                    f"{v['conversations_missing']} conversation(s) that are saved; rebuilding it from the saved records", "warn")
+                n = store.rebuild()
+                after = store.verify()
+                log("cache.repair", f"Rebuilt from {n} record(s); missing now: {after['messages_missing']} message(s), "
+                    f"{after['conversations_missing']} conversation(s)", "warn" if after["messages_missing"] else "info")
+            else:
+                log("cache.ok", f"The conversations' cache matches the saved records ({v['conversations']} conversations, "
+                    f"{v['messages']} messages)")
+        except Exception as e:
+            log("cache.check", f"Couldn't check the conversations' cache: {e}", "warn")
+
+    threading.Thread(target=check_cache, daemon=True).start()
+
+    @app.post("/api/records/rebuild")
+    async def records_rebuild():
+        """File → Rebuild from Saved Records: the cache made again from the records (nothing saved is changed)."""
+        n = await asyncio.to_thread(store.rebuild)
+        v = await asyncio.to_thread(store.verify)
+        log("cache.rebuild", f"Rebuilt the conversations from {n} saved record(s): {v['conversations']} conversations, "
+            f"{v['messages']} messages")
+        return {"records": n, **v}
+
     # ---------- principles: the researcher's standing stances, ranked, followed in every answer ----------
 
     def principles() -> list[dict]:

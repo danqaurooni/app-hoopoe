@@ -133,6 +133,35 @@ class Store:
             self.db.commit()
             return len(todo)
 
+    def verify(self) -> dict:
+        """Whether the cache holds what the saved records say: every conversation and message added, and not removed or
+        purged since. Reads every record (a second or so); run once after launch. The cache is made from the records,
+        so where they differ the records are right."""
+        added, gone, convs, purged = {}, set(), set(), set()
+        for f in self.records_dir.rglob("*.json"):
+            if f.name.startswith(".tmp-"):
+                continue
+            try:
+                rec = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            t, d = rec.get("type"), rec.get("data") or {}
+            if t == "message.added":
+                added[d.get("id")] = d.get("conversation_id")
+            elif t == "message.removed":
+                gone.add(d.get("id"))
+            elif t == "conversation.created":
+                convs.add(d.get("id"))
+            elif t == "conversation.purged":
+                purged.add(d.get("id"))
+        want_msgs = {m for m, c in added.items() if m not in gone and c not in purged}
+        want_convs = convs - purged
+        with self._lock:
+            have_msgs = {r[0] for r in self.db.execute("SELECT id FROM messages")}
+            have_convs = {r[0] for r in self.db.execute("SELECT id FROM conversations")}
+        return {"messages_missing": len(want_msgs - have_msgs), "conversations_missing": len(want_convs - have_convs),
+                "messages": len(want_msgs), "conversations": len(want_convs)}
+
     _asked: dict = {}
 
     def _download(self, paths: list) -> None:
@@ -153,11 +182,12 @@ class Store:
                 self._asked[p] = now
 
     def rebuild(self) -> int:
+        """The cache made again from the saved records, in one go: nothing reads it half made (the lock is held
+        throughout), and nothing saved changes."""
         with self._lock:
             for t in ("workspaces", "conversations", "messages", "memories", "voices", "prompts", "projects", "prefs", "ingested"):
                 self.db.execute(f"DELETE FROM {t}")
-            self.db.commit()
-        return self.ingest()
+            return self.ingest()
 
     def _apply(self, rec: dict) -> None:
         t, d, ts = rec["type"], rec["data"], rec["ts"]

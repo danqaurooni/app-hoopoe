@@ -109,6 +109,8 @@ struct HoopoeCommands: Commands {
             Button("New Context…") { model.newContext() }.keyboardShortcut(model.hotkeys.shortcut("newContext"))
             Divider()
             Button("Open Conversation…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("openConversation"))
+            Divider()
+            Button("Rebuild from Saved Records…") { model.rebuildRecords() }
         }
         CommandGroup(after: .textEditing) {
             Button("Find in Conversations…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("find"))
@@ -130,33 +132,9 @@ struct HoopoeCommands: Commands {
             Button("Previous Comment") { model.stepComment(-1) }
                 .keyboardShortcut(model.hotkeys.shortcut("previousComment")).disabled(model.comments.isEmpty)
         }
-        CommandMenu("Go") {
-            Button("Back") { model.goBack() }.keyboardShortcut(model.hotkeys.shortcut("back")).disabled(!model.canGoBack)
-            Button("Forward") { model.goForward() }.keyboardShortcut(model.hotkeys.shortcut("forward")).disabled(!model.canGoForward)
-            Divider()
-            Button("Conversations") { model.focusSection("conversations") }.keyboardShortcut(model.hotkeys.shortcut("goConversations"))
-            Button("All Conversations") { model.go(.allConversations) }.keyboardShortcut(model.hotkeys.shortcut("allConversations"))
-            Button("Contexts") { model.focusSection("contexts") }.keyboardShortcut(model.hotkeys.shortcut("goProjects"))
-            Divider()
-            Button("Voices") { model.focusSection("voices") }.keyboardShortcut(model.hotkeys.shortcut("goVoices"))
-            Button("Skills") { model.focusSection("skills") }.keyboardShortcut(model.hotkeys.shortcut("goSkills"))
-            Button("Archived Conversations") { model.showArchive() }.keyboardShortcut(model.hotkeys.shortcut("archived"))
-            Button("Trash") { model.archiveMode = false; model.trashMode = true }.keyboardShortcut(model.hotkeys.shortcut("trashList"))
-            Divider()
-            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut(model.hotkeys.shortcut("palette"))
-        }
         CommandMenu("Conversation") {
-            // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift).
-            // ⌃⌘ + arrows move between the parts of the window (handled in RootView, so they work everywhere).
-            Button("Go Up: the Conversation, or an Earlier Message") { _ = model.moveFocus("up", window: NSApp.keyWindow) }
-                .keyboardShortcut(model.hotkeys.shortcut("focusUp"))
-            Button("Go Down: the Question Box's Options, or a Later Message") { _ = model.moveFocus("down", window: NSApp.keyWindow) }
-                .keyboardShortcut(model.hotkeys.shortcut("focusDown"))
-            Button("Go Left: the Sidebar, or the Question Box") { _ = model.moveFocus("left", window: NSApp.keyWindow) }
-                .keyboardShortcut(model.hotkeys.shortcut("focusLeft"))
-            Button("Go Right: the Question Box") { _ = model.moveFocus("right", window: NSApp.keyWindow) }
-                .keyboardShortcut(model.hotkeys.shortcut("focusRight"))
-            Divider()
+            // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift). The ⌃⌘-arrow moves between the parts
+            // of the window aren't listed (0.37.4): they work from RootView's key watcher.
             Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut(model.hotkeys.shortcut("addSources"))
             Button("Add Context…") { model.palette = .collections }.keyboardShortcut(model.hotkeys.shortcut("addContext"))
             Button("Use a Conversation…") { model.palette = .reference }.keyboardShortcut(model.hotkeys.shortcut("reference"))
@@ -294,6 +272,8 @@ struct RootView: View {
                     model.movePinned(id, by: e.keyCode == 125 ? 1 : -1)
                     return nil
                 }
+                // The keys of the Go and Format menus, which are gone (0.37.4): still Settings → Hotkeys', still working.
+                if !sheetOpen, !(NSApp.keyWindow is NSPanel), model.menulessKey(e) { return nil }
                 // ⌃Tab, ⌃⇧Tab (Settings → Hotkeys): the next or previous Hoopoe window.
                 if model.palette == nil, model.hotkeys.matches("nextWindow", e) { model.cycleWindows(1); return nil }
                 if model.palette == nil, model.hotkeys.matches("previousWindow", e) { model.cycleWindows(-1); return nil }
@@ -486,8 +466,8 @@ struct NoticesView: View {
     }
 }
 
-/// The Format menu (Markdown in the question box, Markdown.swift) and window switching: a group of their own, since
-/// a Commands body holds ten at most.
+/// Window switching, a group of its own (a Commands body holds ten at most). The Format and Go menus went in 0.37.4;
+/// their keys still work, from RootView's key watcher (menuless).
 struct FormatCommands: Commands {
     let model: AppModel
     var body: some Commands {
@@ -496,16 +476,6 @@ struct FormatCommands: Commands {
             Button("Next Hoopoe Window") { model.cycleWindows(1) }.keyboardShortcut(model.hotkeys.shortcut("nextWindow"))
             Button("Previous Hoopoe Window") { model.cycleWindows(-1) }.keyboardShortcut(model.hotkeys.shortcut("previousWindow"))
             Divider()
-        }
-        // Markdown in the question box (Markdown.swift). Off elsewhere, so the keys reach other text (pages, Settings).
-        CommandMenu("Format") {
-            let off = !model.composerFocused || model.palette != nil
-            Button("Bold") { model.format(.bold) }.keyboardShortcut(model.hotkeys.shortcut("bold")).disabled(off)
-            Button("Italic") { model.format(.italic) }.keyboardShortcut(model.hotkeys.shortcut("italic")).disabled(off)
-            Button("Code") { model.format(.code) }.keyboardShortcut(model.hotkeys.shortcut("code")).disabled(off)
-            Button("Strikethrough") { model.format(.strike) }.keyboardShortcut(model.hotkeys.shortcut("strike")).disabled(off)
-            Divider()
-            Button("Link") { model.format(.link) }.keyboardShortcut(model.hotkeys.shortcut("link")).disabled(off)
         }
     }
 }
