@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.36.0, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.36.1, 2026-12-14.)
 
 ## To do
 
@@ -185,6 +185,7 @@ What's still open, newest state on top of each section. Updated with every chang
 130. Calm (done in 0.36.0, see 132; the researcher asked for this). Prototype first.
 131. Build fix (0.35.1): 0.35.0's Mac app didn't build (a stray brace left by removing projects); the same changes, built. A citation dot is now kept on its claim's line by a no-break space.
 132. Calm, built (0.36.0; at the researcher's request). No bubbles: one column, names in the margin (You, Hoopoe, a voice; above the words when narrow), questions semibold; New York the default font for questions and answers; Appearance → Margins (Wide, Medium, Narrow) in place of Width; Question bubbles gone. Notes and library always on (the server adds them unless a saved context is chosen); Web the one switch; the context chosen under the box before the first question, then fixed and named in the header (the header's context button is gone). Sources were already folded.
+133. Fixes (0.36.1; at the researcher's request). Dots: their sources as tooltips, placed by hand over each dot (the text's own tooltip attribute showed nothing). The filter button is the filter icon again. The conversation is a plain stack in a scroll view of its own per conversation (a lazy stack anchored at the bottom could draw nothing until scrolled): the likely cause, not confirmed. "/": names only, in its own place above the box (it had been drawn over the box); "/voice " lists the voices, and choosing one sets the conversation's voice.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

@@ -330,7 +330,7 @@ struct ViewMenu: View {
             Button("Archived Conversations") { model.showArchive() }
             Button("Trash") { model.archiveMode = false; model.trashMode = true }
         } label: {
-            Image(systemName: "slider.horizontal.3")
+            Image(systemName: "line.3.horizontal.decrease")   // a filter; Configure has the sliders
                 .foregroundStyle(model.view.filters ? model.accent : .secondary)
                 .frame(width: 18, height: 18)
         }

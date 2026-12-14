@@ -7,7 +7,9 @@ struct ChatView: View {
     static let inset: CGFloat = 20   // above the first message
 
     @ViewBuilder private var messages: some View {
-        LazyVStack(alignment: .leading, spacing: 22) { rows }
+        // A plain stack, not a lazy one: a lazy stack anchored at the bottom sometimes drew nothing when a conversation
+        // opened (from Configure, say) until it was scrolled.
+        VStack(alignment: .leading, spacing: 22) { rows }
     }
 
     @ViewBuilder private var rows: some View {
@@ -49,6 +51,7 @@ struct ChatView: View {
                     TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
                 } action: { _, new in model.transcriptScroll = new }
                 .defaultScrollAnchor(.bottom)
+                .id(model.currentID ?? "new")   // each conversation its own scroll view, laid out afresh
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
                 // A conversation opens at its end, at once; again once long answers have been laid out.
                 .onChange(of: model.conversationLoaded) {
@@ -320,21 +323,33 @@ struct Composer: View {
     @Local private var slashIndex = 0
     @Local private var slashClosed = ""   // the box's text when Esc closed the skills list (it stays closed for it)
 
-    /// "/" at the start of the box, then letters with no space yet: what is typed after the slash, to find a skill.
-    private var slashQuery: String? {
-        let d = model.draft
-        guard d.hasPrefix("/"), !d.contains(where: \.isWhitespace), d != slashClosed else { return nil }
-        return String(d.dropFirst()).lowercased()
-    }
-    /// The skills (and /voice) that match: those starting with it first, then those containing it.
+    /// "/" at the start of the box with no space yet: the skills (and /voice) whose name has what follows, those
+    /// starting with it first. "/voice " and a few letters: the voices.
     private var slashItems: [SlashItem] {
-        guard let q = slashQuery else { return [] }
-        let all = model.prompts.map { SlashItem(slug: $0.slug, sub: $0.summary) }
-            + [SlashItem(slug: "voice", sub: "Speak in an author's voice from here on: /voice name (neutral for none)")]
-        return all.filter { $0.slug.hasPrefix(q) } + all.filter { !$0.slug.hasPrefix(q) && $0.slug.contains(q) }
+        let d = model.draft
+        guard d.hasPrefix("/"), d != slashClosed, !d.contains("\n") else { return [] }
+        func match(_ all: [SlashItem], _ q: String) -> [SlashItem] {
+            all.filter { $0.key.hasPrefix(q) } + all.filter { !$0.key.hasPrefix(q) && $0.key.contains(q) }
+        }
+        if let m = d.range(of: #"^/voice\s+"#, options: [.regularExpression, .caseInsensitive]) {
+            let q = String(d[m.upperBound...]).lowercased()
+            guard !q.contains(where: \.isWhitespace) else { return [] }
+            let all = [SlashItem(key: "neutral", label: "Neutral", voice: "")]
+                + model.voices.map { SlashItem(key: $0.slug.lowercased() + " " + $0.name.lowercased(), label: $0.name, voice: $0.id) }
+            return match(all, q)
+        }
+        guard !d.contains(where: \.isWhitespace) else { return [] }
+        let all = model.prompts.map { SlashItem(key: $0.slug, label: "/" + $0.slug) } + [SlashItem(key: "voice", label: "/voice")]
+        return match(all, String(d.dropFirst()).lowercased())
     }
     private func choose(_ item: SlashItem) {
-        model.draft = "/\(item.slug) "
+        if let v = item.voice {   // a voice: the conversation's from now on, and the box is empty again
+            model.setControl("voice", v)
+            model.draft = ""
+            model.notify("Voice → \(model.voiceName(v)) for this conversation")
+        } else {
+            model.draft = item.label + " "   // a skill (or /voice, whose voices then show)
+        }
         slashIndex = 0
         focused = true
     }
@@ -342,6 +357,14 @@ struct Composer: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 8) {
+            // "/": the list sits above the box, in its own place, never over what you type. ↑↓ to move, Return or Tab to
+            // choose, Esc to close.
+            let items = slashItems
+            if !items.isEmpty {
+                SlashMenu(items: items, index: min(slashIndex, items.count - 1), voices: items.first?.voice != nil) { choose($0) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
             VStack(alignment: .leading, spacing: 8) {
                 AttachedChips()
                 HStack(alignment: .bottom, spacing: 8) {
@@ -401,15 +424,6 @@ struct Composer: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .fieldBox(radius: 16)
-            // "/": the skills, above the box, as in Claude Desktop. ↑↓ to move, Return or Tab to choose, Esc to close.
-            .overlay(alignment: .topLeading) {
-                let items = slashItems
-                if !items.isEmpty {
-                    SlashMenu(items: items, index: min(slashIndex, items.count - 1)) { choose($0) }
-                        .alignmentGuide(.top) { $0[.bottom] + 6 }
-                        .transition(.opacity)
-                }
-            }
 
             // Under the box, always: attach and dictate on the left; the groups of options right-aligned, in the
             // order chosen by dragging them.
@@ -1291,41 +1305,39 @@ struct StepList: View {
     }
 }
 
-/// One line of the "/" list: a skill (or /voice) and what it does.
+/// One line of the "/" list: a skill or /voice by its name, or (after "/voice ") a voice.
 struct SlashItem: Identifiable, Hashable {
-    let slug: String
-    let sub: String
-    var id: String { slug }
+    let key: String          // what typing matches
+    let label: String        // what shows
+    var voice: String? = nil // a voice's id ("" for neutral); nil for a skill
+    var id: String { key }
 }
 
-/// The list "/" opens above the question box: skills by their /name, the chosen one marked; a click chooses.
+/// The list "/" opens above the question box: names only, the chosen one marked; a click chooses.
 struct SlashMenu: View {
     @Environment(AppModel.self) private var model
     let items: [SlashItem]
     let index: Int
+    let voices: Bool
     let pick: (SlashItem) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Skills").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
             ForEach(Array(items.prefix(8).enumerated()), id: \.element.id) { i, item in
                 Button { pick(item) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text("/" + item.slug).font(.system(size: 13, weight: .medium, design: .monospaced))
-                        Text(item.sub).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
+                    Text(item.label)
+                        .font(voices ? .system(size: 13) : .system(size: 13, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(4)
-        .frame(maxWidth: 520, alignment: .leading)
+        .frame(width: 240, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
     }
 }

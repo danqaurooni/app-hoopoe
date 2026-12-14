@@ -53,7 +53,10 @@ struct LinkText: NSViewRepresentable {
         // With circles, each link carries its own color (see build); otherwise all take the citation color.
         tv.linkTextAttributes = circles ? [.cursor: NSCursor.pointingHand] : [.foregroundColor: NSColor(linkColor), .cursor: NSCursor.pointingHand]
         let built = build()
-        if tv.textStorage?.isEqual(to: built) != true { tv.textStorage?.setAttributedString(built) }
+        if tv.textStorage?.isEqual(to: built) != true {
+            tv.textStorage?.setAttributedString(built)
+            DispatchQueue.main.async { (tv as? TranscriptTextView)?.refreshTips() }
+        }
         mark(highlights, in: tv)
     }
 
@@ -232,8 +235,30 @@ struct LinkText: NSViewRepresentable {
 
 /// A transcript text view that shows a blinking caret while it has the keyboard, but can't be changed:
 /// typing, pasting, cutting and dropping are all refused.
-final class TranscriptTextView: NSTextView {
+final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     var messageID: String?   // set on an answer's text: it takes comments
+    private var tips: [NSView.ToolTipTag: String] = [:]
+
+    /// A citation dot's source on hover: a tooltip over each run that carries one. (NSTextView doesn't show the text's
+    /// tooltip attribute itself in a view like this one, so the places are laid out by hand, again when the text or
+    /// its width changes.)
+    func refreshTips() {
+        removeAllToolTips(); tips = [:]
+        guard let ts = textStorage, let lm = layoutManager, let tc = textContainer, ts.length > 0 else { return }
+        lm.ensureLayout(for: tc)
+        let o = textContainerOrigin
+        ts.enumerateAttribute(.toolTip, in: NSRange(location: 0, length: ts.length)) { v, range, _ in
+            guard let t = v as? String else { return }
+            let g = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            lm.enumerateEnclosingRects(forGlyphRange: g, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc) { r, _ in
+                let tag = self.addToolTip(r.offsetBy(dx: o.x, dy: o.y).insetBy(dx: -3, dy: -2), owner: self, userData: nil)
+                self.tips[tag] = t
+            }
+        }
+    }
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        tips[tag] ?? ""
+    }
     /// The pop-up over a selection takes Tab, the arrows, Return and Esc while it's open.
     override func keyDown(with event: NSEvent) {
         if MainActor.assumeIsolated({ SelectionMenu.shared.handle(event) }) { return }
@@ -248,6 +273,7 @@ final class TranscriptTextView: NSTextView {
     override func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         if let c = textContainer, c.containerSize.width != newSize.width { c.containerSize = NSSize(width: newSize.width, height: .greatestFiniteMagnitude) }
+        DispatchQueue.main.async { [weak self] in self?.refreshTips() }
     }
     override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool { false }
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [] }
