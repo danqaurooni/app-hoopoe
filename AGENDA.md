@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.37.1, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.37.2, 2026-12-14.)
 
 ## To do
 
@@ -193,6 +193,7 @@ What's still open, newest state on top of each section. Updated with every chang
 138. Conversations that show nothing or take no clicks (0.36.6; at the researcher's request). Not seen; by reading the code. A name wrapping to several lines (80) could still leave its row's height behind its text, so it covered the row under it, which took no clicks (as in 87). The lines a name takes are now counted from the sidebar's width and the row given exactly that height. And no conversation is a blank page: one whose messages couldn't be read says so, with the error and Try Again (the error went to a notice before, and the page stayed blank); one with no questions says "No questions yet"; a list that comes back empty for a conversation that has messages is logged in Activity.
 139. The Index, a place of its own (0.37.0; at the researcher's request). The sidebar's foot is the Index: its icon with a dot (green, orange, red, the server's state included), a ring of progress while a task runs; "Index" over "Updated today, 9:12 AM", or "Updating · 24%" alone. A click opens the Index in the middle (the page that was Settings → Index, unchanged for now); Settings no longer has it, and every "Settings → Index" now says "the Index". Trash is gone from the sidebar: ⌘K → Trash, or the filter menu over Recents. Next: the page itself as prototyped (state, Notes · Library · Web, then Log and the settings folded).
 140. A conversation "with content that is now gone" (0.37.1; at the researcher's request). Nothing in Hoopoe deletes messages except Regenerate (the last answer) and emptying the Trash; records are files in iCloud Drive, and the cache is built from them. Two causes fit, not yet confirmed on the researcher's Mac: (1) the question went into another conversation (one opened while the page showed blank, 0.36.1/0.36.6, or none open, which starts a new one titled from the question: "Conversation B", the row that took no clicks, is the likely one); (2) the messages came from the other Mac and iCloud ("Optimize Mac Storage") left them as placeholders, which Hoopoe counted ("changes syncing") but never asked for. Now Hoopoe asks iCloud for every placeholder (brctl download; again after 10 minutes), and a conversation without messages while records are still downloading says so, with Look Again. The window's status bar is back as it was; the Index is the foot of the left sidebar, above it.
+141. One index status (0.37.2; at the researcher's request). The status bar holds only Claude usage and runs under the middle alone, ending at the right sidebar. The server's trouble (not connected, Claude not found) shows at the Index foot: a red dot and the reason; a click there reconnects. Activity: ⌘K → Activity log.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

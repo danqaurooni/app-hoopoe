@@ -1,25 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Along the bottom of the window: sync and the activity log on the left; Claude usage on the right.
+/// Under the middle: Claude usage, at the right. (Its left side, the server's and the index's state, went in 0.37.2:
+/// the Index at the foot of the sidebar says it once; the server's trouble shows there too.)
 struct StatusBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 0) {
-            Button {
-                if model.disconnected { model.api = nil; model.disconnected = false }
-                if model.api == nil { Task { await model.start() } } else { model.showSettings("activity") }
-            } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(model.statusBad ? Color.red : model.statusBusy ? Color.orange : Color.green).frame(width: 7, height: 7)
-                    Text(model.statusText).lineLimit(1).truncationMode(.middle)
-                }
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .help(model.api == nil || model.disconnected ? "Try to connect again" : model.statusText + "\nClick for the activity log\(model.version.isEmpty ? "" : " · Hoopoe \(model.version)")")
-
             UsageView()
                 .fixedSize()   // the usage meter keeps its size; a long status line shortens in the middle instead
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -105,7 +93,12 @@ struct IndexFoot: View {
     }
 
     var body: some View {
-        Button { model.go(.index) } label: {
+        Button {
+            if model.disconnected || model.api == nil {   // the server is out of reach: try again
+                model.api = nil; model.disconnected = false
+                Task { await model.start() }
+            } else { model.go(.index) }
+        } label: {
             HStack(spacing: 9) {
                 ZStack(alignment: .bottomTrailing) {
                     if updating {
@@ -119,7 +112,8 @@ struct IndexFoot: View {
                         .frame(width: 17, height: 17)
                     } else {
                         Image(systemName: "cylinder.split.1x2").font(.system(size: 16)).frame(width: 20, height: 20)
-                        Circle().fill(model.jobStopped != nil ? Color.orange : Color.green)   // orange: an update paused or stopped
+                        // red: the server is out of reach; orange: an update paused or stopped
+                        Circle().fill(model.statusBad || model.disconnected ? Color.red : model.jobStopped != nil ? Color.orange : Color.green)
                             .frame(width: 7, height: 7)
                             .overlay(Circle().stroke(Surface.pane, lineWidth: 1.5))
                             .offset(x: 2, y: 1)
@@ -131,7 +125,9 @@ struct IndexFoot: View {
                         Text("Updating · \(Int(model.jobPct ?? 0))%").font(.system(size: 12.5, weight: .semibold))
                     } else {
                         Text("Index").font(.system(size: 12.5, weight: .semibold))
-                        if model.jobStopped != nil {
+                        if model.statusBad || model.disconnected {
+                            Text(model.disconnected ? "Not connected · click to retry" : model.statusText).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        } else if model.jobStopped != nil {
                             Text(model.jobStopped == "paused" ? "Update paused" : "Update stopped").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                         } else if !when.isEmpty {
                             Text(when).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)

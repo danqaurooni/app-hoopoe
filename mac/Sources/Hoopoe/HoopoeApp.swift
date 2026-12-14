@@ -190,7 +190,7 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         // Left: the sidebar, full height. Right of it: one header across the middle and the right sidebar, then the two side by side.
-        // The status bar runs under everything, the window's full width.
+        // The status bar is the middle's own, under the conversation (see MainView).
         VStack(spacing: 0) {
             NavigationSplitView(columnVisibility: $model.columns) {
                 Sidebar()
@@ -199,8 +199,6 @@ struct RootView: View {
             } detail: {
                 MainView()
             }
-            Divider()
-            StatusBar()
         }
         // Notes float in a window of their own, above Settings and the palettes (NoticeWindow).
         .onChange(of: model.notices) { NoticeWindow.shared.place() }
@@ -332,12 +330,18 @@ struct MainView: View {
             HStack(spacing: 0) {
                 // Changing page crossfades (0.15 s): the old page fades out as the new one fades in. Moving
                 // between conversations doesn't (the conversation's own loading is its change).
-                ZStack {
-                    content
-                        .id(String(describing: model.screen))
-                        .transition(.opacity)
+                VStack(spacing: 0) {
+                    ZStack {
+                        content
+                            .id(String(describing: model.screen))
+                            .transition(.opacity)
+                    }
+                    .animation(.easeInOut(duration: 0.15), value: String(describing: model.screen))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // The status bar: the middle's width only, ending where the right sidebar begins (0.37.2).
+                    Divider()
+                    StatusBar()
                 }
-                .animation(.easeInOut(duration: 0.15), value: String(describing: model.screen))
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)
                 // The conversation's own sidebar: Abstract, Commentary, Attachments (see ConversationSidebar.swift).
