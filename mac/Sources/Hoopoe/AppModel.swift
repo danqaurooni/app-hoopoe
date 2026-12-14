@@ -37,6 +37,8 @@ final class AppModel {
     /// A new conversation was asked for (⌘N, New): its question box shows. With neither this nor a conversation open,
     /// the middle is empty: no voice, no sidebar, no box (at launch, after Esc, after the open one is trashed).
     var composing = false
+    var starting = false              // the sheet's new conversation is being made (startConversation)
+    var sendWhenStarted = false       // a question asked meanwhile: sent once it exists
     var openFailed: (id: String, why: String)? = nil   // the conversation whose messages couldn't be read, and why
     var sidebarListWidth: CGFloat = 240   // the sidebar's list, as laid out: how many lines a name takes (titleLines)
     static let rowLine: CGFloat = ceil(NSLayoutManager().defaultLineHeight(for: NSFont.systemFont(ofSize: NSFont.systemFontSize)))
@@ -1016,6 +1018,8 @@ final class AppModel {
     func send(again: String? = nil) {
         let q = (again ?? draft).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy, let api else { return }
+        // The New conversation sheet's conversation isn't made yet: the question waits for it (startConversation).
+        if starting && again == nil { sendWhenStarted = true; return }
         if again == nil { draft = ""; messages.append(ChatMessage(role: "user", content: q)) }
         busy = true; step = "Reading the conversation…"; liveSteps = []; busySince = Date()
         Sounds.shared.play(.sent)

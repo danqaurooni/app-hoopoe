@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.37.4, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.37.5, 2026-12-14.)
 
 ## To do
 
@@ -196,6 +196,7 @@ What's still open, newest state on top of each section. Updated with every chang
 141. One index status (0.37.2; at the researcher's request). The status bar holds only Claude usage and runs under the middle alone, ending at the right sidebar. The server's trouble (not connected, Claude not found) shows at the Index foot: a red dot and the reason; a click there reconnects. Activity: ⌘K → Activity log.
 142. The opener, out of sync after every update (0.37.3; at the researcher's request). The cause, found at last by measuring both sound files: the first launch of a new version plays "updated", which has four calls (0, 0.3, 0.6, 0.91 s), while the bird bobbed three times, the timing of "opens". Every test of a fix was a first launch after an update, so it always heard four calls to three bobs. Now the bird bobs once per call in whichever sound plays, the crest rising a share each time, and the tips, the name and the end come after the last call. 0.33.1 and 0.36.2 fixed real delays but not this.
 143. The cache checks itself; menus (0.37.4; at the researcher's request). After each launch the server reads every saved record and compares it with its cache (conversations and messages added, not removed or purged); anything missing, it rebuilds from the records, and says so in Activity. File → Rebuild from Saved Records… does it by hand, after a confirmation. A rebuild now holds the lock throughout, so nothing reads a half-made cache. The Go and Format menus and the four ⌃⌘-arrow items are gone; their keys still work, from the key watcher, and stay in Settings → Hotkeys.
+144. "Conversation A", found (0.37.5; at the researcher's request). Nothing was lost: the questions went into another conversation. The New conversation sheet made its conversation on the server and opened it a moment later; a question asked in that moment went out with no conversation, so the server started a new one, named from the question, while the sheet's named one opened empty. Now a question asked before the sheet's conversation exists waits for it, and goes there, with what was typed.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
