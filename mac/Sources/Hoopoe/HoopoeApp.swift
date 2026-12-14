@@ -341,7 +341,7 @@ struct MainView: View {
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)
                 // The conversation's own sidebar: Abstract, Commentary, Attachments (see ConversationSidebar.swift).
-                if model.screen == .chat, model.rightOpen {
+                if model.screen == .chat, model.rightOpen, !model.idle {
                     SidebarEdge()   // the line between, dragged to resize the sidebar
                     RightSidebar().frame(width: model.rightWidth).transition(.move(edge: .trailing))
                 }
@@ -418,7 +418,7 @@ struct PaneHeader: View {
             }
             .font(.system(size: 15, weight: .semibold))
             Spacer(minLength: 8)
-            if model.screen == .chat {   // the conversation's voice and context, set for the whole conversation
+            if model.screen == .chat && !model.idle {   // the conversation's voice and context, set for the whole conversation
                 VoiceButton(voice: model.controls.voice) { model.setControl("voice", $0) }
                 // The context it started in, named; fixed once the conversation has begun (chosen under the box before).
                 if !model.messages.isEmpty, let id = ContextChoice.context(model.env), let w = model.contexts.first(where: { $0.id == id }) {

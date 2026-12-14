@@ -34,6 +34,10 @@ final class AppModel {
 
     // this conversation
     var currentID: String?
+    /// A new conversation was asked for (⌘N, New): its question box shows. With neither this nor a conversation open,
+    /// the middle is empty: no voice, no sidebar, no box (at launch, after Esc, after the open one is trashed).
+    var composing = false
+    var idle: Bool { screen == .chat && currentID == nil && !composing }
     var messages: [ChatMessage] = []
     var env: [Attachment] = [.library]
     var controls = Controls()
@@ -597,6 +601,7 @@ final class AppModel {
         if record { remember(.conversation(id)) }
         SelectionMenu.shared.close()   // the pop-up over a selection belongs to the conversation being left
         currentID = id
+        composing = false
         loadDraft()
         env = c.context
         controls = c.controls ?? Controls()
@@ -642,10 +647,21 @@ final class AppModel {
         SelectionMenu.shared.close()
         currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []; loadingConversation = nil
         comments = []; commentDraft = nil; focusedComment = nil
+        composing = true
         loadDraft()
         Transcript.shared.forget()
         screen = .chat; trashMode = false
         focusAsk += 1
+    }
+
+    /// Nothing open: the empty middle (see idle).
+    func clearConversation() {
+        SelectionMenu.shared.close()
+        currentID = nil; messages = []; memory = []; loadingConversation = nil
+        comments = []; commentDraft = nil; focusedComment = nil
+        composing = false
+        Transcript.shared.forget()
+        screen = .chat; trashMode = false
     }
 
     // MARK: - back and forward
@@ -669,8 +685,8 @@ final class AppModel {
             if canGoBack { goBack() } else { screen = .chat }
             return true
         }
-        // On a conversation, one more Esc: the blank new-conversation screen.
-        if currentID != nil { newConversation(); return true }
+        // On a conversation (or a new one), one more Esc: nothing open.
+        if currentID != nil || composing { clearConversation(); return true }
         return false
     }
     /// Back and Forward skip, quietly, any step whose conversation or page has gone since (a deleted voice, the form
@@ -885,7 +901,7 @@ final class AppModel {
             let c = conversations.first { $0.id == id }
             let title = c?.title ?? "Conversation", pinned = c?.pinned ?? false, wasOpen = id == currentID
             await patch(id, ["deleted": true, "pinned": false])
-            if wasOpen { newConversation() }
+            if wasOpen { clearConversation() }
             notify("Moved “\(title)” to the trash. It's deleted for good after 30 days.", .ok, undo: {
                 Task {
                     await self.patch(id, ["deleted": false, "pinned": pinned])

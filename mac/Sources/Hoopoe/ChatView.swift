@@ -33,7 +33,15 @@ struct ChatView: View {
     }
 
     var body: some View {
-        // The conversation, then the question box under it (comments are in the sidebar's Commentary tab).
+        if model.idle {
+            Color.clear   // nothing open, nothing asked for: an empty page
+        } else {
+            conversation
+        }
+    }
+
+    // The conversation, then the question box under it (comments are in the sidebar's Commentary tab).
+    @ViewBuilder private var conversation: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {

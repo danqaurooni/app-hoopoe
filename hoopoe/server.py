@@ -993,16 +993,34 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 pass
         return ""
 
+    def renew_claude_code() -> bool:
+        """Claude Code renews its own sign-in when it runs: one tiny question with its own sign-in (not Hoopoe's),
+        at most every 6 hours. A few tokens of Haiku, against the usage it then lets Hoopoe read."""
+        if time.time() - usage_cache.get("renewed", 0) < 6 * 3600 or not settings.claude_cli:
+            return False
+        usage_cache["renewed"] = time.time()
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")}
+        try:
+            p = subprocess.run([settings.claude_cli, "-p", "Reply with OK.", "--model", "haiku"], capture_output=True,
+                               text=True, timeout=90, env=env, stdin=subprocess.DEVNULL)
+            log("usage.renew", f"Renewed Claude Code's sign-in to read usage (exit {p.returncode})")
+            return p.returncode == 0
+        except (OSError, subprocess.TimeoutExpired) as e:
+            log("usage.renew", f"Couldn't renew Claude Code's sign-in: {e}", "warn")
+            return False
+
     def fetch_usage() -> dict:
-        """The plan's usage, read with Hoopoe's own sign-in first, then Claude Code's. (Since Hoopoe signs in on its
-        own, answers no longer renew Claude Code's sign-in, which lapses unless Claude Code itself runs: reading usage
-        with it alone left "Claude usage unavailable" for good.)"""
+        """The plan's usage. Only Claude Code's own sign-in can read it: Hoopoe's (a `claude setup-token` token) is
+        made for answering only, and Anthropic refuses it here ("scope requirement user:profile"). Claude Code's
+        lapses when Claude Code itself doesn't run (Hoopoe answers with its own), so when it has, Claude Code is run
+        once, briefly, to renew it."""
         import urllib.error
         import urllib.request
-        tokens = [("Hoopoe's sign-in", claude_auth.token()), ("Claude Code's sign-in", claude_token())]
-        tokens = [(name, t) for name, t in tokens if t]
-        if not tokens:
-            return {"error": "Not signed in to Claude (Settings → Claude → Sign In)."}
+        tok = claude_token()
+        if not tok:
+            return {"error": "Usage is read with Claude Code's own sign-in, and there is none on this Mac. In Terminal, "
+                             "run claude and sign in (/login); Hoopoe's sign-in can't read usage."}
+        tokens = [("Claude Code's sign-in", tok)]
         errors, refused = [], False
         for name, tok in tokens:
             req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage",
@@ -1027,7 +1045,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     body = e.read().decode()[:200]
                 except Exception:
                     pass
-                errors.append(f"{name}: HTTP {e.code}" + (f" ({body})" if body else ""))
+                if e.code == 401 and renew_claude_code() and (fresh := claude_token()) and fresh != tok:
+                    tok = fresh
+                    tokens.append(("Claude Code's renewed sign-in", fresh))   # once more, with the new token
+                    continue
+                errors.append(f"{name}: HTTP {e.code}" + (" (expired; renewing it failed)" if e.code == 401 else f" ({body})" if body else ""))
             except Exception as e:
                 errors.append(f"{name}: {e}")
         else:
