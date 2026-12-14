@@ -9,6 +9,7 @@ struct LinkText: NSViewRepresentable {
     let size: CGFloat
     let design: Font.Design
     let linkColor: Color
+    var bold = false                 // a question: semibold
     var circles = false              // links in their circle's color: notes, library, web (citations as dots)
     var textColor: Color? = nil      // nil: the label color
     var index = -1                   // the message's place, so ⌃⌘↑ ⌃⌘↓ can find it
@@ -105,8 +106,9 @@ struct LinkText: NSViewRepresentable {
         default: .default
         }
         let base = NSFont.systemFont(ofSize: size)
-        let font = family.flatMap { ConversationFont.nsFont(named: $0, size: size) }
+        var font = family.flatMap { ConversationFont.nsFont(named: $0, size: size) }
             ?? base.fontDescriptor.withDesign(systemDesign).flatMap { NSFont(descriptor: $0, size: size) } ?? base
+        if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
         let para = NSMutableParagraphStyle()
         para.lineSpacing = 3
         let out = NSMutableAttributedString()

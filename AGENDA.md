@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.35.1, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.36.0, 2026-12-14.)
 
 ## To do
 
@@ -182,8 +182,9 @@ What's still open, newest state on top of each section. Updated with every chang
 127. /note-relate is a turn (0.35.0; at the researcher's request). It adds the question and an answer listing each connection: the passage's words, *verb* [[Note]], why. 0.34.0's skill is updated in place.
 128. "/" lists the skills (0.35.0; at the researcher's request). Above the question box, filtered as you type; ↑↓, Return or Tab to choose, Esc to close; /voice is in it.
 129. Search and sort (0.35.0; at the researcher's request). Search had matched the query as one exact phrase; it now finds conversations with every word anywhere (title, questions, answers), titles first, with the passage. View all searches that way, groups by date; sliders (on Recents and View all) sort by last activity, date created or title, filter by last activity and voice.
-130. Calm (open; the researcher asked for this). Prototype first.
+130. Calm (done in 0.36.0, see 132; the researcher asked for this). Prototype first.
 131. Build fix (0.35.1): 0.35.0's Mac app didn't build (a stray brace left by removing projects); the same changes, built. A citation dot is now kept on its claim's line by a no-break space.
+132. Calm, built (0.36.0; at the researcher's request). No bubbles: one column, names in the margin (You, Hoopoe, a voice; above the words when narrow), questions semibold; New York the default font for questions and answers; Appearance → Margins (Wide, Medium, Narrow) in place of Width; Question bubbles gone. Notes and library always on (the server adds them unless a saved context is chosen); Web the one switch; the context chosen under the box before the first question, then fixed and named in the header (the header's context button is gone). Sources were already folded.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

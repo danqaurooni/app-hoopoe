@@ -536,13 +536,13 @@ $("themeSeg").addEventListener("keydown", e => {
   bs[j].focus(); bs[j].click(); e.preventDefault();
 });
 /* interface font (these pages use it too); the transcript's font, text size and width are the Mac app's to apply */
-function applyFont(f, size, resp, width) {
-  S.font = f || "system"; S.fontSize = size || "medium"; S.respFont = resp || "sfpro"; S.width = width || "narrow";
+function applyFont(f, size, resp, margins) {
+  S.font = f || "system"; S.fontSize = size || "medium"; S.respFont = resp || "newyork"; S.margins = margins || "medium";
   document.body.style.fontFamily = FONTS[S.font] || FONTS.system;
-  $("prefFont").value = S.font; $("prefRespFont").value = S.respFont; $("prefSize").value = S.fontSize; $("prefWidth").value = S.width;
+  $("prefFont").value = S.font; $("prefRespFont").value = S.respFont; $("prefSize").value = S.fontSize; $("prefMargins").value = S.margins;
 }
 async function setFont(change) {
-  applyFont(change.font ?? S.font, change.font_size ?? S.fontSize, change.response_font ?? S.respFont, change.transcript_width ?? S.width);
+  applyFont(change.font ?? S.font, change.font_size ?? S.fontSize, change.response_font ?? S.respFont, change.margins ?? S.margins);
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
 }
 $("prefFont").addEventListener("change", e => setFont({font: e.target.value}));
@@ -554,7 +554,7 @@ for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_fo
     try { await api("/api/appearance", {method: "POST", body: JSON.stringify({[key]: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
   });
 $("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
-$("prefWidth").addEventListener("change", e => setFont({transcript_width: e.target.value}));
+$("prefMargins").addEventListener("change", e => setFont({margins: e.target.value}));
 /* the app icon: the hoopoe's head (the default) or its crest alone (the Mac app sets its Dock icon from this) */
 const ICON_STYLES = [["head", "Head"], ["crest", "Crest"]];
 function renderIconChoices() {
@@ -574,9 +574,6 @@ function applyPalette(p) { if (p && p !== "grey") document.documentElement.datas
 $("prefPalette").addEventListener("change", async e => {
   const p = e.target.value; applyPalette(p); applyAccent(THEME_ACCENT[p]);
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({palette: p, accent: THEME_ACCENT[p]}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
-});
-$("prefQStyle").addEventListener("change", async e => {
-  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({question_style: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
 });
 $("prefCiteStyle").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({cite_style: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
@@ -1793,14 +1790,14 @@ async function deleteFeedback() {
   try { S.prefs = await api("/api/ui", {quiet: true}); } catch (e) { S.prefs = {}; }
   try {
     const a = await api("/api/appearance", {quiet: true});
-    applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.transcript_width); applyTheme(a.theme); applyCiteColor(a.cite_color);
+    applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.margins); applyTheme(a.theme); applyCiteColor(a.cite_color);
     $("prefEliFont").value = a.eli_font || "helvetica";
     if (document.activeElement !== $("cmWords")) { $("cmWords").value = a.comment_words || 200; if ($("cmWords")._check) $("cmWords")._check(); }
     if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";
-    S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "sfpro";
+    S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "newyork";
     S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
     $("prefSplit").checked = S.splitTips;
-    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefQStyle").value = a.question_style || "filled"; $("prefCiteStyle").value = a.cite_style || "dots";
+    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefCiteStyle").value = a.cite_style || "dots";
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);

@@ -7,13 +7,14 @@ struct ChatView: View {
     static let inset: CGFloat = 20   // above the first message
 
     @ViewBuilder private var messages: some View {
-        LazyVStack(alignment: .leading, spacing: 14) { rows }
+        LazyVStack(alignment: .leading, spacing: 22) { rows }
     }
 
     @ViewBuilder private var rows: some View {
         ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
         if model.showsBusy {
             // The steps so far, as they happen (as in Claude's desktop app); the last one still going.
+            Turn(name: model.controls.voice.isEmpty ? "Hoopoe" : model.voiceName(model.controls.voice), accent: true) {
             VStack(alignment: .leading, spacing: 6) {
                 if !model.liveSteps.isEmpty { StepList(steps: model.liveSteps) }
                 HStack(spacing: 8) {
@@ -24,7 +25,7 @@ struct ChatView: View {
                         .font(.callout.monospacedDigit()).foregroundStyle(.tertiary)
                 }
             }
-            .padding(.leading, 4)
+            }
         }
         Color.clear.frame(height: 1).id("bottom")
     }
@@ -36,6 +37,9 @@ struct ChatView: View {
                 ScrollView {
                     messages
                         .frame(minWidth: 340, maxWidth: model.transcriptWidth)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                            if abs(w - model.columnWidth) > 1 { model.columnWidth = w }
+                        }
                         .coordinateSpace(name: "transcript")
                         .padding(.horizontal, 28)
                         .padding(.vertical, ChatView.inset)
@@ -104,34 +108,54 @@ struct OpeningChat: View {
     }
 }
 
+/// One turn: the speaker's name in the margin (in small capitals, the accent for Hoopoe or a voice), the words beside
+/// it; when the column is too narrow for a margin, the name above.
+struct Turn<Content: View>: View {
+    @Environment(AppModel.self) private var model
+    let name: String
+    let accent: Bool
+    @ViewBuilder let content: () -> Content
+    static var gutter: CGFloat { 72 }
+
+    var body: some View {
+        let label = Text(name.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1)
+            .foregroundStyle(accent ? model.accent : Color.secondary)
+            .lineLimit(1)
+        if model.columnWidth >= 520 {
+            HStack(alignment: .top, spacing: 20) {
+                label.frame(width: Self.gutter, alignment: .trailing).padding(.top, 5)
+                content().frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 3) {
+                label
+                content().frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
 struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: ChatMessage
     var index = 0   // its place in the conversation: ⌃⌘↑ ⌃⌘↓ move through messages by it
 
     var body: some View {
+        // Two voices, one page (0.36): no bubbles; who speaks is named in the margin, or above the text when the column
+        // is narrow. The question in the same column, set semibold.
         if message.role == "user" {
-            HStack {
-                Spacer(minLength: 80)
-                // The question's Markdown (bold, italics, code, links) shows in its bubble.
+            Turn(name: "You", accent: false) {
                 let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
-                // Filled with the accent (white text), or tinted with it (a pale wash, ordinary text): Settings → Appearance.
-                let tinted = model.questionStyle == "tinted"
-                LinkText(text: Self.render(message.content), size: qf.size, design: qf.design,
-                         linkColor: tinted ? model.accent : .white, textColor: tinted ? nil : .white, index: index, maxWidth: model.transcriptWidth * 0.75, hugs: true,
-                         family: qf.family) { url in
+                LinkText(text: Self.render(message.content), size: qf.size, design: qf.design, linkColor: model.accent, bold: true,
+                         index: index, family: qf.family) { url in
                     if url.scheme != "hoopoe" { NSWorkspace.shared.open(url) }
                 }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(tinted ? AnyShapeStyle(model.accent.opacity(0.18)) : AnyShapeStyle(model.accent), in: RoundedRectangle(cornerRadius: 18))
-                    .foregroundStyle(tinted ? Color.primary : .white)
+                .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.top, 10)
         } else {
+            Turn(name: message.run?.voice.flatMap { $0.isEmpty ? nil : model.voiceName($0) } ?? "Hoopoe", accent: true) {
             VStack(alignment: .leading, spacing: 6) {
-                if let v = message.run?.voice, !v.isEmpty {
-                    Label(model.voiceName(v), systemImage: "person.wave.2").font(.caption).foregroundStyle(.secondary)
-                }
                 if let run = message.run, !run.log.isEmpty { StepsDisclosure(run: run) }
                 // AppKit-drawn, so the pointer turns into a hand over citations and note links. Its comments sit in a
                 // margin beside it, each card level with its passage.
@@ -145,10 +169,10 @@ struct MessageRow: View {
                 text
                     // Where this answer's text starts in the conversation: its comments' cards line up with it.
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.textTops[message.id] = $0 }
-                AnswerActions(message: message)
                 if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
+                AnswerActions(message: message)
             }
-            .padding(.trailing, 40)
+            }
         }
     }
 
@@ -571,24 +595,46 @@ struct SourceToggles: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach([Attachment.vault, .library, .web], id: \.key) { a in
-                // Usable only when it can be reached: a connected vault, Zotero running, an internet connection.
-                let why = a.type == "vault" ? (model.vaultReady ? nil : model.vaultProblem) : model.sourceProblems[a.type]
-                let off = why != nil
-                let on = model.has(a.type) && !off
-                let l = model.label(a)
-                Button { model.toggle(a) } label: {
-                    ToggleTile(on: on) { if a.type == "vault" { VaultGlyph() } else { Symbol(l.symbol) } }
+            // A new conversation, before its first question: the context it starts in (Configure → Contexts). After
+            // that it is fixed, and named in the header. Nothing is chosen: nothing shows but the icon.
+            if model.messages.isEmpty && !model.contexts.isEmpty {
+                let saved = ContextChoice.context(model.env)
+                Menu {
+                    Button { model.setEnv(model.env.filter { $0.type != "context" }) } label: {
+                        if saved == nil { Label("None", systemImage: "checkmark") } else { Text("None") }
+                    }
+                    Divider()
+                    ForEach(model.contexts) { w in
+                        Button { model.setEnv(ContextChoice.use(model.env, context: w.id)) } label: {
+                            if saved == w.id { Label(w.title, systemImage: "checkmark") } else { Text(w.title) }
+                        }
+                    }
+                    Divider()
+                    Button("Make or Edit Contexts in Configure…") { model.go(.configure("contexts")) }
+                } label: {
+                    ToggleTile(on: saved != nil) {
+                        HStack(spacing: 4) {
+                            Symbol(KindIcon.context)
+                            if let id = saved, let w = model.contexts.first(where: { $0.id == id }) { Text(w.title).font(.system(size: 12)).lineLimit(1) }
+                        }
+                    }
                 }
+                .plainMenu()
+                .help(saved.flatMap { id in model.contexts.first { $0.id == id }.map { "Starts in the context “\($0.title)”" } } ?? "Start in a context")
+                .optionRing("context")
+            }
+            // Your notes and your library are always there; the web is the one switch.
+            let why = model.sourceProblems["web"]
+            let on = model.has("web") && why == nil
+            Button { model.toggle(.web) } label: { ToggleTile(on: on) { Symbol(model.label(.web).symbol) } }
                 .buttonStyle(.plain)
-                .disabled(off)
-                .opacity(off ? 0.5 : 1)
-                .help(off ? "\(l.title): \(why ?? "")" : "\(l.title): \(on ? "on" : "off")")
-                .accessibilityLabel(l.title)
+                .disabled(why != nil)
+                .opacity(why != nil ? 0.5 : 1)
+                .help(why.map { "Web: \($0)" } ?? "Web: \(on ? "on" : "off")")
+                .accessibilityLabel("Web")
                 .accessibilityValue(on ? "On" : "Off")
                 .accessibilityAddTraits(.isToggle)
-                .optionRing(a.type)
-            }
+                .optionRing("web")
         }
     }
 }

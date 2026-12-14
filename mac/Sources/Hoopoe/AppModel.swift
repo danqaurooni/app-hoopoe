@@ -146,8 +146,8 @@ final class AppModel {
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
     let fontSize: CGFloat = 13         // the interface's text
-    var answerFont = "sfpro"           // Settings → Appearance (Fonts.swift)
-    var questionFont = "sfpro"
+    var answerFont = "newyork"           // Settings → Appearance (Fonts.swift)
+    var questionFont = "newyork"
     var respSize: CGFloat = 15         // Transcript text size
     var eliFont = "helvetica"          // the comments in the margin (named for the ELI pane it was the font of)
     var vaultReady = false             // Obsidian's command line answers and knows a vault
@@ -185,7 +185,7 @@ final class AppModel {
     /// The keyboard's stops through the options, in the order they're shown.
     var optionStops: [String] {
         ["attach", "mic"] + optionOrder.flatMap { g -> [String] in
-            switch g { case "sources": ["vault", "library", "web"]; case "model": ["model", "effort", "info"]; default: [g] }
+            switch g { case "sources": (messages.isEmpty && !contexts.isEmpty ? ["context"] : []) + ["web"]; case "model": ["model", "effort", "info"]; default: [g] }
         }
     }
     var optionStop: String? { optionsFocused && optionIndex < optionStops.count ? optionStops[optionIndex] : nil }
@@ -223,11 +223,11 @@ final class AppModel {
     var citeColor: Color? = nil        // Citation color; nil: the accent
     @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
     var citeDots = true                // citations as dots colored by circle (Settings → Appearance), or as text
-    var transcriptWidth: CGFloat = 720 // Narrow 720, Wide 980
+    var transcriptWidth: CGFloat = 660 // the column with its names' margin: wide margins 560, medium 660, narrow 820
     var iconStyle = "head"     // the app icon: "head" (the hoopoe's head) or "crest"
     var splitTips = true       // the crest's tips fork, wherever the hoopoe appears (Settings → Appearance)
     var themeName = "grey"     // the theme: "grey" (and blue), "patina" or "sand" (Settings → Appearance; `palette` is the command palette)
-    var questionStyle = "filled"   // your questions' bubbles: "filled" with the accent, or "tinted" with it
+    var columnWidth: CGFloat = 660      // the conversation's column as laid out now (narrow: the names go above the text)
     /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
     /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
     let ribbon: CGFloat = 52
@@ -1292,10 +1292,9 @@ final class AppModel {
         switch optionStop {
         case "attach": attachFiles()
         case "mic": dictate()
-        case let k? where ["vault", "library", "web"].contains(k):
-            let a = k == "vault" ? Attachment.vault : k == "library" ? .library : .web
-            let why = k == "vault" ? (vaultReady ? nil : vaultProblem) : sourceProblems[k]
-            if let why { notify(why, .warn) } else { toggle(a) }
+        case "web":
+            if let why = sourceProblems["web"] { notify(why, .warn) } else { toggle(.web) }
+        case "context": go(.configure("contexts"))
         case "info": cheatSheetShown.toggle()
         default: changeOption(1)
         }
@@ -1307,9 +1306,8 @@ final class AppModel {
         switch optionStop {
         case "attach": return "Attach a file · Return"
         case "mic": return "Dictate · Return"
-        case let k? where ["vault", "library", "web"].contains(k):
-            let a = k == "vault" ? Attachment.vault : k == "library" ? .library : .web
-            return "\(label(a).title): \(has(k) ? "on" : "off") · Return to switch"
+        case "web": return "Web: \(has("web") ? "on" : "off") · Return to switch"
+        case "context": return "The context this conversation starts in · click to choose"
         case "voice": return "Voice: \(voiceName(controls.voice)) · ↑↓ to change"
         case let k? where ["depth", "length", "language"].contains(k):
             return "\(Controls.choices.first { $0.id == k }!.title): \(ch(k)) · ↑↓ to change"
@@ -1426,7 +1424,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "transcript_width", "cite_color", "cite_style", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "palette", "question_style"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "margins", "cite_color", "cite_style", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "palette"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -1435,13 +1433,12 @@ final class AppModel {
         if let hex = a["accent"] as? String, let c = Color.accent(hex: hex) { accent = c; accentHex = hex }
         themeName = a["palette"] as? String ?? "grey"
         Surface.theme = themeName
-        questionStyle = a["question_style"] as? String ?? "filled"
         theme = a["theme"] as? String ?? "system"
         let designs: [String: Font.Design] = ["serif": .serif, "rounded": .rounded, "mono": .monospaced]
         let sizes: [String: CGFloat] = ["small": 13, "medium": 15, "large": 17]
         fontDesign = designs[a["font"] as? String ?? ""] ?? .default
-        answerFont = a["response_font"] as? String ?? "sfpro"
-        questionFont = a["question_font"] as? String ?? "sfpro"
+        answerFont = a["response_font"] as? String ?? "newyork"
+        questionFont = a["question_font"] as? String ?? "newyork"
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
         eliFont = a["eli_font"] as? String ?? "helvetica"
         commentWords = a["comment_words"] as? Int ?? 200
@@ -1449,7 +1446,8 @@ final class AppModel {
         noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         citeDots = (a["cite_style"] as? String ?? "dots") == "dots"
-        transcriptWidth = (a["transcript_width"] as? String) == "wide" ? 980 : 720
+        // Margins (Settings → Appearance): the column, names' margin included; wider margins, a narrower column.
+        transcriptWidth = ["wide": 560, "narrow": 820][a["margins"] as? String ?? ""] ?? 660
         iconStyle = a["icon_style"] as? String ?? "head"
         splitTips = a["split_tips"] as? Bool ?? true
         applyToApp()

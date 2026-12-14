@@ -420,7 +420,15 @@ struct PaneHeader: View {
             Spacer(minLength: 8)
             if model.screen == .chat {   // the conversation's voice and context, set for the whole conversation
                 VoiceButton(voice: model.controls.voice) { model.setControl("voice", $0) }
-                ContextButton(env: model.env) { model.setEnv($0) }
+                // The context it started in, named; fixed once the conversation has begun (chosen under the box before).
+                if !model.messages.isEmpty, let id = ContextChoice.context(model.env), let w = model.contexts.first(where: { $0.id == id }) {
+                    HStack(spacing: 5) { Symbol(KindIcon.context); Text(w.title).lineLimit(1) }
+                        .foregroundStyle(.secondary)
+                        .help("This conversation draws on the context “\(w.title)”")
+                }
+                if model.has("web") {
+                    Text("+ Web").foregroundStyle(.secondary).help("Hoopoe may search the web in this conversation")
+                }
                 Button { withAnimation(.easeOut(duration: 0.2)) { model.rightOpen.toggle() } } label: {
                     Image(systemName: "sidebar.right").font(.system(size: 15))
                 }

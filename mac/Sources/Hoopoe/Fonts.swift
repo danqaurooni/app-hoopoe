@@ -8,6 +8,7 @@ import SwiftUI
 enum ConversationFont {
     /// (font family or PostScript name, the system design when there's no name, points added to the text size).
     static let choices: [String: (name: String?, design: Font.Design, extra: CGFloat)] = [
+        "newyork": (nil, .serif, 0),   // Apple's serif: one column, one face (0.36)
         "sfpro": (nil, .default, 0),
         "sfmono": (nil, .monospaced, -1),
         "rounded": (nil, .rounded, 0),
@@ -23,7 +24,7 @@ enum ConversationFont {
 
     /// What LinkText takes: a font name (nil for a system design), the design, the size.
     static func resolve(_ id: String, size: CGFloat) -> (family: String?, design: Font.Design, size: CGFloat) {
-        let c = choices[id] ?? choices["sfpro"]!
+        let c = choices[id] ?? choices["newyork"]!
         guard let n = c.name else { return (nil, c.design, size + c.extra) }
         return nsFont(named: n, size: size) == nil ? (nil, .default, size) : (n, .default, size + c.extra)
     }

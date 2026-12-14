@@ -33,41 +33,17 @@ struct SpiderWeb: Shape {
     }
 }
 
-struct WebIcon: View {
-    var size: CGFloat = 17
-    var dot = false
-    var body: some View {
-        SpiderWeb().stroke(style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
-            .frame(width: size, height: size)
-            .overlay(alignment: .bottomTrailing) {
-                if dot {   // small, outside the web's lower-right corner, ringed so it never touches a thread
-                    Circle().fill(Color.accentColor).frame(width: size >= 20 ? 5 : 4, height: size >= 20 ? 5 : 4)
-                        .background(Circle().fill(Surface.middle).frame(width: size >= 20 ? 8 : 7, height: size >= 20 ? 8 : 7))
-                        .offset(x: 3, y: 2)
-                }
-            }
-    }
-}
-
 /// Context choices as pure functions on a list of attachments (the live conversation's, or the sheet's draft).
 enum ContextChoice {
-    static let presets = ["library", "vault", "web"]
-    /// A preset: the whole library, vaults, web, each on or off; choosing one leaves any saved context.
-    static func toggle(_ env: [Attachment], _ type: String) -> [Attachment] {
-        let rest = env.filter { $0.type != "context" }
-        return rest.contains { $0.type == type } ? rest.filter { $0.type != type } : rest + [Attachment(type: type)]
-    }
     /// A saved context: in place of the presets and any other context.
     static func use(_ env: [Attachment], context id: String) -> [Attachment] {
-        env.filter { !presets.contains($0.type) && $0.type != "context" } + [Attachment(type: "context", id: id)]
+        env.filter { $0.type != "library" && $0.type != "vault" && $0.type != "context" } + [Attachment(type: "context", id: id)]   // the web stays as it was
     }
     static func context(_ env: [Attachment]) -> String? { env.first { $0.type == "context" }?.id }
-    static func isDefault(_ env: [Attachment]) -> Bool {
-        context(env) == nil && Set(env.filter { presets.contains($0.type) }.map(\.type)) == ["library"]
-    }
 }
 
-/// The strip: [Library][Vaults][Web] | [saved ▾] | [+].
+/// The strip: [saved context ▾] | [+]. Your notes and library are always there (0.36); the web is switched under
+/// the question box.
 struct ContextStrip: View {
     @Environment(AppModel.self) private var model
     let env: [Attachment]
@@ -77,19 +53,9 @@ struct ContextStrip: View {
     var body: some View {
         let saved = ContextChoice.context(env)
         HStack(spacing: 5) {
-            ForEach(ContextChoice.presets, id: \.self) { k in
-                let on = saved == nil && env.contains { $0.type == k }
-                let l = model.label(Attachment(type: k))
-                Button { set(ContextChoice.toggle(env, k)) } label: {
-                    StripTile(on: on) { if k == "vault" { VaultGlyph() } else { Image(systemName: l.symbol) } }
-                }
-                .buttonStyle(.plain)
-                .focusable()   // Tab reaches it (from the sheet's fields), Space turns it on or off
-                .onKeyPress(.space) { set(ContextChoice.toggle(env, k)); return .handled }
-                .help(k == "library" ? "Library: your whole Zotero library" : k == "vault" ? "Vaults: your notes" : "Web")
-            }
-            Divider().frame(height: 26)
             Menu {
+                Button { set(env.filter { $0.type != "context" }) } label: { if saved == nil { Label("None", systemImage: "checkmark") } else { Text("None") } }
+                Divider()
                 ForEach(model.contexts) { w in
                     Button { set(ContextChoice.use(env, context: w.id)) } label: {
                         if saved == w.id { Label(w.title, systemImage: "checkmark") } else { Text(w.title) }
@@ -135,27 +101,6 @@ struct StripTile<C: View>: View {
             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? model.accent : Color.primary.opacity(0.12),
                                                                      style: StrokeStyle(lineWidth: 1.5, dash: dashed ? [3, 2] : [])))
             .contentShape(Rectangle())
-    }
-}
-
-/// The web in the title bar (and in the sheet): its popover holds the strip.
-struct ContextButton: View {
-    @Environment(AppModel.self) private var model
-    let env: [Attachment]
-    let set: ([Attachment]) -> Void
-    @Local private var shown = false
-
-    var body: some View {
-        Button { shown.toggle() } label: {
-            WebIcon(size: 20, dot: !ContextChoice.isDefault(env))
-                .foregroundStyle(.primary.opacity(0.8))
-                .frame(width: 36, height: 30)
-                .background(RoundedRectangle(cornerRadius: 6).fill(shown ? Color.primary.opacity(0.08) : .clear))
-                .hoverHighlight()
-        }
-        .buttonStyle(.plain)
-        .help("Context: " + model.contextSummary(env))
-        .popover(isPresented: $shown, arrowEdge: .bottom) { ContextStrip(env: env, set: set).environment(model) }
     }
 }
 
@@ -323,14 +268,6 @@ struct SideTile: View {
 }
 
 extension AppModel {
-    /// What a context choice draws on, in a few words ("Library, Web", or a saved context's name).
-    func contextSummary(_ env: [Attachment]) -> String {
-        if let id = ContextChoice.context(env) { return contexts.first { $0.id == id }?.title ?? "A saved context" }
-        let on = ContextChoice.presets.filter { k in env.contains { $0.type == k } }
-            .map { ["library": "Library", "vault": "Vaults", "web": "Web"][$0]! }
-        return on.isEmpty ? "No sources: Claude alone" : on.joined(separator: ", ")
-    }
-
     /// The New conversation sheet (⌘N, the + tile).
     func askNewConversation() { newConversationSheet = true }
 

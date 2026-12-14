@@ -143,8 +143,8 @@ class FileIn(BaseModel):
 
 # The conversation's fonts, five each (Settings → Appearance). Questions: a person writing (The Artisan, installed in
 # Font Book, and Noteworthy) or plain sans; answers: machine type; comments: Helvetica Neue by default.
-QUESTION_FONTS = ("sfpro", "artisan", "noteworthy", "helvetica", "sfmono")
-ANSWER_FONTS = ("sfpro", "sfmono", "menlo", "monaco", "andale")
+QUESTION_FONTS = ("newyork", "sfpro", "artisan", "noteworthy", "helvetica", "sfmono")
+ANSWER_FONTS = ("newyork", "sfpro", "sfmono", "menlo", "monaco", "andale")
 ELI_FONTS = ("helvetica", "avenir", "rounded", "noteworthy", "chalkboard")
 
 
@@ -163,7 +163,6 @@ class Appearance(BaseModel):
     icon_style: str | None = None
     split_tips: bool | None = None     # the crest's tips fork, wherever the hoopoe appears
     palette: str | None = None         # the theme: grey, patina, sand
-    question_style: str | None = None  # filled or tinted
     response_font: str | None = None
     question_font: str | None = None
     eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
@@ -171,7 +170,7 @@ class Appearance(BaseModel):
     comment_guide: str | None = None   # what the researcher wants from those answers, like a skill
     cite_color: str | None = None
     cite_style: str | None = None      # dots (a colored dot per source) or text (Author Year, p. N)
-    transcript_width: str | None = None
+    margins: str | None = None         # around the conversation's text: wide, medium, narrow (Settings → Appearance)
     icon_font: str | None = None
     voice_searches: int | None = None
     notice_position: str | None = None   # where the app shows notifications: top-right, top-left, bottom-right, bottom-left
@@ -246,7 +245,7 @@ APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_car
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color", "cite_style",
     "principles",
-    "transcript_width", "icon_style", "split_tips", "palette", "question_style", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
+    "margins", "icon_style", "split_tips", "palette", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
 }
@@ -1094,8 +1093,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     def build_context(ctx: list, cid: str | None, question: str) -> dict:
         """Turns a conversation's attachments into what the engine gets: scope, items, text, tools."""
         items, mems, extra, readers, labels = {}, [], [], {}, []
-        has = {a["type"] for a in ctx}
         ctx_ids = [a["id"] for a in ctx if a["type"] == "context"]
+        # Your notes and your library are always there (0.36); a saved context, chosen when the conversation starts,
+        # decides them instead. Only the web is turned on or off.
+        has = {a["type"] for a in ctx} | (set() if ctx_ids else {"library", "vault"})
         others = [c for c in store.all_conversations() if c["id"] != cid]
         readable = set()
         spec = {"exclude": set(), "vaults": [], "vault_in": [], "vault_out": [], "web_in": [], "web_out": [], "folder": None}
@@ -1686,7 +1687,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "question_style": settings.get("question_style") or "filled", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "sfpro", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "sfpro"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": settings.get("cite_style") or "dots", "transcript_width": settings.get("transcript_width") or "narrow", "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": settings.get("cite_style") or "dots", "margins": settings.get("margins") or ("narrow" if settings.get("transcript_width") == "wide" else "medium"), "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1729,10 +1730,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.comment_guide is not None:
             g = body.comment_guide.strip()[:4000]
             settings.save(comment_guide="" if g == COMMENT_GUIDE else g)   # the default is kept as nothing, so it can improve
-        if body.transcript_width is not None:
-            if body.transcript_width not in ("narrow", "wide"):
-                raise HTTPException(400, "The transcript width is narrow or wide.")
-            settings.save(transcript_width=body.transcript_width)
+        if body.margins is not None:
+            if body.margins not in ("wide", "medium", "narrow"):
+                raise HTTPException(400, "Margins are wide, medium or narrow.")
+            settings.save(margins=body.margins)
         if body.icon_style is not None:
             if body.icon_style not in ("head", "crest"):
                 raise HTTPException(400, "The app icon is head or crest.")
@@ -1747,10 +1748,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.cite_style not in ("dots", "text"):
                 raise HTTPException(400, "Citations are dots or text.")
             settings.save(cite_style=body.cite_style)
-        if body.question_style is not None:
-            if body.question_style not in ("filled", "tinted"):
-                raise HTTPException(400, "Questions are filled or tinted.")
-            settings.save(question_style=body.question_style)
         if body.icon_color is not None:
             if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):
                 raise HTTPException(400, "Use a color like #7a2a24, or accent.")
