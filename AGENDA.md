@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.37.6, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.38.0, 2026-12-14.)
 
 ## To do
 
@@ -198,6 +198,7 @@ What's still open, newest state on top of each section. Updated with every chang
 143. The cache checks itself; menus (0.37.4; at the researcher's request). After each launch the server reads every saved record and compares it with its cache (conversations and messages added, not removed or purged); anything missing, it rebuilds from the records, and says so in Activity. File → Rebuild from Saved Records… does it by hand, after a confirmation. A rebuild now holds the lock throughout, so nothing reads a half-made cache. The Go and Format menus and the four ⌃⌘-arrow items are gone; their keys still work, from the key watcher, and stay in Settings → Hotkeys.
 144. "Conversation A", found (0.37.5; at the researcher's request). Nothing was lost: the questions went into another conversation. The New conversation sheet made its conversation on the server and opened it a moment later; a question asked in that moment went out with no conversation, so the server started a new one, named from the question, while the sheet's named one opened empty. Now a question asked before the sheet's conversation exists waits for it, and goes there, with what was typed.
 145. Claude usage, only when it matters (0.37.6; at the researcher's request). Two thin rings around Send (and Stop): the inner one the five-hour session, the outer the week, each appearing once it passes the share set in Settings → Appearance → Claude usage (75% unless changed; Always, 50–95%, Never); amber, red past 95%; dimmed when the reading is an old one. Their figures and resets under Send's tooltip, and from ⌘K → Claude usage. The window's status bar is gone.
+146. Sources you've read (0.38.0; at the researcher's request). Each index update reads the vaults for zotero:// links (an item, or one of its files, whose item counts) and tags those items read in Zotero through the Debug Bridge (the tag "read" unless renamed), adding only, and only items no earlier update tagged: a tag removed by hand stays off; manual tags count too. Searches by meaning then weigh read sources by the choice in the Index → Sources → Sources you've read: Prefer them when as relevant (a tie-breaker: each read passage moves up two and a half places), Search them first (a search of the read sources alone first, their passages leading, the rest filling), or Treat every source alike. Claude sees "READ BY THE RESEARCHER" on such passages and is asked to prefer them where support is equal; an answer's search step says how many came from sources you've read. Open: the canon (later); items that cite read sources (later).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

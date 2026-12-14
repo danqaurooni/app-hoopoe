@@ -261,9 +261,10 @@ struct Step: Decodable, Hashable, Identifiable {
     var path: String?
     var pages: String?
     var results: Int?
+    var read: Int?        // of a search's results, how many from sources you've read
     var error: String?
     var thought: String?          // a thought: what Claude was weighing (its own summary)
-    enum CodingKeys: String, CodingKey { case t, kind, query, term, key, title, path, pages, results, error, thought = "text" }
+    enum CodingKeys: String, CodingKey { case t, kind, query, term, key, title, path, pages, results, read, error, thought = "text" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         t = (try? c.decode(Double.self, forKey: .t)) ?? 0
@@ -275,6 +276,7 @@ struct Step: Decodable, Hashable, Identifiable {
         path = try? c.decode(String.self, forKey: .path)
         pages = try? c.decode(String.self, forKey: .pages)
         results = try? c.decode(Int.self, forKey: .results)
+        read = try? c.decode(Int.self, forKey: .read)
         error = try? c.decode(String.self, forKey: .error)
         thought = try? c.decode(String.self, forKey: .thought)
     }
@@ -284,7 +286,7 @@ struct Step: Decodable, Hashable, Identifiable {
     /// The step in words: "Read The Social Construction of Facts and Artefacts, pp. 11–23".
     var text: String {
         switch kind {
-        case "search": return "Searched your library for \(quoted(query))"
+        case "search": return "Searched your library for \(quoted(query))" + (read.map { ", \($0) from sources you've read" } ?? "")
         case "outside": return "Searched beyond this conversation's sources for \(quoted(query))"
         case "exact": return "Looked for the exact words \(quoted(term))"
         case "find": return "Looked for \(quoted(term)) in \(source)"

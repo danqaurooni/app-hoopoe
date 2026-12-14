@@ -118,3 +118,50 @@ return JSON.stringify(r);
     if not isinstance(out, dict) or "added" not in out:
         raise BridgeError(f"Unexpected answer from Zotero: {str(out)[:300]}")
     return out
+
+
+ZOTERO_LINK = re.compile(r"zotero://(?:select|open-pdf|open)/(?:library|groups/\d+)/items/([A-Z0-9]{8})|zotero://select/items/\d+_([A-Z0-9]{8})")
+
+
+def vault_citations(folders: list[str], skip: tuple = (".obsidian", ".trash")) -> set[str]:
+    """The Zotero keys your notes link to with zotero:// (an item, or one of its files: Zotero finds the item)."""
+    keys: set[str] = set()
+    for root in folders:
+        for d, dirs, files in os.walk(root):
+            dirs[:] = [x for x in dirs if x not in skip and not x.startswith(".")]
+            for f in files:
+                if not f.endswith(".md"):
+                    continue
+                try:
+                    text = Path(d, f).read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                if "zotero://" in text:
+                    keys |= {a or b for a, b in ZOTERO_LINK.findall(text)}
+    return keys
+
+
+def add_tag(keys: list[str], tok: str, tag: str) -> dict:
+    """Put the tag on these items (in My Library), never taking it off any: a key of a file or a note stands for its
+    item. {added: [keys], had, missing}."""
+    js = """
+const TAG = %s, keys = %s;
+const lib = Zotero.Libraries.userLibraryID;
+const r = { added: [], had: 0, missing: 0 };
+await Zotero.DB.executeTransaction(async () => {
+  const seen = new Set();
+  for (const key of keys) {
+    let it = Zotero.Items.getByLibraryAndKey(lib, key);
+    if (it && !it.isRegularItem() && it.parentItemID) it = Zotero.Items.get(it.parentItemID);
+    if (!it || !it.isRegularItem()) { r.missing++; continue; }
+    if (seen.has(it.key)) continue; seen.add(it.key);
+    if (it.hasTag(TAG)) { r.had++; continue; }
+    it.addTag(TAG); await it.save(); r.added.push(it.key);
+  }
+});
+return JSON.stringify(r);
+""" % (json.dumps(tag), json.dumps(sorted(set(keys))))
+    out = run(js, tok)
+    if not isinstance(out, dict) or "added" not in out:
+        raise BridgeError(f"Unexpected answer from Zotero: {str(out)[:300]}")
+    return out

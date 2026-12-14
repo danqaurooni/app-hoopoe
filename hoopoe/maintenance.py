@@ -26,7 +26,7 @@ from . import paths
 from .words import count
 
 STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
-          ("notes", "Index Obsidian notes"), ("tags", "Tag items in Zotero"),
+          ("notes", "Index Obsidian notes"), ("tags", "Tag items in Zotero"), ("read", "Tag what your notes cite as read"),
           ("refresh", "Refresh contexts"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
@@ -362,6 +362,44 @@ class Maintenance:
         self.log("zotero.tags", msg, "info", **r)
         return say("done", msg, **r)
 
+    def tag_read(self, stage: bool = False) -> dict:
+        """Tag as read ("read" unless renamed) every item your vaults link to with zotero://, through Zotero's Debug
+        Bridge. Only added: a tag you put on or took off by hand stays as you left it, except that an item newly cited
+        gets it again. The items Hoopoe tagged are listed in read-tagged.json, beside the data."""
+        from . import indexconf, zotero_tags
+        def say(status, msg, **counts):
+            if stage:
+                self._set("read", status, msg, **counts)
+            return {"status": status, "message": msg, **counts}
+        if self.settings.get("read_tagging") is False:
+            return say("skipped", "off (the Index → Sources)")
+        tok, _ = zotero_tags.token(self.settings)
+        if not tok:
+            return say("warning", "No Debug Bridge token: add it in the Index → Sources.")
+        folders = [v for v in (indexconf.read(["VAULT_DIR"]).get("VAULT_DIR") or "").split("|") if v.strip()]
+        if not folders:
+            return say("skipped", "no vaults ticked (the Index → Sources)")
+        if stage:
+            self._set("read", "running")
+        tag = self.settings.get("read_tag") or "read"
+        path = Path(os.path.expanduser(self.settings["data_dir"])) / "read-tagged.json"
+        try:
+            done = set(json.loads(path.read_text()))
+        except (OSError, ValueError):
+            done = set()
+        try:
+            cited = zotero_tags.vault_citations([os.path.expanduser(f) for f in folders])
+            new = sorted(cited - done)   # only what wasn't tagged by an earlier update
+            r = zotero_tags.add_tag(new, tok, tag) if new else {"added": [], "had": 0, "missing": 0}
+        except (zotero_tags.BridgeError, OSError) as e:
+            self.log("zotero.read", f"Couldn't tag what your notes cite: {e}", "warn")
+            return say("warning", str(e))
+        path.write_text(json.dumps(sorted(done | set(new))))
+        msg = (f"Your notes link to {count(len(cited), 'item')}; {count(len(r['added']), 'item')} newly tagged {tag}"
+               + (f", {r['had']} had it already" if r["had"] else "") + (f", {r['missing']} not found" if r["missing"] else ""))
+        self.log("zotero.read", msg, "info", cited=len(cited), added=len(r["added"]))
+        return say("done", msg, cited=len(cited), added=len(r["added"]))
+
     def failed_count(self) -> int | None:
         """How many items the index has marked "text extraction failed" (skipped until they change), read from the
         index itself, so it's right whoever ran the last update. None if it couldn't be read."""
@@ -577,6 +615,10 @@ class Maintenance:
                 return
             # 4. The no-text tag on the items the index has no text for (if asked for, in the Index → Sources)
             self.tag_notext(stage=True)
+            if self.cancelled:
+                return
+            # 4b. The read tag on what your notes cite with zotero:// links (added, never taken off)
+            self.tag_read(stage=True)
             if self.cancelled:
                 return
             # 5. refresh contexts

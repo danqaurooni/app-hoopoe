@@ -510,6 +510,22 @@ class Library:
             return None
         return None
 
+    _read_cache: tuple = (0.0, "", frozenset())
+
+    def read_keys(self, tag: str) -> frozenset:
+        """The items you have read: those carrying the read tag ("read" unless renamed: added by each index update to
+        what the vaults cite with a zotero:// link, and by you by hand). Kept 10 minutes."""
+        import time as _t
+        t, was, keys = self._read_cache
+        if was == tag and _t.time() - t < 600:
+            return keys
+        try:
+            keys = frozenset(self.resolve_tags([tag])["items"].keys())
+        except Exception:
+            keys = keys if was == tag else frozenset()
+        self._read_cache = (_t.time(), tag, keys)
+        return keys
+
     def resolve_tags(self, patterns: Iterable[str]) -> dict:
         """Items carrying any of the tags. Returns a context's manifest."""
         tags = self.expand_tags(patterns)
@@ -563,7 +579,19 @@ class Library:
                 self._read_path = target
             return self._search
 
-    def semantic(self, query: str, limit: int, keys: list[str] | None, rerank: bool = True) -> list[dict]:
+    def semantic(self, query: str, limit: int, keys: list[str] | None, rerank: bool = True,
+                 prefer: frozenset | None = None) -> list[dict]:
+        """Passages by meaning. With `prefer` (the sources you've read): among passages about as relevant, theirs come
+        first: each moves up two and a half places, so a read source passes the few just above it, never one far more
+        relevant (a tie-breaker; "search them first" is the engine's, a search of them alone before this one)."""
+        out = self._semantic_ranked(query, limit, keys, rerank)
+        if prefer and len(out) > 1:
+            out = [o for _, o in sorted(enumerate(out), key=lambda io: io[0] - (2.5 if io[1]["key"] in prefer else 0))]
+            for o in out:
+                o["read"] = o["key"] in prefer
+        return out[:limit]
+
+    def _semantic_ranked(self, query: str, limit: int, keys: list[str] | None, rerank: bool = True) -> list[dict]:
         if keys is not None and not keys:
             return []
         filters = {"item_key": {"$in": list(keys)}} if keys is not None else None
@@ -597,7 +625,7 @@ class Library:
                 out.sort(key=lambda o: o["rerank"], reverse=True)
             except Exception as e:   # never fails the search: it stays in the index's order
                 self.on_rerank_error(str(e) if isinstance(e, RerankError) else f"reranking failed: {type(e).__name__}: {e}"[:400])
-        return out[:limit]
+        return out[:limit + 3]   # a few more than asked: room for a read source just below the cut (semantic)
 
     def exact_in_index(self, term: str, limit: int, keys: list[str] | None) -> list[dict]:
         """Items whose indexed text contains `term` word for word: Hoopoe's own index, which holds whole books (Zotero's

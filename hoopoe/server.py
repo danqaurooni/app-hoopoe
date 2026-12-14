@@ -49,6 +49,9 @@ INDEX_KEYS = {
     "ZOTERO_TAGS": ("Tag Zotero items with no text", "choice", ["yes", "no"], False),
     "NOTEXT_TAG": ("The tag for items with no text", "text", None, False),
     "FIX_EPUBS": ("Fix EPUBs Zotero can't open", "choice", ["yes", "no"], False),
+    "READ_TAGGING": ("Tag what your notes cite as read", "choice", ["yes", "no"], False),
+    "READ_TAG": ("The tag for sources you've read", "text", None, False),
+    "READ_PRIORITY": ("Sources you've read, in answers", "choice", ["prefer", "first", "off"], False),
     "RERANK_MODEL": ("Reranking model", "model", None, False),
     "NOTES_ENABLED": ("Index notes (set by the vaults ticked)", "choice", ["yes", "no"], False),
     "VAULT_DIR": ("Vault folders (set by the vaults ticked)", "path", None, False),
@@ -63,7 +66,8 @@ INDEX_KEYS = {
 
 # Settings in the Index pane that are Hoopoe's own (kept in its settings, not the index tool's index.conf).
 OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
-                   "NOTEXT_TAG": "notext_tag"}
+                   "NOTEXT_TAG": "notext_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag",
+                   "READ_PRIORITY": "read_priority"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
 INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
                   "SCHEDULE": "manual"}
@@ -2185,7 +2189,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
                    "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes",
-                   "NOTEXT_TAG": settings.get("notext_tag") or "hoopoe_notext"}
+                   "NOTEXT_TAG": settings.get("notext_tag") or "hoopoe_notext",
+                   "READ_TAGGING": "no" if settings.get("read_tagging") is False else "yes",
+                   "READ_TAG": settings.get("read_tag") or "read", "READ_PRIORITY": settings.get("read_priority") or "prefer"}
         return {"available": conf.exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
@@ -2279,6 +2285,17 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     if settings.get("zotero_tags"):
                         threading.Thread(target=maint.tag_notext, daemon=True).start()
                 log("index.set", f"Index setting {body.key} set to {tag}", key=body.key)
+                return {"ok": True, "output": "", "needs_rebuild": False}
+            if body.key in ("READ_TAGGING", "READ_TAG", "READ_PRIORITY"):
+                v = body.value.strip()
+                if body.key == "READ_TAG" and (not v or len(v) > 100):
+                    raise HTTPException(400, "The tag needs a name (at most 100 characters).")
+                if body.key == "READ_PRIORITY" and v not in ("prefer", "first", "off"):
+                    raise HTTPException(400, "Read sources are preferred, searched first, or off.")
+                settings.save(**{OWN_INDEX_KEYS[body.key]: (v == "yes") if body.key == "READ_TAGGING" else v})
+                if body.key == "READ_TAGGING" and v == "yes":   # tag now, not only at the next update
+                    threading.Thread(target=maint.tag_read, daemon=True).start()
+                log("index.set", f"Index setting {body.key} set to {v}", key=body.key)
                 return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key == "ZOTERO_TAGS":
                 settings.save(zotero_tags=body.value == "yes")

@@ -1146,6 +1146,11 @@ async function loadIndexSettings() {
             <div class="flabel">Debug Bridge token ${info("The one in Zotero's Config Editor: extensions.zotero.debug-bridge.token.")}</div>
              <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" title="Saved when you paste it or press ↵"></div>
              <div class="sdesc" id="bridgeState"></div></div></div></div>
+        <div class="scard"><label>Sources you've read ${info("Zotero items your notes link to with zotero:// count as read: each update tags them, never taking the tag off (a tag you remove by hand stays off). Tag others yourself in Zotero. Needs the Debug Bridge token above.")}</label>
+          <div style="margin-top:6px">${check("READ_TAGGING", "Tag what your notes cite as read, with", "")}</div>
+          ${text("READ_TAG", "read")}
+          <div class="flabel" style="margin-top:10px">In answers ${info("Prefer: among passages about as relevant, a read source's comes first (a tie-breaker). Search first: Hoopoe searches your read sources before the rest, and their passages lead. Off: every source alike.")}</div>
+          <select class="f" id="set-READ_PRIORITY" style="margin-top:6px">${[["prefer", "Prefer them when as relevant"], ["first", "Search them first"], ["off", "Treat every source alike"]].map(([v, l]) => `<option value="${v}" ${val("READ_PRIORITY") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div class="scard"><label>Notes · Obsidian</label>
           <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
           <div id="vaultMore" hidden><div class="flabel" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div></div>

@@ -112,6 +112,9 @@ Rules:
 - Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it. Omit the page only if none was given.
 - Quote exactly, and cite every quotation.
 - Say what kind of access supports a claim when it isn't a full-text passage (abstract or metadata only).
+- A passage marked READ BY THE RESEARCHER comes from a source the researcher has read (and cited in their notes).
+  Between passages that support a point about equally well, prefer theirs: build on what they know, and say so when
+  the only support is a source they haven't read.
 - Keep your doubts in the answer itself, where they arise: when the evidence is thin, contradictory or missing, or a
   claim rests on one passage, a translation or your reading, say so in the sentence that makes the claim, in a few
   words ("on this one passage", "the sources disagree"). No separate caveats section. "Not retrieved" is not "not present".
@@ -163,6 +166,8 @@ class ResearchRun:
         self.vault_in: list[str] = []    # "Vault/folder" a context takes in only; or leaves out
         self.vault_out: list[str] = []
         self.tool_time: dict = {}        # tool name -> [calls, seconds]: where an answer's time went
+        self.read_keys: frozenset = frozenset()   # the sources you've read (the read tag)
+        self.read_mode = "prefer"        # prefer (a tie-breaker) | first (searched first) | off: the Index → Sources
 
     def _note(self, kind: str, **info):
         entry = {"t": round(time.time(), 2), "kind": kind, **info}
@@ -375,12 +380,23 @@ class ResearchRun:
         q = str(args.get("query", "")).strip()
         limit = max(1, min(int(args.get("limit", 8) or 8), 20))
         try:
-            hits = await asyncio.to_thread(self.library.semantic, q, limit, self.scope_keys)
+            prefer = self.read_keys if self.read_mode != "off" else None
+            hits = await asyncio.to_thread(self.library.semantic, q, limit, self.scope_keys, True, prefer)
+            if self.read_mode == "first" and self.read_keys:
+                # Read sources searched first: their passages lead, the rest fill what's left.
+                mine = [k for k in self.read_keys if self.in_scope(k)]
+                if mine:
+                    first = await asyncio.to_thread(self.library.semantic, q, max(3, limit // 2), mine, True, None)
+                    for h in first:
+                        h["read"] = True
+                    seen = {(h["key"], h.get("page")) for h in first}
+                    hits = (first + [h for h in hits if (h["key"], h.get("page")) not in seen])[:limit]
         except Exception as e:   # kept in the run's log and the activity log, with where it happened
             self._failed("search_library", e, query=q)
             return self._err(f"The search by meaning failed ({type(e).__name__}: {str(e)[:300]}). Tell the researcher it "
                              "failed and why; don't conclude that the library lacks what you were looking for.")
-        self._note("search", query=q, results=len(hits))
+        n_read = sum(1 for h in hits if h.get("read"))
+        self._note("search", query=q, results=len(hits), **({"read": n_read} if n_read else {}))
         outside = await self._outside_semantic(q) if self.scope_keys is not None and not getattr(self, "_mine", False) else ""
         if not hits:
             return self._text("No passages found in scope for this query." + outside)
@@ -389,7 +405,8 @@ class ResearchRun:
             known = self.items.get(h["key"], {})  # the context's own record fills gaps when Zotero gives no details
             h = {**h, **{k: known[k] for k in ("title", "authors", "year") if known.get(k) and not h.get(k)}}
             self._source(h["key"], h["page"], h["snippet"] or h["text"][:300], h)
-            head = f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" + (f" — p. {h['page']}" if h["page"] else "")
+            head = f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" + (f" — p. {h['page']}" if h["page"] else "") \
+                + (" — READ BY THE RESEARCHER" if h.get("read") else "")
             parts.append(f"{head}\n{h['text'][:2000]}")
         return self._text("\n\n---\n\n".join(parts) + outside)
 
@@ -663,6 +680,9 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     run.vault_in, run.vault_out = list(ws.get("vault_in") or []), list(ws.get("vault_out") or [])
     run.notes_on = bool(notes and (library.notes_dir() or vault.cli()))
     run.notes_only = notes_only and run.notes_on
+    run.read_mode = settings.get("read_priority") or "prefer"
+    if run.read_mode != "off":
+        run.read_keys = await asyncio.to_thread(library.read_keys, settings.get("read_tag") or "read")
     run.readers = readers or {}
     run.no_library = no_library
     # The indexed websites go with the whole library: not with a context's chosen sources, nor with notes alone.
