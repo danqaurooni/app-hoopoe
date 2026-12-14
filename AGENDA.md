@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.37.2, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.37.3, 2026-12-14.)
 
 ## To do
 
@@ -194,6 +194,7 @@ What's still open, newest state on top of each section. Updated with every chang
 139. The Index, a place of its own (0.37.0; at the researcher's request). The sidebar's foot is the Index: its icon with a dot (green, orange, red, the server's state included), a ring of progress while a task runs; "Index" over "Updated today, 9:12 AM", or "Updating · 24%" alone. A click opens the Index in the middle (the page that was Settings → Index, unchanged for now); Settings no longer has it, and every "Settings → Index" now says "the Index". Trash is gone from the sidebar: ⌘K → Trash, or the filter menu over Recents. Next: the page itself as prototyped (state, Notes · Library · Web, then Log and the settings folded).
 140. A conversation "with content that is now gone" (0.37.1; at the researcher's request). Nothing in Hoopoe deletes messages except Regenerate (the last answer) and emptying the Trash; records are files in iCloud Drive, and the cache is built from them. Two causes fit, not yet confirmed on the researcher's Mac: (1) the question went into another conversation (one opened while the page showed blank, 0.36.1/0.36.6, or none open, which starts a new one titled from the question: "Conversation B", the row that took no clicks, is the likely one); (2) the messages came from the other Mac and iCloud ("Optimize Mac Storage") left them as placeholders, which Hoopoe counted ("changes syncing") but never asked for. Now Hoopoe asks iCloud for every placeholder (brctl download; again after 10 minutes), and a conversation without messages while records are still downloading says so, with Look Again. The window's status bar is back as it was; the Index is the foot of the left sidebar, above it.
 141. One index status (0.37.2; at the researcher's request). The status bar holds only Claude usage and runs under the middle alone, ending at the right sidebar. The server's trouble (not connected, Claude not found) shows at the Index foot: a red dot and the reason; a click there reconnects. Activity: ⌘K → Activity log.
+142. The opener, out of sync after every update (0.37.3; at the researcher's request). The cause, found at last by measuring both sound files: the first launch of a new version plays "updated", which has four calls (0, 0.3, 0.6, 0.91 s), while the bird bobbed three times, the timing of "opens". Every test of a fix was a first launch after an update, so it always heard four calls to three bobs. Now the bird bobs once per call in whichever sound plays, the crest rising a share each time, and the tips, the name and the end come after the last call. 0.33.1 and 0.36.2 fixed real delays but not this.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

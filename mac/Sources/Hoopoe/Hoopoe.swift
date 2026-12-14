@@ -43,7 +43,11 @@ enum HoopoeArt {
         p.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2 + f.height * 0.08))
         call = updated ? .updated : .opens
         clock.player = Sounds.shared.opener(call)   // loaded and the audio woken now, before the animation starts
-        p.contentView = NSHostingView(rootView: OpenerView(splitTips: splitTips, state: state, clock: clock,
+        // The calls in the sound, from its start (measured in the files): three in "opens", four in "updated" (the
+        // rising call after an update, the one heard on every test of a new version: until 0.37.2 the bird bobbed only
+        // three times to it, so the fourth call fell on a still bird).
+        let calls: [Double] = updated ? [0, 0.3, 0.6, 0.91] : [0, 0.3, 0.6]
+        p.contentView = NSHostingView(rootView: OpenerView(splitTips: splitTips, calls: calls, state: state, clock: clock,
                                                            over: { finish() }, skip: { finish() }))
         p.alphaValue = 0
         p.orderFrontRegardless()
@@ -128,6 +132,7 @@ enum HoopoeArt {
 
 private struct OpenerView: View {
     let splitTips: Bool
+    let calls: [Double]      // the calls in the sound, from its start; the sound starts at 0.6 s
     let state: Opener.State
     let clock: OpenerClock   // the time: the frames', then the sound's
     let over: () -> Void     // the end: the box becomes the window
@@ -135,14 +140,16 @@ private struct OpenerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static func easeOut(_ x: Double) -> Double { 1 - pow(1 - min(max(x, 0), 1), 3) }
-    /// How far the crest is raised at `t`: a third more on each call (0.6, 0.9, 1.2 s), each over 0.22 s.
-    private static func raised(_ t: Double) -> Double {
-        (0..<3).reduce(0.0) { k, i in k + easeOut((t - 0.6 - Double(i) * 0.3) / 0.22) / 3 }
+    /// How far the crest is raised at `t`: a share more on each call, each over 0.22 s.
+    private func raised(_ t: Double) -> Double {
+        calls.reduce(0.0) { k, c in k + Self.easeOut((t - 0.6 - c) / 0.22) / Double(calls.count) }
     }
     /// The head's bob on each call: down and tilted, then back, over 0.24 s.
-    private static func bob(_ t: Double) -> Double {
-        (0..<3).reduce(0.0) { b, i in let p = (t - 0.6 - Double(i) * 0.3) / 0.24; return b + (p > 0 && p < 1 ? sin(p * .pi) : 0) }
+    private func bob(_ t: Double) -> Double {
+        calls.reduce(0.0) { b, c in let p = (t - 0.6 - c) / 0.24; return b + (p > 0 && p < 1 ? sin(p * .pi) : 0) }
     }
+    /// After the last call: when the tips come, the name, the end (3 calls: 1.25, 1.75, 2.7 s, as before).
+    private var after: Double { (calls.last ?? 0.6) - 0.6 }
 
     var body: some View {
         ZStack {
@@ -151,13 +158,13 @@ private struct OpenerView: View {
                 .overlay(RoundedRectangle(cornerRadius: state.morphing ? 10 : 22, style: .continuous).strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
             TimelineView(.animation(paused: state.morphing)) { tl in
                 let t = reduceMotion ? 3 : clock.time(at: tl.date)
-                let k = Self.raised(t), bob = Self.bob(t)
-                let bird = Self.easeOut(t / 0.45), name = Self.easeOut((t - 1.75) / 0.45)
+                let k = raised(t), bb = bob(t)
+                let bird = Self.easeOut(t / 0.45), name = Self.easeOut((t - 1.75 - after) / 0.45)
                 VStack(spacing: 0) {
                     ZStack {
                         ForEach(0..<7, id: \.self) { i in
                             let l = HoopoeArt.opener[i], ang = HoopoeArt.openerAngles[i]
-                            let tipIn = Self.easeOut((t - 1.25 - Double(i) * 0.06) / 0.3)
+                            let tipIn = Self.easeOut((t - 1.25 - after - Double(i) * 0.06) / 0.3)
                             ZStack {
                                 if let f = l.feather { Image(nsImage: f).resizable() }
                                 if splitTips, let tp = l.tip { Image(nsImage: tp).resizable().opacity(tipIn) }
@@ -169,14 +176,14 @@ private struct OpenerView: View {
                         if let h = HoopoeArt.openerHead { Image(nsImage: h).resizable() }
                     }
                     .frame(width: 170, height: 170)
-                    .rotationEffect(.degrees(-4 * bob), anchor: HoopoeArt.openerBase)
-                    .offset(y: 3 * bob + 9 * (1 - bird))
+                    .rotationEffect(.degrees(-4 * bb), anchor: HoopoeArt.openerBase)
+                    .offset(y: 3 * bb + 9 * (1 - bird))
                     .opacity(bird)
                     Text("Hoopoe").font(.system(size: 24, weight: .semibold)).foregroundStyle(Color(red: 0.23, green: 0.17, blue: 0.13))
                         .opacity(name).offset(y: 4 * (1 - name) - 4)
                 }
                 // The end, on the same clock (the call is the clock's own, at 0.6 s).
-                .onChange(of: t >= 2.7) { _, now in if now && !reduceMotion { over() } }
+                .onChange(of: t >= 2.7 + after) { _, now in if now && !reduceMotion { over() } }
             }
             .opacity(state.morphing ? 0 : 1)
         }
