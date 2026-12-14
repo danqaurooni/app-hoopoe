@@ -7,6 +7,8 @@ database is only a cache: `rebuild()` recreates it from the records.
 from __future__ import annotations
 
 import json
+import sys
+import subprocess
 import re
 import os
 import socket
@@ -109,10 +111,11 @@ class Store:
         """Apply record files not yet in the cache (e.g. synced from the other Mac)."""
         with self._lock:
             done = {r[0] for r in self.db.execute("SELECT record_id FROM ingested")}
-            todo, pending = [], 0
+            todo, pending, waiting = [], 0, []
             for f in self.records_dir.rglob("*"):
                 if f.name.endswith(".icloud"):
                     pending += 1  # iCloud placeholder: not downloaded yet
+                    waiting.append(f.parent / f.name[1:-len(".icloud")])   # ".x.json.icloud" stands for "x.json"
                     continue
                 if f.suffix != ".json" or f.name.startswith(".tmp-"):
                     continue
@@ -124,10 +127,30 @@ class Store:
                 except (OSError, json.JSONDecodeError):
                     pending += 1  # partially synced; picked up next time
             self.pending_downloads = pending
+            self._download(waiting)
             for rec in sorted(todo, key=lambda r: (r["ts"], r["id"])):
                 self._apply(rec)
             self.db.commit()
             return len(todo)
+
+    _asked: dict = {}
+
+    def _download(self, paths: list) -> None:
+        """Ask iCloud for records it hasn't downloaded. With "Optimize Mac Storage" on, a record from the other Mac can
+        stay a placeholder until something opens it, and Hoopoe only counted them: a conversation could arrive without
+        its messages and look empty for good. Each is asked for again after 10 minutes if it still hasn't come."""
+        if sys.platform != "darwin" or not paths:
+            return
+        now = time.time()
+        todo = [str(p) for p in paths if now - self._asked.get(str(p), 0) > 600]
+        for i in range(0, len(todo), 50):
+            chunk = todo[i:i + 50]
+            try:
+                subprocess.Popen(["brctl", "download", *chunk], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                return
+            for p in chunk:
+                self._asked[p] = now
 
     def rebuild(self) -> int:
         with self._lock:

@@ -347,6 +347,7 @@ final class AppModel {
         }
         let engine = s["engine"] as? String ?? ""
         let pending = s["pending_downloads"] as? Int ?? 0
+        pendingDownloads = pending
         let maint = s["maintenance"] as? String
         let updating = s["update_running"] as? Bool ?? false
         version = s["version"] as? String ?? ""
@@ -381,6 +382,7 @@ final class AppModel {
         return "Index update \(how)" + ((job?["pct"] as? Double).map { " at \(Int($0))%" } ?? "")
     }
     var jobRunning = false
+    var pendingDownloads = 0             // records iCloud hasn't downloaded yet (from the other Mac)
     var jobPct: Double? = nil            // the running index task, done so far (0–100)
     var indexUpdatedAt: Double? = nil    // when the index last finished updating
     var jobKind = ""

@@ -22,6 +22,17 @@ struct ChatView: View {
                     Button("Try Again") { model.open(id, record: false) }
                 }
                 .padding(.top, 40)
+            } else if model.pendingDownloads > 0 || (model.current?.last != nil) {
+                // It has messages somewhere: iCloud hasn't brought them yet (from the other Mac), or they are on their way.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("This conversation's messages haven't arrived yet.").font(.headline)
+                    Text(model.pendingDownloads > 0
+                         ? "iCloud is still downloading \(model.pendingDownloads) record\(model.pendingDownloads == 1 ? "" : "s") from your other Mac; Hoopoe has asked for them. They'll show here when they come."
+                         : "Hoopoe has no messages for it on this Mac.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Button("Look Again") { model.open(model.currentID ?? "", record: false) }
+                }
+                .padding(.top, 40)
             } else {
                 Text("No questions yet.").foregroundStyle(.secondary).padding(.top, 40)
             }

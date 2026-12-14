@@ -39,6 +39,10 @@ struct Sidebar: View {
                 .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
                 .onChange(of: model.focusSidebar) { listFocused = true }
                 .onChange(of: listFocused) { _, f in model.sidebarFocused = f }
+            Divider()
+            IndexFoot()
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
         }
         .ignoresSafeArea(.container, edges: .top)
         .scrollContentBackground(.hidden)

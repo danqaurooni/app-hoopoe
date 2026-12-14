@@ -7,14 +7,26 @@ struct StatusBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            IndexFoot()
+            Button {
+                if model.disconnected { model.api = nil; model.disconnected = false }
+                if model.api == nil { Task { await model.start() } } else { model.showSettings("activity") }
+            } label: {
+                HStack(spacing: 6) {
+                    Circle().fill(model.statusBad ? Color.red : model.statusBusy ? Color.orange : Color.green).frame(width: 7, height: 7)
+                    Text(model.statusText).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help(model.api == nil || model.disconnected ? "Try to connect again" : model.statusText + "\nClick for the activity log\(model.version.isEmpty ? "" : " · Hoopoe \(model.version)")")
+
             UsageView()
                 .fixedSize()   // the usage meter keeps its size; a long status line shortens in the middle instead
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .font(.caption)
         .padding(.horizontal, 10)
-        .frame(height: 50)
+        .padding(.vertical, 4)
         .background(Surface.pane)
     }
 }
@@ -76,10 +88,9 @@ struct UsageView: View {
     }
 }
 
-/// The foot of the sidebar's left side: the Index, a place of its own (0.37). Its icon with a dot (green: ready;
-/// orange: busy; red: a problem, the server's included), or a ring of progress while it updates; "Index" over when
-/// it last finished ("Updating · 24%" alone while it runs). A click opens the Index; when the server is out of reach,
-/// it tries to connect again. The details (syncing, Claude found or not) are in its tooltip.
+/// The foot of the left sidebar (not the window's status bar, which stays as it was): the Index, a place of its own
+/// (0.37). Its icon with a dot (green: ready; orange: busy; red: a problem), or a ring of progress while a task runs;
+/// "Index" over when it last finished ("Updating · 24%" alone while it runs). A click opens the Index.
 struct IndexFoot: View {
     @Environment(AppModel.self) private var model
     @Local private var hover = false
@@ -94,10 +105,7 @@ struct IndexFoot: View {
     }
 
     var body: some View {
-        Button {
-            if model.disconnected { model.api = nil; model.disconnected = false }
-            if model.api == nil { Task { await model.start() } } else { model.go(.index) }
-        } label: {
+        Button { model.go(.index) } label: {
             HStack(spacing: 9) {
                 ZStack(alignment: .bottomTrailing) {
                     if updating {
@@ -111,7 +119,7 @@ struct IndexFoot: View {
                         .frame(width: 17, height: 17)
                     } else {
                         Image(systemName: "cylinder.split.1x2").font(.system(size: 16)).frame(width: 20, height: 20)
-                        Circle().fill(model.statusBad ? Color.red : model.statusBusy ? Color.orange : Color.green)
+                        Circle().fill(model.jobStopped != nil ? Color.orange : Color.green)   // orange: an update paused or stopped
                             .frame(width: 7, height: 7)
                             .overlay(Circle().stroke(Surface.pane, lineWidth: 1.5))
                             .offset(x: 2, y: 1)
@@ -123,8 +131,10 @@ struct IndexFoot: View {
                         Text("Updating · \(Int(model.jobPct ?? 0))%").font(.system(size: 12.5, weight: .semibold))
                     } else {
                         Text("Index").font(.system(size: 12.5, weight: .semibold))
-                        if !when.isEmpty || model.statusBad {
-                            Text(model.statusBad ? model.statusText : when).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        if model.jobStopped != nil {
+                            Text(model.jobStopped == "paused" ? "Update paused" : "Update stopped").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                        } else if !when.isEmpty {
+                            Text(when).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                 }
@@ -138,8 +148,6 @@ struct IndexFoot: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .padding(.leading, -6)
-        .help(model.api == nil || model.disconnected ? "Try to connect again"
-              : model.statusText + "\nClick for the Index\(model.version.isEmpty ? "" : " · Hoopoe \(model.version)")")
+        .help(model.jobRunning ? "Updating the index · click for the Index" : "The index · click for the Index")
     }
 }
