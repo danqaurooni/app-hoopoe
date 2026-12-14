@@ -194,6 +194,19 @@ class ResearchRun:
         """A source's title for the steps shown with the answer (never its Zotero key); "" until it's known."""
         return ((self.sources.get(key) or {}).get("title") or (self.items.get(key) or {}).get("title") or "")[:200]
 
+    KEY_RX = re.compile(r"\[?\b([23456789A-Z]{8})\b\]?")
+
+    def unkey(self, text: str) -> str:
+        """Claude's thinking in words for the reader: a Zotero key (2THJ5KAK) becomes its work's short title, or "a
+        source" when it isn't known yet. A word in capitals passes unless it's a known key or has a digit, as keys do."""
+        def name(m):
+            k = m.group(1)
+            t = self._title(k)
+            if t:
+                return "“" + re.split(r"[:.?]\s", t, 1)[0].strip() + "”"
+            return "a source" if re.search(r"\d", k) else m.group(0)
+        return self.KEY_RX.sub(name, text)
+
     def in_scope(self, key: str) -> bool:
         if key in self.exclude and key not in self.voice_keys:
             return False
@@ -745,6 +758,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                     if ThinkingBlock and isinstance(block, ThinkingBlock) and (block.thinking or "").strip():
                         # what Claude is weighing, as a step of its own (the start of its summary)
                         t = " ".join(block.thinking.split())
+                        t = run.unkey(t)
                         run._note("thought", text=t[:420] + ("…" if len(t) > 420 else ""))
                         continue
                     if isinstance(block, TextBlock) and block.text.strip():

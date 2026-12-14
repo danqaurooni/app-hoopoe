@@ -288,7 +288,11 @@ struct Step: Decodable, Hashable, Identifiable {
         case "outside": return "Searched beyond this conversation's sources for \(quoted(query))"
         case "exact": return "Looked for the exact words \(quoted(term))"
         case "find": return "Looked for \(quoted(term)) in \(source)"
-        case "read": return "Read \(source)" + (pages.map { ", pp. " + $0.replacingOccurrences(of: "-", with: "–") } ?? "")
+        case "read":   // "pp. 22–24", or "p. 22" for one page
+            return "Read \(source)" + (pages.map { p in
+                let ends = p.split(separator: "-").map(String.init)
+                return ends.count == 2 && ends[0] == ends[1] ? ", p. \(ends[0])" : ", pp. " + p.replacingOccurrences(of: "-", with: "–")
+            } ?? "")
         case "metadata": return "Checked the record of \(source)"
         case "notes": return "Searched your notes for \(quoted(query))"
         case "note": return "Read the note " + ((path as NSString?)?.lastPathComponent.replacingOccurrences(of: ".md", with: "") ?? "")

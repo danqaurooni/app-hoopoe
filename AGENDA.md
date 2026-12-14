@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.36.3, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.36.4, 2026-12-14.)
 
 ## To do
 
@@ -188,6 +188,7 @@ What's still open, newest state on top of each section. Updated with every chang
 133. Fixes (0.36.1; at the researcher's request). Dots: their sources as tooltips, placed by hand over each dot (the text's own tooltip attribute showed nothing). The filter button is the filter icon again. The conversation is a plain stack in a scroll view of its own per conversation (a lazy stack anchored at the bottom could draw nothing until scrolled): the likely cause, not confirmed. "/": names only, in its own place above the box (it had been drawn over the box); "/voice " lists the voices, and choosing one sets the conversation's voice.
 134. Opener in sync, again (0.36.2; at the researcher's request). 0.33.1 timed both from the first frame, but at launch the app is busy: frames stall while the sound plays on, and the first sound of a launch also waits for the audio hardware to wake. Now the call is an AVAudioPlayer loaded and woken (prepareToPlay) before the box shows; the animation starts only once frames come steadily (four in a row, each within 40 ms); and from the call on, the animation's time is the sound's own position, so a stalled frame makes the picture skip ahead to where the sound is, never lag it. The sound file's three calls are at 0, 0.3 and 0.6 s, as are the bobs (checked). Not seen on a Mac.
 135. Usage, refused (0.36.3; at the researcher's request). The usage endpoint answers 429 when asked often. Hoopoe asked every 5 minutes, after every answer, and again on every launch (its wait was forgotten), and on a 429 with its own sign-in it didn't try Claude Code's. Now: at most every 10 minutes (an answer or a click after 2); a 429 tries the other sign-in, then waits 5 minutes, doubling to an hour on each refusal in a row; the wait and the last good reading are kept across restarts (data/usage.json), so the bars show the last reading, dimmed, with "As of …" and the reason in their tooltip, rather than "unavailable". The message names the time it will ask again.
+136. No keys in thoughts (0.36.4; at the researcher's request). The steps already named works by title; Claude's own thinking, shown as steps since 0.33.1, quoted keys ("page 23 of 2THJ5KAK"). Each key in a thought now becomes the work's short title in quotes (up to its colon), or "a source" before the work is known. A one-page read says "p. 22", not "pp. 22–22".
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
