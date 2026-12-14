@@ -262,7 +262,7 @@ input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 .seg button{border:0;background:none;color:var(--muted);width:34px;height:28px;border-radius:7px;display:grid;place-items:center;cursor:pointer}
 .seg button[aria-checked="true"]{background:var(--bg);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 
-/* Settings → Index: tabs, then a card per setting */
+/* the Index: tabs, then a card per setting */
 .scard{background:var(--hover);border-radius:12px;padding:14px 16px;display:grid;gap:6px;min-width:0}
 .scard label{font-weight:500}
 .sdesc{color:var(--muted);font-size:.92em}
@@ -281,7 +281,7 @@ textarea.f.path{resize:none;overflow:hidden;min-height:34px;font-family:ui-monos
 /* The running job's log keeps one height, so new lines don't move the page */
 pre.log{height:220px;max-height:none}
 
-/* Settings → Index: the index card on top (Update, Repeat), the tabs under it */
+/* the Index: the index card on top (Update, Repeat), the tabs under it */
 .idxcard{margin:14px 0 16px;display:flex;flex-direction:column;gap:10px}
 .idxhead{display:flex;gap:8px;align-items:center}
 .idxcard .big{font-size:15px;font-weight:600}
@@ -306,13 +306,13 @@ pre.log{height:220px;max-height:none}
 /* A stopped index update: what happened, then Continue / Start over / Cancel. */
 .stopbox{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .stopbox>div:first-child{flex:1;min-width:220px}.stopbtns{display:flex;gap:6px;flex-wrap:wrap}
-/* Settings → Index → Details: one card per figure. */
+/* the Index → Details: one card per figure. */
 .dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .dcard{background:color-mix(in srgb,currentColor 6%,transparent);border-radius:8px;padding:8px 10px;min-width:0}
 .dcard .dl{font-size:12px;color:var(--muted)}
 .dcard .dv{font-size:16px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dcard .ds{font-size:11.5px;color:var(--muted)}
-/* Settings → Index: the permanent card (version line folds the cards; then the actions), and the Log tab's rows. */
+/* the Index: the permanent card (version line folds the cards; then the actions), and the Log tab's rows. */
 details.run{border-top:1px solid var(--line,rgba(127,127,127,.18));padding:8px 0}
 details.run:first-child{border-top:none}
 details.run>summary{display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none}
@@ -323,7 +323,7 @@ details.run .rt{flex:1;min-width:0}
 details.run .pill{font-size:11.5px;padding:1px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 8%,transparent);color:var(--muted)}
 details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .runbody{padding:6px 0 0 20px}.runbody pre.log{max-height:320px;overflow:auto;margin-top:6px}
-/* Settings → Index: the version with its buttons across from it, then four cards; a card opens its panel below. */
+/* the Index: the version with its buttons across from it, then four cards; a card opens its panel below. */
 .idxhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.idxhead #snapInfo{flex:1;min-width:220px}
 .idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 /* Cards in a grid you choose (four across, two by two, one under another) with columns you resize; a line wraps

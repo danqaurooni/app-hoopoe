@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// Like Claude's: the window controls; New conversation, Search, Contexts, Configure; then Pinned, Recents and View all;
-/// Trash at the bottom. The sidebar is for conversations; voices, contexts and skills are under Configure.
+/// at the foot, the Index (StatusBar). Trash is in the command bar (⌘K) and the filter menu over Recents. The sidebar
+/// is for conversations; voices, contexts and skills are under Configure.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @FocusState private var listFocused: Bool
@@ -38,13 +39,6 @@ struct Sidebar: View {
                 .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
                 .onChange(of: model.focusSidebar) { listFocused = true }
                 .onChange(of: listFocused) { _, f in model.sidebarFocused = f }
-            NavRow(symbol: "trash", title: "Trash", key: nil, active: model.trashMode) {
-                model.archiveMode = false
-                model.trashMode.toggle()
-            }
-            .help("Deleted conversations, kept for 30 days")
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
         }
         .ignoresSafeArea(.container, edges: .top)
         .scrollContentBackground(.hidden)

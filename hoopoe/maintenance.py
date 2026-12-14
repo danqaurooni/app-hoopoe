@@ -332,17 +332,17 @@ class Maintenance:
 
     def tag_notext(self, stage: bool = False) -> dict:
         """Put the no-text tag (hoopoe_notext unless renamed; hodhod_notext until 0.32, ibid_notext until 0.27) on exactly the items the index has no text for, through Zotero's Debug Bridge.
-        Off unless Settings → Index → Sources says so. With stage, reports as the update's "tags" step."""
+        Off unless the Index → Sources says so. With stage, reports as the update's "tags" step."""
         from . import zotero_tags
         def say(status, msg, **counts):
             if stage:
                 self._set("tags", status, msg, **counts)
             return {"status": status, "message": msg, **counts}
         if not self.settings.get("zotero_tags"):
-            return say("skipped", "off (Settings → Index → Sources)")
+            return say("skipped", "off (the Index → Sources)")
         tok, _ = zotero_tags.token(self.settings)
         if not tok:
-            return say("warning", "No Debug Bridge token: add it in Settings → Index → Sources.")
+            return say("warning", "No Debug Bridge token: add it in the Index → Sources.")
         if stage:
             self._set("tags", "running")
         try:
@@ -422,7 +422,7 @@ class Maintenance:
         self._awake = None
 
     # ---------- a stopped update: paused, interrupted (Hoopoe or the Mac stopped), or failed ----------
-    # Kept in unfinished.json, so it outlives Hoopoe and the Mac: Settings → Index then offers Continue (from where it
+    # Kept in unfinished.json, so it outlives Hoopoe and the Mac: the Index then offers Continue (from where it
     # stopped: the index keeps every item it finished, and the files it had cleared are re-read, not cleared again)
     # or Start over (every file compared again). Cancel forgets it.
 
@@ -430,7 +430,7 @@ class Maintenance:
         """Fix every new or changed EPUB in Zotero's storage and the source folder that Zotero's reader can't open."""
         if self.settings.get("fix_epubs") is False:
             if stage:
-                self._set("epubs", "skipped", "Off in Settings → Index → Sources")
+                self._set("epubs", "skipped", "Off in the Index → Sources")
             return None
         from . import epubs, indexconf
         src = indexconf.read(["PDF_DIR"]).get("PDF_DIR") or ""
@@ -520,7 +520,7 @@ class Maintenance:
             self._set("sync", "done", f"{count(n, 'new record')} from the other Mac", new=n)
             if self.cancelled:
                 return
-            # 2. EPUBs Zotero's reader can't open (XML 1.1), fixed (Settings → Index → Sources; on unless turned off)
+            # 2. EPUBs Zotero's reader can't open (XML 1.1), fixed (the Index → Sources; on unless turned off)
             self.fix_epubs()
             if self.cancelled:
                 return
@@ -575,7 +575,7 @@ class Maintenance:
                 return
             if self.cancelled:
                 return
-            # 4. The no-text tag on the items the index has no text for (if asked for, in Settings → Index → Sources)
+            # 4. The no-text tag on the items the index has no text for (if asked for, in the Index → Sources)
             self.tag_notext(stage=True)
             if self.cancelled:
                 return

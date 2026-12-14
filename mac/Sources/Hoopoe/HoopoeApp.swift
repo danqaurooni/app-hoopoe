@@ -373,6 +373,12 @@ struct MainView: View {
             ProjectPage(id: id)
         case .configure(let tab):
             ConfigurePage(tab: tab)
+        case .index:   // a place of its own, not a setting (0.37): the server's index page, in the middle
+            if let url = model.webURL("settings&tab=index") {
+                WebPane(url: url, model: model, onClose: { model.closePage() })
+            } else {
+                ProgressView()
+            }
         case .web(let embed):
             if let url = model.webURL(embed) {
                 WebPane(url: url, model: model, onClose: { model.closePage() })

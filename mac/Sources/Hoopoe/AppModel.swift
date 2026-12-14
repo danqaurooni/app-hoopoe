@@ -234,7 +234,7 @@ final class AppModel {
     var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
-    var vaultProblem = "Tick a vault first: Settings → Index → Sources."
+    var vaultProblem = "Tick a vault first: the Index → Sources."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
     var citeDots = true                // citations as dots colored by circle (Settings → Appearance), or as text
@@ -353,6 +353,8 @@ final class AppModel {
         vaultName = (s["notes"] as? [String: Any])?["vault_name"] as? String ?? vaultName
         let job = s["job"] as? [String: Any]
         followJob(job)
+        jobPct = job?["pct"] as? Double
+        indexUpdatedAt = s["index_updated"] as? Double ?? indexUpdatedAt
         statusText = [pending > 0 ? (pending == 1 ? "1 change syncing" : "\(pending) changes syncing") : "Synced",
                       maint.map { jobStatus($0, job) } ?? stoppedStatus(job) ?? (updating ? "Index updating" : "Index ready"),
                       engine == "test" ? "Test engine" : engine.contains("/") ? "Claude ready" : "Claude not found"].joined(separator: " · ")
@@ -379,10 +381,12 @@ final class AppModel {
         return "Index update \(how)" + ((job?["pct"] as? Double).map { " at \(Int($0))%" } ?? "")
     }
     var jobRunning = false
+    var jobPct: Double? = nil            // the running index task, done so far (0–100)
+    var indexUpdatedAt: Double? = nil    // when the index last finished updating
     var jobKind = ""
     /// A stopped index update ("paused", "interrupted", "failed"), kept across restarts until Continue or Cancel.
     var jobStopped: String?
-    /// Pause the running index update, or continue the stopped one (Settings → Index, the command palette).
+    /// Pause the running index update, or continue the stopped one (the Index, the command palette).
     func pauseJob(_ pause: Bool) {
         guard let api else { return }
         Task {
@@ -396,8 +400,8 @@ final class AppModel {
     private func followJob(_ job: [String: Any]?) {
         let stopped = job?["stopped"] as? String
         if stopped != jobStopped, let stopped, jobSeen != nil {
-            notify(stopped == "paused" ? "Index update paused. Continue it from Settings → Index or the command palette, now or after a restart."
-                   : "The index update stopped. Continue it from Settings → Index.", stopped == "paused" ? .info : .warn)
+            notify(stopped == "paused" ? "Index update paused. Continue it from the Index or the command palette, now or after a restart."
+                   : "The index update stopped. Continue it from the Index.", stopped == "paused" ? .info : .warn)
         }
         jobStopped = stopped
         guard let job, stopped == nil, let id = job["id"] as? String else { jobRunning = false; if stopped != nil { jobSeen = ("stopped", "", 0, [:], true) }; return }
@@ -870,9 +874,10 @@ final class AppModel {
                                 arguments: [:], in: nil, in: .page) { _ in MainActor.assumeIsolated { go() } }
     }
     func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
-    func showSettings(_ tab: String = "appearance") {   // Snapshots is a tab of Index
+    func showSettings(_ tab: String = "appearance") {
         SelectionMenu.shared.close()
-        let t = tab == "snapshot" ? "index" : tab
+        if tab == "index" || tab == "snapshot" { go(.index); return }   // the Index is its own place (0.37)
+        let t = tab
         if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
     }
     func showFeedback(new: Bool) {
@@ -895,6 +900,7 @@ final class AppModel {
         case .projects: return "Contexts"
         case .project(let id): return contexts.first { $0.id == id }?.title ?? "Context"
         case .configure: return "Configure"
+        case .index: return "Index"
         }
     }
 

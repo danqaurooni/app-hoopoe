@@ -240,7 +240,7 @@ def slugify(name: str) -> str:
 # Preferences that follow you from Mac to Mac (through the synced records); the rest (folders, paths, the Zotero
 # token, the index's own settings) belong to each Mac. The app's own (hotkeys, pinned projects and their order) are
 # kept here too, as JSON, through /api/prefs.
-# Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of Settings → Index's tabs.
+# Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of the Index's tabs.
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order")
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color", "cite_style",
@@ -393,6 +393,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 "notes": library.notes_info(),
                 "maintenance": (maint.summary() or {}).get("doing") if job and not job.get("finished") else None,
                 "job": maint.summary(),
+                "index_updated": next((h.get("finished") for h in maint.history(50)
+                                       if h.get("kind") == "update" and h.get("result") in ("ok", "warnings") and h.get("finished")), None),
                 "rerank": {"on": bool(settings.get("rerank")), "state": library.reranker.state, "error": library.reranker.error,
                            "model": settings.get("rerank_model") or RERANK_DEFAULT, "ready": library.reranker.ready()},
                 "engine": "test" if _fake() else (settings.claude_cli or "claude not found")}

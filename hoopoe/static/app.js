@@ -1643,7 +1643,7 @@ async function startUpdate() {
     if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
-/* While a task runs, Settings → Index follows it. Its progress and its milestones (every 10%, each step done) are
+/* While a task runs, the Index follows it. Its progress and its milestones (every 10%, each step done) are
    the Mac app's to announce, in its own window and its status bar. */
 let watching = false;
 async function watchJob() {

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.36.6, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.37.0, 2026-12-14.)
 
 ## To do
 
@@ -191,6 +191,7 @@ What's still open, newest state on top of each section. Updated with every chang
 136. No keys in thoughts (0.36.4; at the researcher's request). The steps already named works by title; Claude's own thinking, shown as steps since 0.33.1, quoted keys ("page 23 of 2THJ5KAK"). Each key in a thought now becomes the work's short title in quotes (up to its colon), or "a source" before the work is known. A one-page read says "p. 22", not "pp. 22–22".
 137. Usage and the empty middle (0.36.5; at the researcher's request). Hoopoe's own sign-in (a setup token) can't read usage at all; 0.33.1's fix rested on a guess that it could. Usage is read with Claude Code's sign-in only; when that has lapsed (401), Claude Code is run once with its own sign-in ("Reply with OK.", Haiku), at most every 6 hours, which renews it; without it, the message says to sign in to Claude Code. The middle is empty (no voice, sidebar or box) until a conversation is opened or New is chosen: at launch, after Esc on a conversation, after the open one is trashed.
 138. Conversations that show nothing or take no clicks (0.36.6; at the researcher's request). Not seen; by reading the code. A name wrapping to several lines (80) could still leave its row's height behind its text, so it covered the row under it, which took no clicks (as in 87). The lines a name takes are now counted from the sidebar's width and the row given exactly that height. And no conversation is a blank page: one whose messages couldn't be read says so, with the error and Try Again (the error went to a notice before, and the page stayed blank); one with no questions says "No questions yet"; a list that comes back empty for a conversation that has messages is logged in Activity.
+139. The Index, a place of its own (0.37.0; at the researcher's request). The sidebar's foot is the Index: its icon with a dot (green, orange, red, the server's state included), a ring of progress while a task runs; "Index" over "Updated today, 9:12 AM", or "Updating · 24%" alone. A click opens the Index in the middle (the page that was Settings → Index, unchanged for now); Settings no longer has it, and every "Settings → Index" now says "the Index". Trash is gone from the sidebar: ⌘K → Trash, or the filter menu over Recents. Next: the page itself as prototyped (state, Notes · Library · Web, then Log and the settings folded).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

@@ -388,7 +388,7 @@ extension View {
     }
 }
 
-/// Tabs as pills, like Settings → Index: each a rounded button, the chosen one bold on a lighter fill.
+/// Tabs as pills, like the Index: each a rounded button, the chosen one bold on a lighter fill.
 /// ←→ move between them when one has the keyboard. With `compact`, only the chosen tab shows its name and the
 /// others their icon (for a narrow pane); `badge` puts a count or a dot after a tab.
 struct TabPills: View {
