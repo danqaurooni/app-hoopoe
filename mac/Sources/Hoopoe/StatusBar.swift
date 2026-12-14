@@ -40,6 +40,7 @@ struct UsageView: View {
                 bar("Session", s)
                 if let w = u.week { bar("Week", w) }
             }
+            .opacity(u.stale != nil ? 0.55 : 1)   // a kept reading, not a fresh one (its tooltip says when)
         } else {
             Button { Task { await model.loadUsage(force: true) } } label: {
                 Text("Claude usage unavailable").foregroundStyle(.secondary)
@@ -63,7 +64,14 @@ struct UsageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(label): \(Int(b.used.rounded()))% used\n\(resets(b.resets))\nClick to refresh")
+        .help("\(label): \(Int(b.used.rounded()))% used\n\(resets(b.resets))" + staleNote + "\nClick to refresh")
+    }
+
+    /// A reading kept from before, because the last request failed: when it was taken, and why it's not newer.
+    private var staleNote: String {
+        guard let u = model.usage, u.stale != nil else { return "" }
+        let when = u.as_of.map { "\nAs of " + Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened) + "." } ?? ""
+        return when + ((u.stale ?? "").isEmpty ? "" : " " + (u.stale ?? ""))
     }
 
     /// "Resets in 2 hours (today at 23:30)", "Resets in 3 days (Thu 18 Nov at 09:00)".

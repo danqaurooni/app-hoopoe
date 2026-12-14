@@ -854,7 +854,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return signin.status()
         def done():
             settings.save(claude_token_at=int(time.time()))
-            usage_cache["t"] = 0
+            usage_cache["t"] = 0; usage_cache["until"] = 0; usage_cache["refusals"] = 0
             log("claude.signin", "Signed in to Claude: Hoopoe's own token, good for a year.")
         return signin.start(settings.claude_cli, done)
 
@@ -960,9 +960,21 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     # ---------- Claude plan usage (what Claude Code's /usage shows) ----------
 
-    # Anthropic rate-limits this endpoint, so: one request per 5 minutes at most (a forced refresh after 60 s),
-    # the last good reading kept when a request fails, and a longer wait after a refusal.
-    usage_cache = {"t": 0, "v": None, "good": None, "until": 0}
+    # Anthropic rate-limits this endpoint hard, so: one request per 10 minutes at most (a click, or an answer, after
+    # 2 minutes); the last good reading kept, across restarts too, and shown when a request fails; after a refusal, a
+    # wait that doubles each time (5 minutes to an hour), also kept across restarts (each launch used to ask again).
+    usage_file = Path(settings["data_dir"]) / "usage.json"
+    usage_cache = {"t": 0, "v": None, "good": None, "until": 0, "refusals": 0}
+    try:
+        usage_cache.update({k: v for k, v in json.loads(usage_file.read_text()).items() if k in ("good", "until", "refusals", "t")})
+    except (OSError, ValueError):
+        pass
+
+    def save_usage():
+        try:
+            usage_file.write_text(json.dumps({k: usage_cache[k] for k in ("good", "until", "refusals", "t")}))
+        except OSError:
+            pass
 
     def claude_token() -> str:
         try:
@@ -991,7 +1003,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         tokens = [(name, t) for name, t in tokens if t]
         if not tokens:
             return {"error": "Not signed in to Claude (Settings → Claude → Sign In)."}
-        errors = []
+        errors, refused = [], False
         for name, tok in tokens:
             req = urllib.request.Request("https://api.anthropic.com/api/oauth/usage",
                                          headers={"Authorization": f"Bearer {tok}", "anthropic-beta": "oauth-2025-04-20",
@@ -1001,10 +1013,15 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     d = json.loads(r.read().decode())
                 break
             except urllib.error.HTTPError as e:
-                if e.code == 429:
-                    wait = int(e.headers.get("retry-after") or 600)
-                    usage_cache["until"] = time.time() + max(wait, 300)
-                    return {"error": "Anthropic asked Hoopoe to check less often; it will try again in a few minutes."}
+                if e.code == 429:   # this sign-in is refused for now: the other may not be
+                    refused = True
+                    try:
+                        wait = int(e.headers.get("retry-after") or 0)
+                    except ValueError:
+                        wait = 0
+                    errors.append(f"{name}: asked to wait" + (f" {wait} s" if wait else ""))
+                    usage_cache["retry_after"] = max(usage_cache.get("retry_after", 0), wait)
+                    continue
                 body = ""
                 try:
                     body = e.read().decode()[:200]
@@ -1015,7 +1032,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 errors.append(f"{name}: {e}")
         else:
             log("usage.failed", "Couldn't read the plan's usage: " + "; ".join(errors), "warn")
+            if refused:
+                n = usage_cache["refusals"] = usage_cache["refusals"] + 1
+                wait = max(usage_cache.pop("retry_after", 0), min(3600, 300 * 2 ** (n - 1)))
+                usage_cache["until"] = time.time() + wait
+                at = time.strftime("%-I:%M %p", time.localtime(usage_cache["until"]))
+                return {"error": f"Anthropic's usage service asked Hoopoe to wait; it will ask again at {at}."}
             return {"error": "Couldn't read your plan's usage. " + "; ".join(errors)}
+        usage_cache["refusals"] = 0
         def stamp(iso):
             # Epoch seconds, so the app needn't parse the ISO string (it has microseconds, which macOS's parser refuses).
             try:
@@ -1032,16 +1056,23 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def usage(force: bool = False):
         now = time.time()
         age = now - usage_cache["t"]
-        due = (age > 300 or (force and age > 60)) and now > usage_cache["until"]
-        if due or usage_cache["v"] is None:
+        waiting = now < usage_cache["until"]
+        due = (age > 600 or (force and age > 120)) and not waiting
+        if due:
             v = await asyncio.to_thread(fetch_usage)
             usage_cache["t"] = now
             if "error" not in v:
-                usage_cache["good"] = v
-            elif usage_cache["good"]:
-                v = {**usage_cache["good"], "stale": v["error"]}
+                usage_cache["good"] = {**v, "at": now}
             usage_cache["v"] = v
-        return usage_cache["v"]
+            save_usage()
+        v = usage_cache["v"]
+        if v is None and waiting:
+            at = time.strftime("%-I:%M %p", time.localtime(usage_cache["until"]))
+            v = {"error": f"Anthropic's usage service asked Hoopoe to wait; it will ask again at {at}."}
+        if (v is None or "error" in v) and usage_cache["good"]:   # the last good reading, marked as such
+            g = usage_cache["good"]
+            v = {**g, "stale": (v or {}).get("error") or "", "as_of": g.get("at")}
+        return v or {"error": "No usage read yet."}
 
     @app.get("/api/conversations/{cid}/messages")
     async def messages(cid: str):
@@ -1369,7 +1400,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                          bc["extra"], bc["readers"], bc["no_library"],
                                          model=controls["model"], effort=controls["effort"]):
                     if ev["type"] == "done":
-                        usage_cache["t"] = 0   # the answer may have renewed the sign-in: read usage afresh
+                        usage_cache["t"] = min(usage_cache["t"], time.time() - 480)   # an answer: due again in 2 minutes
                         tm = ev["run"].get("timing") or {}
                         names = {"search_library": "searches", "search_exact": "exact searches", "find_in_item": "finds",
                                  "read_pages": "page reads", "search_notes": "note searches", "read_note": "note reads",

@@ -420,6 +420,8 @@ struct Usage: Decodable, Hashable {
     var session: UsageBar?
     var week: UsageBar?
     var error: String?
+    var stale: String?     // the last good reading, shown because this one failed: why
+    var as_of: Double?     // when that reading was taken
 }
 
 // MARK: - UI state
