@@ -1066,6 +1066,7 @@ final class AppModel {
         if again != nil { body["retry"] = true }
         stopped = false
         askTask = Task {
+            var answered = false, failed = false
             do {
                 for try await ev in api.stream("/api/ask", body: body) {
                     if Task.isCancelled { break }
@@ -1095,7 +1096,10 @@ final class AppModel {
                         step = stepText(ev)
                         if let s: Step = decodeJSON(ev) { liveSteps.append(s) }   // one answer at a time
                     case "status": if let t = ev["text"] as? String { step = t }
+                    case "unreadable":
+                        activity("ask.unreadable", "A part of the answer's stream couldn't be read (\(ev["chars"] as? Int ?? 0) characters)", level: "warn")
                     case "error":
+                        failed = true
                         if ev["kind"] as? String == "auth" {   // Claude's sign-in lapsed: sign in, then this question again
                             needSignIn(retry: (q, convID), detail: ev["detail"] as? String ?? "")
                         } else {
@@ -1103,6 +1107,7 @@ final class AppModel {
                         }
                         Sounds.shared.play(.needs)
                     case "done":
+                        answered = true
                         Sounds.shared.play(.answer)
                         let answer = ev["answer"] as? String ?? ""
                         let run: RunInfo? = decodeJSON(ev["run"])
@@ -1124,6 +1129,13 @@ final class AppModel {
                     Sounds.shared.play(.needs)
                     if (currentID ?? "") == convID { messages.append(ChatMessage(role: "assistant", content: "No answer: \(error.localizedDescription)")) }
                 }
+            }
+            // The stream ended without its answer (unreadable, or cut): the server saved it, so it's fetched from there.
+            if !answered && !failed && !stopped, (currentID ?? "") == convID, !convID.isEmpty,
+               let msgs = try? await api.get("/api/conversations/\(convID)/messages", as: [ChatMessage].self),
+               (currentID ?? "") == convID {
+                if msgs.last?.role == "assistant" { messages = msgs }
+                else { notify("No answer came back for this question. Ask it again.", .warn) }
             }
             askTask = nil
             busy = false; busyIn = nil; step = ""

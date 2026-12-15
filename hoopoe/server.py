@@ -2368,7 +2368,9 @@ def _404():
 
 
 def _sse(ev: dict) -> str:
-    return f"data: {json.dumps(ev, ensure_ascii=False, default=str)}\n\n"
+    # ASCII only: the app reads the stream line by line, and Swift's lines also break at U+2028, U+2029 and U+0085,
+    # which PDF text can carry; an answer quoting such a passage was cut in two, unreadable, and dropped (0.40.3).
+    return f"data: {json.dumps(ev, ensure_ascii=True, default=str)}\n\n"
 
 
 def _read_shell_conf(path: Path, keys: list[str]) -> dict:

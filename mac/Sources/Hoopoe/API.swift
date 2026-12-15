@@ -70,8 +70,12 @@ struct API: Sendable {
                         throw HoopoeError.message(API.detail(d) ?? "The server answered \(h.statusCode).")
                     }
                     for try await line in bytes.lines {
-                        guard line.hasPrefix("data: "), let d = String(line.dropFirst(6)).data(using: .utf8),
-                              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { continue }
+                        guard line.hasPrefix("data: ") else { continue }
+                        guard let d = String(line.dropFirst(6)).data(using: .utf8),
+                              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else {
+                            cont.yield(["type": "unreadable", "chars": line.count])   // said, not dropped (0.40.3)
+                            continue
+                        }
                         cont.yield(obj)
                     }
                     cont.finish()
