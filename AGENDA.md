@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.4, 2026-12-15.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.5, 2026-12-15.)
 
 ## To do
 
@@ -227,6 +227,7 @@ What's still open, newest state on top of each section. Updated with every chang
 172. Contexts follow Zotero as it changes, not before each question (0.42.3; at the researcher's request). 0.42.2's check before every question (every 2 minutes, 5 seconds at most) is gone. Now macOS tells Hoopoe when Zotero writes to its database (zotero_watch.py, kqueue on zotero.sqlite, its write-ahead log and their folder); after 3 quiet seconds, Hoopoe asks Zotero's local API for the library's version, and only if it moved works out each context made from tags again, saving those whose items differ. Once at launch too, for what changed while Hoopoe was closed. Item 171 is replaced.
 173. A citation in a book opened on nothing (0.42.4; at the researcher's request). Two faults: zotero-cli's read takes PDFs only, so an EPUB's passage always failed; and a citation with no page opened at location 1, not at the quotation. Hoopoe now reads the EPUB itself (library.epub_locations: the spine's text, cut between paragraphs into locations of about 2,500 characters) and, given the quotation, opens at the location holding it, highlighted ("Location n of m"). Tested on a made-up EPUB, not on the researcher's (its folder is out of reach here).
 174. The @ list shows titles in full, wrapped, as the sidebar does (0.42.4; at the researcher's request).
+175. Items named with @ are tokens (0.42.5; at the researcher's request). The question box is now AppKit's text view (QuestionField.swift), not SwiftUI's text field, which can't colour part of its text: "@Winner 1993" shows in the accent on a tint, and one ⌫ deletes it whole. The draft stays plain text. Return sends, ⇧↵ or ⌥↵ a new line, ↑↓ Tab Esc serve the @ and / lists first. A sent question shows its @ names the same way. 169's "plain text, not a coloured token" limit is gone.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

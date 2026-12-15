@@ -1,0 +1,177 @@
+import AppKit
+import SwiftUI
+
+/// The question box's text, drawn by AppKit (0.42.5) so an item named with @ is a token: "@Winner 1993" in the
+/// accent, on a tint, deleted whole by one ⌫. The text itself stays plain (the draft is a String): the tokens are only
+/// how the names of chosen items look. Return sends (⇧↵ or ⌥↵ a new line); ↑ ↓ Tab Esc go to the @ and / lists first.
+struct QuestionField: NSViewRepresentable {
+    enum Key { case submit, up, down, tab, escape }
+
+    @Binding var text: String
+    let placeholder: String
+    let font: NSFont
+    let accent: NSColor
+    let tokens: [String]          // the names of the items chosen with @ ("@Winner 1993")
+    let focusToken: Int           // bumped: the box takes the keyboard
+    let onFocus: (Bool) -> Void
+    let onKey: (Key) -> Bool      // true: handled
+    var maxLines = 10
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let tv = QuestionTextView()
+        tv.delegate = context.coordinator
+        tv.isRichText = false
+        tv.importsGraphics = false
+        tv.allowsUndo = true
+        tv.drawsBackground = false
+        tv.textContainerInset = .zero
+        tv.textContainer?.lineFragmentPadding = 0
+        tv.textContainer?.widthTracksTextView = true
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.minSize = .zero
+        tv.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        tv.isAutomaticQuoteSubstitutionEnabled = false
+        tv.isAutomaticDashSubstitutionEnabled = false
+        let sv = NSScrollView()
+        sv.documentView = tv
+        sv.drawsBackground = false
+        sv.hasVerticalScroller = true
+        sv.autohidesScrollers = true
+        sv.borderType = .noBorder
+        context.coordinator.view = tv
+        DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
+        return sv
+    }
+
+    func updateNSView(_ sv: NSScrollView, context: Context) {
+        guard let tv = sv.documentView as? QuestionTextView else { return }
+        let c = context.coordinator
+        c.parent = self
+        tv.placeholder = placeholder
+        tv.onFocus = onFocus
+        tv.insertionPointColor = accent
+        if tv.string != text {
+            tv.string = text
+            tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+        }
+        c.restyle()
+        if c.focusToken != focusToken {
+            c.focusToken = focusToken
+            DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView sv: NSScrollView, context: Context) -> CGSize? {
+        let width = max(40, proposal.width ?? 400)
+        let line = NSLayoutManager().defaultLineHeight(for: font)
+        let shown = text.isEmpty ? NSAttributedString(string: " ", attributes: [.font: font])
+            : ((sv.documentView as? NSTextView)?.textStorage.map { NSAttributedString(attributedString: $0) }
+               ?? NSAttributedString(string: text, attributes: [.font: font]))
+        let h = LinkText.height(of: shown, width: width)
+        return CGSize(width: width, height: min(max(h, line), line * CGFloat(maxLines)))
+    }
+
+    /// Where the tokens are in the text.
+    static func ranges(of tokens: [String], in s: String) -> [NSRange] {
+        let ns = s as NSString
+        var out: [NSRange] = []
+        for t in tokens where !t.isEmpty {
+            var from = 0
+            while from < ns.length {
+                let r = ns.range(of: t, range: NSRange(location: from, length: ns.length - from))
+                if r.location == NSNotFound { break }
+                out.append(r); from = NSMaxRange(r)
+            }
+        }
+        return out
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: QuestionField?
+        weak var view: QuestionTextView?
+        var focusToken = -1
+
+        /// The whole text in the box's font; the tokens in the accent, on a tint. Attributes only: the text is unchanged.
+        func restyle() {
+            guard let p = parent, let tv = view, let ts = tv.textStorage else { return }
+            let base: [NSAttributedString.Key: Any] = [.font: p.font, .foregroundColor: NSColor.labelColor]
+            ts.beginEditing()
+            ts.setAttributes(base, range: NSRange(location: 0, length: ts.length))
+            for r in QuestionField.ranges(of: p.tokens, in: tv.string) {
+                ts.addAttributes([.foregroundColor: p.accent, .backgroundColor: p.accent.withAlphaComponent(0.15)], range: r)
+            }
+            ts.endEditing()
+            tv.typingAttributes = base
+            tv.font = p.font
+            tv.needsDisplay = true
+        }
+
+        func textDidChange(_ n: Notification) {
+            guard let tv = n.object as? NSTextView else { return }
+            parent?.text = tv.string
+            restyle()
+        }
+
+        /// ⌫ or ⌦ into a token takes the whole token.
+        func textView(_ tv: NSTextView, shouldChangeTextIn r: NSRange, replacementString s: String?) -> Bool {
+            guard s?.isEmpty == true, let p = parent else { return true }
+            for t in QuestionField.ranges(of: p.tokens, in: tv.string) where NSIntersectionRange(t, r).length > 0 {
+                let whole = NSUnionRange(t, r)
+                if whole == r { return true }
+                tv.insertText("", replacementRange: whole)
+                return false
+            }
+            return true
+        }
+
+        func textView(_ tv: NSTextView, doCommandBy sel: Selector) -> Bool {
+            guard let p = parent else { return false }
+            switch sel {
+            case #selector(NSResponder.insertNewline(_:)):
+                let m = NSApp.currentEvent?.modifierFlags ?? []
+                if m.contains(.shift) || m.contains(.option) { tv.insertNewlineIgnoringFieldEditor(nil); return true }
+                _ = p.onKey(.submit); return true
+            case #selector(NSResponder.moveUp(_:)): return p.onKey(.up)
+            case #selector(NSResponder.moveDown(_:)): return p.onKey(.down)
+            case #selector(NSResponder.insertTab(_:)):
+                if p.onKey(.tab) { return true }
+                tv.window?.selectNextKeyView(nil); return true
+            case #selector(NSResponder.cancelOperation(_:)): return p.onKey(.escape)
+            default: return false
+            }
+        }
+    }
+}
+
+/// The question box's text view: says when it has the keyboard, and shows the placeholder while it's empty.
+final class QuestionTextView: NSTextView {
+    var placeholder = ""
+    var onFocus: (Bool) -> Void = { _ in }
+
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { onFocus(true) }
+        return ok
+    }
+    override func resignFirstResponder() -> Bool {
+        let ok = super.resignFirstResponder()
+        if ok { onFocus(false) }
+        return ok
+    }
+    override func didChangeText() {
+        super.didChangeText()
+        needsDisplay = true
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty, !placeholder.isEmpty else { return }
+        let f = font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        (placeholder as NSString).draw(at: NSPoint(x: textContainerInset.width, y: textContainerInset.height),
+                                       withAttributes: [.font: f, .foregroundColor: NSColor.placeholderTextColor])
+    }
+}

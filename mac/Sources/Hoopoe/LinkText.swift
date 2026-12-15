@@ -141,6 +141,13 @@ struct LinkText: NSViewRepresentable {
             }
             out.append(NSAttributedString(string: String(text[run.range].characters), attributes: attrs))
         }
+        // A question's items named with @ ("@Winner 1993"), drawn as the question box draws them (0.42.5).
+        if bold, let rx = try? NSRegularExpression(pattern: #"@\p{Lu}[^\n@]{0,80}?(?:\b\d{4}[a-z]?|n\.d\.)(?:\s\[[A-Z0-9]{8}\])?"#) {
+            let accent = NSColor(linkColor)
+            for m in rx.matches(in: out.string, range: NSRange(location: 0, length: out.length)) {
+                out.addAttributes([.foregroundColor: accent, .backgroundColor: accent.withAlphaComponent(0.15)], range: m.range)
+            }
+        }
         return out
     }
 

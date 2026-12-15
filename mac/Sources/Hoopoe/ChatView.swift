@@ -396,7 +396,6 @@ struct MessageRow: View {
 
 struct Composer: View {
     @Environment(AppModel.self) private var model
-    @FocusState private var focused: Bool
     @Local private var slashIndex = 0
     @Local private var slashClosed = ""   // the box's text when Esc closed the skills list (it stays closed for it)
     @Local private var atHits: [Source] = []   // "@": the Zotero items matching what follows it
@@ -434,7 +433,48 @@ struct Composer: View {
         model.mentions[label] = s.key
         model.draft = String(d[..<r.lowerBound]) + label + " "
         atHits = []; atIndex = 0
-        focused = true
+        model.focusAsk += 1
+    }
+
+    /// The box's font: the question's, as the question will look.
+    private var questionFont: NSFont {
+        let r = ConversationFont.resolve(model.questionFont, size: NSFont.systemFontSize + 1)
+        if let n = r.family, let f = ConversationFont.nsFont(named: n, size: r.size) { return f }
+        let base = NSFont.systemFont(ofSize: r.size)
+        let d: NSFontDescriptor.SystemDesign = switch r.design {
+        case .serif: .serif
+        case .rounded: .rounded
+        case .monospaced: .monospaced
+        default: .default
+        }
+        return base.fontDescriptor.withDesign(d).flatMap { NSFont(descriptor: $0, size: r.size) } ?? base
+    }
+
+    /// Return, ↑ ↓, Tab, Esc in the box: the @ list's first, then the / list's; Return otherwise sends.
+    private func key(_ k: QuestionField.Key) -> Bool {
+        let items = slashItems
+        switch k {
+        case .submit:
+            if atOpen { if !atHits.isEmpty { mention(atHits[min(atIndex, atHits.count - 1)]) }; return true }
+            if !items.isEmpty { choose(items[min(slashIndex, items.count - 1)]) } else { model.send() }
+            return true
+        case .up:
+            if atOpen && !atHits.isEmpty { atIndex = max(0, atIndex - 1); return true }
+            guard !items.isEmpty else { return false }
+            slashIndex = max(0, slashIndex - 1); return true
+        case .down:
+            if atOpen && !atHits.isEmpty { atIndex = min(atHits.count - 1, atIndex + 1); return true }
+            guard !items.isEmpty else { return false }
+            slashIndex = min(items.count - 1, slashIndex + 1); return true
+        case .tab:
+            if atOpen { if !atHits.isEmpty { mention(atHits[min(atIndex, atHits.count - 1)]) }; return true }
+            guard !items.isEmpty else { return false }
+            choose(items[min(slashIndex, items.count - 1)]); return true
+        case .escape:
+            if atOpen { atClosed = model.draft; atHits = []; return true }
+            guard !items.isEmpty else { return false }
+            slashClosed = model.draft; return true
+        }
     }
 
     /// "/" at the start of the box with no space yet: the skills (and /voice) whose name has what follows, those
@@ -465,7 +505,7 @@ struct Composer: View {
             model.draft = item.label + " "   // a skill (or /voice, whose voices then show)
         }
         slashIndex = 0
-        focused = true
+        model.focusAsk += 1
     }
 
     var body: some View {
@@ -487,38 +527,10 @@ struct Composer: View {
             VStack(alignment: .leading, spacing: 8) {
                 AttachedChips()
                 HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Ask about your sources", text: $model.draft, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .font(ConversationFont.swiftUI(model.questionFont, size: NSFont.systemFontSize + 1))   // as the question will look
-                        .lineLimit(1...10)
-                        .focused($focused)
-                        .onSubmit {   // with the skills or @ list open, Return chooses; otherwise it sends
-                            if atOpen { if !atHits.isEmpty { mention(atHits[min(atIndex, atHits.count - 1)]) }; return }
-                            let items = slashItems
-                            if !items.isEmpty { choose(items[min(slashIndex, items.count - 1)]) } else { model.send() }
-                        }
-                        .onKeyPress(.upArrow) {
-                            if atOpen && !atHits.isEmpty { atIndex = max(0, atIndex - 1); return .handled }
-                            guard !slashItems.isEmpty else { return .ignored }
-                            slashIndex = max(0, slashIndex - 1); return .handled
-                        }
-                        .onKeyPress(.downArrow) {
-                            if atOpen && !atHits.isEmpty { atIndex = min(atHits.count - 1, atIndex + 1); return .handled }
-                            let n = slashItems.count
-                            guard n > 0 else { return .ignored }
-                            slashIndex = min(n - 1, slashIndex + 1); return .handled
-                        }
-                        .onKeyPress(.tab) {
-                            if atOpen { if !atHits.isEmpty { mention(atHits[min(atIndex, atHits.count - 1)]) }; return .handled }
-                            let items = slashItems
-                            guard !items.isEmpty else { return .ignored }
-                            choose(items[min(slashIndex, items.count - 1)]); return .handled
-                        }
-                        .onKeyPress(.escape) {
-                            if atOpen { atClosed = model.draft; atHits = []; return .handled }
-                            guard !slashItems.isEmpty else { return .ignored }
-                            slashClosed = model.draft; return .handled
-                        }
+                    QuestionField(text: $model.draft, placeholder: "Ask about your sources", font: questionFont,
+                                  accent: NSColor(model.accent), tokens: Array(model.mentions.keys), focusToken: model.focusAsk,
+                                  onFocus: { f in model.composerFocused = f; if f { model.leaveOptions() } },
+                                  onKey: key)
                         .onChange(of: model.draft) { slashIndex = 0; lookUp() }
                         .onChange(of: atOpen || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
                         .padding(.vertical, 4)
@@ -563,9 +575,6 @@ struct Composer: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: model.optionsFocused)
-        .onChange(of: model.focusAsk) { focused = true }
-        .onChange(of: focused) { _, f in model.composerFocused = f; if f { model.leaveOptions() } }
-        .onAppear { focused = true }
     }
 
     private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
