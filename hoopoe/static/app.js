@@ -1490,12 +1490,7 @@ function renderJob(j) {
   if (box._job !== j.id) {
     box._job = j.id; box._h = null; box._lines = [];
     // The whole log so far (0.42.6: the view had only the lines since the page opened, the last 60 at most).
-    fetch(`/api/maintenance/log/${j.id}`, {headers: {"X-Hoopoe-Token": TOKEN || ""}}).then(r => r.text()).then(t => {
-      const pre = $("jobtail"); if (!pre || box._job !== j.id || !t) return;
-      pre.textContent = t.trimEnd().split("\n").map(clean).join("\n");
-      box._lines = (S.lastJobTail || []).map(clean);
-      pre.scrollTop = pre.scrollHeight;
-    }).catch(() => {});
+    reloadJobLog(box, j.id, true);
     box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(j.title)}</b><span class="muted" data-r="state"></span></div>
       <div class="jobbar" data-r="barbox"><div class="bar"><i data-r="bar"></i></div></div>
       <div class="story" data-r="story"></div>
@@ -1522,7 +1517,13 @@ function renderJob(j) {
     const old = box._lines, atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
     // The tail is a window on the log: find where the new lines start.
     let k = 0; const last = old[old.length - 1];
-    if (last !== undefined) { const at = lines.lastIndexOf(last); k = at >= 0 ? at + 1 : 0; if (at < 0) pre.textContent = ""; }
+    if (last !== undefined) {
+      const at = lines.lastIndexOf(last);
+      if (at < 0) {   // more lines came than the window holds: the whole log again, never a cleared view (0.42.7)
+        box._lines = lines; reloadJobLog(box, j.id, atBottom); return;
+      }
+      k = at + 1;
+    }
     const add = lines.slice(k);
     if (add.length) {
       pre.append((pre.textContent ? "\n" : "") + add.join("\n"));
@@ -1531,6 +1532,17 @@ function renderJob(j) {
     }
     box._lines = lines;
   }
+}
+/* The running task's whole log so far, from its file: on opening, and whenever more lines came between two looks
+   than the live window holds. Where you had scrolled to stays, unless you were at the end. */
+function reloadJobLog(box, id, toEnd) {
+  fetch(`/api/maintenance/log/${id}`, {headers: {"X-Hoopoe-Token": TOKEN || ""}}).then(r => r.text()).then(t => {
+    const pre = $("jobtail"); if (!pre || box._job !== id || !t) return;
+    const top = pre.scrollTop;
+    pre.textContent = t.trimEnd().split("\n").map(clean).join("\n");
+    box._lines = (S.lastJobTail || []).map(clean);
+    pre.scrollTop = toEnd ? pre.scrollHeight : top;
+  }).catch(() => {});
 }
 /* Past tasks, newest first: one row each (what, when, how it ended, how long); open a row for its steps and its log.
    Rows stay open across refreshes (only a new run adds a row). */

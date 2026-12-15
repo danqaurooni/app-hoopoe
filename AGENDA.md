@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.6, 2026-12-15.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.7, 2026-12-15.)
 
 ## To do
 
@@ -229,6 +229,7 @@ What's still open, newest state on top of each section. Updated with every chang
 174. The @ list shows titles in full, wrapped, as the sidebar does (0.42.4; at the researcher's request).
 175. Items named with @ are tokens (0.42.5; at the researcher's request). The question box is now AppKit's text view (QuestionField.swift), not SwiftUI's text field, which can't colour part of its text: "@Winner 1993" shows in the accent on a tint, and one ⌫ deletes it whole. The draft stays plain text. Return sends, ⇧↵ or ⌥↵ a new line, ↑↓ Tab Esc serve the @ and / lists first. A sent question shows its @ names the same way. 169's "plain text, not a coloured token" limit is gone.
 176. The update's log, whole; why an OCR read failed; text quality over the whole index (0.42.6; at the researcher's request). (1) The log kept the last 400 lines in memory, written to its file only at the end, and the Details view showed the last 60, or only those since the page opened: a long update's early steps (OCR, at 10:51) were gone by 11:15. Now every line goes to the run's file as it comes, and Details opens with the whole log so far. (2) ocrmypdf's output wasn't kept, so a failed read said nothing: now its last lines are in the log ("OCR failed: …"), the account says how many couldn't be read, and a read that worked but scored no better says both scores. (3) "OCR quality" was the median of the few PDFs Hoopoe's OCR had touched: replaced by the text quality of the whole index (each item's first passages, pdf_text.item_quality), its median, and how many items fall below the Misread threshold; in the account and on Corpus → Model.
+177. The running update's log scrolls back (0.42.7; at the researcher's request). The view took the last 60 lines at each look; when more than 60 had come since the last look (zotero-mcp writes fast), it couldn't tell where the new ones began and cleared itself, leaving a few lines. Now it loads the whole log from its file then (and on opening), keeps your place unless you were at the end, and the box stays 220 points tall, scrolling.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
