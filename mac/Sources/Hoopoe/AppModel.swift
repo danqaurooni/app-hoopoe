@@ -29,8 +29,6 @@ final class AppModel {
     var voices: [Voice] = []
     var prompts: [Prompt] = []
     var principles: [Principle] = []
-    var principlesStatus = ""
-    @ObservationIgnored private var principlesSaving: Task<Void, Never>?
     /// What's open in Configure → Skills (an id, "new" for one being made) and → Principles (an id).
     var skillOpen: String?
     var principleOpen: String?
@@ -150,7 +148,7 @@ final class AppModel {
     var pointerInSidebar = false
     @ObservationIgnored private var swipeX: CGFloat = 0
     @ObservationIgnored private var swiped = false
-    var lastCorpus = "overview"
+    var lastCorpus = "sources"
     var settingsTab: String?          // the Settings window is open on this pane
     /// Changes in the Settings page not yet saved (the page says how many), and the page itself, to save them from here.
     // Updates (Updates.swift)
@@ -879,12 +877,9 @@ final class AppModel {
     func editSkill(_ id: String) {
         guard prompts.contains(where: { $0.id == id }) else { return }
         skillOpen = id
-        if screen != .configure("skills") { go(.configure("skills")) }
+        askCard("skills", id)
     }
-    func newSkill() {
-        skillOpen = "new"
-        if screen != .configure("skills") { go(.configure("skills")) }
-    }
+    func newSkill() { askCard("skills", "new") }
     /// True when it was deleted (not cancelled).
     @discardableResult
     func deleteSkill(_ id: String) -> Bool {
@@ -921,11 +916,11 @@ final class AppModel {
     }
     func openVoice(_ id: String) {
         voiceOpen = id
-        if screen != .configure("voices") { go(.configure("voices")) }
+        askCard("voices", id)
     }
     func openContext(_ id: String) {
         contextOpen = id
-        if screen != .configure("contexts") { go(.configure("contexts")) }
+        askCard("contexts", id)
     }
     /// New voice, New context: a form in a window of its own over the app, which blurs behind it. Cancel leaves you
     /// where you were (Voices, Contexts); a voice or context made opens its page.
@@ -992,7 +987,7 @@ final class AppModel {
     func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
     func showSettings(_ tab: String = "appearance") {
         SelectionMenu.shared.close()
-        if tab == "index" || tab == "snapshot" { go(.corpus(tab == "snapshot" ? "snapshots" : "overview")); return }   // the Index became the Corpus space (0.40)
+        if tab == "index" || tab == "snapshot" { go(.corpus(tab == "snapshot" ? "snapshots" : lastCorpus)); return }   // the Index became the Corpus space (0.40)
         let t = tab
         if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
     }
@@ -1319,48 +1314,7 @@ final class AppModel {
         principles = l
         if principleOpen == nil || !l.contains(where: { $0.id == principleOpen }) { principleOpen = l.first?.id }
     }
-    /// Saved a moment after the last change (a principle with no stance yet isn't saved, but stays in the list).
-    func principlesEdited() {
-        principlesStatus = "Edited"
-        principlesSaving?.cancel()
-        principlesSaving = Task {
-            try? await Task.sleep(for: .milliseconds(700))
-            guard !Task.isCancelled, let api else { return }
-            let body = principles.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                .map { ["id": $0.id, "name": $0.name, "text": $0.text] }
-            do {
-                _ = try await api.send("/api/principles", method: "PUT", body: body, as: [Principle].self)
-                principlesStatus = "Saved"
-            } catch { principlesStatus = "Not saved"; fail(error) }
-        }
-    }
-    func newPrinciple() {
-        let p = Principle()
-        principles.append(p)
-        principleOpen = p.id
-    }
-    func deletePrinciple(_ id: String) {
-        guard let p = principles.first(where: { $0.id == id }),
-              p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || confirm("Delete the principle “\(p.name.isEmpty ? p.text : p.name)”?", "Answers stop following it.") else { return }
-        let at = principles.firstIndex { $0.id == id } ?? 0
-        principles.removeAll { $0.id == id }
-        if principleOpen == id { principleOpen = principles.isEmpty ? nil : principles[min(at, principles.count - 1)].id }
-        principlesEdited()
-    }
-    /// Moves a principle to where another one is (its rank), or by one place up (-1) or down (+1).
-    func movePrinciple(_ id: String, to target: String) {
-        guard id != target, let from = principles.firstIndex(where: { $0.id == id }),
-              let to = principles.firstIndex(where: { $0.id == target }) else { return }
-        principles.insert(principles.remove(at: from), at: to)
-        principlesEdited()
-    }
-    func movePrinciple(_ id: String, by d: Int) {
-        guard let i = principles.firstIndex(where: { $0.id == id }), principles.indices.contains(i + d) else { return }
-        principles.swapAt(i, i + d)
-        principlesEdited()
-    }
-
+    func newPrinciple() { askCard("principles", "new") }   // the page adds the card; saved once it has words
     // MARK: - contexts and sources
 
     func loadContextItems(_ wid: String, force: Bool = false) async {
@@ -1812,22 +1766,15 @@ final class AppModel {
         return true
     }
     static let corpusParts: [(id: String, title: String, symbol: String)] = [
-        ("overview", "Overview", "square.grid.2x2"), ("sources", "Sources", "tray.full"), ("model", "Model", "sparkle"),
+        ("sources", "Sources", "tray.full"), ("model", "Model", "sparkle"),
         ("snapshots", "Snapshots", "archivebox"), ("log", "Log", "clock.arrow.circlepath")]
     /// The Configure space's list: one section's rows.
-    func configureRows(_ tab: String) -> [ConfigRow] {
-        switch tab {
-        case "principles":
-            return principles.map { ConfigRow(id: $0.id, title: $0.name.isEmpty ? $0.text : $0.name, sub: "") }
-        case "skills":
-            return (skillOpen == "new" ? [ConfigRow(id: "new", title: "New skill", sub: "")] : [])
-                + prompts.map { ConfigRow(id: $0.id, title: $0.name, sub: "/" + $0.slug) }
-        case "contexts":
-            return contexts.map { ConfigRow(id: $0.id, title: $0.title, sub: "") }
-        case "voices":
-            return voices.map { ConfigRow(id: $0.id, title: $0.name, sub: "") }
-        default: return []
-        }
+    /// A card of a Configure section asked for from outside its page (a new one, or one opened from elsewhere):
+    /// "<id>~<nonce>", so asking again reloads the page (ConfigureDetail).
+    var configureAsk: [String: String] = [:]
+    func askCard(_ tab: String, _ id: String) {
+        configureAsk[tab] = id + "~" + String(UUID().uuidString.prefix(6))
+        if screen != .configure(tab) { go(.configure(tab)) }
     }
     func configureOpen(_ tab: String) -> String? {
         ["principles": principleOpen, "skills": skillOpen, "contexts": contextOpen, "voices": voiceOpen][tab] ?? nil
@@ -1851,7 +1798,7 @@ final class AppModel {
         if let t = settingsTab { step(settingsPanes.map(\.id), t) { id in leaveSettings { self.settingsTab = id } }; return }
         switch screen {
         case .chat: step(archiveMode ? visible().map(\.id) : sidebarOrder, currentID) { open($0) }
-        case .configure(let tab): step(configureRows(tab).map(\.id), configureOpen(tab)) { configureSelect(tab, $0) }
+        case .configure(let tab): step(ConfigureList.sections.map(\.id), tab) { replacePage(.configure($0)) }
         case .corpus(let p): step(Self.corpusParts.map(\.id), p) { replacePage(.corpus($0)) }
         default: break
         }

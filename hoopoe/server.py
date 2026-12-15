@@ -618,10 +618,31 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     [["+", "item", k, _item_label(items.get(k) or {}) or k] for k in r.get("include", [])] + \
                     [["-", "item", k, k] for k in r.get("exclude", [])]
             src = clean_sources({"library": {"on": True, "rules": rules}})
+        # Every item named as people name it, "Pinch & Bijker 1984", its title alongside (0.44.0: an item added
+        # before labels were kept showed as its key, "NTHNHKSD"). From the context's own list, else from Zotero.
+        lib = src.get("library") or {}
+        keys = [r[2] for r in lib.get("rules", []) if r[1] == "item"]
+        if keys:
+            known = w["manifest"].get("items", {}) or {}
+            meta = {k: known[k] for k in keys if known.get(k, {}).get("title")}
+            missing = [k for k in keys if k not in meta]
+            if missing:
+                try:
+                    meta.update(library.items_meta(missing))
+                except Exception:
+                    pass
+            lib = {**lib, "rules": [r if r[1] != "item" else
+                                    [r[0], r[1], r[2], _short(meta.get(r[2]) or {}) or r[3] or r[2], (meta.get(r[2]) or {}).get("title", "")]
+                                    for r in lib.get("rules", [])]}
+            src = {**src, "library": lib}
         m = w["manifest"]
         return {"id": w["id"], "title": w["title"], "sources": src,
                 "counts": {"items": None if m.get("whole") else len(m.get("items", {})), "whole": bool(m.get("whole")),
                            "left_out": len(m.get("out", []))}}
+
+    def _short(v: dict) -> str:
+        """"Pinch & Bijker 1984": the authors as item_summary gives them, and the year."""
+        return " ".join(x for x in [(v.get("authors") or "").strip(), str(v.get("year") or "")] if x)
 
     def _item_label(v: dict) -> str:
         return " ".join(x for x in [(v.get("authors") or "").split(",")[0].strip(), f"({v['year']})" if v.get("year") else "",
@@ -672,7 +693,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 if len(q) >= 2:
                     try:
                         for it in library.search_items(q, 8):
-                            out.append({"kind": "item", "value": it["key"], "label": _item_label(it), "count": ""})
+                            out.append({"kind": "item", "value": it["key"], "label": _short(it) or _item_label(it), "title": it.get("title", ""), "count": ""})
                     except LibraryError:
                         pass
             elif source == "vault":

@@ -59,35 +59,3 @@ enum UsageText {
     }
 }
 
-/// The Corpus space's first line: when the index last finished updating, or "Updating · 24%" while it runs; a problem
-/// (stopped, the server out of reach: click to retry) in its place. (Until 0.40, the Index at the sidebar’s foot.)
-struct CorpusStatus: View {
-    @Environment(AppModel.self) private var model
-
-    private var when: String {
-        guard let t = model.indexUpdatedAt else { return "" }
-        let d = Date(timeIntervalSince1970: t)
-        let day = Calendar.current.isDateInToday(d) ? "today" : Calendar.current.isDateInYesterday(d) ? "yesterday"
-            : d.formatted(.dateTime.month(.abbreviated).day())
-        return "Updated \(day), \(d.formatted(date: .omitted, time: .shortened))"
-    }
-    private var line: String {
-        if model.disconnected || model.statusBad { return model.disconnected ? "Not connected · click to retry" : model.statusText }
-        if model.jobRunning { return "\(model.jobKind == "compact" ? "Compacting" : "Updating") · \(Int(model.jobPct ?? 0))%" }
-        if let s = model.jobStopped { return s == "paused" ? "Update paused" : "Update stopped" }
-        return when
-    }
-
-    var body: some View {
-        Text(line).font(.system(size: 11.5)).lineLimit(1)
-            .foregroundStyle(model.disconnected || model.statusBad ? Color.red : model.jobStopped != nil ? Color.orange : Color.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if model.disconnected || model.api == nil {   // the server is out of reach: try again
-                    model.api = nil; model.disconnected = false
-                    Task { await model.start() }
-                }
-            }
-    }
-}

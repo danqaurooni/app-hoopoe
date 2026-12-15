@@ -57,8 +57,9 @@
       </div>
     </div>
     <div class="pane" id="pane-index">
-      <!-- The Corpus (0.40): the app shows one part at a time (?part=…). Overview: the index's version with Compact,
-           Update and Repeat across from it, then a card for each part (a link to it). A part: its settings alone. -->
+      <!-- The Corpus (0.44): the app shows one part at a time (?part=sources|model|snapshots|log), under one line that
+           stays: the index's state with Compact, Update and Repeat across from it, what it holds, and a bar while a
+           task runs. (Until 0.44, an Overview with a card for each part, which only repeated the sidebar.) -->
       <div class="card idxcard">
         <div class="idxhead">
           <div id="snapInfo" class="muted">Reading the index…</div>
@@ -73,7 +74,7 @@
         <div id="repeatPop" class="rppop" hidden></div>
         <div id="stopped" hidden></div>
         <div id="jobsBox"></div>
-        <div class="icards" id="icards"></div>
+        <div id="idxFacts" class="idxfacts"></div>
       </div>
       <div id="slist"></div>
     </div>
@@ -126,6 +127,13 @@
     </div>
   </section>
 
+
+  <!-- A Configure section (0.44): its items as cards that open in place, one at a time. -->
+  <section class="view" id="cfgView">
+    <h1 id="cfgTitle"></h1>
+    <p class="cfglead" id="cfgLead"></p>
+    <div id="cfgCards"></div>
+  </section>
 
   <section class="view" id="ctxView">
     <h1 id="cxTitle">Context</h1>

@@ -468,11 +468,9 @@ enum Space: String, CaseIterable, Identifiable {
     case conversations, configure, corpus
     var id: String { rawValue }
     var title: String { ["conversations": "Conversations", "configure": "Configure", "corpus": "Corpus"][rawValue]! }
-    var symbol: String { ["conversations": "bubble.left.and.bubble.right", "configure": "slider.horizontal.3", "corpus": "books.vertical"][rawValue]! }
+    var symbol: String { ["conversations": "text.bubble", "configure": "slider.vertical.3", "corpus": "building.columns"][rawValue]! }
 }
 
-/// A row of the Configure space's list: a principle, skill, context or voice.
-struct ConfigRow: Identifiable { let id: String; let title: String; let sub: String }
 
 enum Screen: Equatable {
     case chat
@@ -480,7 +478,7 @@ enum Screen: Equatable {
     case project(String)   // one context: its conversations
     case configure(String) // Principles, Skills, Contexts, Voices, Comments ("principles", "skills", "contexts", "voices", "comments")
     case web(String)       // a page shown from Hoopoe's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
-    case corpus(String)    // the Corpus space: a part of the index page: "overview", "sources", "model", "snapshots", "log"
+    case corpus(String)    // the Corpus space: a part of the index page: "sources", "model", "snapshots", "log" (0.44: no Overview)
 }
 
 enum PaletteKind: Identifiable, Hashable {

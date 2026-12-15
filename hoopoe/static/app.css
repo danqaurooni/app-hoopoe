@@ -331,17 +331,6 @@ details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 /* the Corpus: the version with its buttons across from it, then four cards; a card opens its panel below. */
 .idxhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.idxhead #snapInfo{flex:1;min-width:220px}
 .idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
-/* Cards in a grid you choose (four across, two by two, one under another) with columns you resize; a line wraps
-   when its card is too narrow, never cut off. */
-.icards{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
-.icard{position:relative;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:96px;text-align:left;font:inherit;color:inherit;cursor:pointer;
-  background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
-.icard:hover{border-color:color-mix(in srgb,currentColor 30%,transparent)}
-.icard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.icard .ict{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin-bottom:3px}
-.icard .icl{font-size:12.5px;color:var(--muted);max-width:100%;overflow-wrap:anywhere}
-.icard .icbar{display:block;width:100%;height:3px;border-radius:2px;margin-top:auto;background:color-mix(in srgb,currentColor 10%,transparent)}
-.icard .icbar i{display:block;height:3px;border-radius:2px;background:var(--accent)}
 .ipanel{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .ipbody{display:grid;gap:10px}
 .icard .ick{color:var(--text)}
@@ -427,6 +416,51 @@ body.inpanel #ctxView.view{padding-top:34px}
 /* The Corpus space (0.40): one part of the index page at a time. Overview: the state, its actions, the cards. A
    part: its settings alone, without the cards or a panel's own head (the app's sidebar names it). The Log part keeps
    the actions (Pause, Cancel). */
-body[data-part]:not([data-part="overview"]):not([data-part="log"]) .idxhead, body[data-part]:not([data-part="overview"]):not([data-part="log"]) #stopped { display: none }
-body[data-part]:not([data-part="overview"]) .idxcard { background: transparent; border: 0; padding: 0; box-shadow: none }
+/* 0.44: every part under the same summary (the state, the buttons, what the index holds, a bar while a task runs) */
+body[data-part] .idxcard { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 0 14px; margin-bottom: 16px; box-shadow: none }
+.idxfacts { color: var(--muted); margin-top: 4px }
+.idxbar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 8px; overflow: hidden }
+.idxbar i { display: block; height: 100%; background: var(--accent); transition: width .4s }
 body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; padding: 0 }
+
+/* Configure (0.44): a section's items as cards that open in place, one at a time. */
+#cfgView{max-width:860px}
+#cfgView h1{margin:0 0 2px}
+.cfglead{color:var(--muted);margin:0 0 14px}
+.cfgempty{padding:30px 0;text-align:center}
+.cfgcard{background:var(--field);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;transition:box-shadow .15s}
+.cfgcard.open{box-shadow:0 2px 10px rgba(0,0,0,.09)}
+.cfgcard.dragging{opacity:.35}
+.cfghd{display:flex;align-items:center;gap:8px;padding:9px 12px 9px 6px;min-height:42px;cursor:pointer}
+.cfgcard.open .cfghd{cursor:default}
+.cfggrip{width:16px;height:22px;display:grid;place-items:center;color:var(--muted);opacity:.55;cursor:grab;border-radius:4px;flex:none}
+.cfggrip svg{fill:currentColor}.cfggrip:hover{opacity:1;background:var(--hover)}.cfggrip:active{cursor:grabbing}
+.cfgsp{width:16px;flex:none}
+.cfgrk{width:16px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.cfgchev{width:12px;color:var(--muted);flex:none;text-align:center;transition:transform .15s;cursor:pointer;font-size:15px;line-height:1}
+.cfgcard.open .cfgchev{transform:rotate(90deg)}
+.cfgnm{font-weight:600;white-space:nowrap}
+.cfgln{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+input.cfgname{font:inherit;font-weight:600;border:1px solid transparent;border-radius:6px;padding:4px 6px;margin:-4px 0 -4px -7px;background:transparent;color:var(--text);flex:1;min-width:0}
+input.cfgname:hover{border-color:var(--line)}input.cfgname:focus{outline:none;border-color:var(--accent);background:var(--bg)}
+.cfgbd{padding:0 16px 14px 58px}
+.cfgbd textarea.f{width:100%;resize:vertical}
+.cfgmono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;min-height:220px}
+.cfgsub{color:var(--muted);font-size:12px;margin:0 0 8px}
+.cfgslug{font-family:ui-monospace,Menlo,monospace;color:var(--accent);font-size:12px}
+.cfgfoot{display:flex;gap:8px;align-items:center;margin-top:12px}.cfgfoot .sp{flex:1}
+.cfgsaved{font-size:12px}
+.cfgdrop{height:2px;background:var(--accent);border-radius:1px;margin:-5px 0 3px}
+/* a context's or a voice's own page, in its card: the card's name is its name; the page's own heading goes */
+.cfgbd #cxName,.cfgbd .cxsum,.cfgbd label[for="vName"],.cfgbd #vName{display:none}
+.cfgbd > div.muted:first-child{display:none}
+.cfgbd #cxBody h2,.cfgbd h2{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin:16px 0 4px}
+/* a context in its card: a row per source, its switch and name at the left, what it takes in at the right; off, just the name */
+.cfgbd .cxrow{grid-template-columns:104px 1fr;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 0;margin:0;align-items:start}
+.cfgbd .cxrow:first-child{border-top:0}
+.cfgbd .cxtile{min-height:0;flex-direction:row;justify-content:flex-start;align-items:center;background:none;border:0;padding:3px 0;gap:7px;text-align:left}
+.cfgbd .cxtile b{font-weight:600;font-size:13px}.cfgbd .cxtile small{display:none}
+.cfgbd .cxtile.on{background:none}.cfgbd .cxtile:not(.on){color:var(--muted)}
+.cfgbd .cxrow.off .cxright{display:none}
+.cfgbd .cxline{min-height:32px;font:12.5px/1.4 inherit;font-family:inherit}
+.cfgbd .cxline .p{background:color-mix(in srgb,var(--accent) 14%,transparent)}

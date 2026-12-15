@@ -81,39 +81,18 @@ struct ConfigureDetail: View {
     @Environment(AppModel.self) private var model
     let tab: String
 
+    /// A section's page (0.44): its items as cards that open in place, one at a time (the page's own, from the server,
+    /// as the Corpus's parts are). The page tells the app which card is open (cfgopen); the app asks for one by
+    /// address (configureAsk: a card opened from elsewhere, or a new one), which loads the page again.
     var body: some View {
         Group {
-            switch tab {
-            case "principles":
-                if let id = model.principleOpen, model.principles.contains(where: { $0.id == id }) { PrincipleEditor(id: id).id(id).page(maxWidth: 760) }
-                else { empty("No principles yet. Add one with + beside Principles: a stance Hoopoe holds in every answer.") }
-            case "skills":
-                if model.skillOpen == "new" { SkillEditor(id: nil, prompt: nil).id("new").page(maxWidth: 900) }
-                else if let id = model.skillOpen, let p = model.prompts.first(where: { $0.id == id }) { SkillEditor(id: id, prompt: p).id(id).page(maxWidth: 900) }
-                else { empty("No skills yet. Write one with + beside Skills, or import a SKILL.md.") }
-            case "contexts":
-                if let id = model.contextOpen, model.contexts.contains(where: { $0.id == id }), let url = model.webURL("context&id=\(id)") {
-                    WebPane(url: url, model: model, onClose: { model.closePage() }).id(id)
-                } else { empty("No contexts yet. Make one with + beside Contexts: a named set of sources, whole or in part.") }
-            case "voices":
-                if let id = model.voiceOpen, model.voices.contains(where: { $0.id == id }), let url = model.webURL("voice&id=\(id)") {
-                    WebPane(url: url, model: model, onClose: { model.closePage() }).id(id)
-                } else { empty("No voices yet. Make one with + beside Voices: an author's manner, from their works.") }
-            default:   // Comments: one page
+            if tab == "comments" {
                 if let url = model.webURL("settings&tab=commentary") { WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab) }
                 else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-            }
+            } else if let url = model.webURL("configure&section=\(tab)&open=\((model.configureAsk[tab] ?? model.configureOpen(tab) ?? "").urlQuery)") {
+                WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab)
+            } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
-        .task(id: tab) {
-            if tab == "principles" { await model.loadPrinciples() }
-            // Nothing open (or what was open is gone): the first one.
-            let ids = model.configureRows(tab).map(\.id)
-            if let o = model.configureOpen(tab), o == "new" || ids.contains(o) { return }
-            if let first = ids.first { model.configureSelect(tab, first) }
-        }
-    }
-    private func empty(_ t: String) -> some View {
-        Text(t).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(40).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -264,95 +243,59 @@ struct ConfigureList: View {
                                                          ("voices", "Voices"), ("comments", "Comments")]
     private var openTab: String { if case .configure(let t) = model.screen { return t }; return model.lastConfigure }
 
+    /// The sections, as the Corpus lists its parts (0.44): the items are cards on the section's page, opened there.
+    /// No counts; + at the right of a section while the pointer is over it.
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 1) {
-                ForEach(Self.sections, id: \.id) { sec in
-                    let isOpen = sec.id == openTab
-                    let rows = model.configureRows(sec.id)
-                    SideRow(title: sec.title, trailing: isOpen || sec.id == "comments" ? nil : "\(rows.count)",
-                            on: isOpen && sec.id == "comments", heading: true, open: isOpen) {
-                        model.replacePage(.configure(sec.id))
-                    }
-                    .overlay(alignment: .trailing) {
-                        if isOpen && sec.id != "comments" {
-                            Button { add(sec.id) } label: { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).frame(width: 22, height: 20) }
-                                .buttonStyle(.plain).foregroundStyle(.secondary).padding(.trailing, 4)
-                                .help(["principles": "New principle", "skills": "Write a skill, or import a SKILL.md",
-                                       "contexts": "New context", "voices": "New voice"][sec.id] ?? "New")
-                        }
-                    }
-                    if isOpen && sec.id != "comments" {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                            item(sec.id, i, r).padding(.leading, 14)
-                        }
-                        Color.clear.frame(height: 6)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(Self.sections, id: \.id) { sec in
+                SectionRow(title: sec.title, on: model.screen == .configure(sec.id),
+                           add: sec.id == "comments" ? nil : ["principles": "New principle", "skills": "New skill, or import a SKILL.md",
+                                                               "contexts": "New context", "voices": "New voice"][sec.id],
+                           onAdd: { add(sec.id) }) { model.replacePage(.configure(sec.id)) }
             }
-            .padding(.horizontal, 10).padding(.vertical, 4)
+            Spacer(minLength: 0)
         }
-    }
-
-    @ViewBuilder private func item(_ tab: String, _ i: Int, _ r: ConfigRow) -> some View {
-        let base = SideRow(title: r.title, number: tab == "principles" ? i + 1 : nil, on: model.configureOpen(tab) == r.id && model.screen == .configure(tab)) {
-            model.configureSelect(tab, r.id)
-        }
-        switch tab {
-        case "principles":
-            base.draggable(r.id)
-                .dropDestination(for: String.self) { got, _ in
-                    guard let from = got.first else { return false }
-                    model.movePrinciple(from, to: r.id); return true
-                }
-                .contextMenu {
-                    Button("Move Up") { model.movePrinciple(r.id, by: -1) }.disabled(i == 0)
-                    Button("Move Down") { model.movePrinciple(r.id, by: 1) }.disabled(i == model.principles.count - 1)
-                    Divider()
-                    Button("Delete…", role: .destructive) { model.deletePrinciple(r.id) }
-                }
-        case "skills":
-            base.contextMenu {
-                if r.id != "new" {
-                    Button("Use in This Conversation") { model.add(Attachment(type: "prompt", id: r.id)) }
-                    Divider()
-                    Button("Delete…", role: .destructive) { model.deleteSkill(r.id) }
-                }
-            }
-        case "contexts":
-            base.contextMenu {
-                Button("New Conversation Here") { model.newConversation(inProject: r.id) }
-                Button("Use in This Conversation") { model.setEnv(ContextChoice.use(model.env, context: r.id)) }
-                Button(model.isPinned(project: r.id) ? "Unpin from the Sidebar" : "Pin to the Sidebar") { model.togglePin(project: r.id) }
-                Divider()
-                Button("Edit Sources…") { model.palette = .sources(r.id) }
-                Button("Rename…") { model.renameContext(r.id) }
-                if model.contexts.first(where: { $0.id == r.id })?.nChanged ?? 0 > 0 {
-                    Button("Restore to Its Tags…") { model.restoreContext(r.id) }
-                }
-                Divider()
-                Button("Delete…", role: .destructive) { model.deleteContext(r.id) }
-            }
-        default:
-            base.contextMenu {
-                Button("Use in This Conversation") { model.talk(withVoice: r.id) }
-                Divider()
-                Button("Delete…", role: .destructive) { model.deleteVoice(r.id) }
-            }
-        }
+        .padding(.horizontal, 10).padding(.vertical, 4)
     }
 
     private func add(_ tab: String) {
         switch tab {
         case "principles": model.newPrinciple()
-        case "skills": PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })])
+        case "skills": PointerMenu.show([("New Skill", { model.newSkill() }), ("Import Skill…", { model.importSkills() })])
         case "contexts": model.newContext()
         default: model.newVoice()
         }
     }
 }
 
-/// The sidebar in the Corpus space: the parts of the index (Overview, Sources, Model, Snapshots, Log), its state above.
+/// A section of Configure in the sidebar: its name, and + at the right while the pointer is over it.
+struct SectionRow: View {
+    let title: String
+    let on: Bool
+    let add: String?
+    let onAdd: () -> Void
+    let action: () -> Void
+    @Local private var hover = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).lineLimit(1)
+            Spacer(minLength: 4)
+            if let add {
+                Button(action: onAdd) { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).frame(width: 20, height: 18) }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help(add)
+                    .opacity(hover ? 1 : 0)
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(on ? Color.primary.opacity(0.09) : hover ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: action)
+        .onHover { hover = $0 }
+    }
+}
+
+/// The sidebar in the Corpus space: the parts of the index (Sources, Model, Snapshots, Log); its state is on the page.
 struct CorpusList: View {
     @Environment(AppModel.self) private var model
     var body: some View {
@@ -398,37 +341,3 @@ struct SideRow: View {
     }
 }
 
-/// A principle, in the Configure space's middle: its name and the stance. Saved as you type.
-struct PrincipleEditor: View {
-    @Environment(AppModel.self) private var model
-    let id: String
-    @FocusState private var focused: Bool
-
-    private func field(_ k: WritableKeyPath<Principle, String>) -> Binding<String> {
-        Binding(get: { model.principles.first { $0.id == id }?[keyPath: k] ?? "" },
-                set: { v in
-                    guard let i = model.principles.firstIndex(where: { $0.id == id }), model.principles[i][keyPath: k] != v else { return }
-                    model.principles[i][keyPath: k] = v
-                    model.principlesEdited()
-                })
-    }
-
-    var body: some View {
-        let rank = (model.principles.firstIndex { $0.id == id } ?? 0) + 1
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Principle \(rank) of \(model.principles.count)").font(.caption).foregroundStyle(.secondary).textCase(.uppercase)
-            TextField("Name, e.g. Near before far", text: field(\.name))
-                .textFieldStyle(.plain).font(.title2.weight(.semibold)).focused($focused)
-            Text("The stance").font(.caption).foregroundStyle(.secondary).padding(.top, 10)
-            TextField("e.g. Search my notes first, then what I've read, then the rest", text: field(\.text), axis: .vertical)
-                .textFieldStyle(.plain).lineLimit(3...10).padding(8).fieldBox(radius: 8)
-            HStack {
-                Text(model.principlesStatus).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("Delete…", role: .destructive) { model.deletePrinciple(id) }
-            }
-            .padding(.top, 10)
-        }
-        .onAppear { if model.principles.first(where: { $0.id == id })?.name.isEmpty ?? false { focused = true } }
-    }
-}

@@ -656,7 +656,7 @@ function cxDraw() {
   const d = S.cx;
   $("cxSrcs").innerHTML = CX_SRC.map(([k, n, ic]) => {
     const s = d.sources[k];
-    const chips = s.rules.map((r, i) => `<span class="${r[0] === "+" ? "p" : "m"}" title="${r[0] === "+" ? "Only" : "Not"}: ${esc(r[3] || r[2])}">${r[0] === "+" ? "+" : "−"}${esc(r[3] || r[2])}<i onclick="cxDrop('${k}',${i})">✕</i></span>`).join("");
+    const chips = s.rules.map((r, i) => `<span class="${r[0] === "+" ? "p" : "m"}" title="${r[0] === "+" ? "Only" : "Not"}: ${esc(r[4] || r[3] || r[2])}">${r[0] === "+" ? "" : "not "}${esc(r[3] || r[2])}<i onclick="cxDrop('${k}',${i})">✕</i></span>`).join("");
     return `<div class="cxrow ${s.on ? "" : "off"}">
       <button class="cxtile ${s.on ? "on" : ""}" onclick="cxToggle('${k}')" aria-pressed="${s.on}" data-tip="${s.on ? "On: click to turn off" : "Off: click to turn on"}">${icon(ic, 22)}<b>${n}</b><small>${s.on ? (s.rules.length ? "curated" : "everything") : "off"}</small></button>
       <div class="cxright">${k === "folder" ? `<div class="cxpath"><code id="cxPath">${esc(s.path || "No folder chosen")}</code><button class="btn" ${s.on ? "" : "disabled"} onclick="cxPickFolder()">${icon("folder", 14)}Choose…</button></div>` : ""}
@@ -693,7 +693,7 @@ async function cxSuggest(inp) {
     const have = new Set(S.cx.sources[k].rules.map(r => r[1] + "|" + r[2]));
     list = list.filter(o => !have.has(o.kind + "|" + o.value));
     cxAC = {k, i: 0, list, sign};
-    box.innerHTML = `<div class="hd">${sign === "+" ? "Take in only…" : "Leave out…"}</div>` + (list.map((o, i) => `<div class="o ${i ? "" : "hi"}" onmousedown="cxPick(${i})"><span class="k">${esc(o.kind)}</span><span class="v">${esc(o.label)}</span><span class="c">${esc(String(o.count || ""))}</span></div>`).join("") || `<div class="hd">Nothing matches.</div>`);
+    box.innerHTML = `<div class="hd">${sign === "+" ? "Take in only…" : "Leave out…"}</div>` + (list.map((o, i) => `<div class="o ${i ? "" : "hi"}" onmousedown="cxPick(${i})"><span class="k">${esc(o.kind)}</span><span class="v">${esc(o.label)}${o.title ? ` <span class="muted">${esc(o.title)}</span>` : ""}</span><span class="c">${esc(String(o.count || ""))}</span></div>`).join("") || `<div class="hd">Nothing matches.</div>`);
     box.hidden = false;
   }, 120);
 }
@@ -707,7 +707,7 @@ function cxKey(e, inp) {
 }
 function cxPick(i) {
   const o = cxAC.list[i]; if (!o) return;
-  S.cx.sources[cxAC.k].rules.push([cxAC.sign, o.kind, o.value, o.label]);
+  S.cx.sources[cxAC.k].rules.push([cxAC.sign, o.kind, o.value, o.label, o.title || ""]);
   const k = cxAC.k; cxDraw(); cxChanged(); cxFocus(k);
 }
 function cxFocus(k) { const i = document.querySelector(`.cxline input[data-k="${k}"]`); if (i) i.focus(); }
@@ -966,11 +966,15 @@ function useVoice() { tell("usevoice:" + S.voiceEdit.id); }
    views: one at a time — a Settings pane (or the Feedback reports), a voice, a context; or none (only a sheet)
    ===================================================================== */
 function showView(id) {
-  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : "none";
-  ["settings", "voiceView", "ctxView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
+  if (S.cfg && S.cfg.inCard && (id === "voiceView" || id === "ctxView")) return;   // shown in a Configure card instead
+  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : "none";
+  ["settings", "voiceView", "ctxView", "cfgView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
 }
 /* Nothing left to show on this page (its voice was deleted): the Mac app goes back to where you were. */
-function showNothing() { showView(null); tell("close"); }
+function showNothing() {
+  if (S.cfg && S.cfg.inCard) { cfgPark(); cfgLoad().then(() => cfgDraw(null)); return; }   // deleted from its card: the list again
+  showView(null); tell("close");
+}
 /* A pane of Settings (appearance, index, activity), or the Feedback reports ("feedback"). From any other
    page, Settings is the Mac app's own window: ask the app to open it. */
 function showSettings(tab) {
@@ -1383,8 +1387,6 @@ async function loadMaintenance() {
   // A running update: Pause (stops cleanly, keeps its place, even across restarts) and Cancel.
   $("btnPause").hidden = !(running && d.job && d.job.kind === "update");
   renderStopped(running ? null : d.unfinished);
-  // A task that has just started opens the Log card (its progress shows on the card too).
-  if (running && !S.wasRunning && S.part === "overview") tell("corpus:log");   // a task started: its log
   S.wasRunning = !!running;
   renderCards();
   const stamping = d.snapshot && d.snapshot.stamping;
@@ -1570,45 +1572,27 @@ async function loadRunLog(d) {
     pre.textContent = (await r.text()).replace(/corpus-query/g, "hoopoe") || "This task left no log.";
   } catch (e) { pre.textContent = e.message; d._loaded = false; }
 }
-const CARD_ICON = {Sources: "books", Model: "sparkle", Snapshots: "archive", Log: "history"};
-/* Open a card's settings in the panel under the cards (a second click, ×, or Esc closes it). */
+/* Shows a part's settings (the part chosen in the app's sidebar). */
 function openCard(n) {
   S.openCard = n;
-  document.querySelectorAll("#icards .icard").forEach(c => { c.classList.toggle("on", c.dataset.g === n); c.setAttribute("aria-selected", String(c.dataset.g === n)); });
   document.querySelectorAll("#slist .ipanel").forEach(p => p.hidden = p.dataset.g !== n);
   const p = n && document.querySelector(`#slist .ipanel[data-g="${n}"]`);
   if (p) fitPaths(p);   // the page stays where it is: no scrolling to the panel
 }
-/* The four cards: a title and up to three short lines each; the Log card shows the running task's progress. */
-function renderCards() {
-  const box = $("icards"); if (!box || !S.cardNames) return;
-  if (!S.lastSnap) { setHTML(box, ""); return; }   // no cards of dashes before the index has been read
+/* The summary's second line: what the index holds; while a task runs, how far it has got, and a bar. */
+function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: now the summary's second line)
+  const box = $("idxFacts"); if (!box) return;
+  if (!S.lastSnap) { setHTML(box, ""); return; }
   const s = S.lastSnap || {}, i = s.index || {}, v = S.idxVals || {}, j = S.jobRunning && S.lastJob, p = j && j.progress || {};
   const gb = b => b == null ? "" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
-  const day = t => t ? new Date(t * 1000).toLocaleDateString([], {month: "short", day: "numeric"}) : "";
   const sites = (v.web || "").split(";").filter(x => x.trim()).length;
-  // Every line is "What: value", the same way on every card, so a figure never stands without its name. A line whose
-  // value is unknown says so (–); one about something that never happened (no import yet) is left out.
-  const L = (k, v) => `<span class="ick">${k}</span> ${v}`;
-  const n0 = x => x == null ? "–" : num(x);
-  const lastRun = (S.lastHistory || [])[0];
-  const lines = {
-    Sources: [L("References", n0(i.items)), L("Notes", i.notes ? num(i.notes.notes) : "none"),
-              L("Web pages", i.web && i.web.pages ? num(i.web.pages) : sites ? "at the next update" : "none")],
-    Model: [L("Embedding", esc(v.embed || i.embedding_model || "–")), L("Reranking", v.rerank ? esc(v.rerank.split("/").pop()) : "off"),
-            L("OCR", v.ocr ? esc(v.ocr) : "off")],
-    Snapshots: [L("Size", s.size ? gb(s.size) : "–"), s.last_import ? L("Imported", day(s.last_import)) : "", s.last_export ? L("Exported", day(s.last_export)) : ""],
-    // The date of the last task; its result only when it didn't simply finish. While a task runs: its progress.
-    Log: j ? [esc(j.title), `${p.pct != null ? Math.floor(p.pct) + "%" : "running"}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""}`]
-           : lastRun ? [fmtFull(lastRun.started), ...(["ok", "warnings"].includes(lastRun.result) ? [] : [`<span class="err">${esc(lastRun.result)}</span>`])] : ["–"],
-  };
-  const html = S.cardNames.map(n => `<button class="icard" data-g="${n}" title="Open ${n}">
-      <span class="ict">${icon(CARD_ICON[n], 14)}${esc(n)}</span>
-      ${lines[n].filter(Boolean).map(l => `<span class="icl">${l}</span>`).join("")}
-      ${n === "Log" && j ? `<span class="icbar"><i style="width:${p.pct || 0}%"></i></span>` : ""}</button>`).join("");
-  if (box._h === html) return;
-  setHTML(box, html);
-  box.querySelectorAll(".icard").forEach(c => { c.onclick = () => tell("corpus:" + c.dataset.g.toLowerCase()); });
+  const oq = s.ocr && s.ocr.quality;
+  const facts = [i.items != null ? `${num(i.items)} references` : "", i.notes ? `${num(i.notes.notes)} notes` : "no notes",
+    i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "web pages at the next update" : "no web pages",
+    s.size ? gb(s.size) : "", oq && oq.median != null ? `text quality ${oq.median}%` : ""].filter(Boolean).join(" · ");
+  const html = j ? `<div>${esc(j.title)}: ${esc(p.text || "working")}${p.pct != null ? ` · ${Math.floor(p.pct)}%` : ""}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""}</div>
+      <div class="idxbar"><i style="width:${p.pct || 0}%"></i></div>` : `<div>${facts}</div>`;
+  setHTML(box, html);   // (unchanged: left alone)
 }
 /* Compact Index: the index rebuilt from its own files without the passages it deleted (no re-reading, no
    re-embedding). Also done after each update when it's worth it (Snapshots → Compact after each update). */
@@ -1794,7 +1778,8 @@ async function deleteFeedback() {
   });
   // The Corpus space (0.40): the app shows one part of the index page at a time (?part=overview|sources|model|
   // snapshots|log), chosen in its sidebar: Overview is the state, its actions and the cards (a card opens its part).
-  S.part = Q.get("part") || (Q.get("tab") === "index" ? "overview" : "");
+  S.part = Q.get("part") || (Q.get("tab") === "index" ? "sources" : "");
+  if (S.part === "overview") S.part = "sources";   // (no Overview since 0.44)
   if (S.part) document.body.dataset.part = S.part;
   if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }
@@ -1802,10 +1787,192 @@ async function deleteFeedback() {
   else if (embed === "context" && id) openCtxView(id);
   else if (embed === "newvoice") openVoiceSheet();
   else if (embed === "newcontext") openCtxView("new");
+  else if (embed === "configure") openConfigure(Q.get("section") || "principles", (Q.get("open") || "").split("~")[0]);
   S.embedReady = true;   // from here on, a sheet closing over nothing means "go back" in the Mac app
   if (Q.get("panel")) document.body.classList.add("inpanel");   // shown in a window of its own over the app (a form)
   requestAnimationFrame(() => document.body.classList.add("ready"));
 })();
+
+/* =====================================================================
+   Configure (0.44): a section's items as cards that open in place, one at a time (Configure → Principles, Skills,
+   Contexts, Voices). A closed card: its name and a line of what it is. Open: its name editable where it stood, and
+   everything about it under it; the one open before closes. Principles carry a grip to drag them into another order
+   (their rank is what weighs them). Changes save as they're made. The app's sidebar lists the sections, with + for a
+   new one (it asks for this page with open=new); the page tells the app which card is open (cfgopen).
+   ===================================================================== */
+const CFG = {
+  principles: {title: "Principles", lead: "Followed in every answer; the first weighs most. Drag one by its grip to change its rank.", empty: "No principles yet: + beside Principles adds one, a stance Hoopoe holds in every answer."},
+  skills: {title: "Skills", lead: "Instructions, written like a SKILL.md, that answers follow: in a conversation they're added to, or when you type their /name.", empty: "No skills yet: + beside Skills writes one or imports a SKILL.md."},
+  contexts: {title: "Contexts", lead: "What a conversation draws on: your library whole or in part, notes, sites, a folder.", empty: "No contexts yet: + beside Contexts makes one."},
+  voices: {title: "Voices", lead: "An author's manner, from their works: an answer in their voice when you type /voice and its name.", empty: "No voices yet: + beside Voices makes one from an author's works."},
+};
+const GRIP = `<svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>`;
+const SKILL_NEW = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- ";
+const skillDesc = b => ((b || "").match(/^description:\s*(.+)$/m) || [])[1] || "";
+const slugOf = n => (n || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+async function openConfigure(section, openId) {
+  S.cfg = {section, open: null, list: [], lines: {}, inCard: false};
+  showView("cfgView");
+  $("cfgTitle").textContent = CFG[section].title;
+  $("cfgLead").textContent = CFG[section].lead;
+  await cfgLoad();
+  if (openId === "new") return cfgNew();
+  cfgDraw(openId && S.cfg.list.some(x => x.id === openId) ? openId : null);
+}
+async function cfgLoad() {
+  const s = S.cfg.section;
+  try {
+    if (s === "principles") S.cfg.list = await api("/api/principles", {quiet: true});
+    else if (s === "skills") S.cfg.list = await api("/api/prompts", {quiet: true});
+    else if (s === "voices") S.cfg.list = await api("/api/voices", {quiet: true});
+    else {
+      await loadContexts(); S.cfg.list = (S.wss || []).map(w => ({id: w.id, name: w.title}));
+      // a closed card says what the context takes in, as its sources read
+      await Promise.all(S.cfg.list.map(async w => { try { S.cfg.lines[w.id] = cxTakes((await api(`/api/contexts/${w.id}`, {quiet: true})).sources); } catch (e) {} }));
+    }
+  } catch (e) { $("cfgCards").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+function cxTakes(src) {
+  const on = CX_SRC.filter(([k]) => src[k] && src[k].on);
+  return on.map(([k, n]) => {
+    const r = src[k].rules, plus = r.filter(x => x[0] === "+").map(x => x[3] || x[2]), minus = r.filter(x => x[0] !== "+").map(x => "not " + (x[3] || x[2]));
+    return `${n}: ${[...(plus.length ? plus : [k === "folder" ? (src.folder.path || "no folder yet") : "everything"]), ...minus].join(", ")}`;
+  }).join(" · ") || "Nothing: answers from Claude alone";
+}
+const cfgName = x => x.name || x.title || "";
+function cfgLine(x) {
+  const s = S.cfg.section;
+  if (s === "principles") return esc(x.text || "");
+  if (s === "skills") return `<span class="cfgslug">/${esc(x.slug || slugOf(x.name))}</span>${skillDesc(x.body) ? " · " + esc(skillDesc(x.body)) : ""}`;
+  if (s === "voices") return `<span class="cfgslug">/voice ${esc(x.slug || "")}</span>${(x.authors || []).length ? " · " + esc(x.authors.join("; ")) : ""}`;
+  return esc(S.cfg.lines[x.id] || "");
+}
+function cfgDraw(openId) {
+  cfgPark();   // a voice's or a context's page, back where it lives before the cards are drawn again
+  const s = S.cfg.section, list = S.cfg.list;
+  S.cfg.open = openId || null;
+  if (S.cfg.open) tell(`cfgopen:${s}:${S.cfg.open}`);
+  if (!list.length) { $("cfgCards").innerHTML = `<p class="muted cfgempty">${CFG[s].empty}</p>`; return; }
+  $("cfgCards").innerHTML = list.map((x, i) => {
+    const open = x.id === S.cfg.open;
+    const lead = s === "principles" ? `<span class="cfggrip" draggable="true" title="Drag to change its rank">${GRIP}</span><span class="cfgrk">${i + 1}</span>` : `<span class="cfgsp"></span>`;
+    const name = open ? `<input class="cfgname" id="cfgName" value="${esc(cfgName(x))}" spellcheck="false" placeholder="Name it">`
+                      : `<span class="cfgnm">${esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span><span class="cfgln">${cfgLine(x)}</span>`;
+    return `<div class="cfgcard${open ? " open" : ""}" data-id="${esc(x.id)}"><div class="cfghd">${lead}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span>${name}</div>${open ? `<div class="cfgbd" id="cfgBody"></div>` : ""}</div>`;
+  }).join("");
+  document.querySelectorAll(".cfgcard .cfghd").forEach(h => h.addEventListener("click", e => {
+    if (e.target.closest(".cfggrip") || e.target.matches("input")) return;
+    const id = h.parentNode.dataset.id, open = id === S.cfg.open;
+    if (open && !e.target.closest(".cfgchev")) return;   // an open card's header: its name; the chevron closes it
+    cfgDraw(open ? null : id);
+    const c = document.querySelector(".cfgcard.open"); if (c) c.scrollIntoView({block: "nearest", behavior: "smooth"});
+  }));
+  if (s === "principles") cfgDrag();
+  if (S.cfg.open) cfgBody(list.find(x => x.id === S.cfg.open));
+}
+/* The open card's body, by section. */
+function cfgBody(x) {
+  const s = S.cfg.section, body = $("cfgBody"), name = $("cfgName");
+  if (s === "principles") {
+    body.innerHTML = `<textarea class="f" id="cfgText" rows="3" dir="auto" placeholder="The stance, e.g. Search my notes first, then what I've read, then the rest">${esc(x.text || "")}</textarea>
+      <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved"></span><span class="sp"></span><button class="btn danger" id="cfgDel">Delete…</button></div>`;
+    const changed = () => { x.name = name.value; x.text = $("cfgText").value; cfgSavePrinciples(); };
+    name.addEventListener("input", changed); $("cfgText").addEventListener("input", changed);
+    $("cfgDel").onclick = () => { if (!(x.text || "").trim() || confirm(`Delete the principle “${x.name || x.text}”?\n\nAnswers stop following it.`)) { S.cfg.list = S.cfg.list.filter(p => p !== x); cfgSavePrinciples(true); cfgDraw(null); } };
+    (x.name ? $("cfgText") : name).focus();
+  } else if (s === "skills") {
+    body.innerHTML = `<div class="cfgsub">Called with <span class="cfgslug" id="cfgSlug">/${esc(x.slug || slugOf(x.name))}</span></div>
+      <textarea class="f cfgmono" id="cfgText" rows="12" spellcheck="false">${esc(x.body || "")}</textarea>
+      <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved">Written like a SKILL.md.</span><span class="sp"></span>
+        <button class="btn" id="cfgUse">Use in This Conversation</button><button class="btn danger" id="cfgDel">Delete…</button></div>`;
+    let t;
+    const changed = () => { $("cfgSaved").textContent = "Edited"; $("cfgSlug").textContent = "/" + slugOf(name.value); clearTimeout(t); t = setTimeout(async () => {
+      if (!name.value.trim()) { $("cfgSaved").textContent = "A skill needs a name."; return; }
+      try { Object.assign(x, await api(`/api/prompts/${x.id}`, {method: "PUT", body: JSON.stringify({name: name.value.trim(), body: $("cfgText").value}), quiet: true})); $("cfgSaved").textContent = "Saved"; tell("changed"); }
+      catch (e) { $("cfgSaved").textContent = "Not saved: " + e.message; }
+    }, 700); };
+    name.addEventListener("input", changed); $("cfgText").addEventListener("input", changed);
+    $("cfgUse").onclick = () => tell("useskill:" + x.id);
+    $("cfgDel").onclick = async () => {
+      if (!confirm(`Delete the skill “${x.name}”?\n\nConversations that use it stop following it.`)) return;
+      try { await api(`/api/prompts/${x.id}`, {method: "DELETE"}); S.cfg.list = S.cfg.list.filter(p => p !== x); tell("changed"); cfgDraw(null); } catch (e) { errN(e.message); }
+    };
+  } else if (s === "contexts") {
+    S.cfg.inCard = true; S.cfg.parked = "ctx";
+    body.appendChild($("cxBody"));
+    const foot = document.createElement("div"); foot.className = "cfgfoot";
+    foot.innerHTML = `<button class="btn" onclick="tell('ctxnewconv:${x.id}')">New Conversation With It</button><span class="sp"></span><button class="btn danger" onclick="tell('ctxdelete:${x.id}')">Delete…</button>`;
+    body.appendChild(foot);
+    openCtxView(x.id).then(() => {
+      // the card's name is the context's: what's typed there goes where the page keeps it (cxName), and saves
+      name.addEventListener("input", () => { x.name = $("cxName").value = name.value; cxChanged(); });
+    });
+  } else if (s === "voices") {
+    S.cfg.inCard = true; S.cfg.parked = "voice";
+    [...$("voiceView").children].forEach(n => { if (n.id !== "vTitle") body.appendChild(n); });
+    openVoice(x.id).then(() => {
+      name.addEventListener("input", () => { x.name = $("vName").value = name.value; $("vName").dispatchEvent(new Event("input")); });
+      name.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveVoice(); name.blur(); } });
+    });
+  }
+}
+/* A voice's or a context's page goes back where it lives (its own view) when its card closes. */
+function cfgPark() {
+  if (!S.cfg || !S.cfg.parked) return;
+  if (S.cfg.parked === "ctx") $("ctxView").appendChild($("cxBody"));
+  else { const b = $("cfgBody"); if (b) [...b.children].forEach(n => $("voiceView").appendChild(n)); }
+  S.cfg.parked = null; S.cfg.inCard = false;
+}
+let cfgPT;
+function cfgSavePrinciples(now) {
+  const el = $("cfgSaved"); if (el) el.textContent = "Edited";
+  clearTimeout(cfgPT);
+  cfgPT = setTimeout(async () => {
+    const body = S.cfg.list.filter(p => (p.text || "").trim()).map(p => ({id: p.id, name: p.name || "", text: p.text}));
+    try { await api("/api/principles", {method: "PUT", body: JSON.stringify(body), quiet: true}); const e2 = $("cfgSaved"); if (e2) e2.textContent = "Saved"; tell("changed"); }
+    catch (e) { const e2 = $("cfgSaved"); if (e2) e2.textContent = "Not saved: " + e.message; }
+  }, now ? 0 : 600);
+}
+/* Principles: dragged by their grip; a line shows where one will land. */
+function cfgDrag() {
+  let from = null;
+  const clear = () => document.querySelectorAll(".cfgdrop").forEach(d => d.remove());
+  document.querySelectorAll(".cfggrip").forEach(g => {
+    const card = g.closest(".cfgcard");
+    g.addEventListener("dragstart", e => { from = card.dataset.id; card.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", from); e.dataTransfer.setDragImage(card, 24, 20); });
+    g.addEventListener("dragend", () => { card.classList.remove("dragging"); clear(); from = null; });
+  });
+  document.querySelectorAll(".cfgcard").forEach(c => {
+    c.addEventListener("dragover", e => {
+      if (!from) return; e.preventDefault();
+      const r = c.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+      const d = document.querySelector(".cfgdrop");
+      if (d && d.dataset.at === c.dataset.id && d.dataset.after === String(after)) return;
+      clear();
+      const l = document.createElement("div"); l.className = "cfgdrop"; l.dataset.at = c.dataset.id; l.dataset.after = after;
+      after ? c.after(l) : c.before(l);
+    });
+    c.addEventListener("drop", e => {
+      e.preventDefault(); const l = document.querySelector(".cfgdrop"); if (!l || !from) return;
+      const list = S.cfg.list, item = list.splice(list.findIndex(x => x.id === from), 1)[0];
+      let at = list.findIndex(x => x.id === l.dataset.at); if (l.dataset.after === "true") at += 1;
+      list.splice(at, 0, item); from = null; clear();
+      cfgDraw(S.cfg.open); cfgSavePrinciples(true);
+    });
+  });
+}
+/* + in the sidebar: a new item, opened, its name ready to type. */
+async function cfgNew() {
+  const s = S.cfg.section;
+  if (s === "principles") {
+    const p = {id: Math.random().toString(16).slice(2, 10), name: "", text: ""};
+    S.cfg.list.push(p); cfgDraw(p.id);   // saved once it has a stance
+  } else if (s === "skills") {
+    try { const p = await api("/api/prompts", {method: "POST", body: JSON.stringify({name: "New skill", body: SKILL_NEW}), quiet: true}); S.cfg.list.push(p); tell("changed"); cfgDraw(p.id); }
+    catch (e) { errN(e.message); return; }
+  } else return cfgDraw(null);
+  const n = $("cfgName"); if (n) { n.focus(); n.select(); }
+}
 
 /* =====================================================================
    Repeat: when the index updates itself, set like a repeating to-do in Things (the button right of Update index)

@@ -96,7 +96,24 @@ struct WebPane: NSViewRepresentable {
                 case let s where s.hasPrefix("settings:"): model.showSettings(String(s.dropFirst(9)))
                 case let s where s.hasPrefix("usevoice:"): model.talk(withVoice: String(s.dropFirst(9)))
                 case let s where s.hasPrefix("contextSaved:"): model.contextSaved(String(s.dropFirst(13)))
-                case let s where s.hasPrefix("corpus:"): model.go(.corpus(String(s.dropFirst(7))))   // a card of the Overview
+                case let s where s.hasPrefix("corpus:"): model.go(.corpus(String(s.dropFirst(7))))
+                case let s where s.hasPrefix("cfgopen:"):   // "cfgopen:<section>:<id>": the card open on a Configure page
+                    let p = s.dropFirst(8).split(separator: ":", maxSplits: 1).map(String.init)
+                    if p.count == 2 {
+                        switch p[0] {
+                        case "principles": model.principleOpen = p[1]
+                        case "skills": model.skillOpen = p[1]
+                        case "contexts": model.contextOpen = p[1]
+                        case "voices": model.voiceOpen = p[1]
+                        default: break
+                        }
+                    }
+                case let s where s.hasPrefix("useskill:"): model.add(Attachment(type: "prompt", id: String(s.dropFirst(9))))
+                case let s where s.hasPrefix("ctxnewconv:"): model.newConversation(inProject: String(s.dropFirst(11)))
+                case let s where s.hasPrefix("ctxdelete:"):   // a context deleted from its card: the page again, without it
+                    let id = String(s.dropFirst(10))
+                    model.deleteContext(id)
+                    Task { try? await Task.sleep(for: .milliseconds(600)); model.askCard("contexts", "") }
                 case let s where s.hasPrefix("nav:"):
                     let parts = s.dropFirst(4).split(separator: ":", maxSplits: 1).map(String.init)
                     if parts.count == 2 { model.pageNavigates(parts[0], parts[1]) }

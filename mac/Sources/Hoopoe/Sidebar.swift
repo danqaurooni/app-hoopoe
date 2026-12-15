@@ -23,7 +23,7 @@ struct Sidebar: View {
                 switch model.space {
                 case .conversations: conversations.transition(slide)
                 case .configure: ConfigureList().transition(slide)
-                case .corpus: VStack(spacing: 0) { CorpusStatus().padding(.horizontal, 18).padding(.bottom, 6); CorpusList() }.transition(slide)
+                case .corpus: CorpusList().transition(slide)   // its state: on its page's first line (0.44)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .top)
