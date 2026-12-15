@@ -45,13 +45,15 @@ struct Sidebar: View {
 
     private var conversations: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                SideTile(symbol: "plus", help: "New conversation", key: model.hotkeys.key("newConversation")?.display,
-                         active: model.newConversationSheet) { model.askNewConversation() }
-                SideTile(symbol: "magnifyingglass", help: "Search", key: model.hotkeys.key("find")?.display, active: false) { model.palette = .conversations }
+            // New and Search as the list's first rows, as in Claude's app (0.43.6; until then two tiles)
+            VStack(spacing: 1) {
+                NavRow(symbol: "square.and.pencil", title: "New conversation", key: model.hotkeys.key("newConversation")?.display,
+                       active: model.newConversationSheet) { model.askNewConversation() }
+                NavRow(symbol: "magnifyingglass", title: "Search", key: model.hotkeys.key("find")?.display,
+                       active: false) { model.palette = .conversations }
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 6)
+            .padding(.bottom, 4)
             SidebarList()
                 .focused($listFocused)
                 .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
@@ -61,7 +63,7 @@ struct Sidebar: View {
     }
 }
 
-/// The three spaces, as one control: an icon each, the chosen one with its name. The Corpus's icon carries a ring of
+/// The three spaces, as one control: an icon each, the chosen one raised. The Corpus's icon carries a ring of
 /// progress while the index updates, and a dot when something needs you (stopped, or the server out of reach).
 struct SpaceControl: View {
     @Environment(AppModel.self) private var model
@@ -71,10 +73,7 @@ struct SpaceControl: View {
             ForEach(Array(Space.allCases.enumerated()), id: \.element.id) { n, sp in
                 let on = model.space == sp
                 Button { model.goSpace(sp) } label: {
-                    HStack(spacing: 6) {
-                        icon(sp)
-                        if on { Text(sp.title).font(.system(size: 12, weight: .medium)).lineLimit(1) }
-                    }
+                    icon(sp)   // icons only; the name is in the tooltip (0.43.6)
                     .frame(maxWidth: .infinity, minHeight: 26)
                     .foregroundStyle(on ? .primary : .secondary)
                     .background(on ? Surface.field : .clear, in: RoundedRectangle(cornerRadius: 6))

@@ -242,33 +242,8 @@ struct NewConversationSheet: View {
 }
 
 
-/// A tile in the sidebar's top row (New conversation, Search, Configure), as Arc and Dia have them.
-struct SideTile: View {
-    @Environment(AppModel.self) private var model
-    let symbol: String
-    let help: String
-    let key: String?
-    let active: Bool
-    let action: () -> Void
-    @Local private var hover = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .regular))
-                .frame(maxWidth: .infinity).frame(height: 40)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(active ? model.accent.opacity(0.25) : Color.primary.opacity(hover ? 0.1 : 0.055)))
-                .overlay(alignment: .topTrailing) { if model.cmdHeld, let key { ShortcutBadge(text: key).padding(3) } }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(help + (key.map { " (\($0))" } ?? ""))
-    }
-}
-
 extension AppModel {
-    /// The New conversation sheet (⌘N, the + tile).
+    /// The New conversation sheet (⌘N, the New conversation row).
     func askNewConversation() { newConversationSheet = true }
 
     /// Start: a conversation made with its name, description, voice and context, opened, the question box ready.
