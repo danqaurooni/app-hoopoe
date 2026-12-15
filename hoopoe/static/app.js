@@ -1497,7 +1497,7 @@ function renderJob(j) {
   const hm = t => new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
   const said = j.stages.flatMap(s => (s.said || []).map(x => [s.ended, x])).sort((a, b) => a[0] - b[0]);
   setHTML(r("story"), said.map(([t, x]) => `<div><time>${hm(t)}</time><span class="${x[0] === "!" ? "warn" : ""}">${esc(clean(x.replace(/^!/, "")))}</span></div>`).join("")
-    + (p.text ? `<div class="now"><time></time><span>${esc(clean(p.text))}</span></div>` : ""));
+    + (p.text ? `<div class="now">${said.length ? "<time></time>" : ""}<span>${esc(clean(p.text))}</span></div>` : ""));
   setHTML(r("stages"), j.stages.map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc(s.message || "")}</span></div>`).join(""));
   const pre = $("jobtail"), lines = (j.tail || []).map(clean);
   if (pre) {

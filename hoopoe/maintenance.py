@@ -34,6 +34,7 @@ _EXTRACT = re.compile(r"Extraction complete:\s+(\d+) items to index,\s+(\d+) alr
 _SKIPPED = re.compile(r"(\d+) item\(s\) skipped")
 _NOTEXT = re.compile(r"(\d+) item\(s\) (?:have no text-bearing|had attachments that produced no text)")
 _DELETED = re.compile(r"Deleted (\d+) items")
+_SCAN = re.compile(r"Processing (\d+)/(\d+)")
 _BATCH = 25   # zotero-mcp's batch of items (semantic_search.py, batch_size)
 
 
@@ -304,15 +305,71 @@ class Maintenance:
             return f"Contexts: {message}." if n("added") or n("removed") or n("flagged") else None
         return None   # health: said only when something is wrong
 
-    @staticmethod
-    def _live(p: dict) -> dict:
-        """The progress as shown: the time left counts down from when it was worked out, and once it has run out with
-        no news it is dropped ("4 s left" stood for minutes while the last book was read, 0.38.1)."""
+    # How long each step of an update usually takes (s), before there's history to go by.
+    TYPICAL = {"sync": 2, "epubs": 5, "ocr": 20, "index": 900, "notes": 120, "tags": 20, "read": 20, "refresh": 30, "health": 5}
+
+    def _typical(self) -> tuple[dict, int]:
+        """Each step's usual time: the median over the last updates that finished, from when each step started and
+        ended (recorded since 0.38.2). (times, how many updates they come from)."""
+        runs = [r for r in self.history(40) if r.get("kind") == "update" and r.get("result") in ("ok", "warnings")][:7]
+        got: dict[str, list[float]] = {}
+        n = 0
+        for r in runs:
+            ds = {s["id"]: s["ended"] - s["started"] for s in r.get("stages", []) if s.get("started") and s.get("ended")}
+            if ds:
+                n += 1
+                for k, v in ds.items():
+                    got.setdefault(k, []).append(max(0.0, v))
+        out = {}
+        for k, d in self.TYPICAL.items():
+            v = sorted(got.get(k, []))
+            out[k] = max(1.0, v[len(v) // 2]) if v else d
+        return out, n
+
+    def _overall(self, job: dict) -> tuple[float, int | None, bool]:
+        """An update's progress as one bar over all its steps, each weighted by its usual time (0.38.7: the bar was the
+        current step's own %, so it read 0% with three steps done). Within the running step: how far it says it is
+        (items read, notes indexed), or else the time it has taken against its usual time, held under 90%.
+        (%, seconds left or None, late)."""
+        typ = job.get("typical") or self.TYPICAL
+        total = sum(typ.get(s["id"], 1) for s in job["stages"]) or 1
+        now, done, left, late = time.time(), 0.0, 0.0, False
+        for s in job["stages"]:
+            t = typ.get(s["id"], 1)
+            if s["status"] in ("done", "warning", "failed", "skipped"):
+                done += t
+            elif s["status"] == "running":
+                took = now - s.get("started", now)
+                f = min(0.9, took / t)
+                sub = job.get("sub") or {}
+                if sub.get("stage") == s["id"] and sub.get("f") is not None:
+                    f = max(f, min(0.99, sub["f"]))
+                done += t * f
+                left += max(0.0, t - took)
+                late = took > t * 1.5
+            else:
+                left += t
+        eta = round(left) if job.get("history_n", 0) >= 2 and not late and left > 0 else None
+        return round(min(99.9, done / total * 100), 1), eta, late
+
+    def _live(self, p: dict) -> dict:
+        """The progress as shown. An update: one bar over all its steps (_overall). Anything else: the time left counts
+        down from when it was worked out, and once it has run out with no news it is dropped ("4 s left" stood for
+        minutes while the last book was read, 0.38.1)."""
+        job = self.job
+        if job and job.get("kind") == "update" and p is job.get("progress") and not job.get("finished"):
+            pct, eta, late = self._overall(job)
+            return {**p, "pct": pct, "eta": eta, "late": late}
         eta, at = p.get("eta"), p.get("eta_at")
         if eta is None or at is None:
             return {**p, "eta": None}
         left = eta - (time.time() - at)
         return {**p, "eta": round(left) if left > 0 else None, "late": left <= 0}
+
+    def _sub(self, sid: str, f: float | None):
+        """How far the running step says it is (0–1), for the update's bar."""
+        if self.job:
+            self.job["sub"] = {"stage": sid, "f": f}
 
     def _progress(self, pct=None, text=None, units: int | None = None):
         """units: how many things the % counts. Few (under 50) say nothing about time: one of 23 items can be a whole
@@ -338,7 +395,7 @@ class Maintenance:
         # Where a running update has got to, kept on disk every half minute: what an interrupted one shows.
         if self.job.get("kind") == "update" and time.time() - self._noted > 30:
             self._noted = time.time()
-            self._note_unfinished(pct=p.get("pct"), text=p.get("text"), at=self._noted)
+            self._note_unfinished(pct=self._live(p).get("pct"), text=p.get("text"), at=self._noted)
 
     def _watch_size(self, find, total: int, verb: str, stop: threading.Event):
         """Progress from how many bytes have been written so far."""
@@ -632,7 +689,8 @@ class Maintenance:
                 st, status = ev.get("stage"), ev.get("status")
                 if ev.get("message"):
                     self._progress(0 if status == "start" else None,
-                                   {"ocr": "OCR", "index": "Index", "notes": "Notes", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
+                                   "Comparing your library with the index" if st == "index" and status == "start"
+                                   else {"ocr": "OCR", "index": "Index", "notes": "Notes", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
                 if st == "ocr":
                     self._set("ocr", {"start": "running", "progress": "running", "done": "done",
                                       "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
@@ -643,6 +701,8 @@ class Maintenance:
                     self._set("index", {"start": "running", "done": "done", "failed": "failed"}.get(status, "running"),
                               ev.get("message", ""))
                 elif st == "notes":
+                    if ev.get("to_index"):
+                        self._sub("notes", (ev.get("indexed") or 0) / ev["to_index"])
                     self._set("notes", {"start": "running", "progress": "running", "done": "done", "failed": "failed",
                                         "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
                               notes=ev.get("notes"), changed=ev.get("changed"), removed=ev.get("removed"),
@@ -654,6 +714,8 @@ class Maintenance:
 
             def on_line(line):
                 s = self._stage("index")
+                if m := _SCAN.search(line):   # zotero-mcp comparing the library with the index: a third of the step
+                    self._sub("index", 0.3 * int(m.group(1)) / max(1, int(m.group(2))))
                 if m := _PROGRESS.search(line):
                     # zotero-mcp names the items of a batch of 25 as it takes the batch up, then reads them all:
                     # "22/23" came seconds into a run whose reading had barely begun (stuck at 95%, 0.38.2). So an
@@ -661,6 +723,7 @@ class Maintenance:
                     seen, total = int(m.group(2)), int(m.group(3))
                     done = (seen - 1) // _BATCH * _BATCH
                     s["counts"].update(indexed=done, to_index=total)
+                    self._sub("index", 0.3 + 0.7 * done / max(1, total))
                     if total <= _BATCH:
                         self.job["progress"].update(pct=None, eta=None)
                         self._progress(None, f"Indexing {count(total, 'item')}")
@@ -703,7 +766,9 @@ class Maintenance:
             problems = self.health()
             self._set("health", "warning" if problems else "done", "; ".join(problems) or "All good",
                       problems=len(problems))
-        return self._start("update", "Continue the index update" if cont else "Update index", STAGES, run)
+        r = self._start("update", "Continue the index update" if cont else "Update index", STAGES, run)
+        self.job["typical"], self.job["history_n"] = self._typical()
+        return r
 
     def health(self) -> list[str]:
         problems = []
