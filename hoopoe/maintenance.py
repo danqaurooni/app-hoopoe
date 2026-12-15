@@ -34,6 +34,7 @@ _EXTRACT = re.compile(r"Extraction complete:\s+(\d+) items to index,\s+(\d+) alr
 _SKIPPED = re.compile(r"(\d+) item\(s\) skipped")
 _NOTEXT = re.compile(r"(\d+) item\(s\) (?:have no text-bearing|had attachments that produced no text)")
 _DELETED = re.compile(r"Deleted (\d+) items")
+_BATCH = 25   # zotero-mcp's batch of items (semantic_search.py, batch_size)
 
 
 # What a running task is called while it runs (the status bar, its progress notices): "Updating snapshot".
@@ -261,6 +262,47 @@ class Maintenance:
             s["started"] = time.time()
         if status in ("done", "failed", "skipped", "warning"):
             s["ended"] = time.time()
+            said = self._said(sid, status, s.get("message", ""), s["counts"])
+            # A list of sentences; one starting "!" needs your attention (shown in amber).
+            said = [x for x in (said if isinstance(said, list) else [said]) if x]
+            s["said"] = [("!" + x if status in ("failed", "warning") and not x.startswith("!") else x) for x in said]
+
+    @staticmethod
+    def _said(sid: str, status: str, message: str, c: dict):
+        """What a finished step did, as one plain sentence for the update's account; None when it had nothing to do
+        (0.38.2: the card listed every step, with each count twice)."""
+        if status in ("failed", "warning"):
+            return message or "didn't finish"
+        if status != "done":
+            return None
+        n = lambda k: c.get(k) or 0
+        if sid == "sync":
+            return f"{count(n('new'), 'new record')} from the other Mac." if n("new") else None
+        if sid == "epubs":
+            return message if n("fixed") else None
+        if sid == "ocr":
+            return f"{count(n('done'), 'scanned PDF')} made searchable." if n("done") else None
+        if sid == "index":
+            out = []
+            if n("to_index"):
+                out.append(f"{count(n('to_index'), 'new or changed item')} in your library indexed")
+            if n("deleted"):
+                out.append(f"{count(n('deleted'), 'item')} removed")
+            if n("metadata_only"):
+                return [("; ".join(out) + ".") if out else None,
+                        f"!{count(n('metadata_only'), 'item')} gave no text (scans, or files without a text layer): "
+                        "found by title and details only."]
+            return ("; ".join(out) + ".") if out else None
+        if sid == "notes":
+            out = [f"{count(n('changed'), 'changed note')} indexed"] if n("changed") else []
+            if n("removed"):
+                out.append(f"{count(n('removed'), 'note')} removed")
+            return ("; ".join(out) + ".") if out else None
+        if sid in ("tags", "read"):
+            return f"Zotero: {message}." if n("added") or n("removed") else None
+        if sid == "refresh":
+            return f"Contexts: {message}." if n("added") or n("removed") or n("flagged") else None
+        return None   # health: said only when something is wrong
 
     @staticmethod
     def _live(p: dict) -> dict:
@@ -499,7 +541,7 @@ class Maintenance:
             return None
         msg = (f"{count(r['fixed'], 'EPUB')} fixed" if r["fixed"] else "None to fix") + f" ({count(r['checked'], 'new or changed EPUB')} checked)"
         if stage:
-            self._set("epubs", "warning" if r["failed"] else "done", msg + (f"; {r['failed']} couldn't be read" if r["failed"] else ""))
+            self._set("epubs", "warning" if r["failed"] else "done", msg + (f"; {r['failed']} couldn't be read" if r["failed"] else ""), fixed=r["fixed"])
         if r["fixed"]:
             self.log("maintenance.epubs", f"{count(r['fixed'], 'EPUB')} fixed so Zotero can open them (originals kept in {self.dir.parent / 'epub-originals'})", "info")
         return r
@@ -608,9 +650,17 @@ class Maintenance:
             def on_line(line):
                 s = self._stage("index")
                 if m := _PROGRESS.search(line):
-                    s["counts"].update(indexed=int(m.group(2)), to_index=int(m.group(3)))
-                    self._progress(int(m.group(2)) / max(1, int(m.group(3))) * 100,
-                                   f"Indexing: {m.group(2)} of {m.group(3)} items", units=int(m.group(3)))
+                    # zotero-mcp names the items of a batch of 25 as it takes the batch up, then reads them all:
+                    # "22/23" came seconds into a run whose reading had barely begun (stuck at 95%, 0.38.2). So an
+                    # item counts as done only once the next batch is taken up; within one batch there's no telling.
+                    seen, total = int(m.group(2)), int(m.group(3))
+                    done = (seen - 1) // _BATCH * _BATCH
+                    s["counts"].update(indexed=done, to_index=total)
+                    if total <= _BATCH:
+                        self.job["progress"].update(pct=None, eta=None)
+                        self._progress(None, f"Indexing {count(total, 'item')}")
+                    else:
+                        self._progress(done / total * 100, f"Indexing: {done} of {total} items", units=total)
                 elif m := _EXTRACT.search(line):
                     s["counts"].update(to_index=int(m.group(1)), up_to_date=int(m.group(2)))
                 elif m := _SKIPPED.search(line):

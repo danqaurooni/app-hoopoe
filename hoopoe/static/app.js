@@ -1476,14 +1476,14 @@ function renderJob(j) {
   S.lastJob = j;
   const box = $("job"); if (!box) return;
   if (!j || j.finished) { setHTML(box, ""); box._job = null; return; }
-  const counts = c => Object.entries(c || {}).filter(([k, v]) => v !== null && v !== undefined && k !== "workspaces").map(([k, v]) => `${k.replace(/_/g, " ")} ${esc(v)}`).join(" · ");
   const clean = t => (t || "").replace(/corpus-query/g, "hoopoe");
   if (box._job !== j.id) {
     box._job = j.id; box._h = null; box._lines = [];
     box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(j.title)}</b><span class="muted" data-r="state"></span></div>
-      <div class="jobbar" data-r="barbox"><div class="bar"><i data-r="bar"></i></div><div class="note" data-r="text"></div></div>
-      <div data-r="stages"></div>
-      <pre id="jobtail" class="log" style="margin-top:8px"></pre></div>`;
+      <div class="jobbar" data-r="barbox"><div class="bar"><i data-r="bar"></i></div></div>
+      <div class="story" data-r="story"></div>
+      <details class="jobmore"><summary>Details: every step, and the log</summary>
+        <div data-r="stages"></div><pre id="jobtail" class="log" style="margin-top:8px"></pre></details></div>`;
   }
   const r = k => box.querySelector(`[data-r="${k}"]`);
   const p = j.progress || {}, pct = p.pct;
@@ -1492,8 +1492,13 @@ function renderJob(j) {
   r("barbox").style.display = j.finished ? "none" : "";
   r("bar").parentNode.classList.toggle("ind", pct == null);
   r("bar").style.width = (pct || 0) + "%";
-  setHTML(r("text"), esc(clean(p.text)));
-  setHTML(r("stages"), j.stages.map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc(s.message || "")}${counts(s.counts) ? " · " + counts(s.counts) : ""}</span></div>`).join(""));
+  // The account: one sentence per thing a finished step did (steps with nothing to do say nothing), then what it's
+  // doing now. A sentence starting "!" needs your attention.
+  const hm = t => new Date(t * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  const said = j.stages.flatMap(s => (s.said || []).map(x => [s.ended, x])).sort((a, b) => a[0] - b[0]);
+  setHTML(r("story"), said.map(([t, x]) => `<div><time>${hm(t)}</time><span class="${x[0] === "!" ? "warn" : ""}">${esc(clean(x.replace(/^!/, "")))}</span></div>`).join("")
+    + (p.text ? `<div class="now"><time></time><span>${esc(clean(p.text))}</span></div>` : ""));
+  setHTML(r("stages"), j.stages.map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc(s.message || "")}</span></div>`).join(""));
   const pre = $("jobtail"), lines = (j.tail || []).map(clean);
   if (pre) {
     const old = box._lines, atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
