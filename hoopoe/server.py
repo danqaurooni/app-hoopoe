@@ -58,6 +58,7 @@ INDEX_KEYS = {
     "NOTES_EXCLUDE": ("Vault folders to skip (comma-separated)", "text", None, False),
     "WEB_DOMAINS": ("Websites to index (separated by ;)", "text", None, False),
     "OCR_ENABLED": ("Read the text of scanned PDFs (OCR)", "choice", ["yes", "no"], False),
+    "OCR_ENGINE": ("OCR engine", "choice", ["apple", "tesseract"], False),
     "OCR_LANGS": ("OCR languages (Tesseract codes, joined by +)", "text", None, False),
     "BACKUP_ENABLED": ("Keep originals before OCR", "choice", ["yes", "no"], False),
     "BACKUP_DIR": ("Backup folder", "path", None, False),
@@ -68,7 +69,7 @@ INDEX_KEYS = {
 OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
                    "NOTEXT_TAG": "notext_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "BACKUP_ENABLED": "yes",
                   "SCHEDULE": "manual"}
 
 

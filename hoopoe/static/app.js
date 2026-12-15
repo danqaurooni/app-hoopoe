@@ -1159,7 +1159,9 @@ async function loadIndexSettings() {
         <div class="scard">${check("RERANK", "<b>Rerank search results</b>", "A second model rereads the 40–100 passages found beside the question and keeps the best. A second or two slower; runs on this Mac.",
           model("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3") + '<div class="sdesc" id="rerankState"></div>')}</div>
         <div class="scard">${check("OCR_ENABLED", "<b>Read the text of scanned PDFs (OCR)</b>", "On one Mac only.",
-          `<div class="sdesc" id="ocrCounts">${esc(S.ocrCounts || "")}</div><div class="flabel">Languages, joined by + ${info("Tesseract's language codes, e.g. eng+fra+fas.")}</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>`,
+          `<div class="sdesc" id="ocrCounts">${esc(S.ocrCounts || "")}</div><div class="flabel">Engine ${info("Apple's is the Mac's own (Vision): much better than Tesseract on English and other Latin-script scans, and fast. Tesseract reads more languages (Persian, say). A change applies to PDFs read from now on.")}</div>
+          <select class="f" id="set-OCR_ENGINE" style="margin-top:6px"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>
+          <div class="flabel">Languages, joined by + ${info("Tesseract's language codes, e.g. eng+fra+fas. Apple's engine takes those it reads (English, French, German, …) and leaves out the others.")}</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>`,
       Snapshots: `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>${info("The whole index in one file: a backup, or the index for another Mac.")}</div>
           <div style="margin:4px 0 12px">${check("COMPACT", "Compact the index after each update, when deleted passages take room", "Every item read again leaves its old passages in the index as dead weight. After an update, when they are at least 15% of the index and 1 GB, Hoopoe rebuilds it without them: nothing read or embedded again. Short of free space, it says so and leaves the index as it is. Compact Index, beside Update Index, does it now.")}</div>
         <div id="snapFiles" class="muted">…</div>`,
@@ -1176,7 +1178,7 @@ async function loadIndexSettings() {
           <div class="ipbody">${TABS[n]}</div></section>`).join("")
       + `<p class="muted" id="idxDirty" hidden style="font-size:12px;margin-top:12px"></p>`;
     if (partCard && partCard in TABS) setTimeout(() => openCard(partCard), 0);   // its own part: shown, not as a panel
-    S.idxVals = {web: val("WEB_DOMAINS"), embed: val("EMBED_MODEL"), rerank: val("RERANK") === "yes" ? val("RERANK_MODEL") : "", ocr: val("OCR_ENABLED") === "yes" ? val("OCR_LANGS") : ""};
+    S.idxVals = {web: val("WEB_DOMAINS"), embed: val("EMBED_MODEL"), rerank: val("RERANK") === "yes" ? val("RERANK_MODEL") : "", ocr: val("OCR_ENABLED") === "yes" ? (val("OCR_ENGINE") === "tesseract" ? "Tesseract " : "Apple ") + val("OCR_LANGS") : ""};
     renderCards();
     attachChecks($("slist"));
     if (!d.available) return;

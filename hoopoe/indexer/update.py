@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unicodedata
@@ -71,12 +72,37 @@ def _pdfs(root: Path, settle_minutes: int = 10):
                     continue
 
 
+# The languages Apple's OCR reads, in Tesseract's codes (the plugin takes those): Latin scripts and a few others. Others
+# in OCR_LANGS (fas, say) are left out for Apple; Tesseract still has them.
+APPLE_LANGS = {"eng", "fra", "deu", "ita", "spa", "por", "nld", "dan", "nor", "swe", "fin", "pol", "ces", "ron", "hrv",
+               "slk", "slv", "tur", "ind", "msa", "vie", "rus", "ukr", "chi_sim", "chi_tra", "jpn", "kor", "tha", "ara"}
+
+
+def ocr_command(c: dict, src: str, dest: str) -> tuple[list[str], str]:
+    """The command that gives a scanned PDF its text layer, and which engine it uses. Apple's (0.41: the Vision
+    framework through the ocrmypdf-appleocr plugin; much better than Tesseract on English scans) when it's chosen
+    and installed; else Tesseract's."""
+    import importlib.util
+    langs = [x for x in c["OCR_LANGS"].split("+") if x]
+    if c.get("OCR_ENGINE", "apple") == "apple" and importlib.util.find_spec("ocrmypdf_appleocr") and importlib.util.find_spec("ocrmypdf"):
+        al = [x for x in langs if x in APPLE_LANGS] or ["eng"]
+        return ([sys.executable, "-m", "ocrmypdf", "--plugin", "ocrmypdf_appleocr", "-q", "-l", "+".join(al),
+                 "--skip-text", "--output-type", "pdf", src, dest], "Apple")
+    return (["ocrmypdf", "-q", "-l", c["OCR_LANGS"], "--skip-text", "--output-type", "pdf", src, dest], "Tesseract")
+
+
 def ocr(dry: bool = False, limit: int = 0) -> int:
     c = load()
-    for tool in ("pdftotext", "pdfinfo", "ocrmypdf"):
+    for tool in ("pdftotext", "pdfinfo"):
         if not shutil.which(tool):
             print(f"Missing {tool}. Run: {prog()} index setup")
             return 1
+    engine = ocr_command(c, "", "")[1]
+    if engine == "Tesseract" and not shutil.which("ocrmypdf"):
+        print(f"Missing ocrmypdf. Run: {prog()} index setup")
+        return 1
+    if engine == "Tesseract" and c.get("OCR_ENGINE", "apple") == "apple":
+        say("Apple's OCR isn't installed here (ocrmypdf-appleocr): Tesseract instead. Run: hoopoe update")
     root = Path(c["PDF_DIR"])
     if not root.is_dir():
         print(f"PDF_DIR not found: {root}  ({prog()} index set PDF_DIR /path)")
@@ -94,7 +120,7 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
             known |= set(p.read_text(encoding="utf-8", errors="replace").splitlines())
         checked = cand = pages_tot = bytes_tot = processed = nok = nbad = 0
         backup = c["BACKUP_ENABLED"] == "yes"
-        say(f"OCR {'dry run' if dry else 'run'} in {root} (languages {c['OCR_LANGS']}, backups {c['BACKUP_ENABLED']})")
+        say(f"OCR {'dry run' if dry else 'run'} in {root} ({engine}, languages {c['OCR_LANGS']}, backups {c['BACKUP_ENABLED']})")
         ev("ocr", "start", "Checking new PDFs for missing text")
         for f in _pdfs(root):
             if str(f) in known:
@@ -126,7 +152,7 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
             os.close(fd)
             say(f"  OCR {pages}p  {rel}")
             ev("ocr", "progress", f"OCR {pages}p {f.name}", done=nok, failed=nbad)
-            r = subprocess.run(["ocrmypdf", "-q", "-l", c["OCR_LANGS"], "--skip-text", "--output-type", "pdf", str(f), tmp])
+            r = subprocess.run(ocr_command(c, str(f), tmp)[0])
             if r.returncode == 0 and os.path.getsize(tmp) > 0:
                 shutil.move(tmp, f)
                 with open(lists["done"], "a", encoding="utf-8") as h:

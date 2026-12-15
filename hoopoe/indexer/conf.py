@@ -11,7 +11,7 @@ from pathlib import Path
 from . import HOME, ZMCP_CONF, conf_dir, pretty
 
 KEYS = ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "PDF_MAX_PAGES", "MAX_CHUNKS", "WHOLE_TEXT", "COMPACT", "NOTES_ENABLED", "VAULT_DIR",
-        "NOTES_EXCLUDE", "WEB_DOMAINS", "WEB_MAX_PAGES", "OCR_ENABLED", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR",
+        "NOTES_EXCLUDE", "WEB_DOMAINS", "WEB_MAX_PAGES", "OCR_ENABLED", "OCR_ENGINE", "OCR_LANGS", "BACKUP_ENABLED", "BACKUP_DIR",
         "SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_MINUTE", "RUN_AT_LOGIN", "STATE_DIR", "LOG_FILE"]
 
 DESCRIBE = {
@@ -28,6 +28,7 @@ DESCRIBE = {
     "WEB_DOMAINS": "Websites to index, separated by ;",
     "WEB_MAX_PAGES": "At most this many pages per website",
     "OCR_ENABLED": "OCR scanned PDFs before indexing (hidden folders are skipped): yes or no",
+    "OCR_ENGINE": "OCR engine: apple (the Mac's own, Vision; better for English and other Latin scripts) or tesseract",
     "OCR_LANGS": "OCR languages (Tesseract codes, joined by +)",
     "BACKUP_ENABLED": "Keep a copy of each original before OCR changes it: yes or no",
     "BACKUP_DIR": "Where originals are copied before OCR",
@@ -85,7 +86,7 @@ def load() -> dict:
     d.setdefault("PDF_DIR", _detect_pdf_dir())
     for k, v in {"EMBED_MODEL": "bge-m3", "COVERAGE": "whole", "PDF_MAX_PAGES": "2000", "MAX_CHUNKS": "2000",
                  "WHOLE_TEXT": "yes", "COMPACT": "yes", "NOTES_ENABLED": "no", "NOTES_EXCLUDE": ".obsidian,.trash,Templates,templates",
-                 "WEB_DOMAINS": "", "WEB_MAX_PAGES": "5000", "OCR_ENABLED": "yes", "OCR_LANGS": "eng",
+                 "WEB_DOMAINS": "", "WEB_MAX_PAGES": "5000", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "OCR_LANGS": "eng",
                  "BACKUP_ENABLED": "yes", "BACKUP_DIR": str(HOME / "ZoteroOCRBackup"), "SCHEDULE": "manual",
                  "RUN_WEEKDAY": "0", "RUN_HOUR": "12", "RUN_MINUTE": "0", "RUN_AT_LOGIN": "yes",
                  "LOG_FILE": str(paths_log())}.items():

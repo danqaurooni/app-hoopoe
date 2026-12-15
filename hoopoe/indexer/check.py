@@ -59,7 +59,8 @@ def _pdf_count(root: Path) -> tuple[int, int]:
 
 def test() -> int:
     c, t = load(), Tally()
-    tools = ["zotero-cli", "ollama"] + (["ocrmypdf", "pdftotext", "pdfinfo", "tesseract"] if c["OCR_ENABLED"] == "yes" else [])
+    tess = c.get("OCR_ENGINE", "apple") == "tesseract"
+    tools = ["zotero-cli", "ollama"] + ((["pdftotext", "pdfinfo"] + (["ocrmypdf", "tesseract"] if tess else [])) if c["OCR_ENABLED"] == "yes" else [])
     print("Tools")
     if shutil.which("zotero-mcp") or _importable("zotero_mcp"):
         t.ok("zotero-mcp")
@@ -67,7 +68,10 @@ def test() -> int:
         t.bad("zotero-mcp missing", f"{prog()} index setup")
     for tool in tools:
         (t.ok(tool) if shutil.which(tool) else t.bad(f"{tool} missing", f"{prog()} index setup"))
-    if c["OCR_ENABLED"] == "yes" and shutil.which("tesseract"):
+    if c["OCR_ENABLED"] == "yes" and not tess:
+        import importlib.util
+        (t.ok("OCR: Apple's (Vision)") if importlib.util.find_spec("ocrmypdf_appleocr") else t.bad("OCR: Apple's isn't installed", "hoopoe update"))
+    if c["OCR_ENABLED"] == "yes" and tess and shutil.which("tesseract"):
         langs = set(subprocess.run(["tesseract", "--list-langs"], capture_output=True, text=True).stdout.split())
         for lang in c["OCR_LANGS"].split("+"):
             (t.ok(f"OCR language {lang}") if lang in langs else t.bad(f"OCR language {lang} missing", "brew install tesseract-lang"))
