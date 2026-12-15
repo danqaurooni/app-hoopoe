@@ -759,7 +759,13 @@ final class AppModel {
         if trashMode { trashMode = false; return true }
         if archiveMode { archiveMode = false; return true }
         if screen != .chat {
-            if canGoBack { goBack() } else { screen = .chat }
+            // Back to where you were, except an empty new conversation (nothing typed): that step is the empty middle
+            // too, so Esc goes straight there (0.39.2: it showed the empty question box first, then needed a 2nd Esc).
+            if canGoBack, history[historyIndex - 1] == .conversation(nil),
+               (drafts[""] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                historyIndex -= 1
+                clearConversation()
+            } else if canGoBack { goBack() } else { clearConversation() }
             return true
         }
         // On a conversation (or a new one), one more Esc: nothing open.
@@ -887,9 +893,9 @@ final class AppModel {
     func newVoice() { showForm("newvoice", height: 560) }
     func newContext() { showForm("newcontext", width: 660, height: 720) }
     /// Esc on a page from the server: back to where you were.
-    func closePage() {
-        guard case .web = screen else { return }
-        if canGoBack { goBack() } else { newConversation() }
+    func closePage() {   // (the Index, Configure's Comments page: the same as Esc anywhere else)
+        guard screen != .chat else { return }
+        _ = escape()
     }
     /// A page from the server asks to show something else: the voice or context it just made (in its own place in the
     /// history), or one of a context's conversations.

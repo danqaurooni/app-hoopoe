@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.39.2, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.39.3, 2026-12-14.)
 
 ## To do
 
@@ -212,6 +212,7 @@ What's still open, newest state on top of each section. Updated with every chang
 157. Compact Index (0.39.0; at the researcher's request). Found on the researcher's Mac: the vector index had added 1,635,739 passages and kept 1,012,551; the 623,188 deleted ones (about 2.6 GB of 22 GB) are never given back by ChromaDB. Compacting runs zotero-mcp's own repair (index_repair.repair_index: the live passages and their vectors, read from the index's files, written into a fresh index that's swapped in; no re-embedding; it checks free space first), then Hoopoe deletes the old index it kept, and refreshes its copy. Items it leaves out (a write still queued) make the next update read the library again. After each update (Snapshots → Compact the index after each update, on by default) it runs when deleted passages are at least 15% of the vector index and 1 GB; Compact Index (left of Update Index; ⌘K) runs it whatever their share. Short of space: a warning (amber in the update's account), the index untouched. Tested with stand-ins for zotero-mcp's repair, not on the researcher's index; the first real compaction will take long (a full read of a 16 GB database and a fresh vector index of a million passages).
 158. Contexts and Voices as lists too (0.39.1; at the researcher's request). Configure → Contexts and → Voices are now the list on the left (with a filter, ↑↓, + for a new one, the tiles' right-click menus) and the open one's page as the card on the right, its tab joined to it. A context or voice no longer opens as a page of its own (openContext / openVoice open it in its list; the .web routes for them, isContextPage / isVoicePage and their arrow-key stepping are gone), and the tiles (Tile) are gone. Comments is one page, not a list: it gets the same card, without a list.
 159. Principles: a name and a stance, nothing else; no filter over Skills (0.39.2; at the researcher's request). The "Rather than (what it rules out)" field was mine, added with the first Principles page and never asked for: gone from the editor, the model, what's saved and what answers are told. Skills' list header is a line ("Invoked with /name"), like Principles' ("Ranked"); Contexts and Voices keep their filter.
+160. Esc from the Index went to an empty question box first (0.39.3; at the researcher's request). Esc on a page goes one step back, and the step before was recorded as "a new conversation" (history doesn't tell it from the empty middle), so it opened one; a second Esc cleared it. Now, when that step is a new conversation with nothing typed, Esc goes to the empty middle at once; a page's own Esc (closePage) does the same as Esc anywhere.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
