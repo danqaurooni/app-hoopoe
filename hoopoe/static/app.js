@@ -1374,7 +1374,7 @@ async function loadMaintenance() {
   }
   const oq = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.quality;
   S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.`
-    + (oq && oq.scored ? ` Quality: ${oq.median}% of words read (median of ${oq.scored}); ${oq.low} below 80%.` : "") : "";
+    + (oq && oq.items ? ` Text quality, the whole index: ${oq.median}% of words read (median of ${oq.items} items); ${oq.below} below ${oq.threshold}%.` : "") : "";
   if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
   S.exporting = !!(running && d.job.kind === "export");
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
@@ -1489,6 +1489,13 @@ function renderJob(j) {
   const clean = t => (t || "").replace(/corpus-query/g, "hoopoe");
   if (box._job !== j.id) {
     box._job = j.id; box._h = null; box._lines = [];
+    // The whole log so far (0.42.6: the view had only the lines since the page opened, the last 60 at most).
+    fetch(`/api/maintenance/log/${j.id}`, {headers: {"X-Hoopoe-Token": TOKEN || ""}}).then(r => r.text()).then(t => {
+      const pre = $("jobtail"); if (!pre || box._job !== j.id || !t) return;
+      pre.textContent = t.trimEnd().split("\n").map(clean).join("\n");
+      box._lines = (S.lastJobTail || []).map(clean);
+      pre.scrollTop = pre.scrollHeight;
+    }).catch(() => {});
     box.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(j.title)}</b><span class="muted" data-r="state"></span></div>
       <div class="jobbar" data-r="barbox"><div class="bar"><i data-r="bar"></i></div></div>
       <div class="story" data-r="story"></div>
@@ -1509,6 +1516,7 @@ function renderJob(j) {
   setHTML(r("story"), said.map(([t, x]) => `<div><time>${hm(t)}</time><span class="${x[0] === "!" ? "warn" : ""}">${esc(clean(x.replace(/^!/, "")))}</span></div>`).join("")
     + (p.text ? `<div class="now">${said.length ? "<time></time>" : ""}<span>${esc(clean(p.text))}</span></div>` : ""));
   setHTML(r("stages"), j.stages.map(s => `<div class="stage st-${s.status}"><span class="si">${icon(ST_ICON[s.status] || "history", 14)}</span><span>${esc(s.name)}</span><span class="muted">${esc(s.message || "")}</span></div>`).join(""));
+  S.lastJobTail = j.tail || [];
   const pre = $("jobtail"), lines = (j.tail || []).map(clean);
   if (pre) {
     const old = box._lines, atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8;
@@ -1518,7 +1526,7 @@ function renderJob(j) {
     const add = lines.slice(k);
     if (add.length) {
       pre.append((pre.textContent ? "\n" : "") + add.join("\n"));
-      while (pre.textContent.length > 60000) pre.textContent = pre.textContent.slice(-40000);
+      while (pre.textContent.length > 2000000) pre.textContent = pre.textContent.slice(-1500000);
       if (atBottom) pre.scrollTop = pre.scrollHeight;
     }
     box._lines = lines;

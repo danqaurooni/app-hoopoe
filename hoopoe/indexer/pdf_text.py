@@ -113,9 +113,8 @@ def patch() -> bool:
     return True
 
 
-def misread_items(db: str, sample: int = 6, below: float = 0.92) -> dict[str, float]:
-    """The items whose indexed text looks misread: their first passages scored (page_quality), averaged. Read from
-    the index's database, read-only. {item key: score} for those below `below`."""
+def item_quality(db: str, sample: int = 6) -> dict[str, float]:
+    """Each item's text quality in the index: its first passages scored (page_quality), averaged. Read-only."""
     import sqlite3
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=30)
     try:
@@ -131,9 +130,9 @@ def misread_items(db: str, sample: int = 6, below: float = 0.92) -> dict[str, fl
                 per.setdefault(item, []).append(q)
     finally:
         con.close()
-    out = {}
-    for k, qs in per.items():
-        m = sum(qs) / len(qs)
-        if m < below:
-            out[k] = round(m, 3)
-    return out
+    return {k: sum(qs) / len(qs) for k, qs in per.items()}
+
+
+def misread_items(db: str, sample: int = 6, below: float = 0.92) -> dict[str, float]:
+    """The items whose indexed text looks misread: {item key: score} for those below `below` (item_quality)."""
+    return {k: round(m, 3) for k, m in item_quality(db, sample).items() if m < below}

@@ -127,8 +127,13 @@ def publish() -> int:
 
 
 def _ocr_quality(state: Path) -> dict:
-    from . import ocr_quality
-    return ocr_quality.summary(state)
+    """The index's text quality, as the last update measured it (0.42.6: over every item, not the PDFs OCR touched)."""
+    import json
+    from . import conf_dir
+    try:
+        return json.loads((conf_dir() / "text-quality.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def info(as_json: bool = False) -> int:

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.5, 2026-12-15.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.6, 2026-12-15.)
 
 ## To do
 
@@ -228,6 +228,7 @@ What's still open, newest state on top of each section. Updated with every chang
 173. A citation in a book opened on nothing (0.42.4; at the researcher's request). Two faults: zotero-cli's read takes PDFs only, so an EPUB's passage always failed; and a citation with no page opened at location 1, not at the quotation. Hoopoe now reads the EPUB itself (library.epub_locations: the spine's text, cut between paragraphs into locations of about 2,500 characters) and, given the quotation, opens at the location holding it, highlighted ("Location n of m"). Tested on a made-up EPUB, not on the researcher's (its folder is out of reach here).
 174. The @ list shows titles in full, wrapped, as the sidebar does (0.42.4; at the researcher's request).
 175. Items named with @ are tokens (0.42.5; at the researcher's request). The question box is now AppKit's text view (QuestionField.swift), not SwiftUI's text field, which can't colour part of its text: "@Winner 1993" shows in the accent on a tint, and one ⌫ deletes it whole. The draft stays plain text. Return sends, ⇧↵ or ⌥↵ a new line, ↑↓ Tab Esc serve the @ and / lists first. A sent question shows its @ names the same way. 169's "plain text, not a coloured token" limit is gone.
+176. The update's log, whole; why an OCR read failed; text quality over the whole index (0.42.6; at the researcher's request). (1) The log kept the last 400 lines in memory, written to its file only at the end, and the Details view showed the last 60, or only those since the page opened: a long update's early steps (OCR, at 10:51) were gone by 11:15. Now every line goes to the run's file as it comes, and Details opens with the whole log so far. (2) ocrmypdf's output wasn't kept, so a failed read said nothing: now its last lines are in the log ("OCR failed: …"), the account says how many couldn't be read, and a read that worked but scored no better says both scores. (3) "OCR quality" was the median of the few PDFs Hoopoe's OCR had touched: replaced by the text quality of the whole index (each item's first passages, pdf_text.item_quality), its median, and how many items fall below the Misread threshold; in the account and on Corpus → Model.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

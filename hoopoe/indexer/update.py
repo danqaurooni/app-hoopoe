@@ -94,10 +94,15 @@ def ocr_command(c: dict, src: str, dest: str, force: bool = False, deskew: bool 
 
 
 def run_ocr(c: dict, src: str, dest: str, force: bool = False) -> bool:
-    """OCR one PDF into dest; straightened first, and if that step fails, without it."""
+    """OCR one PDF into dest; straightened first, and if that step fails, without it. A failure says why in the log
+    (ocrmypdf's last lines; 0.42.6: until then nothing said why)."""
+    why = ""
     for deskew in (True, False):
-        if subprocess.run(ocr_command(c, src, dest, force, deskew)[0]).returncode == 0 and os.path.getsize(dest) > 0:
+        p = subprocess.run(ocr_command(c, src, dest, force, deskew)[0], capture_output=True, text=True)
+        if p.returncode == 0 and os.path.getsize(dest) > 0:
             return True
+        why = " | ".join(ln.strip() for ln in (p.stderr or p.stdout or "").splitlines() if ln.strip())[-600:] or f"exit {p.returncode}"
+    say(f"    OCR failed: {why}")
     return False
 
 
@@ -109,7 +114,7 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
     engine: from the original scan where one was kept (BACKUP_DIR), else over the old text (--force-ocr). The new
     reading is kept only if it scores better; each PDF is tried once. Scores are kept (ocr-quality.json)."""
     from . import ocr_quality as oq
-    out = {"scored": 0, "redone": 0, "better": 0, "left": 0}
+    out = {"scored": 0, "redone": 0, "better": 0, "left": 0, "redo_failed": 0}
     if ocr_command(c, "", "")[1] != "Apple" or not oq._words():
         return out
     q = oq.load(state)
@@ -142,6 +147,7 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
         ok = run_ocr(c, str(src), tmp, force)
         new, nw = oq.pdf_score(tmp) if ok else (None, 0)
         out["redone"] += 1
+        out["redo_failed"] += 0 if ok else 1
         if ok and new is not None and new > e["score"] + 0.02:
             shutil.move(tmp, f)
             q[path] = {"score": new, "words": nw, "engine": "apple", "was": e["score"]}
@@ -149,6 +155,8 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
             say(f"    {round(e['score'] * 100)}% → {round(new * 100)}%")
         else:
             Path(tmp).unlink(missing_ok=True)
+            if ok:
+                say(f"    {round(e['score'] * 100)}% → {round(new * 100) if new is not None else '?'}%: kept as it was")
             q[path] = {**e, "tried_apple": round(new, 3) if new is not None else None}
         oq.save(state, q)
     oq.save(state, q)
@@ -240,11 +248,9 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
             qs = oq.summary(state)
             later = f", {r['left']} left for the next update" if r["left"] else ""
             say(f"OCR finished: {nok} done, {nbad} failed, {checked} new PDFs checked; {r['redone']} garbled read again "
-                f"({r['better']} better){later}. "
-                + (f"Quality: {qs['median']}% of words read (median of {qs['scored']} scanned PDFs); {qs['low']} below {round(oq.LOW * 100)}%."
-                   if qs["scored"] else "Quality: not measured yet."))
+                f"({r['better']} better, {r['redo_failed']} couldn't be read){later}.")
             ev("ocr", "done", f"{nok} done, {nbad} failed, {checked} new PDFs checked", done=nok, failed=nbad, checked=checked,
-               redone=r["redone"], better=r["better"], left=r["left"], quality=qs["median"], low=qs["low"], scored=qs["scored"])
+               redone=r["redone"], better=r["better"], left=r["left"], redo_failed=r["redo_failed"])
         return 0
     finally:
         (state / "lock").unlink(missing_ok=True)
@@ -291,6 +297,33 @@ def library_state() -> str | None:
                                q("SELECT COUNT(*), SUM(indexedChars), SUM(indexedPages) FROM fulltextItems")])
     except Exception:
         return None
+
+
+def text_quality(c: dict) -> None:
+    """How well the index's text reads, over every item (0.42.6): the share of words that are words in each item's
+    first passages (pdf_text), its median, and how many items fall below the Misread threshold. Until then the update
+    gave the median of the few PDFs its OCR had touched, which said nothing about the library."""
+    try:
+        from . import compact, pdf_text
+        db = compact.index_dir() / "chroma.sqlite3"
+        per = pdf_text.item_quality(str(db))
+    except Exception as e:
+        say(f"Text quality: couldn't measure ({type(e).__name__}: {e})")
+        return
+    if not per:
+        return
+    vals = sorted(per.values())
+    below = misread_below(c)
+    low = sum(v < below for v in vals)
+    med = round(vals[len(vals) // 2] * 100)
+    say(f"Text quality: {med}% of words read (median of {len(vals)} items); {low} below {round(below * 100)}%")
+    ev("quality", "done", "", median=med, items=len(vals), below=low, threshold=round(below * 100))
+    try:
+        import json
+        (conf_dir() / "text-quality.json").write_text(json.dumps({"median": med, "items": len(vals), "below": low,
+                                                                  "threshold": round(below * 100), "at": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def misread_below(c: dict) -> float:
@@ -423,6 +456,7 @@ def update() -> int:
         os.replace(pending, manifest)
     if state:   # as it was when this update read the library: a change made meanwhile is caught next time
         state_path.write_text(state, encoding="utf-8")
+    text_quality(c)
     ev("index", "done", "Index updated")
     from . import notes, snapshot, web
     if c["NOTES_ENABLED"] == "yes":

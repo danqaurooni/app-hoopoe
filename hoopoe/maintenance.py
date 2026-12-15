@@ -206,6 +206,7 @@ class Maintenance:
                                    for s, n in stages],
                         "lines": deque(maxlen=400), "progress": {"pct": None, "eta": None, "text": "Starting…"}}
             self._samples.clear()
+        (self.dir / "logs").mkdir(parents=True, exist_ok=True)
         threading.Thread(target=self._wrap, args=(target,), daemon=True).start()
         self.log("maintenance.start", f"{title} started", kind=kind, id=self.job["id"])
         return {"id": self.job["id"]}
@@ -240,8 +241,10 @@ class Maintenance:
         rec = {k: v for k, v in job.items() if k != "lines"}
         with open(self.history_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        with open(self.dir / "logs" / f"{job['id']}.log", "w", encoding="utf-8") as f:
-            f.write("\n".join(job["lines"]))
+        log_file = self.dir / "logs" / f"{job['id']}.log"
+        if not log_file.exists():   # (every line is written as it comes; this only if none could be)
+            with open(log_file, "w", encoding="utf-8") as f:
+                f.write("\n".join(job["lines"]))
         took = round(job["finished"] - job["started"])
         self.log("maintenance.end", f"{job['title']} finished: {job['result']} ({took // 60} min {took % 60} s)",
                  {"ok": "info", "warnings": "warn", "cancelled": "warn", "paused": "info"}.get(job["result"], "error"),
@@ -287,10 +290,8 @@ class Maintenance:
                 out.append(f"{count(n('done'), 'scanned PDF')} made searchable.")
             if n("redone"):
                 out.append(f"{count(n('redone'), 'garbled PDF')} read again with Apple's OCR; {n('better')} came out better.")
-            if c.get("quality") is not None:   # the OCR's score, after every update that measured it (0.41.1)
-                out.append(f"OCR quality: {c['quality']}% of words read (the median of {count(n('scored'), 'scanned PDF')}).")
-                if n("low"):
-                    out.append(f"!{count(n('low'), 'scanned PDF')} still below 80% of words read.")
+            if n("redone") and n("redo_failed"):
+                out.append(f"!{count(n('redo_failed'), 'garbled PDF')} couldn't be read by Apple's OCR: the log says why.")
             return out or None
         if sid == "index":
             out = []
@@ -298,11 +299,16 @@ class Maintenance:
                 out.append(f"{count(n('to_index'), 'new or changed item')} in your library indexed")
             if n("deleted"):
                 out.append(f"{count(n('deleted'), 'item')} removed")
+            q = []
+            if c.get("quality") is not None:   # the text's quality over the whole index (0.42.6)
+                q.append(f"Text quality: {c['quality']}% of words read (the median of {count(n('quality_items'), 'item')} with text).")
+                if n("below"):
+                    q.append(f"!{count(n('below'), 'item')} below {n('threshold')}% of words read (Corpus → Model → Misread PDFs).")
             if n("metadata_only"):
-                return [("; ".join(out) + ".") if out else None,
+                return [("; ".join(out) + ".") if out else None, *q,
                         f"!{count(n('metadata_only'), 'item')} gave no text (scans, or files without a text layer): "
                         "found by title and details only."]
-            return ("; ".join(out) + ".") if out else None
+            return [("; ".join(out) + ".") if out else None, *q]
         if sid == "notes":
             out = [f"{count(n('changed'), 'changed note')} indexed"] if n("changed") else []
             if n("removed"):
@@ -545,7 +551,15 @@ class Maintenance:
                                                                    "progress": self._live(job["progress"])}) if job else None
 
     def _line(self, text: str):
-        self.job["lines"].append(time.strftime("%H:%M:%S ") + text)
+        """A line of the task's log: kept whole in its file as it comes (0.42.6; until then only the last 400 lines,
+        written at the end, so a long update's early steps were gone), and the last 400 in memory for the live view."""
+        line = time.strftime("%H:%M:%S ") + text
+        self.job["lines"].append(line)
+        try:
+            with open(self.dir / "logs" / f"{self.job['id']}.log", "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass
 
     def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None) -> int:
         env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "hoopoe", **(extra_env or {})}
@@ -726,7 +740,10 @@ class Maintenance:
                                       "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
                               done=ev.get("done"), failed=ev.get("failed"), checked=ev.get("checked"),
                               redone=ev.get("redone"), better=ev.get("better"), quality=ev.get("quality"), low=ev.get("low"),
-                              scored=ev.get("scored"))
+                              scored=ev.get("scored"), redo_failed=ev.get("redo_failed"))
+                elif st == "quality":
+                    self._stage("index")["counts"].update(quality=ev.get("median"), quality_items=ev.get("items"),
+                                                          below=ev.get("below"), threshold=ev.get("threshold"))
                 elif st == "index":
                     if self._stage("ocr")["status"] in ("pending", "running"):
                         self._set("ocr", "done")
