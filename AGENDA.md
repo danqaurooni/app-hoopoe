@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.3, 2026-12-15.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.4, 2026-12-15.)
 
 ## To do
 
@@ -225,6 +225,8 @@ What's still open, newest state on top of each section. Updated with every chang
 170. ⌘F finds in the conversation open (0.42.1; at the researcher's request). A bar over the conversation, as in Safari: every hit marked (any case, any accents), the one in front stronger and scrolled to, "n of m", ↵ ⇧↵ and ⌘G ⇧⌘G for next and previous, Esc or Done closes; it follows new answers and closes on another conversation. Searching all conversations moved to ⇧⌘F (⌘O as before). Esc now reaches the @ and / lists over the question box (the window's Esc handling had swallowed it while a question was typed).
 171. Tag-based contexts follow Zotero at once (0.42.2; at the researcher's request). They did, but only at the end of the next Update Index (Refresh contexts), so an item tagged in between was out of scope. Now, before each question, the conversation's contexts with tags are worked out again from Zotero (at most every 2 minutes each; 5 seconds at most, else as they were). An item tagged since and not yet indexed is in scope at once (its PDF is read directly); searching its text waits for the next update.
 172. Contexts follow Zotero as it changes, not before each question (0.42.3; at the researcher's request). 0.42.2's check before every question (every 2 minutes, 5 seconds at most) is gone. Now macOS tells Hoopoe when Zotero writes to its database (zotero_watch.py, kqueue on zotero.sqlite, its write-ahead log and their folder); after 3 quiet seconds, Hoopoe asks Zotero's local API for the library's version, and only if it moved works out each context made from tags again, saving those whose items differ. Once at launch too, for what changed while Hoopoe was closed. Item 171 is replaced.
+173. A citation in a book opened on nothing (0.42.4; at the researcher's request). Two faults: zotero-cli's read takes PDFs only, so an EPUB's passage always failed; and a citation with no page opened at location 1, not at the quotation. Hoopoe now reads the EPUB itself (library.epub_locations: the spine's text, cut between paragraphs into locations of about 2,500 characters) and, given the quotation, opens at the location holding it, highlighted ("Location n of m"). Tested on a made-up EPUB, not on the researcher's (its folder is out of reach here).
+174. The @ list shows titles in full, wrapped, as the sidebar does (0.42.4; at the researcher's request).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

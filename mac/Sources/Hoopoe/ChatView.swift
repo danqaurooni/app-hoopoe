@@ -1120,6 +1120,7 @@ struct CitePreviewView: View {
     @Local private var info: ItemFile? = nil
     @Local private var passagePage = 0
     @Local private var passage: String? = nil
+    @Local private var locations = 0   // how many an EPUB has (0: not known)
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -1160,9 +1161,9 @@ struct CitePreviewView: View {
         .frame(width: 680, height: min(820, (NSScreen.main?.visibleFrame.height ?? 900) - 40))
         .background(EscCloses { model.citePreview = nil })
         .task {
-            passagePage = Int(cite.page) ?? 1
+            passagePage = Int(cite.page) ?? 0   // 0: no page cited; the quotation finds the location
             info = await model.itemInfo(cite.key, page: cite.page)
-            if info?.kind != "pdf" { await loadPassage() }
+            if info?.kind != "pdf" { await loadPassage(seek: true) }
         }
     }
 
@@ -1185,9 +1186,10 @@ struct CitePreviewView: View {
                 HStack {
                     Button { step(-1) } label: { Image(systemName: "chevron.left").frame(width: 28, height: 22) }
                         .buttonStyle(.borderless).disabled(passagePage <= 1).help("Before (←)")
-                    Text("Location \(passagePage)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Text(locations > 0 ? "Location \(passagePage) of \(locations)" : "Location \(max(passagePage, 1))")
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                     Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: 28, height: 22) }
-                        .buttonStyle(.borderless).help("After (→)")
+                        .buttonStyle(.borderless).disabled(locations > 0 && passagePage >= locations).help("After (→)")
                 }
                 .padding(8)
             }
@@ -1215,19 +1217,24 @@ struct CitePreviewView: View {
     }
 
     private func step(_ d: Int) {
-        let n = max(1, passagePage + d)
+        var n = max(1, passagePage + d)
+        if locations > 0 { n = min(n, locations) }
         guard n != passagePage else { return }
         passagePage = n
         Task { await loadPassage() }
     }
 
-    private func loadPassage() async {
+    /// The text at this location. `seek`: the first load, which goes to the location holding the quotation.
+    private func loadPassage(seek: Bool = false) async {
         passage = nil
+        let q = seek && !cite.quote.isEmpty ? "?quote=\(cite.quote.urlQuery)" : ""
         guard let api = model.api,
-              let d = try? await api.json("/api/items/\(cite.key)/passage/\(passagePage)") as? [String: Any] else {
-            passage = "Nothing more here."
+              let d = try? await api.json("/api/items/\(cite.key)/passage/\(passagePage)\(q)") as? [String: Any] else {
+            passage = "This book's text couldn't be read here."
             return
         }
+        if let loc = d["loc"] as? Int { passagePage = loc }
+        if let of = d["of"] as? Int { locations = of }
         passage = (d["text"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Nothing more here."
     }
 }
@@ -1463,10 +1470,13 @@ struct MentionMenu: View {
             ForEach(Array(hits.enumerated()), id: \.element.id) { i, s in
                 Button { pick(s) } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(s.title).font(.system(size: 13)).lineLimit(1).truncationMode(.tail)
+                        Text(s.title).font(.system(size: 13))   // in full, wrapped, as in the sidebar
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Text(s.authors + (s.year.isEmpty ? "" : " " + s.year))
-                            .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 150, alignment: .trailing)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))

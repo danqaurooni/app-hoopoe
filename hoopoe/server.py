@@ -776,13 +776,17 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return {"kind": att["kind"], "path": att["path"], "zotero": url, **info}
 
     @app.get("/api/items/{key}/passage/{page}")
-    async def item_passage(key: str, page: int):
-        """The text at a citation's location, for a file there's no page picture of (an EPUB)."""
-        if not re.fullmatch(r"[A-Z0-9]{8}", key) or page < 1:
+    async def item_passage(key: str, page: int, quote: str = ""):
+        """The text at a citation's location, for a file there's no page picture of (an EPUB): {text, loc, of}. With
+        the quotation, the location that holds it (0.42.4: an EPUB is read here; zotero-cli reads only PDFs)."""
+        if not re.fullmatch(r"[A-Z0-9]{8}", key) or page < 0:
             _404()
         try:
-            return {"text": await asyncio.to_thread(library.read_pages, key, page, page)}
-        except LibraryError as e:
+            got = await asyncio.to_thread(library.epub_passage, key, page or 1, quote)
+            if got is not None:
+                return got
+            return {"text": await asyncio.to_thread(library.read_pages, key, max(page, 1), max(page, 1)), "loc": max(page, 1), "of": 0}
+        except (LibraryError, Exception) as e:
             raise HTTPException(404, str(e))
 
     # ---------- the conversations' cache: checked against the saved records, rebuilt from them ----------

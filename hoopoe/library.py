@@ -510,6 +510,73 @@ class Library:
             return None
         return None
 
+    _epub_cache: dict = {}
+    LOCATION = 2500   # characters in an EPUB "location" (a book has no pages: its text, cut at paragraphs)
+
+    @classmethod
+    def epub_locations(cls, path: str) -> list[str]:
+        """An EPUB's text in reading order (its spine), as locations of about LOCATION characters, cut between
+        paragraphs (0.42.4). zotero-cli reads PDFs only, so the citation preview had nothing to show for a book."""
+        import html as _html
+        import posixpath
+        import re as _re
+        import zipfile
+        st = os.stat(path)
+        sig = (st.st_mtime, st.st_size)
+        hit = cls._epub_cache.get(path)
+        if hit and hit[0] == sig:
+            return hit[1]
+        z = zipfile.ZipFile(path)
+        container = z.read("META-INF/container.xml").decode("utf-8", "replace")
+        opf_path = _re.search(r'full-path="([^"]+)"', container).group(1)
+        opf = z.read(opf_path).decode("utf-8", "replace")
+        manifest = {m.group(1): m.group(2) for m in _re.finditer(r'<item\b[^>]*\bid="([^"]+)"[^>]*\bhref="([^"]+)"', opf)}
+        manifest.update({m.group(2): m.group(1) for m in _re.finditer(r'<item\b[^>]*\bhref="([^"]+)"[^>]*\bid="([^"]+)"', opf)})
+        base = posixpath.dirname(opf_path)
+        paras: list[str] = []
+        for idref in _re.findall(r'<itemref\b[^>]*\bidref="([^"]+)"', opf):
+            href = manifest.get(idref)
+            if not href:
+                continue
+            try:
+                raw = z.read(posixpath.normpath(posixpath.join(base, href.split("#")[0]))).decode("utf-8", "replace")
+            except KeyError:
+                continue
+            raw = _re.sub(r"(?is)<(head|script|style)\b.*?</\1>", " ", raw)
+            raw = _re.sub(r"(?i)<br\s*/?>", "\n", raw)
+            raw = _re.sub(r"(?i)</(p|div|h[1-6]|li|blockquote|tr|section|figcaption)>", "\n\n", raw)
+            text = _html.unescape(_re.sub(r"<[^>]+>", "", raw))
+            paras += [" ".join(t.split()) for t in _re.split(r"\n\s*\n", text) if t.strip()]
+        locs, cur = [], ""
+        for t in paras:
+            if cur and len(cur) + len(t) > cls.LOCATION:
+                locs.append(cur); cur = ""
+            cur = (cur + "\n\n" + t) if cur else t
+        if cur:
+            locs.append(cur)
+        cls._epub_cache[path] = (sig, locs)
+        return locs
+
+    def epub_passage(self, key: str, loc: int, quote: str = "") -> dict | None:
+        """{text, loc, of}: an item's EPUB at location `loc` (1-based); with a quotation, the location holding it."""
+        a = self.attachment(key)
+        if not a or a["kind"] != "epub":
+            return None
+        locs = self.epub_locations(a["path"])
+        if not locs:
+            return {"text": "", "loc": 1, "of": 0}
+        if quote.strip():
+            norm = lambda t: " ".join(re.sub(r"[^\w]+", " ", t.lower()).split())
+            words = norm(quote).split()
+            probes = [" ".join(words[i:i + 6]) for i in range(0, max(1, len(words) - 5), 4)] or [" ".join(words)]
+            for i, t in enumerate(locs):
+                nt = norm(t)
+                if any(p in nt for p in probes):
+                    loc = i + 1
+                    break
+        loc = min(max(1, loc), len(locs))
+        return {"text": locs[loc - 1], "loc": loc, "of": len(locs)}
+
     _read_cache: tuple = (0.0, "", frozenset())
 
     def read_keys(self, tag: str) -> frozenset:
