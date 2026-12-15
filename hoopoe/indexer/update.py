@@ -456,6 +456,11 @@ def update() -> int:
         os.replace(pending, manifest)
     if state:   # as it was when this update read the library: a change made meanwhile is caught next time
         state_path.write_text(state, encoding="utf-8")
+    try:
+        for ln in zmcp.textless_report():
+            say(ln)
+    except Exception as e:
+        say(f"(Couldn't list the items with no text: {e})")
     text_quality(c)
     ev("index", "done", "Index updated")
     from . import notes, snapshot, web

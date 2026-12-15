@@ -38,6 +38,11 @@ _SCAN = re.compile(r"Processing (\d+)/(\d+)")
 _BATCH = 25   # zotero-mcp's batch of items (semantic_search.py, batch_size)
 
 
+def _took(s: float) -> str:
+    s = int(s)
+    return f"{s // 3600} h {s % 3600 // 60} min" if s >= 3600 else f"{s // 60} min {s % 60} s" if s >= 60 else f"{s} s"
+
+
 # What a running task is called while it runs (the status bar, its progress notices): "Updating snapshot".
 DOING = {"update": "Updating the index", "compact": "Compacting the index", "export": "Exporting a snapshot", "import": "Importing a snapshot"}
 
@@ -258,6 +263,9 @@ class Maintenance:
         if status != s["status"] and status in ("done", "failed", "warning"):
             self.log("maintenance.stage", f"{self.job['title']} · {s['name']}: {status}" + (f" — {message}" if message else ""),
                      {"done": "info", "warning": "warn"}.get(status, "error"), stage=sid)
+        if status != s["status"] and self.job:   # each step's start and end, in the log (0.42.8)
+            if status == "running" and "started" not in s:
+                self._line(f"▸ {s['name']}")
         s["status"] = status
         if message:
             s["message"] = message
@@ -270,6 +278,11 @@ class Maintenance:
             # A list of sentences; one starting "!" needs your attention (shown in amber).
             said = [x for x in (said if isinstance(said, list) else [said]) if x]
             s["said"] = [("!" + x if status in ("failed", "warning") and not x.startswith("!") else x) for x in said]
+            if status != "skipped":
+                took = f" in {_took(s['ended'] - s['started'])}" if s.get("started") else ""
+                mark = {"done": "✓", "warning": "!", "failed": "✗"}[status]
+                self._line(f"{mark} {s['name']}{took}" + (": " + " ".join(x.lstrip("!") for x in s["said"]) if s["said"] else
+                                                          f": {s['message']}" if s.get("message") and status != "done" else ""))
 
     @staticmethod
     def _said(sid: str, status: str, message: str, c: dict):
@@ -566,6 +579,8 @@ class Maintenance:
         self.proc = subprocess.Popen([*self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      text=True, bufsize=1, env=env, start_new_session=True)
         self._keep_awake()
+        from .logshape import Shaper
+        shaper = Shaper(self._line)   # progress redraws as a line a minute; noise dropped (0.42.8)
         buf = ""
         while True:
             ch = self.proc.stdout.read(1)
@@ -585,8 +600,8 @@ class Maintenance:
                 continue
             if on_line:
                 on_line(line)
-            if not _PROGRESS.search(line):  # progress redraws would flood the log
-                self._line(line)
+            shaper.feed(line)
+        shaper.flush()
         rc = self.proc.wait()
         self.proc = None
         self._let_sleep()

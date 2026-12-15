@@ -86,6 +86,29 @@ def list_failed() -> list[tuple[str, str]]:
     return out
 
 
+def textless_report() -> list[str]:
+    """Each item whose file gave no text, in full: who, when, what, and its key (0.42.8: the index tool names five,
+    cut short, and "... and 14 more")."""
+    keys = failed_keys()
+    if not keys:
+        return []
+    info = {}
+    try:
+        from zotero_mcp.local_db import LocalZoteroReader
+        with LocalZoteroReader() as reader:
+            info = reader.get_items_by_keys(keys)
+    except Exception:
+        pass
+    from ..library import item_summary
+    lines = [f"{len(keys)} item(s) whose file gave no text (a scan not yet OCR'd, a damaged or protected file): "
+             "found by title and details only. Replacing the file, or ticking "retry the items that gave no text" before Update Index, reads them again:"]
+    for k in keys:
+        s = item_summary(info.get(k) or {})
+        who = " ".join(x for x in (s["authors"], s["year"]) if x and x != "Anon.")
+        lines.append(f"  {who + ', ' if who else ''}{s['title'] or '(untitled)'} [{k}]")
+    return lines
+
+
 def reset_failed() -> int:
     _guard()
     client = _client()
