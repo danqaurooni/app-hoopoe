@@ -156,12 +156,7 @@ struct WebPane: NSViewRepresentable {
         }
         func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo,
                      completionHandler: @escaping (String?) -> Void) {
-            let a = NSAlert.plain(); a.messageText = prompt
-            let field = NSTextField(string: defaultText ?? ""); field.frame = NSRect(x: 0, y: 0, width: 300, height: 24)
-            a.accessoryView = field
-            a.addButton(withTitle: "OK"); a.addButton(withTitle: "Cancel")
-            a.window.initialFirstResponder = field
-            completionHandler(a.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
+            completionHandler(TextQuestion.ask(prompt, value: defaultText ?? ""))
         }
 
         // zotero://, obsidian:// and web links open in their own apps.

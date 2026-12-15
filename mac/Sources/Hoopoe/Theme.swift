@@ -596,3 +596,69 @@ struct FootRow<Content: View>: View {
         content().selectionDisabled().listRowBackground(Color.clear)
     }
 }
+
+/// A question that wants a line of text (a name, a rename), laid out like a macOS alert: the icon centred above the
+/// question, the field, then the buttons side by side. NSAlert puts the icon on the left as soon as it carries a field
+/// (its accessory view), so Hoopoe draws this one itself (0.38.4). ↵ answers OK (⌥↵ a new line in a tall box); Esc,
+/// Cancel.
+@MainActor enum TextQuestion {
+    static func ask(_ message: String, value: String, info: String = "", lines: Int = 1) -> String? {
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 260, height: 200), styleMask: [.titled, .fullSizeContentView],
+                            backing: .buffered, defer: false)
+        panel.titlebarAppearsTransparent = true
+        panel.titleVisibility = .hidden
+        [.closeButton, .miniaturizeButton, .zoomButton].forEach { panel.standardWindowButton($0)?.isHidden = true }
+        var answer: String?
+        let host = NSHostingController(rootView: TextQuestionView(message: message, info: info, lines: lines, text: value) { a in
+            answer = a
+            NSApp.stopModal()
+        })
+        host.sizingOptions = [.preferredContentSize]
+        panel.contentViewController = host
+        panel.setContentSize(host.view.fittingSize)
+        if let w = NSApp.keyWindow ?? NSApp.mainWindow {   // over the window it's about, a little above the middle
+            let f = w.frame, s = panel.frame.size
+            panel.setFrameOrigin(NSPoint(x: f.midX - s.width / 2, y: f.midY - s.height / 2 + f.height * 0.12))
+        } else { panel.center() }
+        NSApp.runModal(for: panel)
+        panel.orderOut(nil)
+        guard let t = answer?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        return t
+    }
+}
+
+private struct TextQuestionView: View {
+    let message: String
+    let info: String
+    let lines: Int
+    @State var text: String
+    let done: (String?) -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
+            Text(message).font(.system(size: 13, weight: .bold)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            if !info.isEmpty {
+                Text(info).font(.system(size: 11)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
+            Group {
+                if lines > 1 {
+                    TextField("", text: $text, axis: .vertical).lineLimit(lines...(lines + 8))
+                } else {
+                    TextField("", text: $text)
+                }
+            }
+            .textFieldStyle(.roundedBorder).focused($focused).onSubmit { done(text) }
+            .padding(.top, 2)
+            HStack(spacing: 8) {
+                Button { done(nil) } label: { Text("Cancel").frame(maxWidth: .infinity) }.keyboardShortcut(.cancelAction)
+                Button { done(text) } label: { Text("OK").frame(maxWidth: .infinity) }.keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large).padding(.top, 4)
+        }
+        .padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 16)
+        .frame(width: lines > 1 ? 340 : 260)
+        .onAppear { focused = true }
+    }
+}

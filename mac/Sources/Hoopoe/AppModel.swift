@@ -706,7 +706,7 @@ final class AppModel {
 
     /// File → Rebuild from Saved Records: the conversations' cache made again from the records in iCloud Drive.
     func rebuildRecords() {
-        let a = NSAlert()
+        let a = NSAlert.plain()
         a.messageText = "Rebuild the conversations from the saved records?"
         a.informativeText = "Hoopoe reads every record saved in iCloud Drive and makes its list of conversations and messages again. Nothing saved changes. It takes a few seconds. Hoopoe also checks this by itself at every launch."
         a.addButton(withTitle: "Rebuild"); a.addButton(withTitle: "Cancel")
@@ -1666,17 +1666,7 @@ final class AppModel {
 
     /// A name or a line of text. `lines` > 1: a taller box that wraps (↵ still answers OK; ⌥↵ starts a new line).
     func ask(_ message: String, value: String, lines: Int = 1) -> String? {
-        let alert = NSAlert.plain()
-        alert.messageText = message
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: lines > 1 ? 380 : 300, height: lines > 1 ? CGFloat(lines) * 17 + 8 : 24))
-        if lines > 1 { field.usesSingleLineMode = false; field.cell?.wraps = true; field.cell?.isScrollable = false; field.lineBreakMode = .byWordWrapping }
-        field.stringValue = value
-        alert.accessoryView = field
-        alert.addButton(withTitle: "OK"); alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = field
-        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-        let t = field.stringValue.trimmingCharacters(in: .whitespaces)
-        return t.isEmpty ? nil : t
+        TextQuestion.ask(message, value: value, lines: lines)
     }
     /// A question before something that can't be undone: the question, then what follows from it. The button says
     /// what it does ("Delete", "Clear"); Cancel (or Esc) backs out.
