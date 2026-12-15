@@ -1564,11 +1564,18 @@ final class AppModel {
             if let url = f.zotero ?? URL(string: "zotero://select/library/items/\(key)") { NSWorkspace.shared.open(url) }
         }
     }
-    /// Opens a note in Obsidian, by its path in the vault.
+    /// Opens a note in Obsidian, by its path in the vault. With notes from several vaults, a note's path is
+    /// "vault:folder/note" (engine.py): the vault is taken from it (0.43.7: until then the link named every vault at
+    /// once, "Notebook A, Notebook B", and Obsidian found none).
     func openNotePath(_ path: String, vault: String? = nil) {
+        var v = vault?.isEmpty == false ? vault : nil, file = path
+        if v == nil, let colon = path.firstIndex(of: ":"), !path[..<colon].contains("/") {
+            v = String(path[..<colon]); file = String(path[path.index(after: colon)...])
+        }
+        let fallback = vaultName.components(separatedBy: ", ").first ?? vaultName
         var c = URLComponents(string: "obsidian://open")!
-        c.queryItems = [URLQueryItem(name: "vault", value: (vault?.isEmpty == false ? vault : nil) ?? vaultName),
-                        URLQueryItem(name: "file", value: path.replacingOccurrences(of: #"\.md$"#, with: "", options: .regularExpression))]
+        c.queryItems = [URLQueryItem(name: "vault", value: v ?? fallback),
+                        URLQueryItem(name: "file", value: file.replacingOccurrences(of: #"\.md$"#, with: "", options: .regularExpression))]
         if let url = c.url { NSWorkspace.shared.open(url) }
     }
     /// A [[Note title]] in an answer: the note this conversation used or has attached under that title.

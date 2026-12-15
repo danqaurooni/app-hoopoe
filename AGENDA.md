@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.43.6, 2026-12-16.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.43.7, 2026-12-16.)
 
 ## To do
 
@@ -240,6 +240,7 @@ What's still open, newest state on top of each section. Updated with every chang
 185. The opener: one call, one move of the crest (0.43.4; at the researcher's request). Measured again: the calls in opens.wav start at 0.005, 0.304, 0.604 s and in updated.wav at 0.005, 0.304, 0.604, 0.908 s, as the code assumed. Two faults remained. (1) A move without a call: the split tips opened 0.65 s after the last call, a fourth (or fifth) move of the crest with no sound; they now open with the last call, as part of its raise. (2) The picture followed the player's position in the file, not what is heard: the output's latency (Core Audio: device latency, safety offset, buffer, stream; about 0.2 s through Bluetooth headphones) put each raise before its call. The clock now subtracts it, waits at the folded crest until the first call is heard, and never runs backward.
 186. An update cut off by a restart (0.43.5; at the researcher's request). The update started at 12:27 was running when hoopoe update (13:01) restarted the server. The index tool ran on in its own session, but its output went through a pipe to the old server: the new one couldn't see it, so no progress and no log, and it held the index's lock for hours. (1) hoopoe update now refuses while an index update runs, saying so and how long it has run (hoopoe update --force goes ahead). (2) The index tool writes to a file of its own (maintenance/logs/<run>.raw), which the server reads as it grows; unfinished.json keeps its process and file, so a server that starts while it runs follows it again: the steps rebuilt from the file, the log going on ("Hoopoe restarted: this update ran on, and is followed again from here."), Stop working, and the last steps (tags, contexts, health) run when it ends. Tested with a stand-in for the index tool, started and then followed. (3) One cut off anyway (as today's, from before this) is called "Hoopoe's update, cut off when Hoopoe restarted", not "scheduled update", and is listed once (not again for the tool it started).
 187. The spaces' control: icons only; New and Search as rows (0.43.6; at the researcher's request). The chosen space is raised, its name in the tooltip with its key. New conversation and Search are the first rows of the conversations' sidebar (an icon and a name; their keys while ⌘ is held); the two tiles, and the tile view (SideTile), are gone.
+188. A note's link named every vault (0.43.7; at the researcher's request). With notes from several vaults a note's path is "vault:folder/note", but the link put the whole path in file= and the list of vaults in vault=. Now the vault comes from the path (vault=Notebook B&file=Permanent Notes/A Note); a path without one goes to the first vault.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
