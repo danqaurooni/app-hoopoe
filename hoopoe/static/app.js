@@ -1369,7 +1369,9 @@ async function loadMaintenance() {
       if (S.lastSnap) renderSnapInfo(S.lastSnap);
     }).catch(() => {});
   }
-  S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.` : "";
+  const oq = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.quality;
+  S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.`
+    + (oq && oq.scored ? ` Quality: ${oq.median}% of words read (median of ${oq.scored}); ${oq.low} below 80%.` : "") : "";
   if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
   S.exporting = !!(running && d.job.kind === "export");
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);

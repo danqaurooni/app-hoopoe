@@ -282,7 +282,16 @@ class Maintenance:
         if sid == "epubs":
             return message if n("fixed") else None
         if sid == "ocr":
-            return f"{count(n('done'), 'scanned PDF')} made searchable." if n("done") else None
+            out = []
+            if n("done"):
+                out.append(f"{count(n('done'), 'scanned PDF')} made searchable.")
+            if n("redone"):
+                out.append(f"{count(n('redone'), 'garbled PDF')} read again with Apple's OCR; {n('better')} came out better.")
+            if c.get("quality") is not None:   # the OCR's score, after every update that measured it (0.41.1)
+                out.append(f"OCR quality: {c['quality']}% of words read (the median of {count(n('scored'), 'scanned PDF')}).")
+                if n("low"):
+                    out.append(f"!{count(n('low'), 'scanned PDF')} still below 80% of words read.")
+            return out or None
         if sid == "index":
             out = []
             if n("to_index"):
@@ -715,7 +724,9 @@ class Maintenance:
                 if st == "ocr":
                     self._set("ocr", {"start": "running", "progress": "running", "done": "done",
                                       "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
-                              done=ev.get("done"), failed=ev.get("failed"), checked=ev.get("checked"))
+                              done=ev.get("done"), failed=ev.get("failed"), checked=ev.get("checked"),
+                              redone=ev.get("redone"), better=ev.get("better"), quality=ev.get("quality"), low=ev.get("low"),
+                              scored=ev.get("scored"))
                 elif st == "index":
                     if self._stage("ocr")["status"] in ("pending", "running"):
                         self._set("ocr", "done")

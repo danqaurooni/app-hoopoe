@@ -78,17 +78,81 @@ APPLE_LANGS = {"eng", "fra", "deu", "ita", "spa", "por", "nld", "dan", "nor", "s
                "slk", "slv", "tur", "ind", "msa", "vie", "rus", "ukr", "chi_sim", "chi_tra", "jpn", "kor", "tha", "ara"}
 
 
-def ocr_command(c: dict, src: str, dest: str) -> tuple[list[str], str]:
+def ocr_command(c: dict, src: str, dest: str, force: bool = False, deskew: bool = True) -> tuple[list[str], str]:
     """The command that gives a scanned PDF its text layer, and which engine it uses. Apple's (0.41: the Vision
     framework through the ocrmypdf-appleocr plugin; much better than Tesseract on English scans) when it's chosen
-    and installed; else Tesseract's."""
+    and installed; else Tesseract's. `force`: read every page again, over text an earlier OCR left (a redo). Skewed
+    scans are straightened first (--deskew, 0.41.1)."""
     import importlib.util
     langs = [x for x in c["OCR_LANGS"].split("+") if x]
+    mode = ["--force-ocr"] if force else ["--skip-text"]
     if c.get("OCR_ENGINE", "apple") == "apple" and importlib.util.find_spec("ocrmypdf_appleocr") and importlib.util.find_spec("ocrmypdf"):
         al = [x for x in langs if x in APPLE_LANGS] or ["eng"]
-        return ([sys.executable, "-m", "ocrmypdf", "--plugin", "ocrmypdf_appleocr", "-q", "-l", "+".join(al),
-                 "--skip-text", "--output-type", "pdf", src, dest], "Apple")
-    return (["ocrmypdf", "-q", "-l", c["OCR_LANGS"], "--skip-text", "--output-type", "pdf", src, dest], "Tesseract")
+        return ([sys.executable, "-m", "ocrmypdf", "--plugin", "ocrmypdf_appleocr", "-q", "-l", "+".join(al), *mode,
+                 *(["--deskew"] if deskew else []), "--output-type", "pdf", src, dest], "Apple")
+    return (["ocrmypdf", "-q", "-l", c["OCR_LANGS"], *mode, *(["--deskew"] if deskew else []), "--output-type", "pdf", src, dest], "Tesseract")
+
+
+def run_ocr(c: dict, src: str, dest: str, force: bool = False) -> bool:
+    """OCR one PDF into dest; straightened first, and if that step fails, without it."""
+    for deskew in (True, False):
+        if subprocess.run(ocr_command(c, src, dest, force, deskew)[0]).returncode == 0 and os.path.getsize(dest) > 0:
+            return True
+    return False
+
+
+REDO_BUDGET = 30 * 60   # seconds an update spends redoing garbled PDFs; the rest waits for the next update
+
+
+def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
+    """The PDFs read before with Tesseract (or whose OCR failed) that Hoopoe judges garbled, read again with Apple's
+    engine: from the original scan where one was kept (BACKUP_DIR), else over the old text (--force-ocr). The new
+    reading is kept only if it scores better; each PDF is tried once. Scores are kept (ocr-quality.json)."""
+    from . import ocr_quality as oq
+    out = {"scored": 0, "redone": 0, "better": 0, "left": 0}
+    if ocr_command(c, "", "")[1] != "Apple" or not oq._words():
+        return out
+    q = oq.load(state)
+    files = [ln for n in ("done", "failed") for ln in lists[n].read_text(encoding="utf-8", errors="replace").splitlines() if ln]
+    t0 = time.monotonic()
+    for path in dict.fromkeys(files):
+        f = Path(path)
+        e = q.get(path) or {}
+        if not f.exists() or e.get("engine") == "apple" or e.get("tried_apple"):
+            continue
+        if "score" not in e:
+            sc, nw = oq.pdf_score(f)
+            q[path] = e = {"score": sc, "words": nw, "engine": "tesseract"}
+            out["scored"] += 1
+        if e.get("score") is None or e["score"] >= oq.LOW:
+            continue
+        if time.monotonic() - t0 > REDO_BUDGET:
+            out["left"] += 1
+            continue
+        try:
+            rel = f.relative_to(root)
+        except ValueError:
+            rel = Path(f.name)
+        orig = Path(c["BACKUP_DIR"]) / rel if c.get("BACKUP_DIR") else None
+        src, force = (orig, False) if orig and orig.exists() else (f, True)
+        fd, tmp = tempfile.mkstemp(prefix="hoopoe-ocr.", suffix=".pdf")
+        os.close(fd)
+        say(f"  Reading again with Apple's OCR ({round(e['score'] * 100)}% of words read): {rel}")
+        ev("ocr", "progress", f"Reading again: {f.name}")
+        ok = run_ocr(c, str(src), tmp, force)
+        new, nw = oq.pdf_score(tmp) if ok else (None, 0)
+        out["redone"] += 1
+        if ok and new is not None and new > e["score"] + 0.02:
+            shutil.move(tmp, f)
+            q[path] = {"score": new, "words": nw, "engine": "apple", "was": e["score"]}
+            out["better"] += 1
+            say(f"    {round(e['score'] * 100)}% → {round(new * 100)}%")
+        else:
+            Path(tmp).unlink(missing_ok=True)
+            q[path] = {**e, "tried_apple": round(new, 3) if new is not None else None}
+        oq.save(state, q)
+    oq.save(state, q)
+    return out
 
 
 def ocr(dry: bool = False, limit: int = 0) -> int:
@@ -152,9 +216,13 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
             os.close(fd)
             say(f"  OCR {pages}p  {rel}")
             ev("ocr", "progress", f"OCR {pages}p {f.name}", done=nok, failed=nbad)
-            r = subprocess.run(ocr_command(c, str(f), tmp)[0])
-            if r.returncode == 0 and os.path.getsize(tmp) > 0:
+            if run_ocr(c, str(f), tmp):
                 shutil.move(tmp, f)
+                from . import ocr_quality as oq   # how well it was read (0.41.1)
+                sc, nw = oq.pdf_score(f)
+                q = oq.load(state)
+                q[str(f)] = {"score": sc, "words": nw, "engine": engine.lower()}
+                oq.save(state, q)
                 with open(lists["done"], "a", encoding="utf-8") as h:
                     h.write(f"{f}\n")
                 nok += 1
@@ -167,8 +235,16 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
         if dry:
             say(f"Dry run: {cand} scanned PDFs, {pages_tot} pages, {bytes_tot // 1048576} MB. Nothing changed.")
         else:
-            say(f"OCR finished: {nok} done, {nbad} failed, {checked} new PDFs checked.")
-            ev("ocr", "done", f"{nok} done, {nbad} failed, {checked} new PDFs checked", done=nok, failed=nbad, checked=checked)
+            from . import ocr_quality as oq
+            r = redo_garbled(c, root, state, lists)
+            qs = oq.summary(state)
+            later = f", {r['left']} left for the next update" if r["left"] else ""
+            say(f"OCR finished: {nok} done, {nbad} failed, {checked} new PDFs checked; {r['redone']} garbled read again "
+                f"({r['better']} better){later}. "
+                + (f"Quality: {qs['median']}% of words read (median of {qs['scored']} scanned PDFs); {qs['low']} below {round(oq.LOW * 100)}%."
+                   if qs["scored"] else "Quality: not measured yet."))
+            ev("ocr", "done", f"{nok} done, {nbad} failed, {checked} new PDFs checked", done=nok, failed=nbad, checked=checked,
+               redone=r["redone"], better=r["better"], left=r["left"], quality=qs["median"], low=qs["low"], scored=qs["scored"])
         return 0
     finally:
         (state / "lock").unlink(missing_ok=True)

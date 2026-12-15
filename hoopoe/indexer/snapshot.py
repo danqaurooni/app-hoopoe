@@ -126,6 +126,11 @@ def publish() -> int:
     return 0
 
 
+def _ocr_quality(state: Path) -> dict:
+    from . import ocr_quality
+    return ocr_quality.summary(state)
+
+
 def info(as_json: bool = False) -> int:
     c = load()
     try:
@@ -141,7 +146,8 @@ def info(as_json: bool = False) -> int:
         p = state / f"{name}.txt"
         return sum(1 for _ in open(p, encoding="utf-8", errors="replace")) if p.exists() else 0
     out = {"index": meta, "read_copy": read,
-           "ocr": {"enabled": c["OCR_ENABLED"] == "yes", "done": n("done"), "failed": n("failed"), "has_text": n("hastext")},
+           "ocr": {"enabled": c["OCR_ENABLED"] == "yes", "done": n("done"), "failed": n("failed"), "has_text": n("hastext"),
+                   "quality": _ocr_quality(state)},
            "busy": busy("zotero-mcp update-db|ocrmypdf")}
     if as_json:
         print(json.dumps(out))
