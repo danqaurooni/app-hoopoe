@@ -457,18 +457,48 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return {"id": ws["id"], "n_items": ws["n_items"], "unmatched_tags": m["unmatched_tags"]}
 
     def refresh_one(ws: dict, rule: dict | None = None) -> dict:
+        """A context's items, worked out again from its rule (its tags may bring in new items, or lose some).
+
+        A context of sources (0.24: library, vault, web, folder, each whole or curated with + and −) is worked out
+        from its sources (resolve_sources). Until 0.40.2 every context went through the older rule (tags and items
+        only), which a context of sources hasn't got: each update's "Refresh contexts" emptied them, and answers then
+        found "zero items" in scope. A result that loses every item while all its tags matched nothing (Zotero's
+        command line out of reach, say) isn't saved either: the context keeps what it had."""
         rule = rule or ws["rule"]
-        m = library.resolve(rule)
-        old, new = set(ws["manifest"].get("items", {})), set(m["items"])
+        src = rule.get("sources")
+        m = resolve_sources(src) if src else library.resolve(rule)
+        old, new = set(ws["manifest"].get("items", {})), set(m.get("items", {}))
+        if old and not new and not m.get("whole") and not m.get("off") \
+                and m.get("tags") and set(m.get("unmatched_tags") or []) >= set(m["tags"]):
+            raise LibraryError(f"none of its tags ({', '.join(m['tags'])}) matched anything; kept as it was")
         store.update_workspace(ws["id"], manifest=m, **({"rule": rule} if rule is not ws["rule"] else {}))
         gone, flagged = old - new, 0
         for mem in store.memories(ws["id"]):
-            lost = [e["key"] for e in mem["evidence"] if e["key"] in gone]
+            keys = [e["key"] for e in mem["evidence"]]
+            lost = [k for k in keys if k in gone]
             if lost and not mem["flagged"]:
                 store.update_memory(mem["id"], flagged=True,
                                     flag_reason=f"source {', '.join(lost)} is no longer in this context")
                 flagged += 1
+            elif mem["flagged"] and (mem.get("flag_reason") or "").endswith("is no longer in this context") \
+                    and (m.get("whole") or all(k in new for k in keys)):
+                store.update_memory(mem["id"], flagged=False, flag_reason="")   # its sources are back
         return {"n_items": len(new), "added": len(new - old), "removed": len(gone), "flagged": flagged}
+
+    def repair_contexts():
+        """After launch: contexts of sources that an update emptied (before 0.40.2) worked out again from their
+        sources, and the memories flagged then unflagged when their sources are back."""
+        for ws in store.workspaces():
+            src = (ws.get("rule") or {}).get("sources")
+            lib = (src or {}).get("library") or {}
+            if not src or not lib.get("on") or ws["manifest"].get("whole") or ws["manifest"].get("items"):
+                continue   # (a whole-library context had lost its "whole" too: it's worked out again here as well)
+            try:
+                r = refresh_one(ws)
+                log("context.repair", f"“{ws['title']}” had lost its items to a refresh; worked out again: {r['n_items']} item(s)", "warn",
+                    workspace=ws["id"], **r)
+            except Exception as e:
+                log("context.repair", f"Couldn't work out “{ws['title']}” again: {e}", "warn", workspace=ws["id"])
 
     def refresh_all() -> dict:
         tot = {"workspaces": 0, "added": 0, "removed": 0, "flagged": 0}
@@ -740,6 +770,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             log("cache.check", f"Couldn't check the conversations' cache: {e}", "warn")
 
     threading.Thread(target=check_cache, daemon=True).start()
+    threading.Thread(target=repair_contexts, daemon=True).start()
 
     @app.post("/api/records/rebuild")
     async def records_rebuild():
