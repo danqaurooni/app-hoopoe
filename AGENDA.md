@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.1, 2026-12-15.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.2, 2026-12-15.)
 
 ## To do
 
@@ -223,6 +223,7 @@ What's still open, newest state on top of each section. Updated with every chang
 168. Misread threshold, in the Model menu (0.41.3; at the researcher's request). At 98% the check counted 3,511 of 3,952 items misread, clean books among them (a clean English book scores about 94%: names, numbers and foreign terms aren't in the word list); the researcher chose 92% as the default. Corpus → Model → Misread PDFs (MISREAD_BELOW, 50–100). The pass that reads misread items again now runs once per threshold: changing it looks again at the next update.
 169. @ to name an item for one question (0.42.0; at the researcher's request). Typing @ and two letters in the question box opens a list of Zotero items (title, author, year) above it; ↑↓, ↵ or Tab, Esc. The item becomes "@Author Year" in the question and its key goes with it (mentions): for that question it joins the scope, even outside the context, and Claude is told to read it. The context itself doesn't change. Limits: the list follows an @ at the end of the box only (where you type), and the name is plain text, not a coloured token (a SwiftUI text field can't hold one).
 170. ⌘F finds in the conversation open (0.42.1; at the researcher's request). A bar over the conversation, as in Safari: every hit marked (any case, any accents), the one in front stronger and scrolled to, "n of m", ↵ ⇧↵ and ⌘G ⇧⌘G for next and previous, Esc or Done closes; it follows new answers and closes on another conversation. Searching all conversations moved to ⇧⌘F (⌘O as before). Esc now reaches the @ and / lists over the question box (the window's Esc handling had swallowed it while a question was typed).
+171. Tag-based contexts follow Zotero at once (0.42.2; at the researcher's request). They did, but only at the end of the next Update Index (Refresh contexts), so an item tagged in between was out of scope. Now, before each question, the conversation's contexts with tags are worked out again from Zotero (at most every 2 minutes each; 5 seconds at most, else as they were). An item tagged since and not yet indexed is in scope at once (its PDF is read directly); searching its text waits for the next update.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question
