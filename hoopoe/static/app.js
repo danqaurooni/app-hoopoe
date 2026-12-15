@@ -1382,9 +1382,12 @@ async function loadMaintenance() {
   const stamping = d.snapshot && d.snapshot.stamping;
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
-/* Update index's "Retry items that gave no text": on by default; your choice is kept. */
-function retryOn() { try { return localStorage.getItem("hoopoe.retryFailed") !== "no"; } catch (e) { return true; } }
-function setRetry(on) { try { localStorage.setItem("hoopoe.retryFailed", on ? "yes" : "no"); } catch (e) {} }
+/* Update index's "Retry items that gave no text": for the next update only, then off again (0.38.10: it was on by
+   default and stayed on, so every update cleared and re-read the same 21 items, for nothing, in about 25 minutes). */
+function retryOn() { try { return localStorage.getItem("hoopoe.retryOnce") === "yes"; } catch (e) { return false; } }
+function setRetry(on) { try { localStorage.setItem("hoopoe.retryOnce", on ? "yes" : "no"); localStorage.removeItem("hoopoe.retryFailed"); } catch (e) {} }
+/* The body of an Update request: the retry, if asked for, goes with this update and is then forgotten. */
+function updateBody() { const r = retryOn(); setRetry(false); const c = $("retryChk"); if (c) c.checked = false; return JSON.stringify({retry_failed: r}); }
 /* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
 function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
 function renderSnapInfo(s) {
@@ -1393,10 +1396,9 @@ function renderSnapInfo(s) {
   const i = s.index || {};
   const rc = s.read_copy && s.read_copy.id;
   // Items whose text extraction failed are skipped until they change; ticking this makes the next Update index try
-  // them again. (Kept across redraws while the card refreshes.)
-  // Always shown (the count can take a while to read, or be unknown), on unless you turned it off.
+  // them again, once (worth it after turning OCR on, or adding an OCR language). Off unless you tick it.
   setHTML("retryBox", `<label class="check retry"><input type="checkbox" id="retryChk" ${retryOn() ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="setRetry(this.checked)">
-      Retry items that gave no text${S.skippedFailed ? ` (${S.skippedFailed} last time)` : ""}</label>`);
+      In the next update, retry the items that gave no text${S.skippedFailed ? ` (${S.skippedFailed})` : ""}</label>`);
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
        ${rc && rc !== i.id ? `<div class="err">Hoopoe still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Hoopoe has no copy of its own yet: searches use the working index.</div>` : ""}`
@@ -1652,7 +1654,7 @@ function renderCards() {
   });
 }
 async function startUpdate() {
-  try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryOn()}), quiet: true});
+  try { await api("/api/maintenance/update", {method: "POST", body: updateBody(), quiet: true});
     if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
@@ -1700,7 +1702,7 @@ async function continueUpdate() {
 async function startOver() {
   if (!confirm("Start the update over?\n\nEvery file is compared again; items already indexed stay indexed.")) return;
   await once("startOver", null, async () => {
-    try { await api("/api/maintenance/update", {method: "POST", body: JSON.stringify({retry_failed: retryOn()}), quiet: true}); loadMaintenance(); }
+    try { await api("/api/maintenance/update", {method: "POST", body: updateBody(), quiet: true}); loadMaintenance(); }
     catch (e) { errN(e.message); }
   });
 }

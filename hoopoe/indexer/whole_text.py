@@ -167,6 +167,37 @@ def patch_gaps():
     cls._find_index_gaps = find
 
 
+def patch_prune():
+    """zotero-mcp drops an item's leftover passages, after writing its new ones, with a delete by metadata filter
+    (parent_item_key and chunk_index >= n): on the researcher's index (a million passages) each took about a minute, so 23
+    re-read items held "Indexing 23 items" for 23 minutes (0.38.10, seen in the index's own write log). The same
+    passages, found by id (<key>#n, n from the new count up, a block at a time) and deleted by id: no scan."""
+    try:
+        from zotero_mcp.chroma_client import ChromaClient
+    except Exception:
+        return
+    if not hasattr(ChromaClient, "prune_item_chunks"):
+        return
+
+    def prune(self, item_key, keep):
+        try:
+            stale, start = [], int(keep)
+            while True:
+                block = [f"{item_key}#{i}" for i in range(start, start + 256)]
+                got = self.collection.get(ids=block, include=[]).get("ids") or []
+                if not got:
+                    break
+                stale += got
+                start += 256
+            if stale:
+                self.collection.delete(ids=stale)
+            self.collection.delete(ids=[item_key])   # a bare <key> document from before passages
+        except Exception as e:
+            sys.stderr.write(f"whole_text: pruning {item_key}: {type(e).__name__}: {e}\n")
+
+    ChromaClient.prune_item_chunks = prune
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["partial-keys"]:
         from zotero_mcp.local_db import LocalZoteroReader
@@ -179,6 +210,7 @@ if __name__ == "__main__":
         if os.environ.get("HOOPOE_WHOLE", "1") == "1":
             patch()
         patch_gaps()
+        patch_prune()
         from zotero_mcp.cli import main
         sys.argv = ["zotero-mcp", *sys.argv[2:]]
         sys.exit(main())
