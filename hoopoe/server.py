@@ -488,8 +488,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 store.update_memory(mem["id"], flagged=False, flag_reason="")   # its sources are back
         return {"n_items": len(new), "added": len(new - old), "removed": len(gone), "flagged": flagged}
 
-    refreshed_at: dict[str, float] = {}
-
     def has_tags(ws: dict) -> bool:
         """A context whose items come (partly) from Zotero tags: tagging an item in Zotero changes it."""
         src = (ws.get("rule") or {}).get("sources")
@@ -498,25 +496,29 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return bool(lib.get("on")) and any(k == "tag" for s, k, *_ in lib.get("rules", []))
         return bool((ws.get("rule") or {}).get("tags"))
 
-    async def fresh_contexts(ctx: list) -> None:
-        """Before a question (0.42.2): the conversation's tag-based contexts worked out again from Zotero, at most every
-        2 minutes each, so an item tagged in Zotero since is in scope now, not after the next index update. If Zotero
-        doesn't answer within 5 seconds the context stays as it was (the refresh finishes behind)."""
-        for a in ctx:
-            if a.get("type") != "context":
+    zotero_seen = {"version": None}
+
+    def zotero_changed() -> None:
+        """Zotero wrote to its database (zotero_watch, 0.42.3). If the library's version moved, each context made from
+        tags is worked out again and saved only if its items differ: an item tagged in Zotero is in scope at once."""
+        from . import zotero_watch
+        v = zotero_watch.library_version()
+        if v is not None and v == zotero_seen["version"]:
+            return
+        zotero_seen["version"] = v
+        for ws in store.workspaces():
+            if not has_tags(ws):
                 continue
-            ws = store.workspace(a.get("id", ""))
-            if not ws or not has_tags(ws) or time.time() - refreshed_at.get(ws["id"], 0) < 120:
-                continue
-            refreshed_at[ws["id"]] = time.time()
             try:
-                r = await asyncio.wait_for(asyncio.to_thread(refresh_one, ws), 5)
-                if r["added"] or r["removed"]:
-                    log("context.fresh", f"“{ws['title']}”: {r['added']} item(s) tagged since joined, {r['removed']} left",
-                        workspace=ws["id"], **r)
-            except (asyncio.TimeoutError, LibraryError, Exception) as e:
-                log("context.fresh", f"Couldn't check “{ws['title']}” against Zotero's tags ({type(e).__name__}); as it was",
-                    "warn", workspace=ws["id"])
+                src = ws["rule"].get("sources")
+                m = resolve_sources(src) if src else library.resolve(ws["rule"])
+                if set(m.get("items", {})) == set(ws["manifest"].get("items", {})):
+                    continue
+                r = refresh_one(ws)
+                log("context.zotero", f"“{ws['title']}” follows Zotero's tags: {r['added']} item(s) joined, {r['removed']} left",
+                    workspace=ws["id"], **r)
+            except Exception as e:
+                log("context.zotero", f"Couldn't check “{ws['title']}” against Zotero's tags: {e}", "warn", workspace=ws["id"])
 
     def repair_contexts():
         """After launch: contexts of sources that an update emptied (before 0.40.2) worked out again from their
@@ -804,6 +806,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     threading.Thread(target=check_cache, daemon=True).start()
     threading.Thread(target=repair_contexts, daemon=True).start()
+    from . import zotero_watch
+    if zotero_watch.start(zotero_changed):   # contexts made from tags follow Zotero as it changes (0.42.3)
+        threading.Thread(target=zotero_changed, daemon=True).start()   # and what changed while Hoopoe was closed
 
     @app.post("/api/records/rebuild")
     async def records_rebuild():
@@ -1491,7 +1496,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             cid = store.create_conversation("", fallback_title(q))["id"]
             store.update_conversation(cid, context=clean_context(body.context) or [{"type": "library"}])
         ctx = clean_context(store.conversation(cid)["context"])
-        await fresh_contexts(ctx)
         store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": ((store.conversation(cid) or {}).get("controls") or {}).get("named")}))
         t_ctx = time.time()
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
