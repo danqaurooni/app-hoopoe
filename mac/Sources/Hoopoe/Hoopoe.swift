@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CoreAudio
 import SwiftUI
 
 /// The hoopoe's moving part: the opener at launch. Their layers
@@ -19,8 +20,8 @@ enum HoopoeArt {
 // MARK: - The opener
 
 /// At each launch, before the window: a small box in the middle of the screen, over whatever is there. The hoopoe
-/// calls three times, bobbing its head and raising its crest a third at a time; on the last call its split tips
-/// appear; then its name. Then the box becomes the window: the bird and name fade, the box stretches to the window's
+/// calls three times (four after an update), and each call is one move of the crest: it rises a share, and on the
+/// last call the split tips open with it; nothing in the crest moves without a call. Then its name. Then the box becomes the window: the bird and name fade, the box stretches to the window's
 /// frame, and the window shows through it. About three seconds; a click goes straight to the window. The first
 /// launch of a new version plays the rising call (Updated) instead of the three calls.
 @MainActor enum Opener {
@@ -43,6 +44,7 @@ enum HoopoeArt {
         p.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2 + f.height * 0.08))
         call = updated ? .updated : .opens
         clock.player = Sounds.shared.opener(call)   // loaded and the audio woken now, before the animation starts
+        clock.latency = OutputLatency.seconds()     // how long a sound takes to be heard (AirPods: about 0.2 s)
         // The calls in the sound, from its start (measured in the files): three in "opens", four in "updated" (the
         // rising call after an update, the one heard on every test of a new version: until 0.37.2 the bird bobbed only
         // three times to it, so the fourth call fell on a still bird).
@@ -100,6 +102,11 @@ enum HoopoeArt {
 /// make the picture skip but never fall behind or run ahead of the call.
 @MainActor final class OpenerClock {
     var player: AVAudioPlayer?
+    /// How long after the player's position a sound is heard: the output's latency (0.43.4). The player's position is
+    /// where it has got to in the file, not what has reached the ear; through AirPods that is about 0.2 s later, so
+    /// each raise of the crest came a fifth of a second before its call.
+    var latency = 0.0
+    private var shown = 0.0   // the time last shown: never goes back
     private var start: Date?
     private var last: Date?
     private var steady = 0
@@ -115,16 +122,19 @@ enum HoopoeArt {
             return 0
         }
         if let p = player, called, p.isPlaying {
-            anchor = (d, 0.6 + p.currentTime)
-            return anchor!.t
+            shown = max(shown, 0.6 + p.currentTime - latency)   // what is heard now
+            anchor = (d, shown)
+            return shown
         }
-        if let a = anchor { return a.t + d.timeIntervalSince(a.wall) }   // after the call: on from where it ended
-        let t = d.timeIntervalSince(start)
-        if t >= 0.6 && !called {
+        if let a = anchor { shown = max(shown, a.t + d.timeIntervalSince(a.wall)); return shown }   // after the call
+        // Until the call is heard, the picture waits at 0.6 s: the first raise comes with the first call, not before.
+        let t = min(d.timeIntervalSince(start), 0.6)
+        if d.timeIntervalSince(start) >= 0.6 && !called {
             called = true
-            if let p = player { p.play(); anchor = (d, 0.6) }
+            if let p = player { p.play(); anchor = (d.addingTimeInterval(latency), 0.6) }
         }
-        return t
+        shown = max(shown, t)
+        return shown
     }
     /// With Reduce Motion: the call at once.
     func callNow() { if !called { called = true; player?.play() } }
@@ -164,7 +174,8 @@ private struct OpenerView: View {
                     ZStack {
                         ForEach(0..<7, id: \.self) { i in
                             let l = HoopoeArt.opener[i], ang = HoopoeArt.openerAngles[i]
-                            let tipIn = Self.easeOut((t - 1.25 - after - Double(i) * 0.06) / 0.3)
+                            // the split tips open with the last call, as the crest's last raise: no move without a call
+                            let tipIn = Self.easeOut((t - 0.6 - after) / 0.22)
                             ZStack {
                                 if let f = l.feather { Image(nsImage: f).resizable() }
                                 if splitTips, let tp = l.tip { Image(nsImage: tp).resizable().opacity(tipIn) }
@@ -198,5 +209,44 @@ private struct OpenerView: View {
         .contentShape(Rectangle())
         .onTapGesture { skip() }
         .help("Click to skip")
+    }
+}
+
+/// How long a sound played now takes to be heard: the default output's latency, safety offset, buffer and stream
+/// latency (Core Audio). A few milliseconds through the Mac's speakers; about 0.2 s through Bluetooth headphones.
+enum OutputLatency {
+    static func seconds() -> Double {
+        var dev = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var a = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                           mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &a, 0, nil, &size, &dev) == noErr else { return 0 }
+        func frames(_ sel: AudioObjectPropertySelector) -> UInt32 {
+            var v: UInt32 = 0
+            var s = UInt32(MemoryLayout<UInt32>.size)
+            var ad = AudioObjectPropertyAddress(mSelector: sel, mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+            return AudioObjectGetPropertyData(dev, &ad, 0, nil, &s, &v) == noErr ? v : 0
+        }
+        var rate: Float64 = 0
+        var rs = UInt32(MemoryLayout<Float64>.size)
+        var ra = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(dev, &ra, 0, nil, &rs, &rate) == noErr, rate > 0 else { return 0 }
+        var stream: UInt32 = 0
+        var sa = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioObjectPropertyScopeOutput,
+                                            mElement: kAudioObjectPropertyElementMain)
+        var ss: UInt32 = 0
+        if AudioObjectGetPropertyDataSize(dev, &sa, 0, nil, &ss) == noErr, ss >= UInt32(MemoryLayout<AudioStreamID>.size) {
+            var ids = [AudioStreamID](repeating: 0, count: Int(ss) / MemoryLayout<AudioStreamID>.size)
+            if AudioObjectGetPropertyData(dev, &sa, 0, nil, &ss, &ids) == noErr, let first = ids.first {
+                var la = AudioObjectPropertyAddress(mSelector: kAudioStreamPropertyLatency, mScope: kAudioObjectPropertyScopeGlobal,
+                                                    mElement: kAudioObjectPropertyElementMain)
+                var s4 = UInt32(MemoryLayout<UInt32>.size)
+                _ = AudioObjectGetPropertyData(first, &la, 0, nil, &s4, &stream)
+            }
+        }
+        let total = frames(kAudioDevicePropertyLatency) + frames(kAudioDevicePropertySafetyOffset)
+            + frames(kAudioDevicePropertyBufferFrameSize) + stream
+        return min(Double(total) / rate, 0.5)
     }
 }
