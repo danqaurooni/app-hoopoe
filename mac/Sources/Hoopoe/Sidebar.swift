@@ -82,11 +82,18 @@ struct SpaceControl: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(model.hotkeys.key(["spaceConversations", "spaceConfigure", "spaceCorpus"][n])?.display.map { "\(sp.title) (\($0))" } ?? sp.title)
+                .help(help(sp, n))
             }
         }
         .padding(2)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    /// "Corpus (⌃3)": the space's name and your key for it (Settings → Hotkeys).
+    private func help(_ sp: Space, _ n: Int) -> String {
+        let ids = ["spaceConversations", "spaceConfigure", "spaceCorpus"]
+        guard let k = model.hotkeys.key(ids[n]) else { return sp.title }
+        return sp.title + " (" + k.display + ")"
     }
 
     @ViewBuilder private func icon(_ sp: Space) -> some View {
