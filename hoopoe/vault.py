@@ -44,6 +44,24 @@ def _run(args: list[str], vault: str = "", timeout: int = 25) -> str:
     return p.stdout
 
 
+def all_folders() -> list[str]:
+    """Every vault Obsidian knows, as folders on disk, from Obsidian's own list (obsidian.json): whether or not it's
+    running, and whichever vaults the notes index reads."""
+    import json
+    from pathlib import Path
+    f = Path.home() / "Library/Application Support/obsidian/obsidian.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for v in (d.get("vaults") or {}).values():
+        p = (v or {}).get("path") if isinstance(v, dict) else None
+        if p and Path(p).is_dir() and p not in out:
+            out.append(p)
+    return out
+
+
 def vaults() -> list[str]:
     """The vaults Obsidian knows, by name."""
     out = _run(["vaults"])

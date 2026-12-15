@@ -433,9 +433,14 @@ class Maintenance:
         tok, _ = zotero_tags.token(self.settings)
         if not tok:
             return say("warning", "No Debug Bridge token: add it in the Index → Sources.")
-        folders = [v for v in (indexconf.read(["VAULT_DIR"]).get("VAULT_DIR") or "").split("|") if v.strip()]
+        # Every vault, not only those the notes index reads (0.38.6: it read only the ticked one, which wasn't the main
+        # vault, and tagged 74 items from one output note). Obsidian's own list; the ticked ones if it can't be read.
+        from . import vault
+        conf = indexconf.read(["VAULT_DIR", "NOTES_EXCLUDE"])
+        folders = vault.all_folders() or [v for v in (conf.get("VAULT_DIR") or "").split("|") if v.strip()]
         if not folders:
-            return say("skipped", "no vaults ticked (the Index → Sources)")
+            return say("skipped", "no Obsidian vaults found")
+        skip = tuple({".obsidian", ".trash"} | {x.strip() for x in (conf.get("NOTES_EXCLUDE") or "").split(",") if x.strip()})
         if stage:
             self._set("read", "running")
         tag = self.settings.get("read_tag") or "read"
@@ -445,14 +450,14 @@ class Maintenance:
         except (OSError, ValueError):
             done = set()
         try:
-            cited = zotero_tags.vault_citations([os.path.expanduser(f) for f in folders])
+            cited = zotero_tags.vault_citations([os.path.expanduser(f) for f in folders], skip)
             new = sorted(cited - done)   # only what wasn't tagged by an earlier update
             r = zotero_tags.add_tag(new, tok, tag) if new else {"added": [], "had": 0, "missing": 0}
         except (zotero_tags.BridgeError, OSError) as e:
             self.log("zotero.read", f"Couldn't tag what your notes cite: {e}", "warn")
             return say("warning", str(e))
         path.write_text(json.dumps(sorted(done | set(new))))
-        msg = (f"Your notes link to {count(len(cited), 'item')}; {count(len(r['added']), 'item')} newly tagged {tag}"
+        msg = (f"Your notes ({count(len(folders), 'vault')}) link to {count(len(cited), 'item')}; {count(len(r['added']), 'item')} newly tagged {tag}"
                + (f", {r['had']} had it already" if r["had"] else "") + (f", {r['missing']} not found" if r["missing"] else ""))
         self.log("zotero.read", msg, "info", cited=len(cited), added=len(r["added"]))
         return say("done", msg, cited=len(cited), added=len(r["added"]))

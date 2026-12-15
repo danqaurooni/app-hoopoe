@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from urllib.parse import unquote
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -120,11 +121,16 @@ return JSON.stringify(r);
     return out
 
 
-ZOTERO_LINK = re.compile(r"zotero://(?:select|open-pdf|open)/(?:library|groups/\d+)/items/([A-Z0-9]{8})|zotero://select/items/\d+_([A-Z0-9]{8})")
+# An item or its file by key (zotero://select/library/items/KEY, open-pdf…, groups/N…, select/items/N_KEY), or by its
+# citekey (zotero://select/items/@citekey, the Better BibTeX form: 2,780 of the links in the researcher's main vault, 0.38.6).
+ZOTERO_LINK = re.compile(r"zotero://(?:select|open-pdf|open)/(?:library|groups/\d+)/items/([A-Z0-9]{8})"
+                         r"|zotero://select/items/\d+_([A-Z0-9]{8})"
+                         r"|zotero://select/(?:library/)?items/@([^\s)\]>\"'?&#/|]+)")
 
 
 def vault_citations(folders: list[str], skip: tuple = (".obsidian", ".trash")) -> set[str]:
-    """The Zotero keys your notes link to with zotero:// (an item, or one of its files: Zotero finds the item)."""
+    """The Zotero keys your notes link to with zotero:// (an item, or one of its files: Zotero finds the item), and
+    the citekeys, as "@citekey"."""
     keys: set[str] = set()
     for root in folders:
         for d, dirs, files in os.walk(root):
@@ -137,7 +143,7 @@ def vault_citations(folders: list[str], skip: tuple = (".obsidian", ".trash")) -
                 except OSError:
                     continue
                 if "zotero://" in text:
-                    keys |= {a or b for a, b in ZOTERO_LINK.findall(text)}
+                    keys |= {a or b or "@" + unquote(c) for a, b, c in ZOTERO_LINK.findall(text)}
     return keys
 
 
@@ -148,10 +154,23 @@ def add_tag(keys: list[str], tok: str, tag: str) -> dict:
 const TAG = %s, keys = %s;
 const lib = Zotero.Libraries.userLibraryID;
 const r = { added: [], had: 0, missing: 0 };
+// "@citekey": the item whose citation key it is (Zotero's own field, else a "Citation Key:" line in Extra).
+let cite = null;
+if (keys.some(k => k.startsWith("@"))) {
+  cite = new Map();
+  for (const it of await Zotero.Items.getAll(lib, true)) {
+    if (!it.isRegularItem()) continue;
+    let ck = "";
+    try { ck = it.getField("citationKey") || ""; } catch (e) {}
+    if (!ck) { const m = /^Citation Key:\\s*(\\S+)/mi.exec(it.getField("extra") || ""); if (m) ck = m[1]; }
+    if (ck) cite.set(ck, it.key);
+  }
+}
 await Zotero.DB.executeTransaction(async () => {
   const seen = new Set();
   for (const key of keys) {
-    let it = Zotero.Items.getByLibraryAndKey(lib, key);
+    let it = key.startsWith("@") ? (cite.has(key.slice(1)) ? Zotero.Items.getByLibraryAndKey(lib, cite.get(key.slice(1))) : null)
+                                 : Zotero.Items.getByLibraryAndKey(lib, key);
     if (it && !it.isRegularItem() && it.parentItemID) it = Zotero.Items.get(it.parentItemID);
     if (!it || !it.isRegularItem()) { r.missing++; continue; }
     if (seen.has(it.key)) continue; seen.add(it.key);
