@@ -133,6 +133,7 @@ class AskConv(BaseModel):
     model: str = ""
     effort: str = ""
     retry: bool = False   # the same question again after it failed (signing in again): not added a second time
+    mentions: list = []   # Zotero item keys named with @ in the question: in scope for this question only (0.42.0)
 
 
 class PromptIn(BaseModel):
@@ -1463,6 +1464,19 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": ((store.conversation(cid) or {}).get("controls") or {}).get("named")}))
         t_ctx = time.time()
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
+        keys = [k for k in dict.fromkeys(str(k) for k in body.mentions) if re.fullmatch(r"[A-Z0-9]{8}", k)][:20]
+        if keys:   # @: these items join the scope for this question, whatever the context; the context itself is unchanged
+            try:
+                meta = await asyncio.to_thread(library.items_meta, keys)
+            except Exception:
+                meta = {}
+            m = bc["ws"]["manifest"]
+            m["items"] = {**m.get("items", {}), **{k: {**meta.get(k, {"title": "", "authors": "", "year": ""}), "tags": [], "via": "mention"} for k in keys}}
+            bc["ws"]["exclude"] = [k for k in bc["ws"].get("exclude", []) if k not in keys]
+            bc["no_library"] = bc["notes_only"] = False
+            named = "\n".join(f"- {meta.get(k, {}).get('authors', '')} {meta.get(k, {}).get('year', '')}, “{meta.get(k, {}).get('title', '')}” [{k}]" for k in keys)
+            bc["extra"] = "\n\n".join(x for x in (bc["extra"], "ITEMS THE RESEARCHER NAMED WITH @ IN THIS QUESTION (in scope for this "
+                                                   "question even if outside the context; read them, by key, where the question bears on them):\n" + named) if x)
         if skill:
             bc["extra"] = "\n\n".join(x for x in (bc["extra"], f"THE RESEARCHER INVOKED THE SKILL “{skill['name']}” FOR THIS "
                                                    f"QUESTION (follow it unless it conflicts with the rules above):\n{skill['body']}") if x)
@@ -1475,7 +1489,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             history = history[:-1]   # asked already, unanswered: answered now
         else:
             store.add_message(cid, "user", q_saved, {**controls, "context": ctx})
-        log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]),
+        log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]), mentions=keys,
             no_library=bc["no_library"])
 
         async def stream():

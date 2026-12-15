@@ -354,6 +354,43 @@ struct Composer: View {
     @FocusState private var focused: Bool
     @Local private var slashIndex = 0
     @Local private var slashClosed = ""   // the box's text when Esc closed the skills list (it stays closed for it)
+    @Local private var atHits: [Source] = []   // "@": the Zotero items matching what follows it
+    @Local private var atIndex = 0
+    @Local private var atClosed = ""           // the box's text when Esc closed the @ list
+    @Local private var atSearch: Task<Void, Never>?
+    @Local private var atDone = ""             // the words last looked up (so "nothing matches" isn't "looking")
+
+    /// "@" and what follows it, at the end of the box (where you type): the words to look up; nil when there's none.
+    private var atQuery: String? {
+        let d = model.draft
+        guard d != atClosed, let r = d.range(of: #"(?:^|\s)@([^\s@]*)$"#, options: .regularExpression) else { return nil }
+        return String(d[r].drop(while: { $0 != "@" }).dropFirst())
+    }
+    private var atOpen: Bool { atQuery != nil }
+    /// Looks the words after "@" up in Zotero (title, author, year), a moment after typing stops.
+    private func lookUp() {
+        atSearch?.cancel()
+        guard let q = atQuery, q.count >= 2, let api = model.api else { atHits = []; return }
+        atSearch = Task {
+            try? await Task.sleep(for: .milliseconds(180))
+            guard !Task.isCancelled else { return }
+            let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)", as: [Source].self)) ?? []
+            guard !Task.isCancelled, atQuery == q else { return }
+            atHits = Array(hits.prefix(8)); atIndex = 0; atDone = q
+        }
+    }
+    /// The item chosen: "@words" becomes "@Author Year", sent with the question as that item's key.
+    private func mention(_ s: Source) {
+        let d = model.draft
+        guard let r = d.range(of: #"@[^\s@]*$"#, options: .regularExpression) else { return }
+        let who = s.authors.isEmpty ? String(s.title.prefix(30)) : s.authors
+        var label = "@" + who + (s.year.isEmpty ? "" : " " + s.year)
+        if let other = model.mentions[label], other != s.key { label += " [" + s.key + "]" }   // two items, one name
+        model.mentions[label] = s.key
+        model.draft = String(d[..<r.lowerBound]) + label + " "
+        atHits = []; atIndex = 0
+        focused = true
+    }
 
     /// "/" at the start of the box with no space yet: the skills (and /voice) whose name has what follows, those
     /// starting with it first. "/voice " and a few letters: the voices.
@@ -391,6 +428,11 @@ struct Composer: View {
         VStack(spacing: 8) {
             // "/": the list sits above the box, in its own place, never over what you type. ↑↓ to move, Return or Tab to
             // choose, Esc to close.
+            if atOpen {
+                MentionMenu(hits: atHits, index: min(atIndex, max(atHits.count - 1, 0)), typed: atQuery ?? "", done: atDone == (atQuery ?? "")) { mention($0) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.opacity)
+            }
             let items = slashItems
             if !items.isEmpty {
                 SlashMenu(items: items, index: min(slashIndex, items.count - 1), voices: items.first?.voice != nil) { choose($0) }
@@ -405,29 +447,34 @@ struct Composer: View {
                         .font(ConversationFont.swiftUI(model.questionFont, size: NSFont.systemFontSize + 1))   // as the question will look
                         .lineLimit(1...10)
                         .focused($focused)
-                        .onSubmit {   // with the skills list open, Return chooses; otherwise it sends
+                        .onSubmit {   // with the skills or @ list open, Return chooses; otherwise it sends
+                            if atOpen { if !atHits.isEmpty { mention(atHits[min(atIndex, atHits.count - 1)]) }; return }
                             let items = slashItems
                             if !items.isEmpty { choose(items[min(slashIndex, items.count - 1)]) } else { model.send() }
                         }
                         .onKeyPress(.upArrow) {
+                            if atOpen && !atHits.isEmpty { atIndex = max(0, atIndex - 1); return .handled }
                             guard !slashItems.isEmpty else { return .ignored }
                             slashIndex = max(0, slashIndex - 1); return .handled
                         }
                         .onKeyPress(.downArrow) {
+                            if atOpen && !atHits.isEmpty { atIndex = min(atHits.count - 1, atIndex + 1); return .handled }
                             let n = slashItems.count
                             guard n > 0 else { return .ignored }
                             slashIndex = min(n - 1, slashIndex + 1); return .handled
                         }
                         .onKeyPress(.tab) {
+                            if atOpen { if !atHits.isEmpty { mention(atHits[min(atIndex, atHits.count - 1)]) }; return .handled }
                             let items = slashItems
                             guard !items.isEmpty else { return .ignored }
                             choose(items[min(slashIndex, items.count - 1)]); return .handled
                         }
                         .onKeyPress(.escape) {
+                            if atOpen { atClosed = model.draft; atHits = []; return .handled }
                             guard !slashItems.isEmpty else { return .ignored }
                             slashClosed = model.draft; return .handled
                         }
-                        .onChange(of: model.draft) { slashIndex = 0 }
+                        .onChange(of: model.draft) { slashIndex = 0; lookUp() }
                         .padding(.vertical, 4)
                     if model.busy && model.busyIn == (model.currentID ?? "") {
                         // While the answer is being written, the send button stops it.
@@ -1349,6 +1396,48 @@ struct SlashItem: Identifiable, Hashable {
     let label: String        // what shows
     var voice: String? = nil // a voice's id ("" for neutral); nil for a skill
     var id: String { key }
+}
+
+/// The list "@" opens above the question box: Zotero items matching what follows the @, for this question only.
+struct MentionMenu: View {
+    @Environment(AppModel.self) private var model
+    let hits: [Source]
+    let index: Int
+    let typed: String
+    let done: Bool   // looked up already: no hits means nothing matches
+    let pick: (Source) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if hits.isEmpty {
+                Text(typed.count < 2 ? "Type a title, author or year" : done ? "No item in Zotero matches “\(typed)”" : "Looking in Zotero…")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+            }
+            ForEach(Array(hits.enumerated()), id: \.element.id) { i, s in
+                Button { pick(s) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(s.title).font(.system(size: 13)).lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(s.authors + (s.year.isEmpty ? "" : " " + s.year))
+                            .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            Divider().padding(.vertical, 3)
+            Text("For this question · ↑↓ choose · ↵ add · esc close")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .padding(.horizontal, 10).padding(.bottom, 2)
+        }
+        .padding(4)
+        .frame(width: 440, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
+    }
 }
 
 /// The list "/" opens above the question box: names only, the chosen one marked; a click chooses.

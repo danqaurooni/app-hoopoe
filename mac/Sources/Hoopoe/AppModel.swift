@@ -86,6 +86,9 @@ final class AppModel {
             saveDraftsSoon()
         }
     }
+    /// Items named with @ in the question box: the text put in the box ("@Winner 1993") → its Zotero key. Sent with a
+    /// question whose text still has it; in scope for that question only (0.42.0).
+    @ObservationIgnored var mentions: [String: String] = [:]
     @ObservationIgnored var drafts: [String: String] = (UserDefaults.standard.dictionary(forKey: "drafts") as? [String: String]) ?? [:]
     @ObservationIgnored private var draftSave: Task<Void, Never>?
     private func saveDraftsSoon() {
@@ -1064,6 +1067,8 @@ final class AppModel {
         body.merge(controls.dict) { _, b in b }
         if let id = currentID { body["conversation_id"] = id }
         if again != nil { body["retry"] = true }
+        let named = mentions.filter { q.contains($0.key) }.map(\.value)
+        if !named.isEmpty { body["mentions"] = Array(Set(named)) }
         stopped = false
         askTask = Task {
             var answered = false, failed = false
