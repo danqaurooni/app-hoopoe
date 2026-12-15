@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.43.1, 2026-12-15.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.43.2, 2026-12-15.)
 
 ## To do
 
@@ -235,6 +235,7 @@ What's still open, newest state on top of each section. Updated with every chang
 180. Apple's OCR never ran (0.43.0; at the researcher's request). The command named the plugin (--plugin ocrmypdf_appleocr), but ocrmypdf-appleocr 0.4 registers itself with ocrmypdf 17 (an entry point), so the plugin was loaded twice and ocrmypdf stopped at once: "Plugin already registered under a different name". Every Apple OCR since 0.41.0 failed this way, new scans as well as re-reads. Reproduced here with ocrmypdf 17.15.1 and the plugin 0.4.2 (the Mac's frameworks stubbed); without --plugin ocrmypdf loads it and picks Apple's engine. Tesseract, when chosen, is now named (--ocr-engine tesseract), or ocrmypdf would pick Apple's. The nine are tried again at the next update (a failed read isn't marked as tried). The log's "OCR failed" line now gives the error's own line, not the tail of the dump under it; PDFs in hidden folders (.zotero-watch-trash) aren't re-read.
 181. The log's scroll bar shows (0.43.0; at the researcher's request). Hoopoe's pages hide scroll bars until you scroll (app.css); the logs now show theirs always.
 182. "Couldn't read the index version: SyntaxError" (0.43.1; at the researcher's request). 0.42.8's list of items with no text (indexer/zmcp.py) had straight quotes inside a string, lost when the edit was written: the module didn't compile, so everything that reads the index failed. Fixed (curly quotes). The release script now compiles every module with Python 3.12, the Mac's, and refuses to push if one fails: a check on the whole package, not only the files changed.
+183. Re-reads that changed nothing (0.43.2; at the researcher's request). Two of nine improved (72% → 96%, 0% → 97%); five came back identical in two or three seconds: Apple's OCR hadn't read them. A re-read from the kept original used --skip-text, which leaves every page that already has text alone, and these originals have a text layer (a poor one). Now every page is read again (--force-ocr), and those five are tried once more. The score also spells out ligatures (ﬁ, ﬂ: "signiﬁcant" counted as two unknown words) and joins words broken at a line's end. New: hoopoe index ocr-score FILE… gives a PDF's score, the words the list doesn't know (most frequent first) and a sample of its text, to see whether the text or the score is at fault.
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

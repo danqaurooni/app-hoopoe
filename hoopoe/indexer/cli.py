@@ -75,6 +75,16 @@ def main(argv: list[str] | None = None) -> int:
             return update.retry_failed("--yes" in args)
         if sub == "failed":
             return update.list_failed()
+        if sub == "ocr-score":   # why a PDF scores as it does: its score, the words not known, a sample of its text
+            from . import ocr_quality as oq
+            for path in args:
+                t = oq.pdf_text(path)
+                sc, nw = oq.score(t)
+                print(f"{path}\n  score: {'—' if sc is None else f'{round(sc * 100)}%'} of {nw} words read")
+                print("  not known: " + ", ".join(f"{w} ×{n}" for w, n in oq.unknown(t, 40)))
+                mid = len(t) // 2
+                print("  sample:\n" + "\n".join("    " + ln for ln in t[mid:mid + 900].splitlines()))
+            return 0
         if sub in ("failed-count", "notext-keys"):
             try:
                 print(zmcp.count_failed() if sub == "failed-count" else "\n".join(zmcp.notext_keys()))

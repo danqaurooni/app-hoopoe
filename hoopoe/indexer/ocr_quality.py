@@ -46,10 +46,28 @@ def _known(w: str, words: frozenset[str]) -> bool:
     return False
 
 
+def _clean(text: str) -> str:
+    """Ligatures spelled out (ﬁ → fi, which [A-Za-z] didn't see: "signiﬁcant" was two unknown words), and a word
+    broken across a line end joined again (0.43.2)."""
+    import unicodedata
+    text = unicodedata.normalize("NFKC", text)
+    return re.sub(r"(\w)[-\u00ad]\s*\n\s*(\w)", r"\1\2", text)
+
+
+def unknown(text: str, n: int = 40) -> list[tuple[str, int]]:
+    """The words the list doesn't know, most frequent first: what pulls a score down."""
+    from collections import Counter
+    words = _words()
+    toks = [t for t in _WORD.findall(_clean(text)) if len(t) >= 2]
+    bad = Counter(t for i, t in enumerate(toks) if not _known(t, words) and not (t[0].isupper() and t[1:].islower() and i > 0))
+    return bad.most_common(n)
+
+
 def score(text: str) -> tuple[float | None, int]:
     words = _words()
     if not words or not text.strip():
         return None, 0
+    text = _clean(text)
     letters = sum(ch.isalpha() for ch in text)
     latin = sum(("a" <= ch.lower() <= "z") or ("à" <= ch.lower() <= "ÿ") for ch in text if ch.isalpha())
     if letters == 0 or latin / letters < 0.6:

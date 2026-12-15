@@ -134,7 +134,8 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
     for path in dict.fromkeys(files):
         f = Path(path)
         e = q.get(path) or {}
-        if not f.exists() or e.get("engine") == "apple" or e.get("tried_apple") \
+        # (a try before 0.43.2 didn't read the pages that had text: tried again once, every page)
+        if not f.exists() or e.get("engine") == "apple" or (e.get("tried_apple") and e.get("forced")) \
                 or any(part.startswith(".") for part in f.parts[:-1]):   # hidden folders (.zotero-watch-trash) aren't read
             continue
         if "score" not in e:
@@ -151,7 +152,10 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
         except ValueError:
             rel = Path(f.name)
         orig = Path(c["BACKUP_DIR"]) / rel if c.get("BACKUP_DIR") else None
-        src, force = (orig, False) if orig and orig.exists() else (f, True)
+        # Every page read again, from the kept original where there is one (0.43.2: the original was read with
+        # --skip-text, which leaves alone every page that already has text, so a scan with a poor text layer came
+        # back unchanged, "61% → 61%", in two seconds).
+        src, force = (orig, True) if orig and orig.exists() else (f, True)
         fd, tmp = tempfile.mkstemp(prefix="hoopoe-ocr.", suffix=".pdf")
         os.close(fd)
         say(f"  Reading again with Apple's OCR ({round(e['score'] * 100)}% of words read): {rel}")
@@ -169,7 +173,7 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
             Path(tmp).unlink(missing_ok=True)
             if ok:
                 say(f"    {round(e['score'] * 100)}% → {round(new * 100) if new is not None else '?'}%: kept as it was")
-            q[path] = {**e, "tried_apple": round(new, 3) if new is not None else None}
+            q[path] = {**e, "tried_apple": round(new, 3) if new is not None else None, "forced": ok}
         oq.save(state, q)
     oq.save(state, q)
     return out
