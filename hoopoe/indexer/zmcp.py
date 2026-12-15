@@ -169,8 +169,11 @@ def db_status() -> dict:
 def update(args: list[str], whole: bool) -> int:
     """zotero-mcp update-db ARGS, through whole_text when WHOLE_TEXT=yes; its output goes straight to ours."""
     from . import zmcp_command
-    env = {**os.environ, "ZOTERO_LOCAL": "true"}
-    if whole:
+    env = {**os.environ, "ZOTERO_LOCAL": "true", "HOOPOE_WHOLE": "1" if whole else "0"}
+    # Through Hoopoe's wrapper wherever this Python has zotero-mcp: it reads books whole (if asked) and stops
+    # zotero-mcp re-processing items that have no text in every update (whole_text.patch_gaps).
+    import importlib.util
+    if whole or importlib.util.find_spec("zotero_mcp"):
         cmd = [sys.executable, "-m", "hoopoe.indexer.whole_text", "zotero-mcp", "update-db", *args]
     else:
         base = zmcp_command()

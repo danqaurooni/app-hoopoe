@@ -126,6 +126,47 @@ def patch():
     reader_cls._read_zotero_ft_cache = read
 
 
+def patch_gaps():
+    """zotero-mcp counts an item with an article record but no passages as a gap to fill, every run. An item with no
+    text (a scan without a text layer, no PDF or EPUB) can never have passages, so it was re-processed in every update:
+    the same 23 items each time, minutes for nothing (0.38.9). Such items are left alone now; the gaps that remain
+    (items with text but no passages) are named in the log."""
+    try:
+        from zotero_mcp import semantic_search as ss
+    except Exception:
+        return
+    cls = getattr(ss, "ZoteroSemanticSearch", None)
+    original = getattr(cls, "_find_index_gaps", None) if cls else None
+    if original is None:
+        return
+    passages = getattr(ss, "SEARCH_PASSAGES", "passages")
+
+    def find(self, *a, **k):
+        gaps = original(self, *a, **k)
+        if not gaps:
+            return gaps
+        dropped, kept = [], []
+        for key, levels in list(gaps.items()):
+            if set(levels) != {passages}:
+                continue
+            try:
+                m = self.chroma_client.get_document_metadata(key) or {}
+            except Exception:
+                continue
+            if m.get("has_fulltext") in ("failed", False, "false", "False", None, ""):
+                del gaps[key]
+                dropped.append(key)
+            else:
+                kept.append(key)
+        if dropped:
+            sys.stderr.write(f"whole_text: {len(dropped)} item(s) without text can't have passages: left alone\n")
+        if kept:
+            sys.stderr.write(f"whole_text: {len(kept)} item(s) with text but no passages, read again: {' '.join(sorted(kept)[:20])}\n")
+        return gaps
+
+    cls._find_index_gaps = find
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["partial-keys"]:
         from zotero_mcp.local_db import LocalZoteroReader
@@ -135,7 +176,9 @@ if __name__ == "__main__":
                 f"JOIN items p ON p.itemID = ia.parentItemID WHERE {PARTIAL}").fetchall()
         print("\n".join(r[0] for r in rows))
     elif sys.argv[1:2] == ["zotero-mcp"]:
-        patch()
+        if os.environ.get("HOOPOE_WHOLE", "1") == "1":
+            patch()
+        patch_gaps()
         from zotero_mcp.cli import main
         sys.argv = ["zotero-mcp", *sys.argv[2:]]
         sys.exit(main())
