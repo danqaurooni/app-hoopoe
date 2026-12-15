@@ -838,18 +838,29 @@ class Library:
             parts = line.split(None, 3)
             if len(parts) == 4 and parts[0].isdigit() and parts[1].isdigit():
                 procs[int(parts[0])] = (int(parts[1]), parts[2], parts[3])
+        def chain_pids(pid: int) -> list[int]:
+            up, p = [], procs[pid][0]
+            while p in procs and p > 1 and len(up) < 12:
+                up.append(p); p = procs[p][0]
+            return up
+
         out = []
         for pid, (ppid, elapsed, args) in procs.items():
-            if not re.search(r"zotero-mcp update-db|ocrmypdf", args) or "pgrep" in args:
+            if not re.search(r"zotero-mcp update-db|ocrmypdf|hoopoe\.indexer (index )?(scheduled|update|compact|ocr)", args) or "pgrep" in args:
                 continue
             chain, p = [], ppid
             while p in procs and p > 1 and len(chain) < 12:
                 chain.append(procs[p][2]); p = procs[p][0]
-            origin = ("hoopoe" if pid in own else
-                      "scheduled" if any("index scheduled" in a or "hoopoe.update" in a or "hodhod.update" in a or "ibid.update" in a for a in chain) else "terminal")
+            # (Hoopoe's own updates, scheduled or not, run "index scheduled" under the server: one not under this
+            # server is from a server since stopped, cut off by a restart; 0.43.5: it was called "scheduled")
+            mine = any("index scheduled" in a or "hoopoe.update" in a or "hodhod.update" in a or "ibid.update" in a
+                       for a in [args, *chain])
+            origin = "hoopoe" if pid in own else "orphan" if mine else "terminal"
             out.append({"pid": pid, "elapsed": elapsed, "command": args[:1000], "short": short_command(args),
-                        "origin": origin})
-        return out
+                        "origin": origin, "_up": chain_pids(pid)})
+        found = {j["pid"] for j in out}
+        # one entry per run: a process started by another one listed (the index tool under Hoopoe's) is left out
+        return [{k: v for k, v in j.items() if k != "_up"} for j in out if not (set(j["_up"]) & found)]
 
     @staticmethod
     def update_running() -> bool:

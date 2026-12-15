@@ -1459,7 +1459,7 @@ async function showJobs() {
     const running = S.jobRunning;
     // Hoopoe's own update is already shown, with its progress, below: list only what else is running.
     const others = jobs.filter(j => !(j.origin === "hoopoe" || (running && j.origin !== "terminal" && j.origin !== "scheduled")));
-    const who = {scheduled: "Hoopoe's scheduled update", terminal: "Started in Terminal"};
+    const who = {orphan: "Hoopoe's update, cut off when Hoopoe restarted", scheduled: "Hoopoe's scheduled update", terminal: "Started in Terminal"};
     setHTML("jobsBox", !others.length ? "" : `<div class="card" style="margin-top:10px"><div style="color:var(--warn)">${others.length === 1 ? "Also running on this Mac" : `Also running on this Mac (${others.length})`}</div>` + others.map(j =>
       `<div style="display:flex;gap:10px;align-items:flex-start;margin-top:8px"><div style="flex:1;min-width:0">
           <div class="muted" style="font-size:12px">${esc(who[j.origin] || "")} · for ${esc(fmtElapsed(j.elapsed))}</div>

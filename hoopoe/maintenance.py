@@ -38,6 +38,23 @@ _SCAN = re.compile(r"Processing (\d+)/(\d+)")
 _BATCH = 25   # zotero-mcp's batch of items (semantic_search.py, batch_size)
 
 
+def _alive(pid: int, running: bool = False) -> bool:
+    """The process exists (running: and hasn't ended, a zombie waiting to be reaped counting as ended)."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    if running:
+        try:
+            st = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True, timeout=5).stdout
+            return bool(st.strip()) and not st.strip().startswith("Z")
+        except (OSError, subprocess.TimeoutExpired):
+            return True
+    return True
+
+
 def _took(s: float) -> str:
     s = int(s)
     return f"{s // 3600} h {s % 3600 // 60} min" if s >= 3600 else f"{s // 60} min {s % 60} s" if s >= 60 else f"{s} s"
@@ -55,6 +72,7 @@ class Maintenance:
         self.history_path = self.dir / "history.jsonl"
         self.job: dict | None = None
         self.proc: subprocess.Popen | None = None
+        self.adopted: int | None = None   # the index tool's process, run by an earlier Hoopoe, now followed (0.43.5)
         self.lock = threading.Lock()
         self.cancelled = False
         self.pausing = False               # the stop under way is a Pause, not a Cancel
@@ -199,13 +217,13 @@ class Maintenance:
 
     # ---------- jobs ----------
 
-    def _start(self, kind: str, title: str, stages: list[tuple[str, str]], target) -> dict:
+    def _start(self, kind: str, title: str, stages: list[tuple[str, str]], target, job_id: str | None = None) -> dict:
         with self.lock:
             if self.job and not self.job.get("finished"):
                 raise RuntimeError("Another maintenance task is running.")
             self.cancelled = False
             self.pausing = False
-            self.job = {"id": time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4], "kind": kind,
+            self.job = {"id": job_id or (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:4]), "kind": kind,
                         "title": title, "started": time.time(), "finished": None, "result": None,
                         "stages": [{"id": s, "name": n, "status": "pending", "counts": {}, "message": ""}
                                    for s, n in stages],
@@ -441,7 +459,8 @@ class Maintenance:
     def own_pids(self) -> set[int]:
         """The running job's process and everything it started (zotero-mcp, ocrmypdf…): Hoopoe's own, not another's."""
         proc = self.proc
-        if not proc or proc.poll() is not None:
+        root = proc.pid if proc and proc.poll() is None else self.adopted if self.adopted and _alive(self.adopted) else None
+        if not root:
             return set()
         out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True).stdout
         children: dict[int, list[int]] = {}
@@ -449,7 +468,7 @@ class Maintenance:
             parts = line.split()
             if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
                 children.setdefault(int(parts[1]), []).append(int(parts[0]))
-        seen, todo = set(), [proc.pid]
+        seen, todo = set(), [root]
         while todo:
             pid = todo.pop()
             if pid not in seen:
@@ -574,44 +593,92 @@ class Maintenance:
         except OSError:
             pass
 
-    def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None) -> int:
-        env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "hoopoe", **(extra_env or {})}
-        self.proc = subprocess.Popen([*self.cq(), *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                     text=True, bufsize=1, env=env, start_new_session=True)
-        self._keep_awake()
+    def _run_cq(self, args: list[str], on_event, on_line=None, extra_env: dict | None = None,
+                adopt: dict | None = None) -> int | None:
+        """Runs the index tool and follows it. Its output goes to a file of its own (logs/<run>.raw), read from as it
+        grows, not through a pipe to this server (0.43.5): if Hoopoe restarts (hoopoe update), the tool runs on,
+        writing there, and the new server follows it again (adopt: {pid, raw}), reading the file from the start to
+        rebuild the steps and the progress, then as it grows. Until then, a restart cut the tool off: it ran on unseen,
+        holding the index's lock, shown only as "Also running on this Mac". Returns the exit code (None if followed)."""
+        if adopt is None:
+            raw = self.dir / "logs" / f"{self.job['id']}.raw"
+            env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "hoopoe", **(extra_env or {})}
+            with open(raw, "w", encoding="utf-8") as out:
+                self.proc = subprocess.Popen([*self.cq(), *args], stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                             env=env, start_new_session=True)
+            pid = self.proc.pid
+            if self.job["kind"] == "update":
+                self._note_unfinished(pid=pid, raw=str(raw), job=self.job["id"])
+            alive = lambda: self.proc is not None and self.proc.poll() is None
+        else:
+            raw, pid = Path(adopt["raw"]), int(adopt["pid"])
+            self.adopted = pid
+            alive = lambda: _alive(pid, running=True)
+        self._keep_awake(pid)
         from .logshape import Shaper
-        shaper = Shaper(self._line)   # progress redraws as a line a minute; noise dropped (0.42.8)
+        replaying = [adopt is not None]   # what an earlier server logged already: the steps rebuilt, no line again
+        shaper = Shaper(lambda t: None if replaying[0] else self._line(t))   # progress a line a minute (0.42.8)
         buf = ""
-        while True:
-            ch = self.proc.stdout.read(1)
-            if not ch:
-                break
-            if ch not in "\r\n":
-                buf += ch
-                continue
-            line, buf = buf.strip(), ""
-            if not line:
-                continue
-            if line.startswith("@@CQ "):
-                try:
-                    on_event(json.loads(line[5:]))
-                except json.JSONDecodeError:
-                    pass
-                continue
-            if on_line:
-                on_line(line)
-            shaper.feed(line)
+        with open(raw, "r", encoding="utf-8", errors="replace") as f:
+            while True:
+                chunk = f.read(65536)
+                if not chunk:
+                    if replaying[0]:
+                        replaying[0] = False
+                        self._line("(Hoopoe restarted: this update ran on, and is followed again from here.)")
+                    if alive():
+                        time.sleep(0.25)
+                        continue
+                    chunk = f.read()   # the last of it
+                    if not chunk:
+                        break
+                for ch in chunk:
+                    if ch not in "\r\n":
+                        buf += ch
+                        continue
+                    line, buf = buf.strip(), ""
+                    if not line:
+                        continue
+                    if line.startswith("@@CQ "):
+                        try:
+                            on_event(json.loads(line[5:]))
+                        except json.JSONDecodeError:
+                            pass
+                        continue
+                    if on_line:
+                        on_line(line)
+                    shaper.feed(line)
         shaper.flush()
-        rc = self.proc.wait()
-        self.proc = None
+        rc = self.proc.wait() if self.proc else None
+        self.proc, self.adopted = None, None
         self._let_sleep()
         return rc
 
+    def adopt(self, refresh_workspaces) -> bool:
+        """At startup: an update an earlier Hoopoe started that is still running is followed again, its progress and
+        log shown and its last steps (tags, contexts, health) run when it ends."""
+        rec = self.unfinished()
+        if not rec or rec.get("state") != "running" or not rec.get("pid") or not rec.get("raw") or not rec.get("job"):
+            return False
+        if not _alive(int(rec["pid"])) or not Path(rec["raw"]).exists():
+            return False
+        try:
+            cmd = subprocess.run(["ps", "-p", str(rec["pid"]), "-o", "args="], capture_output=True, text=True).stdout
+        except OSError:
+            cmd = ""
+        if "hoopoe.indexer" not in cmd:   # the number now names another program
+            return False
+        self.start_update(refresh_workspaces, retry_failed=bool(rec.get("retry_failed")), adopt=rec)
+        self.log("maintenance.adopt", "An index update started before Hoopoe restarted is running: followed again",
+                 "info", id=rec["job"], pid=rec["pid"])
+        return True
+
     # The Mac stays awake (caffeinate -i) while a task runs.
-    def _keep_awake(self):
+    def _keep_awake(self, pid: int | None = None):
         self._let_sleep()
-        if self.proc and os.path.exists("/usr/bin/caffeinate"):
-            self._awake = subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(self.proc.pid)],
+        pid = pid or (self.proc.pid if self.proc else None)
+        if pid and os.path.exists("/usr/bin/caffeinate"):
+            self._awake = subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(pid)],
                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def _let_sleep(self):
@@ -692,13 +759,14 @@ class Maintenance:
 
     def _stop(self) -> bool:
         self.cancelled = True
-        if self.proc and self.proc.poll() is None:
+        pid = self.proc.pid if self.proc and self.proc.poll() is None else self.adopted
+        if pid and _alive(pid):
             try:
-                os.killpg(self.proc.pid, signal.SIGINT)
+                os.killpg(pid, signal.SIGINT)   # (its own session: the group is its pid)
                 time.sleep(3)
-                if self.proc and self.proc.poll() is None:
-                    os.killpg(self.proc.pid, signal.SIGTERM)
-            except ProcessLookupError:
+                if _alive(pid):
+                    os.killpg(pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
                 pass
         return True
 
@@ -723,24 +791,28 @@ class Maintenance:
                 self._set("compact", "failed" if rc else "done", f"the index tool exited with {rc}" if rc else "")
         return self._start("compact", "Compact index", [("compact", "Compact the index")], run)
 
-    def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False) -> dict:
+    def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False, adopt: dict | None = None) -> dict:
         """retry_failed: also try again the items whose text extraction failed before (otherwise they're tried only
         when their Zotero record or attachments change). cont: continue the stopped update (see unfinished)."""
-        if not cont:
+        if not cont and not adopt:
             self._forget_unfinished(start_over=True)
         def run():
-            self._note_unfinished(kind="update", state="running", retry_failed=retry_failed, started=time.time(),
-                                  pct=None, text="Starting…")
-            # 1. sync
-            self._set("sync", "running")
-            n = self.store.ingest()
-            self._set("sync", "done", f"{count(n, 'new record')} from the other Mac", new=n)
-            if self.cancelled:
-                return
-            # 2. EPUBs Zotero's reader can't open (XML 1.1), fixed (the Corpus → Sources; on unless turned off)
-            self.fix_epubs()
-            if self.cancelled:
-                return
+            if adopt:   # started before Hoopoe restarted: its first steps were done then
+                for sid in ("sync", "epubs"):
+                    self._set(sid, "done", "Done before Hoopoe restarted")
+            else:
+                self._note_unfinished(kind="update", state="running", retry_failed=retry_failed, started=time.time(),
+                                      pct=None, text="Starting…")
+                # 1. sync
+                self._set("sync", "running")
+                n = self.store.ingest()
+                self._set("sync", "done", f"{count(n, 'new record')} from the other Mac", new=n)
+                if self.cancelled:
+                    return
+                # 2. EPUBs Zotero's reader can't open (XML 1.1), fixed (the Corpus → Sources; on unless turned off)
+                self.fix_epubs()
+                if self.cancelled:
+                    return
             # 2 + 3. OCR and index
             self._set("ocr", "running")
 
@@ -807,9 +879,10 @@ class Maintenance:
                     s["counts"]["changed_pdfs"] = int(line.split(" PDF(s)")[0].split()[-1])
 
             env = {**({"CQ_RETRY_FAILED": "1"} if retry_failed and not cont else {}), **({"CQ_CONTINUE": "1"} if cont else {})}
-            rc = self._run_cq(["index", "scheduled"], on_event, on_line, env)
+            rc = self._run_cq(["index", "scheduled"], on_event, on_line, env, adopt=adopt)
             if self._stage("index")["status"] != "done":
-                self._set("index", "failed", f"the index tool exited with {rc}")
+                self._set("index", "failed", f"the index tool exited with {rc}" if rc is not None
+                          else "the index tool ended without finishing (it was started before Hoopoe restarted)")
                 return
             if self.cancelled:
                 return
@@ -832,7 +905,8 @@ class Maintenance:
             problems = self.health()
             self._set("health", "warning" if problems else "done", "; ".join(problems) or "All good",
                       problems=len(problems))
-        r = self._start("update", "Continue the index update" if cont else "Update index", STAGES, run)
+        r = self._start("update", "Continue the index update" if cont else "Update index", STAGES, run,
+                        job_id=adopt.get("job") if adopt else None)
         self.job["typical"], self.job["history_n"] = self._typical()
         return r
 

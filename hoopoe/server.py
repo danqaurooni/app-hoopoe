@@ -810,6 +810,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     threading.Thread(target=check_cache, daemon=True).start()
     threading.Thread(target=repair_contexts, daemon=True).start()
+    try:   # an update started before a restart (hoopoe update) and still running: followed again (0.43.5)
+        maint.adopt(refresh_all)
+    except Exception as e:
+        log("maintenance.adopt", f"Couldn't follow the running update: {type(e).__name__}: {e}", "warn")
     from . import zotero_watch
     if zotero_watch.start(zotero_changed):   # contexts made from tags follow Zotero as it changes (0.42.3)
         threading.Thread(target=zotero_changed, daemon=True).start()   # and what changed while Hoopoe was closed

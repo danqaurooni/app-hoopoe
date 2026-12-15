@@ -176,7 +176,8 @@ SRC = Path.home() / ".local" / "share" / "hoopoe" / "src"
 APP_PATH = "/Applications/Hoopoe.app"
 
 
-def update(app: bool = True, server: bool = True, dmg_path: str | None = None, reopen: bool = True, background: bool = False) -> int:
+def update(app: bool = True, server: bool = True, dmg_path: str | None = None, reopen: bool = True, background: bool = False,
+           force: bool = False) -> int:
     """Brings Hoopoe up to date from GitHub: the server (this command and its code) and the Mac app.
     dmg_path: a disk image already downloaded (Settings → Updates fetches one ahead); reopen: open the app afterwards
     (in the background with `background`)."""
@@ -198,6 +199,19 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
         return 1
     subprocess.run([gh, "auth", "setup-git"], capture_output=True)  # lets git use gh's sign-in
     before = __version__
+    # 0. Not while an index update runs (0.43.5): restarting the server cut the update off from it. (Since 0.43.5 a
+    #    new server follows it again; still, an update half done by the old code and finished under the new is asking
+    #    for trouble.) --force goes ahead anyway.
+    if server and not force:
+        from .library import Library
+        busy = [j for j in Library.running_jobs() if j["origin"] != "terminal"] or \
+               [j for j in Library.running_jobs() if "hoopoe.indexer" in j["command"]]
+        if busy:
+            j = busy[0]
+            print(f"An index update is running (for {j['elapsed'].strip()}: {j['short']}). Updating now would restart Hoopoe "
+                  "in the middle of it.\nRun  hoopoe update  when it has finished (Corpus shows it), or stop it there "
+                  "first. To update anyway:  hoopoe update --force")
+            return 1
     # 1. The server: a clone of the repository, refreshed, then installed as usual.
     if not server:
         pass
@@ -387,6 +401,7 @@ def main(argv=None) -> int:
     u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
     u.add_argument("--app-only", action="store_true", help="only download and install the Mac app")
+    u.add_argument("--force", action="store_true", help="update even while an index update is running")
     u.add_argument("--dmg", help=argparse.SUPPRESS)              # a disk image already downloaded (Settings → Updates)
     u.add_argument("--no-open", action="store_true", help=argparse.SUPPRESS)      # installed as Hoopoe quits
     u.add_argument("--background", action="store_true", help=argparse.SUPPRESS)   # reopened without taking the screen
@@ -403,7 +418,7 @@ def main(argv=None) -> int:
         return repeat_check(settings)
     elif args.cmd == "update":
         return update(app=not args.server_only, server=not args.app_only, dmg_path=args.dmg,
-                      reopen=not args.no_open, background=args.background)
+                      reopen=not args.no_open, background=args.background, force=args.force)
     elif args.cmd == "fix-epubs":
         from . import epubs, indexconf
         st = Settings()
