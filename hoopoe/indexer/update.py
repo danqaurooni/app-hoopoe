@@ -4,6 +4,7 @@ fresh copy for Hoopoe to search."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -86,11 +87,17 @@ def ocr_command(c: dict, src: str, dest: str, force: bool = False, deskew: bool 
     import importlib.util
     langs = [x for x in c["OCR_LANGS"].split("+") if x]
     mode = ["--force-ocr"] if force else ["--skip-text"]
-    if c.get("OCR_ENGINE", "apple") == "apple" and importlib.util.find_spec("ocrmypdf_appleocr") and importlib.util.find_spec("ocrmypdf"):
+    here = importlib.util.find_spec("ocrmypdf") is not None
+    if c.get("OCR_ENGINE", "apple") == "apple" and here and importlib.util.find_spec("ocrmypdf_appleocr"):
         al = [x for x in langs if x in APPLE_LANGS] or ["eng"]
-        return ([sys.executable, "-m", "ocrmypdf", "--plugin", "ocrmypdf_appleocr", "-q", "-l", "+".join(al), *mode,
+        # No --plugin: the plugin registers itself with ocrmypdf (an entry point), and naming it again made every
+        # Apple OCR fail at once ("Plugin already registered under a different name", 0.41.0–0.42.9). Installed, it
+        # is the engine ocrmypdf picks.
+        return ([sys.executable, "-m", "ocrmypdf", "-q", "-l", "+".join(al), *mode,
                  *(["--deskew"] if deskew else []), "--output-type", "pdf", src, dest], "Apple")
-    return (["ocrmypdf", "-q", "-l", c["OCR_LANGS"], *mode, *(["--deskew"] if deskew else []), "--output-type", "pdf", src, dest], "Tesseract")
+    # Tesseract: named, since with Apple's plugin installed ocrmypdf would otherwise pick Apple's.
+    base = [sys.executable, "-m", "ocrmypdf", "--ocr-engine", "tesseract"] if here else ["ocrmypdf"]
+    return ([*base, "-q", "-l", c["OCR_LANGS"], *mode, *(["--deskew"] if deskew else []), "--output-type", "pdf", src, dest], "Tesseract")
 
 
 def run_ocr(c: dict, src: str, dest: str, force: bool = False) -> bool:
@@ -101,7 +108,11 @@ def run_ocr(c: dict, src: str, dest: str, force: bool = False) -> bool:
         p = subprocess.run(ocr_command(c, src, dest, force, deskew)[0], capture_output=True, text=True)
         if p.returncode == 0 and os.path.getsize(dest) > 0:
             return True
-        why = " | ".join(ln.strip() for ln in (p.stderr or p.stdout or "").splitlines() if ln.strip())[-600:] or f"exit {p.returncode}"
+        # (a dump of data under the message, "{'ocrmypdf.builtin_plugins…': <module…", says nothing: left out)
+        lines = [ln.strip() for ln in (p.stderr or p.stdout or "").splitlines() if ln.strip() and ln.strip()[0] not in "{[<"]
+        # The line that names the error (a traceback's last line starts "SomethingError:"), not the tail of a long one
+        err = [ln for ln in lines if re.match(r"^[\w.]*(Error|Exception)\b", ln) or ln.lower().startswith(("error", "ocrmypdf:"))]
+        why = ((err[-1] if err else lines[-1] if lines else "")[:300] + f" (exit {p.returncode})").strip()
     say(f"    OCR failed: {why}")
     return False
 
@@ -123,7 +134,8 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
     for path in dict.fromkeys(files):
         f = Path(path)
         e = q.get(path) or {}
-        if not f.exists() or e.get("engine") == "apple" or e.get("tried_apple"):
+        if not f.exists() or e.get("engine") == "apple" or e.get("tried_apple") \
+                or any(part.startswith(".") for part in f.parts[:-1]):   # hidden folders (.zotero-watch-trash) aren't read
             continue
         if "score" not in e:
             sc, nw = oq.pdf_score(f)

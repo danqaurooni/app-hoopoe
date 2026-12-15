@@ -279,7 +279,12 @@ label.check{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:poin
 code.path,.path{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;font-size:12px;line-height:1.45}
 textarea.f.path{resize:none;overflow:hidden;min-height:34px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
 /* The running job's log keeps one height, so new lines don't move the page */
-pre.log{height:220px;max-height:none}
+pre.log{height:220px;max-height:none;overflow-y:scroll}
+/* Logs show their scroll bar always (0.43.0): macOS's overlay bars hide until you scroll, so a log looked like a
+   few lines with nothing above them */
+pre.log::-webkit-scrollbar{width:10px;background:transparent}
+pre.log::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 28%,transparent);border-radius:5px;border:2px solid var(--side)}
+pre.log::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 45%,transparent)}
 
 /* the Corpus: the index card on top (Update, Repeat), the tabs under it */
 .idxcard{margin:14px 0 16px;display:flex;flex-direction:column;gap:10px}
