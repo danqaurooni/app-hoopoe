@@ -211,6 +211,8 @@ if __name__ == "__main__":
             patch()
         patch_gaps()
         patch_prune()
+        from . import pdf_text   # each PDF page, the better of pdf-inspector's and pdfium's readings (0.41.2)
+        pdf_text.patch()
         from zotero_mcp.cli import main
         sys.argv = ["zotero-mcp", *sys.argv[2:]]
         sys.exit(main())

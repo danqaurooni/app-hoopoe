@@ -293,6 +293,36 @@ def library_state() -> str | None:
         return None
 
 
+def reread_misread(c: dict) -> int:
+    """Once (0.41.2): the items whose indexed text pdf-inspector misread (tables of single words, words run together)
+    cleared, so this update reads them again, now the better of its reading and pdfium's (pdf_text). Returns how many."""
+    marker = conf_dir() / "pdftext.done"
+    if marker.exists():
+        return 0
+    from . import compact, pdf_text
+    db = compact.index_dir() / "chroma.sqlite3"
+    if not db.exists():
+        return 0
+    say("Looking for PDFs whose text was misread (once): sampling every item's first passages")
+    try:
+        bad = pdf_text.misread_items(str(db))
+    except Exception as e:
+        say(f"  couldn't look ({type(e).__name__}: {e}); it will look again next update")
+        return 0
+    if bad:
+        try:
+            zmcp._reset(zmcp._client(), sorted(bad))
+        except Exception as e:
+            say(f"  couldn't clear them ({type(e).__name__}: {e}); it will look again next update")
+            return 0
+        worst = sorted(bad.items(), key=lambda kv: kv[1])[:10]
+        say(f"  {len(bad)} item(s) misread, read again in this update; the worst: "
+            + ", ".join(f"{k} ({round(v * 100)}%)" for k, v in worst))
+    marker.write_text(str(len(bad)), encoding="utf-8")
+    ev("index", "progress", f"{len(bad)} misread PDFs to read again")
+    return len(bad)
+
+
 def update() -> int:
     """zotero-mcp re-reads an item only when its Zotero record changes. A PDF rewritten in place (OCR, a replaced or
     edited file) changes neither, so its old text (or its "extraction failed" mark) would stay for ever. Before
@@ -351,7 +381,8 @@ def update() -> int:
                 print(f"  cleared {zmcp.reset_failed()} item(s) marked 'extraction failed'; the update retries them")
             except Exception as e:
                 say(f"WARNING: couldn't clear the 'failed' marks ({e})")
-        quiet = (bool(state) and manifest.exists() and not changed and not partial
+        misread = reread_misread(c)
+        quiet = (bool(state) and manifest.exists() and not changed and not partial and not misread
                  and os.environ.get("CQ_RETRY_FAILED") != "1"
                  and state_path.exists() and state_path.read_text(encoding="utf-8") == state)
     if quiet:

@@ -665,11 +665,52 @@ class Library:
         hits = [it for it in items if keyset is None or it.get("key") in keyset][:limit]
         return [{"key": it["key"], **item_summary(it)} for it in hits]
 
+    def _pdfium_pages(self, key: str, start: int, end: int) -> dict[int, str] | None:
+        """An item's PDF pages (1-based) as pdfium reads them, or None (no PDF here)."""
+        pdf = self.pdf_attachment(key)
+        if not pdf:
+            return None
+        try:
+            from .indexer import pdf_text
+            got = pdf_text._pdfium_pages(pdf[1], list(range(max(0, start - 1), max(0, end))))
+            return {n + 1: t for n, t in got.items()}
+        except Exception:
+            return None
+
     def find_in_item(self, key: str, term: str) -> str:
-        return self._cli("read", key, "--find", term)
+        """Where a word or phrase is in an item, page by page. Found in the PDF's text as pdfium reads it, which
+        doesn't break lines into tables or run words together (0.41.2); else zotero-cli's search."""
+        cli = self._cli("read", key, "--find", term)
+        pages = self._pdfium_pages(key, 1, 10_000)
+        if not pages or not term.strip():
+            return cli
+        pat = re.compile(r"\s+".join(map(re.escape, term.split())), re.I)
+        hits = []
+        for n, t in sorted(pages.items()):
+            flat = " ".join(t.split())
+            for m in pat.finditer(flat):
+                hits.append(f"p. {n}: …{flat[max(0, m.start() - 300):m.end() + 300]}…")
+                if len(hits) >= 25:
+                    break
+            if len(hits) >= 25:
+                break
+        if not hits:
+            return cli
+        return f"“{term}” in this item ({len(hits)} place{'s' if len(hits) != 1 else ''}, PDF pages):\n\n" + "\n\n".join(hits)
 
     def read_pages(self, key: str, start: int, end: int) -> str:
-        return self._cli("read", key, "--start-page", str(start), "--end-page", str(end))
+        """An item's pages. pdf-inspector (zotero-cli) misreads many scanned articles (tables of single words, words
+        run together); pdfium's reading of the same PDF replaces it when it reads clearly better (0.41.2)."""
+        cli = self._cli("read", key, "--start-page", str(start), "--end-page", str(end))
+        pages = self._pdfium_pages(key, start, end)
+        if not pages:
+            return cli
+        from .indexer import pdf_text
+        alt = "\n\n".join(f"--- page {n} ---\n{t.strip()}" for n, t in sorted(pages.items()))
+        qa, qc = pdf_text.page_quality(alt), pdf_text.page_quality(cli)
+        if qa is not None and (qc is None or qa > qc + pdf_text.MARGIN):
+            return alt
+        return cli
 
     def metadata(self, key: str) -> str:
         return self._cli("get", "metadata", key)
