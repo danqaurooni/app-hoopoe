@@ -72,7 +72,10 @@ export function icons() {
   const out = {};
   for (const split of [true, false]) {
     const k = split ? "" : "-plain";
-    out[`head${k}`] = svg(tile(all(crest(HEAD), split) + headParts()));
+    // The head icon (0.44.1, C of the prototypes): the same bird, 1.75× and cropped by the tile, so the face reads
+    // at Dock size; the crest's tips and the beak's point run off the edge.
+    out[`head${k}`] = svg(tile(`<defs><clipPath id="tc"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath></defs>`
+      + `<g clip-path="url(#tc)"><g transform="translate(610,720) scale(1.75) translate(-560,-640)">${all(crest(HEAD), split) + headParts()}</g></g>`));
     out[`crest${k}`] = svg(tile(all(crest(CREST), split)));
   }
   return out;
