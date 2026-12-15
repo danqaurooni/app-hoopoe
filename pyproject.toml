@@ -1,6 +1,6 @@
 [project]
 name = "hoopoe"
-version = "0.39.1"
+version = "0.39.2"
 description = "Hoopoe: a research correspondent over your Zotero library and notes, driven by Claude Code"
 requires-python = ">=3.10"
 dependencies = ["claude-agent-sdk>=0.2", "fastapi>=0.110", "uvicorn>=0.29", "pypdfium2>=4"]

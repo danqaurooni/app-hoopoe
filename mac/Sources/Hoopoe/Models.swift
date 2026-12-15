@@ -451,16 +451,14 @@ struct Principle: Codable, Identifiable, Hashable {
     var id: String
     var name: String
     var text: String
-    var not: String
-    init(id: String = UUID().uuidString.prefix(8).lowercased(), name: String = "", text: String = "", not: String = "") {
-        self.id = id; self.name = name; self.text = text; self.not = not
+    init(id: String = UUID().uuidString.prefix(8).lowercased(), name: String = "", text: String = "") {
+        self.id = id; self.name = name; self.text = text
     }
     init(from d: Decoder) throws {   // principles saved before 0.38.4 have no name
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
         text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
-        not = try c.decodeIfPresent(String.self, forKey: .not) ?? ""
     }
 }
 

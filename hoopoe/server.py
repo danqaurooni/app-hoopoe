@@ -759,7 +759,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         ps = principles()
         if not ps:
             return ""
-        lines = [f"{i + 1}. " + (f"{p['name'].strip()}: " if (p.get("name") or "").strip() else "") + f"{p['text'].strip()}" + (f" (Rather than: {p['not'].strip()}.)" if (p.get("not") or "").strip() else "")
+        lines = [f"{i + 1}. " + (f"{p['name'].strip()}: " if (p.get("name") or "").strip() else "") + f"{p['text'].strip()}"
                  for i, p in enumerate(ps)]
         return ("THE RESEARCHER'S PRINCIPLES, ranked: follow them in every answer; where two pull apart, the higher one wins "
                 "(they give way only to the rules above):\n" + "\n".join(lines))
@@ -771,8 +771,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.put("/api/principles")
     async def principles_put(body: list[dict]):
         clean = [{"id": str(p.get("id") or uuid.uuid4().hex[:8]), "name": str(p.get("name") or "").strip()[:80],
-                  "text": str(p.get("text") or "").strip()[:600],
-                  "not": str(p.get("not") or "").strip()[:300]} for p in body[:20] if isinstance(p, dict)]
+                  "text": str(p.get("text") or "").strip()[:600]} for p in body[:20] if isinstance(p, dict)]
         settings.save(principles=[p for p in clean if p["text"]])
         log("principles", f"Principles saved ({len(principles())})")
         return principles()

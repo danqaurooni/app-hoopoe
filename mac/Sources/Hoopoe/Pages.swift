@@ -295,9 +295,9 @@ struct BinderPane: View {
         HStack(alignment: .top, spacing: -1) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
-                    if kind == "principles" {
-                        Text("Ranked: the higher one wins").font(.caption).foregroundStyle(.secondary)
-                            .help("Stances Hoopoe holds in every answer and comment, in every conversation. Unlike a skill, a principle is never invoked: it is always on. Keep each short, and say what it rules out. Where two pull apart, the higher one wins. Drag one to change its rank.")
+                    if kind != "contexts" && kind != "voices" {
+                        Text(kind == "principles" ? "Ranked: the higher one wins" : "Invoked with /name").font(.caption).foregroundStyle(.secondary)
+                            .help(kind == "skills" ? "Type / and a skill's name at the start of a question: it shapes that answer." : "Stances Hoopoe holds in every answer and comment, in every conversation. Unlike a skill, a principle is never invoked: it is always on. Keep each short. Where two pull apart, the higher one wins. Drag one to change its rank.")
                         Spacer()
                     } else {
                         TextField("Filter", text: $filter).textFieldStyle(.plain).padding(.horizontal, 8).padding(.vertical, 4).fieldBox(radius: 6)
@@ -477,7 +477,7 @@ struct TabShape: Shape {
     }
 }
 
-/// A principle, as the card beside the list: its name, the stance, and what it rules out. Saved as you type.
+/// A principle, as the card beside the list: its name and the stance. Saved as you type.
 struct PrincipleEditor: View {
     @Environment(AppModel.self) private var model
     let id: String
@@ -501,9 +501,6 @@ struct PrincipleEditor: View {
             Text("The stance").font(.caption).foregroundStyle(.secondary).padding(.top, 10)
             TextField("e.g. Search my notes first, then what I've read, then the rest", text: field(\.text), axis: .vertical)
                 .textFieldStyle(.plain).lineLimit(3...10).padding(8).fieldBox(radius: 8)
-            Text("Rather than (what it rules out)").font(.caption).foregroundStyle(.secondary).padding(.top, 10)
-            TextField("e.g. treating every source alike", text: field(\.not))
-                .textFieldStyle(.plain).padding(8).fieldBox(radius: 8)
             HStack {
                 Text(model.principlesStatus).font(.caption).foregroundStyle(.secondary)
                 Spacer()

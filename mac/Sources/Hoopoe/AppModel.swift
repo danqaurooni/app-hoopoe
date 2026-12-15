@@ -1260,7 +1260,7 @@ final class AppModel {
             try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled, let api else { return }
             let body = principles.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                .map { ["id": $0.id, "name": $0.name, "text": $0.text, "not": $0.not] }
+                .map { ["id": $0.id, "name": $0.name, "text": $0.text] }
             do {
                 _ = try await api.send("/api/principles", method: "PUT", body: body, as: [Principle].self)
                 principlesStatus = "Saved"
