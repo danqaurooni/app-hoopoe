@@ -1067,6 +1067,7 @@ const RULES = {
   "set-NOTES_EXCLUDE": eachEntry(",", s => s.includes("/") ? `“${s}” has a /: give folder names, not paths.` : "",
                                  l => `${l} have a /: give folder names, not paths.`),
   "set-NOTEXT_TAG": wholeBox(v => !v.trim() ? "The tag needs a name." : v.trim().length > 100 ? "At most 100 characters." : ""),
+  "set-READ_TAG": wholeBox(v => !v.trim() ? "The tag needs a name." : v.trim().length > 100 ? "At most 100 characters." : ""),
   "set-OCR_LANGS": eachEntry("+", s => /^[a-z]{3}(_[a-z]+)*$/i.test(s) ? "" : `“${s}” isn't a Tesseract language code (like eng, fra, fas, chi_sim).`,
                              l => `${l} aren't Tesseract language codes (like eng, fra, fas, chi_sim).`),
   "set-EMBED_MODEL-other": wholeBox(v => !v.trim() || /^[\w.\-\/]+(:[\w.\-]+)?$/.test(v.trim()) ? "" : "An Ollama model name, like bge-m3 or nomic-embed-text."),
@@ -1142,15 +1143,13 @@ async function loadIndexSettings() {
           <div style="margin-top:10px"><div class="check tagrow"><input type="checkbox" id="set-ZOTERO_TAGS" data-yn data-reveals="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "checked" : ""}>
             <label for="set-ZOTERO_TAGS">Tag Zotero items with no text with</label><input class="f tagname" id="set-NOTEXT_TAG" value="${esc(val("NOTEXT_TAG") || "hoopoe_notext")}" spellcheck="false" aria-label="Tag">
             ${info("Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text, and moves to the new name if you change it. Written through Zotero's Debug Bridge plugin; Zotero must be running.")}</div>
-            <div class="under" id="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "" : "hidden"}>
+            <div class="check tagrow" style="margin-top:8px"><input type="checkbox" id="set-READ_TAGGING" data-yn data-reveals="under-ZOTERO_TAGS" ${val("READ_TAGGING") === "yes" ? "checked" : ""}>
+            <label for="set-READ_TAGGING">Tag what your notes cite as read with</label><input class="f tagname" id="set-READ_TAG" value="${esc(val("READ_TAG") || "read")}" spellcheck="false" aria-label="Tag">
+            ${info("Zotero items your notes link to with zotero:// count as read: each update tags them, never taking the tag off (a tag you remove by hand stays off). Tag others yourself in Zotero. In answers they come right after your notes: near before far.")}</div>
+            <div class="under" id="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" || val("READ_TAGGING") === "yes" ? "" : "hidden"}>
             <div class="flabel">Debug Bridge token ${info("The one in Zotero's Config Editor: extensions.zotero.debug-bridge.token.")}</div>
              <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" title="Saved when you paste it or press ↵"></div>
              <div class="sdesc" id="bridgeState"></div></div></div></div>
-        <div class="scard"><label>Sources you've read ${info("Zotero items your notes link to with zotero:// count as read: each update tags them, never taking the tag off (a tag you remove by hand stays off). Tag others yourself in Zotero. Needs the Debug Bridge token above.")}</label>
-          <div style="margin-top:6px">${check("READ_TAGGING", "Tag what your notes cite as read, with", "")}</div>
-          ${text("READ_TAG", "read")}
-          <div class="flabel" style="margin-top:10px">In answers ${info("Prefer: among passages about as relevant, a read source's comes first (a tie-breaker). Search first: Hoopoe searches your read sources before the rest, and their passages lead. Off: every source alike.")}</div>
-          <select class="f" id="set-READ_PRIORITY" style="margin-top:6px">${[["prefer", "Prefer them when as relevant"], ["first", "Search them first"], ["off", "Treat every source alike"]].map(([v, l]) => `<option value="${v}" ${val("READ_PRIORITY") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
         <div class="scard"><label>Notes · Obsidian</label>
           <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
           <div id="vaultMore" hidden><div class="flabel" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div></div>
@@ -1186,7 +1185,7 @@ async function loadIndexSettings() {
     if (S.lastHistory) renderHistory(S.lastHistory);
     if (S.lastJob) { const j = $("job"); if (j) j._job = null; renderJob(S.lastJob); }
     // Ticking a box shows what depends on it.
-    document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { $(c.dataset.reveals).hidden = !c.checked; fitPaths($("slist")); }); });
+    document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { revealUnder(c.dataset.reveals); fitPaths($("slist")); }); });
     S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
     S.idxRb = Object.fromEntries((d.settings || []).map(x => [x.key, x.needs_rebuild]));
     // Saved as you go: a box when you press ↵ or leave it ("change"), a checkbox or menu when you change it.
@@ -1324,7 +1323,7 @@ function idxRevert(key) {
   if (el.dataset.yn !== undefined) el.checked = v === "yes";
   else if (el.dataset.models) { el.value = [...el.options].some(o => o.value === v) ? v : "__other"; const o = $(el.id + "-other"); if (o) { o.value = el.value === "__other" ? v : ""; o.hidden = el.value !== "__other"; } }
   else el.value = v;
-  if (el.dataset.reveals) $(el.dataset.reveals).hidden = !el.checked;
+  if (el.dataset.reveals) revealUnder(el.dataset.reveals);
 }
 async function saveIndexSettings() {
   let keys = idxChanged(); if (!keys.length) return;
@@ -1469,6 +1468,8 @@ async function stopJob(pid) {
   if (!confirm("Stop this process?\n\nYou can start an update again from here afterwards.")) return;
   try { await api("/api/index/jobs/stop", {method: "POST", body: JSON.stringify({pid})}); ok("Stopped.", true); setTimeout(loadMaintenance, 1500); } catch (e) { errN(e.message); }
 }
+/* What's under a checkbox shows while any box that reveals it is ticked (the Debug Bridge token: either tag). */
+const revealUnder = id => { const u = $(id); if (u) u.hidden = ![...document.querySelectorAll(`input[data-reveals="${id}"]`)].some(x => x.checked); };
 const ST_ICON = {done: "check", failed: "x", warning: "flag", running: "refresh", pending: "history", skipped: "minus", cancelled: "minus"};
 /* The job's card is built once per job; each poll then moves the bar, rewrites what changed, and adds the log's new
    lines (staying at the bottom only if you were there): no redraw, no jumping scroll bar, the Log stays as you left it. */

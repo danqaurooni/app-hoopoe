@@ -112,9 +112,9 @@ Rules:
 - Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it. Omit the page only if none was given.
 - Quote exactly, and cite every quotation.
 - Say what kind of access supports a claim when it isn't a full-text passage (abstract or metadata only).
-- A passage marked READ BY THE RESEARCHER comes from a source the researcher has read (and cited in their notes).
-  Between passages that support a point about equally well, prefer theirs: build on what they know, and say so when
-  the only support is a source they haven't read.
+- Near before far: the researcher's notes first, then the sources they have read, then the rest of the library, then
+  (if allowed) the web. A passage marked READ BY THE RESEARCHER comes from a source they have read (and cited in their
+  notes): build on what they know, and say so when the only support is a source they haven't read.
 - Keep your doubts in the answer itself, where they arise: when the evidence is thin, contradictory or missing, or a
   claim rests on one passage, a translation or your reading, say so in the sentence that makes the claim, in a few
   words ("on this one passage", "the sources disagree"). No separate caveats section. "Not retrieved" is not "not present".
@@ -167,7 +167,6 @@ class ResearchRun:
         self.vault_out: list[str] = []
         self.tool_time: dict = {}        # tool name -> [calls, seconds]: where an answer's time went
         self.read_keys: frozenset = frozenset()   # the sources you've read (the read tag)
-        self.read_mode = "prefer"        # prefer (a tie-breaker) | first (searched first) | off: the Index → Sources
 
     def _note(self, kind: str, **info):
         entry = {"t": round(time.time(), 2), "kind": kind, **info}
@@ -380,10 +379,9 @@ class ResearchRun:
         q = str(args.get("query", "")).strip()
         limit = max(1, min(int(args.get("limit", 8) or 8), 20))
         try:
-            prefer = self.read_keys if self.read_mode != "off" else None
-            hits = await asyncio.to_thread(self.library.semantic, q, limit, self.scope_keys, True, prefer)
-            if self.read_mode == "first" and self.read_keys:
-                # Read sources searched first: their passages lead, the rest fill what's left.
+            hits = await asyncio.to_thread(self.library.semantic, q, limit, self.scope_keys, True, self.read_keys or None)
+            if self.read_keys:
+                # Near before far: the sources you've read are searched first, their passages lead, the rest fill what's left.
                 mine = [k for k in self.read_keys if self.in_scope(k)]
                 if mine:
                     first = await asyncio.to_thread(self.library.semantic, q, max(3, limit // 2), mine, True, None)
@@ -680,9 +678,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     run.vault_in, run.vault_out = list(ws.get("vault_in") or []), list(ws.get("vault_out") or [])
     run.notes_on = bool(notes and (library.notes_dir() or vault.cli()))
     run.notes_only = notes_only and run.notes_on
-    run.read_mode = settings.get("read_priority") or "prefer"
-    if run.read_mode != "off":
-        run.read_keys = await asyncio.to_thread(library.read_keys, settings.get("read_tag") or "read")
+    run.read_keys = await asyncio.to_thread(library.read_keys, settings.get("read_tag") or "read")
     run.readers = readers or {}
     run.no_library = no_library
     # The indexed websites go with the whole library: not with a context's chosen sources, nor with notes alone.
