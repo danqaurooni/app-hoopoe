@@ -175,6 +175,22 @@ def files_snapshot(root: Path, new: Path, old: Path) -> list[str]:
     return [p for p, v in cur.items() if p in prev and prev[p] != v]
 
 
+def library_state() -> str | None:
+    """A fingerprint of the Zotero library: how many items and when the latest changed, what's in the trash, and how
+    much text Zotero has indexed. The same as at the last update, with no file changed: nothing for zotero-mcp to do.
+    (Hoopoe's own tags are saved without touching an item's date, so they don't count.) None if it can't be read."""
+    try:
+        import json
+        from zotero_mcp.local_db import LocalZoteroReader
+        with LocalZoteroReader() as r:
+            con = r._get_connection()
+            q = lambda sql: list(con.execute(sql).fetchone())
+            return json.dumps([q("SELECT COUNT(*), MAX(dateModified) FROM items"), q("SELECT COUNT(*) FROM deletedItems"),
+                               q("SELECT COUNT(*), SUM(indexedChars), SUM(indexedPages) FROM fulltextItems")])
+    except Exception:
+        return None
+
+
 def update() -> int:
     """zotero-mcp re-reads an item only when its Zotero record changes. A PDF rewritten in place (OCR, a replaced or
     edited file) changes neither, so its old text (or its "extraction failed" mark) would stay for ever. Before
@@ -188,6 +204,8 @@ def update() -> int:
     cd.mkdir(parents=True, exist_ok=True)
     manifest, pending = cd / "files.manifest", cd / "files.manifest.pending"
     tmp = cd / "files.manifest.pending.tmp"
+    state_path, state = cd / "library.state", library_state()
+    quiet = False   # nothing changed in the library since the last update: zotero-mcp isn't run (0.38.8)
     if os.environ.get("CQ_CONTINUE") == "1" and pending.exists():
         say("Continuing the update that stopped: what it finished is kept")
     else:
@@ -217,9 +235,10 @@ def update() -> int:
             os.replace(tmp, pending)
         else:
             tmp.unlink(missing_ok=True)
+        partial = 0
         if c["WHOLE_TEXT"] == "yes":
             try:
-                n = zmcp.reset_partial()
+                n = partial = zmcp.reset_partial()
                 if n:
                     print(f"  {n} item(s) that Zotero indexed only in part will be read whole")
             except Exception as e:
@@ -230,6 +249,19 @@ def update() -> int:
                 print(f"  cleared {zmcp.reset_failed()} item(s) marked 'extraction failed'; the update retries them")
             except Exception as e:
                 say(f"WARNING: couldn't clear the 'failed' marks ({e})")
+        quiet = (bool(state) and manifest.exists() and not changed and not partial
+                 and os.environ.get("CQ_RETRY_FAILED") != "1"
+                 and state_path.exists() and state_path.read_text(encoding="utf-8") == state)
+    if quiet:
+        say("Nothing has changed in your library since the last update: the index is up to date")
+        ev("index", "done", "Nothing changed in your library since the last update", unchanged=True)
+        if pending.exists():
+            os.replace(pending, manifest)
+        from . import notes, web
+        if c["NOTES_ENABLED"] == "yes":
+            notes.update()
+        web.update()
+        return 0
     say("Index update")
     ev("index", "start", "Index update")
     rc = zmcp.update(["--fulltext"], c["WHOLE_TEXT"] == "yes")
@@ -239,6 +271,8 @@ def update() -> int:
         return rc
     if pending.exists():
         os.replace(pending, manifest)
+    if state:   # as it was when this update read the library: a change made meanwhile is caught next time
+        state_path.write_text(state, encoding="utf-8")
     ev("index", "done", "Index updated")
     from . import notes, snapshot, web
     if c["NOTES_ENABLED"] == "yes":

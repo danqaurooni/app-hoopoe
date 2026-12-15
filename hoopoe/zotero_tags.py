@@ -97,19 +97,19 @@ for (const OLD of OLDS) {
 await Zotero.DB.executeTransaction(async () => {
   for (const [id, OLD] of before) {   // the tag's old names come off
     const it = Zotero.Items.get(id);
-    if (it) { it.removeTag(OLD); await it.save(); r.renamed++; }
+    if (it) { it.removeTag(OLD); await it.save({ skipDateModifiedUpdate: true }); r.renamed++; }
   }
   for (const id of tagged) {
     const it = Zotero.Items.get(id);
     if (!it) continue;
     if (want.has(it.key)) { have.add(it.key); continue; }
-    it.removeTag(TAG); await it.save(); r.removed++;
+    it.removeTag(TAG); await it.save({ skipDateModifiedUpdate: true }); r.removed++;
   }
   for (const key of want) {
     if (have.has(key)) continue;
     const it = Zotero.Items.getByLibraryAndKey(lib, key);
     if (!it || !it.isRegularItem()) { r.missing++; continue; }
-    it.addTag(TAG); await it.save(); r.added++;
+    it.addTag(TAG); await it.save({ skipDateModifiedUpdate: true }); r.added++;
   }
 });
 r.tagged = want.size - r.missing;
@@ -175,7 +175,7 @@ await Zotero.DB.executeTransaction(async () => {
     if (!it || !it.isRegularItem()) { r.missing++; continue; }
     if (seen.has(it.key)) continue; seen.add(it.key);
     if (it.hasTag(TAG)) { r.had++; continue; }
-    it.addTag(TAG); await it.save(); r.added.push(it.key);
+    it.addTag(TAG); await it.save({ skipDateModifiedUpdate: true }); r.added.push(it.key);
   }
 });
 return JSON.stringify(r);
