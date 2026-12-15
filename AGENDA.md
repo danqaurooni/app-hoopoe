@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.43.2, 2026-12-15.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.43.3, 2026-12-15.)
 
 ## To do
 
@@ -236,6 +236,7 @@ What's still open, newest state on top of each section. Updated with every chang
 181. The log's scroll bar shows (0.43.0; at the researcher's request). Hoopoe's pages hide scroll bars until you scroll (app.css); the logs now show theirs always.
 182. "Couldn't read the index version: SyntaxError" (0.43.1; at the researcher's request). 0.42.8's list of items with no text (indexer/zmcp.py) had straight quotes inside a string, lost when the edit was written: the module didn't compile, so everything that reads the index failed. Fixed (curly quotes). The release script now compiles every module with Python 3.12, the Mac's, and refuses to push if one fails: a check on the whole package, not only the files changed.
 183. Re-reads that changed nothing (0.43.2; at the researcher's request). Two of nine improved (72% → 96%, 0% → 97%); five came back identical in two or three seconds: Apple's OCR hadn't read them. A re-read from the kept original used --skip-text, which leaves every page that already has text alone, and these originals have a text layer (a poor one). Now every page is read again (--force-ocr), and those five are tried once more. The score also spells out ligatures (ﬁ, ﬂ: "signiﬁcant" counted as two unknown words) and joins words broken at a line's end. New: hoopoe index ocr-score FILE… gives a PDF's score, the words the list doesn't know (most frequent first) and a sample of its text, to see whether the text or the score is at fault.
+184. Scans whose only text is the publisher's line (0.43.3; at the researcher's request). The article had no text at all: the pages are images, each with the publisher's line. Three faults. (1) The score judged those 167 words, so the PDF looked fair (70%); now a PDF with fewer than 40 words a page scores 0. (2) Such a PDF has under 100 characters a page, so OCR took it up, but with --skip-text, which leaves alone every page that has any text: nothing was read, and it went on the "done" list. New scans are now OCR'd page by page whatever text they carry (--force-ocr). (3) A JSTOR scan's line ("This content downloaded from … All use subject to …") can pass 100 characters a page, so it was judged to have text and never OCR'd: the PDFs judged to have text are now scored once too (within the 30-minute budget an update gives this, so over several updates), and a thin one is read; its original is kept first. All scores are worked out again (v2).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

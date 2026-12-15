@@ -93,8 +93,27 @@ def pdf_text(path: str | Path) -> str:
         return ""
 
 
+THIN = 40   # fewer words a page than this: the pages are images, whatever the few words say
+
+
+def pdf_pages(path: str | Path) -> int:
+    try:
+        out = subprocess.run(["pdfinfo", str(path)], capture_output=True, text=True, timeout=120).stdout
+        return next((int(ln.split()[1]) for ln in out.splitlines() if ln.startswith("Pages:")), 0)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return 0
+
+
 def pdf_score(path: str | Path) -> tuple[float | None, int]:
-    return score(pdf_text(path))
+    """A PDF's score. A PDF with hardly any words a page scores 0, however well those few read (0.43.2: a scan whose
+    only text is the publisher's line on each page, "Downloaded from sss.sagepub.com at …", scored 70% on 167 words
+    for a whole article: the article itself had no text at all)."""
+    t = pdf_text(path)
+    sc, nw = score(t)
+    pages = pdf_pages(path)
+    if pages and nw / pages < THIN and len(t.strip()) > 0:
+        return 0.0, nw
+    return sc, nw
 
 
 def load(state: Path) -> dict:

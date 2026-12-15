@@ -129,7 +129,10 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
     if ocr_command(c, "", "")[1] != "Apple" or not oq._words():
         return out
     q = oq.load(state)
-    files = [ln for n in ("done", "failed") for ln in lists[n].read_text(encoding="utf-8", errors="replace").splitlines() if ln]
+    # Also the PDFs judged to have text (100 characters a page or more), scored once since 0.43.2: a scan whose
+    # pages carry only a publisher's line ("This content downloaded from … All use subject to JSTOR Terms") has
+    # enough characters to pass, and was never read.
+    files = [ln for n in ("done", "failed", "hastext") for ln in lists[n].read_text(encoding="utf-8", errors="replace").splitlines() if ln]
     t0 = time.monotonic()
     for path in dict.fromkeys(files):
         f = Path(path)
@@ -138,9 +141,12 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
         if not f.exists() or e.get("engine") == "apple" or (e.get("tried_apple") and e.get("forced")) \
                 or any(part.startswith(".") for part in f.parts[:-1]):   # hidden folders (.zotero-watch-trash) aren't read
             continue
-        if "score" not in e:
+        if "score" not in e or e.get("v") != 2:   # scored again since 0.43.2 (a page of hardly any words is no text)
+            if time.monotonic() - t0 > REDO_BUDGET:
+                out["left"] += 1
+                continue
             sc, nw = oq.pdf_score(f)
-            q[path] = e = {"score": sc, "words": nw, "engine": "tesseract"}
+            q[path] = e = {**e, "score": sc, "words": nw, "engine": e.get("engine", "tesseract"), "v": 2}
             out["scored"] += 1
         if e.get("score") is None or e["score"] >= oq.LOW:
             continue
@@ -165,6 +171,9 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
         out["redone"] += 1
         out["redo_failed"] += 0 if ok else 1
         if ok and new is not None and new > e["score"] + 0.02:
+            if c.get("BACKUP_ENABLED") == "yes" and orig and not orig.exists():   # a file never OCR'd before: kept first
+                orig.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(f, orig)
             shutil.move(tmp, f)
             q[path] = {"score": new, "words": nw, "engine": "apple", "was": e["score"]}
             out["better"] += 1
@@ -240,12 +249,14 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
             os.close(fd)
             say(f"  OCR {pages}p  {rel}")
             ev("ocr", "progress", f"OCR {pages}p {f.name}", done=nok, failed=nbad)
-            if run_ocr(c, str(f), tmp):
+            # Every page (--force-ocr, 0.43.2): a scan with a line of text on each page (a publisher's "Downloaded
+            # from …") has under 100 characters a page, so it's read; but --skip-text then left every page alone.
+            if run_ocr(c, str(f), tmp, force=True):
                 shutil.move(tmp, f)
                 from . import ocr_quality as oq   # how well it was read (0.41.1)
                 sc, nw = oq.pdf_score(f)
                 q = oq.load(state)
-                q[str(f)] = {"score": sc, "words": nw, "engine": engine.lower()}
+                q[str(f)] = {"score": sc, "words": nw, "engine": engine.lower(), "v": 2}
                 oq.save(state, q)
                 with open(lists["done"], "a", encoding="utf-8") as h:
                     h.write(f"{f}\n")
