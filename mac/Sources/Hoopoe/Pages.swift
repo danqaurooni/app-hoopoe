@@ -102,40 +102,6 @@ struct ConfigurePage: View {
     }
 }
 
-/// Contexts: each context (a named set of sources) with the conversations that use it.
-struct ProjectsPage: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("A context is a named set of sources; its conversations draw on it.").foregroundStyle(.secondary)
-            ScrollView {
-                LazyVGrid(columns: tileColumns, alignment: .leading, spacing: 14) {
-                    Tile(symbol: "plus", title: "New context", sub: "A named set of sources", dashed: true, open: { model.newContext() }) { EmptyView() }
-                    ForEach(model.contexts) { w in
-                        let n = model.projectConversations(w.id).count
-                        Tile(symbol: KindIcon.context, title: w.title, sub: "\(n == 1 ? "1 conversation" : "\(n) conversations") · \(w.nItems == 1 ? "1 source" : "\(w.nItems) sources")",
-                             open: { model.go(.project(w.id)) }) {
-                            Button("Open") { model.go(.project(w.id)) }
-                            Button("New Conversation Here") { model.newConversation(inProject: w.id) }
-                            Button("Use in This Conversation") { model.add(Attachment(type: "context", id: w.id)) }
-                            Button(model.isPinned(project: w.id) ? "Unpin from the Sidebar" : "Pin to the Sidebar") { model.togglePin(project: w.id) }
-                            Divider()
-                            Button("Edit Sources…") { model.palette = .sources(w.id) }
-                            Button("Context Settings…") { model.openContext(w.id) }
-                            Button("Rename…") { model.renameContext(w.id) }
-                            if w.nChanged > 0 { Button("Restore to Its Tags…") { model.restoreContext(w.id) } }
-                            Divider()
-                            Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
-                        }
-                    }
-                }
-                .padding(.bottom, 24)
-            }
-        }
-        .page(maxWidth: 1100)
-    }
-}
 
 /// One context: its conversations, and a new one in it.
 struct ProjectPage: View {
@@ -400,7 +366,12 @@ struct BinderPane: View {
                 Button("Use in This Conversation") { model.setEnv(ContextChoice.use(model.env, context: r.id)) }
                 Button(model.isPinned(project: r.id) ? "Unpin from the Sidebar" : "Pin to the Sidebar") { model.togglePin(project: r.id) }
                 Divider()
+                Button("Edit Sources…") { model.palette = .sources(r.id) }
                 Button("Rename…") { model.renameContext(r.id) }
+                if model.contexts.first(where: { $0.id == r.id })?.nChanged ?? 0 > 0 {
+                    Button("Restore to Its Tags…") { model.restoreContext(r.id) }
+                }
+                Divider()
                 Button("Delete…", role: .destructive) { model.deleteContext(r.id) }
             }
         default:

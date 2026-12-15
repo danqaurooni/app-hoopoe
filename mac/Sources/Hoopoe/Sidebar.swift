@@ -27,7 +27,7 @@ struct Sidebar: View {
                 SideTile(symbol: "slider.horizontal.3", help: "Configure: principles, skills, contexts, voices, comments", key: model.hotkeys.key("goProjects")?.display,
                          active: { if case .configure = model.screen { return true }
                                    if case .project = model.screen { return true }
-                                   return model.screen == .projects }()) {
+                                   return false }()) {
                     model.go(.configure("contexts"))
                 }
             }

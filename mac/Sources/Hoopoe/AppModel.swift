@@ -852,7 +852,7 @@ final class AppModel {
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
-        case "projects": go(.projects)
+        case "projects": go(.configure("contexts"))
         case "contexts": go(.configure("contexts"))   // where the Configure tile goes: the tile shows this shortcut
         case "voices", "skills", "principles", "comments": go(.configure(which))
         default: focusSidebar += 1
@@ -954,7 +954,6 @@ final class AppModel {
         case .web(let e):
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
         case .allConversations: return "All conversations"
-        case .projects: return "Contexts"
         case .project(let id): return contexts.first { $0.id == id }?.title ?? "Context"
         case .configure: return "Configure"
         case .index: return "Index"

@@ -467,7 +467,6 @@ struct Principle: Codable, Identifiable, Hashable {
 enum Screen: Equatable {
     case chat
     case allConversations  // "View all": every conversation
-    case projects          // Contexts: every context with its conversations
     case project(String)   // one context: its conversations
     case configure(String) // Principles, Skills, Contexts, Voices, Comments ("principles", "skills", "contexts", "voices", "comments")
     case web(String)       // a page shown from Hoopoe's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"

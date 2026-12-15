@@ -345,8 +345,6 @@ struct MainView: View {
             ChatView()
         case .allConversations:
             AllConversationsPage()
-        case .projects:
-            ProjectsPage()
         case .project(let id):
             ProjectPage(id: id)
         case .configure(let tab):
