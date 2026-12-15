@@ -1,2 +1,2 @@
 """Hoopoe: research over a Zotero index, with Claude."""
-__version__ = "0.38.10"
+__version__ = "0.39.0"

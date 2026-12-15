@@ -45,6 +45,7 @@ INDEX_KEYS = {
     "PDF_DIR": ("Source folder (Zotero)", "path", None, False),
     "EMBED_MODEL": ("Embedding model", "model", None, True),
     "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
+    "COMPACT": ("Compact the index after each update", "choice", ["yes", "no"], False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
     "ZOTERO_TAGS": ("Tag Zotero items with no text", "choice", ["yes", "no"], False),
     "NOTEXT_TAG": ("The tag for items with no text", "text", None, False),
@@ -67,7 +68,7 @@ INDEX_KEYS = {
 OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
                    "NOTEXT_TAG": "notext_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "BACKUP_ENABLED": "yes",
                   "SCHEDULE": "manual"}
 
 
@@ -1906,6 +1907,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     return {"skipped": "paused"}
                 return maint.resume(refresh_all)
             return maint.start_update(refresh_all, retry_failed=bool(body.get("retry_failed")))
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
+
+    @app.post("/api/maintenance/compact")
+    async def maintenance_compact():
+        """Compact Index: the index rebuilt from its own files without its deleted passages (no re-embedding)."""
+        try:
+            return maint.start_compact()
         except RuntimeError as e:
             raise HTTPException(409, str(e))
 

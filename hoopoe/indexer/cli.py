@@ -66,6 +66,9 @@ def main(argv: list[str] | None = None) -> int:
             return update.update()
         if sub in ("scheduled", "daily"):
             return update.scheduled()
+        if sub == "compact":   # Compact Index: now, whatever the share of dead passages
+            from . import compact
+            return compact.compact(when_worth="--if-worth" in args)
         if sub == "rebuild":
             return update.rebuild("--yes" in args)
         if sub == "retry-failed":

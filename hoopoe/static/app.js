@@ -213,6 +213,7 @@ function registerCommands() {
     {when: () => S.pickFor === "sheet" || (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
   cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
   cmd("index.update", "Update Index (OCR, references, notes)", "refresh", "", () => startUpdate());
+  cmd("index.compact", "Compact Index (give back the room deleted passages take)", "archive", "", () => startCompact());
   cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
 }
@@ -1161,6 +1162,7 @@ async function loadIndexSettings() {
         <div class="scard">${check("OCR_ENABLED", "<b>Read the text of scanned PDFs (OCR)</b>", "On one Mac only.",
           `<div class="sdesc" id="ocrCounts">${esc(S.ocrCounts || "")}</div><div class="flabel">Languages, joined by + ${info("Tesseract's language codes, e.g. eng+fra+fas.")}</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>`,
       Snapshots: `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>${info("The whole index in one file: a backup, or the index for another Mac.")}</div>
+          <div style="margin:4px 0 12px">${check("COMPACT", "Compact the index after each update, when deleted passages take room", "Every item read again leaves its old passages in the index as dead weight. After an update, when they are at least 15% of the index and 1 GB, Hoopoe rebuilds it without them: nothing read or embedded again. Short of free space, it says so and leaves the index as it is. Compact Index, beside Update Index, does it now.")}</div>
         <div id="snapFiles" class="muted">…</div>`,
       Log: `<div class="loghead">${info("Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.")}</div>
         <div id="job"></div><div id="hist" class="muted">…</div>`,
@@ -1389,7 +1391,7 @@ function setRetry(on) { try { localStorage.setItem("hoopoe.retryOnce", on ? "yes
 /* The body of an Update request: the retry, if asked for, goes with this update and is then forgotten. */
 function updateBody() { const r = retryOn(); setRetry(false); const c = $("retryChk"); if (c) c.checked = false; return JSON.stringify({retry_failed: r}); }
 /* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
-function setButtonsBusy() { ["btnUpdate", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
+function setButtonsBusy() { ["btnUpdate", "btnCompact", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
 function renderSnapInfo(s) {
   S.lastSnap = s;
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
@@ -1652,6 +1654,14 @@ function renderCards() {
       const cs = [...box.querySelectorAll(".icard")]; (cs[cs.indexOf(c) + d] || c).focus();
     };
   });
+}
+/* Compact Index: the index rebuilt from its own files without the passages it deleted (no re-reading, no
+   re-embedding). Also done after each update when it's worth it (Snapshots → Compact after each update). */
+async function startCompact() {
+  if (!confirm("Compact the index?\n\nHoopoe rebuilds the index without the passages it deleted: nothing is read or embedded again. It can take an hour, and needs about as much free space as the index takes; searches keep working meanwhile.")) return;
+  try { await api("/api/maintenance/compact", {method: "POST", quiet: true});
+    if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
+  catch (e) { errN(e.message); }
 }
 async function startUpdate() {
   try { await api("/api/maintenance/update", {method: "POST", body: updateBody(), quiet: true});

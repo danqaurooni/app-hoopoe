@@ -105,7 +105,7 @@ struct IndexFoot: View {
                 .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 1) {
                     if updating {
-                        Text("Updating · \(Int(model.jobPct ?? 0))%").font(.system(size: 12.5, weight: .semibold))
+                        Text("\(model.jobKind == "compact" ? "Compacting" : "Updating") · \(Int(model.jobPct ?? 0))%").font(.system(size: 12.5, weight: .semibold))
                     } else {
                         Text("Index").font(.system(size: 12.5, weight: .semibold))
                         if model.statusBad || model.disconnected {

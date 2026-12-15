@@ -26,7 +26,7 @@ from . import paths
 from .words import count
 
 STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
-          ("notes", "Index Obsidian notes"), ("tags", "Tag items in Zotero"), ("read", "Tag what your notes cite as read"),
+          ("notes", "Index Obsidian notes"), ("compact", "Compact the index"), ("tags", "Tag items in Zotero"), ("read", "Tag what your notes cite as read"),
           ("refresh", "Refresh contexts"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
@@ -39,7 +39,7 @@ _BATCH = 25   # zotero-mcp's batch of items (semantic_search.py, batch_size)
 
 
 # What a running task is called while it runs (the status bar, its progress notices): "Updating snapshot".
-DOING = {"update": "Updating the index", "export": "Exporting a snapshot", "import": "Importing a snapshot"}
+DOING = {"update": "Updating the index", "compact": "Compacting the index", "export": "Exporting a snapshot", "import": "Importing a snapshot"}
 
 
 class Maintenance:
@@ -299,6 +299,8 @@ class Maintenance:
             if n("removed"):
                 out.append(f"{count(n('removed'), 'note')} removed")
             return ("; ".join(out) + ".") if out else None
+        if sid == "compact":
+            return f"{message}." if n("saved") or n("left_out") else None
         if sid in ("tags", "read"):
             return f"Zotero: {message}." if n("added") or n("removed") else None
         if sid == "refresh":
@@ -306,7 +308,7 @@ class Maintenance:
         return None   # health: said only when something is wrong
 
     # How long each step of an update usually takes (s), before there's history to go by.
-    TYPICAL = {"sync": 2, "epubs": 5, "ocr": 20, "index": 900, "notes": 120, "tags": 20, "read": 20, "refresh": 30, "health": 5}
+    TYPICAL = {"sync": 2, "epubs": 5, "ocr": 20, "index": 900, "notes": 120, "compact": 10, "tags": 20, "read": 20, "refresh": 30, "health": 5}
 
     def _typical(self) -> tuple[dict, int]:
         """Each step's usual time: the median over the last updates that finished, from when each step started and
@@ -664,6 +666,25 @@ class Maintenance:
 
     # ---------- update all ----------
 
+    def _compact_event(self, ev: dict):
+        status = ev.get("status")
+        self._set("compact", {"start": "running", "progress": "running", "done": "done", "skipped": "skipped",
+                              "warning": "warning", "failed": "failed"}.get(status, "running"), ev.get("message", ""),
+                  saved=ev.get("saved"), left_out=ev.get("left_out"))
+        if status == "progress" and ev.get("total"):
+            self._sub("compact", ev.get("done", 0) / ev["total"])
+            self._progress(ev.get("done", 0) / ev["total"] * 100, "Compacting: " + ev.get("message", ""), units=ev["total"])
+        elif status == "start":
+            self._progress(0, ev.get("message", "Compacting the index"))
+
+    def start_compact(self) -> dict:
+        """Compact Index: the index rebuilt from its own files without the passages it deleted (index.compact)."""
+        def run():
+            rc = self._run_cq(["index", "compact"], lambda ev: self._compact_event(ev) if ev.get("stage") == "compact" else None)
+            if self._stage("compact")["status"] in ("pending", "running"):
+                self._set("compact", "failed" if rc else "done", f"the index tool exited with {rc}" if rc else "")
+        return self._start("compact", "Compact index", [("compact", "Compact the index")], run)
+
     def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False) -> dict:
         """retry_failed: also try again the items whose text extraction failed before (otherwise they're tried only
         when their Zotero record or attachments change). cont: continue the stopped update (see unfinished)."""
@@ -690,7 +711,7 @@ class Maintenance:
                 if ev.get("message"):
                     self._progress(0 if status == "start" else None,
                                    "Comparing your library with the index" if st == "index" and status == "start"
-                                   else {"ocr": "OCR", "index": "Index", "notes": "Notes", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
+                                   else {"ocr": "OCR", "index": "Index", "compact": "Compacting", "notes": "Notes", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
                 if st == "ocr":
                     self._set("ocr", {"start": "running", "progress": "running", "done": "done",
                                       "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
@@ -700,6 +721,8 @@ class Maintenance:
                         self._set("ocr", "done")
                     self._set("index", {"start": "running", "done": "done", "failed": "failed"}.get(status, "running"),
                               ev.get("message", ""))
+                elif st == "compact":
+                    self._compact_event(ev)
                 elif st == "notes":
                     if ev.get("to_index"):
                         self._sub("notes", (ev.get("indexed") or 0) / ev["to_index"])

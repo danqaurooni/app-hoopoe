@@ -261,6 +261,9 @@ def update() -> int:
         if c["NOTES_ENABLED"] == "yes":
             notes.update()
         web.update()
+        if c["COMPACT"] == "yes":
+            from . import compact
+            compact.compact(when_worth=True, publish=True)
         return 0
     say("Index update")
     ev("index", "start", "Index update")
@@ -278,6 +281,9 @@ def update() -> int:
     if c["NOTES_ENABLED"] == "yes":
         notes.update()
     web.update()
+    if c["COMPACT"] == "yes":   # the room deleted passages take, given back (when there's enough of it)
+        from . import compact
+        compact.compact(when_worth=True, publish=False)
     if snapshot.stamp() == 0:
         snapshot.publish()
     return 0
