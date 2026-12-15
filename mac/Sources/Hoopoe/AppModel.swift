@@ -34,6 +34,8 @@ final class AppModel {
     /// What's open in Configure → Skills (an id, "new" for one being made) and → Principles (an id).
     var skillOpen: String?
     var principleOpen: String?
+    var contextOpen: String?   // Configure → Contexts (0.39.1: no longer pages of their own)
+    var voiceOpen: String?     // Configure → Voices
     var tags: [TagInfo]?
     var colItems: [String: [Source]] = [:]
     var ctxItems: [String: ContextItems] = [:]
@@ -802,8 +804,6 @@ final class AppModel {
     /// Whether what a page shows is still there (a voice, context or skill may have been deleted since).
     private func pageExists(_ s: Screen) -> Bool {
         switch s {
-        case .web(let e) where e.hasPrefix("voice&id="): return voices.contains { $0.id == e.dropFirst(9) }
-        case .web(let e) where e.hasPrefix("context&id="): return contexts.contains { $0.id == e.dropFirst(11) }
         case .project(let id): return contexts.contains { $0.id == id }
         default: return true
         }
@@ -866,8 +866,14 @@ final class AppModel {
             palette = .sources(nil)
         }
     }
-    func openVoice(_ id: String) { go(.web("voice&id=\(id)")) }
-    func openContext(_ id: String) { go(.web("context&id=\(id)")) }
+    func openVoice(_ id: String) {
+        voiceOpen = id
+        if screen != .configure("voices") { go(.configure("voices")) }
+    }
+    func openContext(_ id: String) {
+        contextOpen = id
+        if screen != .configure("contexts") { go(.configure("contexts")) }
+    }
     /// New voice, New context: a form in a window of its own over the app, which blurs behind it. Cancel leaves you
     /// where you were (Voices, Contexts); a voice or context made opens its page.
     func showForm(_ embed: String, width: CGFloat = 560, height: CGFloat = 600) {
@@ -893,12 +899,12 @@ final class AppModel {
             if formOpen, kind == "voice" || kind == "context" {   // made in the form: the form goes, its page opens
                 Panels.shared.close("form")
                 formOpen = false
-                go(.web("\(kind)&id=\(id)"))
+                if kind == "voice" { openVoice(id) } else { openContext(id) }
                 return
             }
             switch kind {
-            case "voice": replacePage(.web("voice&id=\(id)"))
-            case "context": replacePage(.web("context&id=\(id)"))
+            case "voice": openVoice(id)
+            case "context": openContext(id)
             case "conversation": open(id)
             default: break
             }
@@ -920,7 +926,7 @@ final class AppModel {
             do { try await api?.call("/api/voices/\(id)", method: "DELETE") } catch { fail(error) }
             if controls.voice == id { controls.voice = "" }
             await loadVoices()
-            if screen == .web("voice&id=\(id)") { leavePage(to: .configure("voices")) }
+            if voiceOpen == id { voiceOpen = voices.first?.id }
         }
     }
     /// Leaving the Settings pane (closing it, or another pane): the box you were typing in is saved first, as if you
@@ -941,15 +947,11 @@ final class AppModel {
         SelectionMenu.shared.close()
         feedbackPage = new ? "feedback&new=\(UUID().uuidString.prefix(6))" : "feedback"
     }
-    var isVoicePage: Bool { if case .web(let e) = screen { return e.hasPrefix("voice&id=") || e == "newvoice" }; return false }
-    var isContextPage: Bool { if case .web(let e) = screen { return e.hasPrefix("context&id=") || e == "newcontext" }; return false }
     /// The middle pane's title.
     var screenTitle: String {
         switch screen {
         case .chat: return current?.title ?? ""
         case .web(let e):
-            if e.hasPrefix("voice&id=") { return voiceName(String(e.dropFirst(9))) }
-            if e.hasPrefix("context&id=") { let id = String(e.dropFirst(11)); return contexts.first { $0.id == id }?.title ?? "Context" }
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
         case .allConversations: return "All conversations"
         case .projects: return "Contexts"
@@ -1348,6 +1350,7 @@ final class AppModel {
             do { try await api?.call("/api/workspaces/\(wid)", method: "DELETE") } catch { fail(error) }
             if env.contains(where: { $0.type == "context" && $0.id == wid }) { setEnv(env.filter { !($0.type == "context" && $0.id == wid) }) }
             await loadContexts()
+            if contextOpen == wid { contextOpen = contexts.first?.id }
         }
     }
 
@@ -1701,8 +1704,6 @@ final class AppModel {
         if let t = settingsTab { step(settingsPanes.map(\.id), t) { id in leaveSettings { self.settingsTab = id } }; return }
         switch screen {
         case .chat: step(archiveMode ? visible().map(\.id) : sidebarOrder, currentID) { open($0) }
-        case .web(let e) where e.hasPrefix("voice&id="): step(voices.map(\.id), String(e.dropFirst(9))) { openVoice($0) }
-        case .web(let e) where e.hasPrefix("context&id="): step(contexts.map(\.id), String(e.dropFirst(11))) { openContext($0) }
         default: break
         }
     }
