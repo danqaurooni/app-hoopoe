@@ -60,7 +60,7 @@ enum UsageText {
 }
 
 /// The Corpus space's first line: when the index last finished updating, or "Updating · 24%" while it runs; a problem
-/// (stopped, the server out of reach: click to retry) in its place. (Until 0.40, the Index at the sidebar's foot.)
+/// (stopped, the server out of reach: click to retry) in its place. (Until 0.40, the Index at the sidebar’s foot.)
 struct CorpusStatus: View {
     @Environment(AppModel.self) private var model
 

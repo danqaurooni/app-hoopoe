@@ -91,7 +91,7 @@ class Library:
         self._search = None
         self._read_path = None
         self._pdf_cache: dict = {}
-        # Optional reranking (the Index → Model): rerank_on says whether it's on; reranker does it;
+        # Optional reranking (the Corpus → Model): rerank_on says whether it's on; reranker does it;
         # on_rerank_error hears (once per error) why it couldn't, and the search goes on in the index's order.
         self.rerank_on = lambda: False
         self.reranker = None
@@ -350,7 +350,7 @@ class Library:
         return {"notes": n.get("notes"), "passages": n.get("passages"), "vault": vault,
                 "vault_name": ", ".join(os.path.basename(v.rstrip("/")) for v in vault.split("|") if v)}
 
-    # ---------- websites (the index tool's websites index: the sites in the Index → Sources) ----------
+    # ---------- websites (the index tool's websites index: the sites in the Corpus → Sources) ----------
 
     def web_dir(self) -> str | None:
         for p in (read_copy_dir() / "web_db", paths.index_conf_dir() / "web_db"):
@@ -361,7 +361,7 @@ class Library:
     def web_search(self, query: str, limit: int = 8) -> list[dict]:
         path = self.web_dir()
         if not path:
-            raise LibraryError("No websites index yet. List a site in the Index → Sources, then Update index.")
+            raise LibraryError("No websites index yet. List a site in the Corpus → Sources, then Update index.")
         if getattr(self, "_web_path", None) != path:
             import chromadb
             self._web_col = chromadb.PersistentClient(path=path).get_collection("web_pages")
@@ -385,7 +385,7 @@ class Library:
     def notes_search(self, query: str, limit: int = 8) -> list[dict]:
         path = self.notes_dir()
         if not path:
-            raise LibraryError("No notes index yet. Tick a vault in the Index → Sources, then Update index.")
+            raise LibraryError("No notes index yet. Tick a vault in the Corpus → Sources, then Update index.")
         if getattr(self, "_notes_path", None) != path:
             import chromadb
             self._notes_col = chromadb.PersistentClient(path=path).get_collection("obsidian_notes")
@@ -681,7 +681,7 @@ class Library:
     @staticmethod
     def running_jobs(own: set[int] | None = None) -> list[dict]:
         """Index updates and OCR running on this Mac: pid, how long, the command (in full and in short), and who
-        started it: "hoopoe" (the Index), "scheduled" (the scheduled update) or "terminal" (anything else)."""
+        started it: "hoopoe" (the Corpus), "scheduled" (the scheduled update) or "terminal" (anything else)."""
         own = own or set()
         table = subprocess.run(["ps", "-A", "-o", "pid=,ppid=,etime=,args="], capture_output=True, text=True).stdout
         procs = {}

@@ -609,7 +609,7 @@ NOTES_TOOL = ("search_notes", "Search the researcher's own Obsidian notes by mea
               "[[Note title#Heading]]. These are the researcher's thinking, not literature.", {"query": str})
 READ_NOTE_TOOL = ("read_note", "Read one of the researcher's Obsidian notes in full, by its path (as search_notes gives it).",
                   {"path": str})
-SITES_TOOL = ("search_sites", "Search by meaning the websites the researcher chose to index (the Index → Sources). "
+SITES_TOOL = ("search_sites", "Search by meaning the websites the researcher chose to index (the Corpus → Sources). "
               "Returns passages as [Title](url) with the site. Cite a page as a markdown link [Title](url).", {"query": str})
 VOICE_TOOL = ("search_my_works", "Search by meaning in YOUR OWN works (the voice's corpus) only. Same output as "
               "search_library. Use it for every claim about your own positions.", {"query": str})
@@ -947,7 +947,7 @@ async def note_relate(settings, library: Library, passages: list[dict], vaults: 
     [{"message_id", "quote", "verb", "note": {"title", "path", "vault"}, "why"}]. Raises LibraryError when no notes can
     be searched."""
     if not (library.notes_dir() or vault.cli()):
-        raise LibraryError("Hoopoe can't reach your notes: index them (the Index) or turn on Obsidian's command line.")
+        raise LibraryError("Hoopoe can't reach your notes: index them (the Corpus) or turn on Obsidian's command line.")
     notes: dict[str, dict] = {}
     for p in passages:
         hits = []

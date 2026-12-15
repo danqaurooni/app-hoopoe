@@ -85,7 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         if sub == "job":
             if args[:1] == ["remove"]:
                 return check.job_remove()
-            print(f"The old tool's scheduled job can only be removed now ({prog()} index job remove): the Index → Repeat schedules updates.")
+            print(f"The old tool's scheduled job can only be removed now ({prog()} index job remove): the Corpus → Repeat schedules updates.")
             return 1
     elif cmd == "snapshot":
         sub = sub or "info"

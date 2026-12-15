@@ -262,7 +262,7 @@ final class AppModel {
     var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
-    var vaultProblem = "Tick a vault first: the Index → Sources."
+    var vaultProblem = "Tick a vault first: the Corpus → Sources."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
     var citeDots = true                // citations as dots colored by circle (Settings → Appearance), or as text
@@ -416,7 +416,7 @@ final class AppModel {
     var jobKind = ""
     /// A stopped index update ("paused", "interrupted", "failed"), kept across restarts until Continue or Cancel.
     var jobStopped: String?
-    /// Pause the running index update, or continue the stopped one (the Index, the command palette).
+    /// Pause the running index update, or continue the stopped one (the Corpus, the command palette).
     func pauseJob(_ pause: Bool) {
         guard let api else { return }
         Task {
@@ -430,8 +430,8 @@ final class AppModel {
     private func followJob(_ job: [String: Any]?) {
         let stopped = job?["stopped"] as? String
         if stopped != jobStopped, let stopped, jobSeen != nil {
-            notify(stopped == "paused" ? "Index update paused. Continue it from the Index or the command palette, now or after a restart."
-                   : "The index update stopped. Continue it from the Index.", stopped == "paused" ? .info : .warn)
+            notify(stopped == "paused" ? "Index update paused. Continue it from the Corpus or the command palette, now or after a restart."
+                   : "The index update stopped. Continue it from the Corpus.", stopped == "paused" ? .info : .warn)
         }
         jobStopped = stopped
         guard let job, stopped == nil, let id = job["id"] as? String else { jobRunning = false; if stopped != nil { jobSeen = ("stopped", "", 0, [:], true) }; return }
@@ -710,6 +710,8 @@ final class AppModel {
     func menulessKey(_ e: NSEvent) -> Bool {
         let go: [(String, () -> Void)] = [
             ("back", { self.goBack() }), ("forward", { self.goForward() }),
+            ("spaceConversations", { self.goSpace(.conversations) }), ("spaceConfigure", { self.goSpace(.configure) }),
+            ("spaceCorpus", { self.goSpace(.corpus) }), ("nextSpace", { self.stepSpace(1) }), ("previousSpace", { self.stepSpace(-1) }),
             ("goConversations", { self.focusSection("conversations") }), ("allConversations", { self.go(.allConversations) }),
             ("goProjects", { self.focusSection("contexts") }), ("goVoices", { self.focusSection("voices") }),
             ("goSkills", { self.focusSection("skills") }), ("archived", { self.showArchive() }),
@@ -872,7 +874,7 @@ final class AppModel {
         case "projects": go(.configure("contexts"))
         case "contexts": go(.configure("contexts"))   // where the Configure tile goes: the tile shows this shortcut
         case "voices", "skills", "principles", "comments": go(.configure(which))
-        default: focusSidebar += 1
+        default: goSpace(.conversations); focusSidebar += 1   // the list is in the Conversations space
         }
     }
     /// Conversation → Add Sources… (⌘R): on a voice or context page, that page's own sources; elsewhere, the conversation's.
@@ -904,7 +906,7 @@ final class AppModel {
     func newVoice() { showForm("newvoice", height: 560) }
     func newContext() { showForm("newcontext", width: 660, height: 720) }
     /// Esc on a page from the server: back to where you were.
-    func closePage() {   // (the Index, Configure's Comments page: the same as Esc anywhere else)
+    func closePage() {   // (the Corpus, Configure's Comments page: the same as Esc anywhere else)
         guard screen != .chat else { return }
         _ = escape()
     }
@@ -956,7 +958,7 @@ final class AppModel {
     func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
     func showSettings(_ tab: String = "appearance") {
         SelectionMenu.shared.close()
-        if tab == "index" || tab == "snapshot" { go(.corpus(tab == "snapshot" ? "snapshots" : "overview")); return }   // the Index is its own place (0.37)
+        if tab == "index" || tab == "snapshot" { go(.corpus(tab == "snapshot" ? "snapshots" : "overview")); return }   // the Index became the Corpus space (0.40)
         let t = tab
         if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
     }

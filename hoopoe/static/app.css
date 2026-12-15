@@ -262,7 +262,7 @@ input,textarea,select,[contenteditable]{caret-color:var(--accent)}
 .seg button{border:0;background:none;color:var(--muted);width:34px;height:28px;border-radius:7px;display:grid;place-items:center;cursor:pointer}
 .seg button[aria-checked="true"]{background:var(--bg);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
 
-/* the Index: tabs, then a card per setting */
+/* the Corpus: tabs, then a card per setting */
 .scard{background:var(--hover);border-radius:12px;padding:14px 16px;display:grid;gap:6px;min-width:0}
 .scard label{font-weight:500}
 .sdesc{color:var(--muted);font-size:.92em}
@@ -281,7 +281,7 @@ textarea.f.path{resize:none;overflow:hidden;min-height:34px;font-family:ui-monos
 /* The running job's log keeps one height, so new lines don't move the page */
 pre.log{height:220px;max-height:none}
 
-/* the Index: the index card on top (Update, Repeat), the tabs under it */
+/* the Corpus: the index card on top (Update, Repeat), the tabs under it */
 .idxcard{margin:14px 0 16px;display:flex;flex-direction:column;gap:10px}
 .idxhead{display:flex;gap:8px;align-items:center}
 .idxcard .big{font-size:15px;font-weight:600}
@@ -306,13 +306,13 @@ pre.log{height:220px;max-height:none}
 /* A stopped index update: what happened, then Continue / Start over / Cancel. */
 .stopbox{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .stopbox>div:first-child{flex:1;min-width:220px}.stopbtns{display:flex;gap:6px;flex-wrap:wrap}
-/* the Index → Details: one card per figure. */
+/* the Corpus → Details: one card per figure. */
 .dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .dcard{background:color-mix(in srgb,currentColor 6%,transparent);border-radius:8px;padding:8px 10px;min-width:0}
 .dcard .dl{font-size:12px;color:var(--muted)}
 .dcard .dv{font-size:16px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dcard .ds{font-size:11.5px;color:var(--muted)}
-/* the Index: the permanent card (version line folds the cards; then the actions), and the Log tab's rows. */
+/* the Corpus: the permanent card (version line folds the cards; then the actions), and the Log tab's rows. */
 details.run{border-top:1px solid var(--line,rgba(127,127,127,.18));padding:8px 0}
 details.run:first-child{border-top:none}
 details.run>summary{display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none}
@@ -323,17 +323,12 @@ details.run .rt{flex:1;min-width:0}
 details.run .pill{font-size:11.5px;padding:1px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 8%,transparent);color:var(--muted)}
 details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .runbody{padding:6px 0 0 20px}.runbody pre.log{max-height:320px;overflow:auto;margin-top:6px}
-/* the Index: the version with its buttons across from it, then four cards; a card opens its panel below. */
+/* the Corpus: the version with its buttons across from it, then four cards; a card opens its panel below. */
 .idxhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.idxhead #snapInfo{flex:1;min-width:220px}
 .idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 /* Cards in a grid you choose (four across, two by two, one under another) with columns you resize; a line wraps
    when its card is too narrow, never cut off. */
-.icards{position:relative;display:grid;gap:10px;margin-top:14px}
-.icgrip{position:absolute;top:0;bottom:0;width:8px;cursor:col-resize;border-radius:4px;z-index:1}
-.icgrip:hover{background:color-mix(in srgb,var(--accent) 35%,transparent)}
-.iclayout{display:flex;gap:2px;justify-content:flex-end;margin-top:6px}
-.iclayout button{border:none;background:none;color:var(--muted);padding:3px 5px;border-radius:6px;cursor:pointer;display:inline-flex}
-.iclayout button[aria-checked=true]{color:var(--text);background:color-mix(in srgb,currentColor 10%,transparent)}
+.icards{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
 .icard{position:relative;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:96px;text-align:left;font:inherit;color:inherit;cursor:pointer;
   background:color-mix(in srgb,currentColor 4%,transparent);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 .icard:hover{border-color:color-mix(in srgb,currentColor 30%,transparent)}
@@ -342,9 +337,7 @@ details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .icard .icl{font-size:12.5px;color:var(--muted);max-width:100%;overflow-wrap:anywhere}
 .icard .icbar{display:block;width:100%;height:3px;border-radius:2px;margin-top:auto;background:color-mix(in srgb,currentColor 10%,transparent)}
 .icard .icbar i{display:block;height:3px;border-radius:2px;background:var(--accent)}
-.icard.dragging{opacity:.4}.icard.dropto{box-shadow:inset 3px 0 0 var(--accent)}
 .ipanel{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.iphead{display:flex;align-items:center;gap:8px;margin-bottom:10px}.iphead b{flex:1}
 .ipbody{display:grid;gap:10px}
 .icard .ick{color:var(--text)}
 /* A scrollbar that appears (a section opens, the page grows) no longer narrows the page and shifts everything sideways:
@@ -429,8 +422,6 @@ body.inpanel #ctxView.view{padding-top:34px}
 /* The Corpus space (0.40): one part of the index page at a time. Overview: the state, its actions, the cards. A
    part: its settings alone, without the cards or a panel's own head (the app's sidebar names it). The Log part keeps
    the actions (Pause, Cancel). */
-body[data-part]:not([data-part="overview"]) .icards, body[data-part]:not([data-part="overview"]) .iclayout { display: none }
 body[data-part]:not([data-part="overview"]):not([data-part="log"]) .idxhead, body[data-part]:not([data-part="overview"]):not([data-part="log"]) #stopped { display: none }
-body[data-part] .ipanel .iphead { display: none }
 body[data-part]:not([data-part="overview"]) .idxcard { background: transparent; border: 0; padding: 0; box-shadow: none }
 body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; padding: 0 }

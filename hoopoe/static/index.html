@@ -57,9 +57,8 @@
       </div>
     </div>
     <div class="pane" id="pane-index">
-      <!-- The index, always shown: its version with Update / Repeat across from it, then four cards (Sources, Model,
-           Snapshots, Log). A card opens its settings in the panel under the cards (one at a time; all closed when you
-           come back). Starting a task opens Log. -->
+      <!-- The Corpus (0.40): the app shows one part at a time (?part=…). Overview: the index's version with Compact,
+           Update and Repeat across from it, then a card for each part (a link to it). A part: its settings alone. -->
       <div class="card idxcard">
         <div class="idxhead">
           <div id="snapInfo" class="muted">Reading the index…</div>
@@ -74,11 +73,7 @@
         <div id="repeatPop" class="rppop" hidden></div>
         <div id="stopped" hidden></div>
         <div id="jobsBox"></div>
-        <div class="icards" id="icards" role="tablist"></div>
-        <div class="iclayout" role="radiogroup" aria-label="Card layout">
-          <button role="radio" data-cols="4" title="Four across"><i data-i="lay4"></i></button>
-          <button role="radio" data-cols="2" title="Two by two"><i data-i="lay2"></i></button>
-          <button role="radio" data-cols="1" title="One under another"><i data-i="lay1"></i></button></div>
+        <div class="icards" id="icards"></div>
       </div>
       <div id="slist"></div>
     </div>

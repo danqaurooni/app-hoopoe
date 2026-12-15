@@ -64,7 +64,7 @@ INDEX_KEYS = {
     "SCHEDULE": ("The index tool's own schedule (kept off: Repeat replaces it)", "choice", ["manual", "daily", "twice-daily", "weekly"], False),
 }
 
-# Settings in the Index pane that are Hoopoe's own (kept in its settings, not the index tool's index.conf).
+# Settings in the Corpus pane that are Hoopoe's own (kept in its settings, not the index tool's index.conf).
 OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
                    "NOTEXT_TAG": "notext_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
@@ -244,7 +244,7 @@ def slugify(name: str) -> str:
 # Preferences that follow you from Mac to Mac (through the synced records); the rest (folders, paths, the Zotero
 # token, the index's own settings) belong to each Mac. The app's own (hotkeys, pinned projects and their order) are
 # kept here too, as JSON, through /api/prefs.
-# Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of the Index's tabs.
+# Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of the Corpus's tabs.
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order")
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color", "cite_style", "usage_from",

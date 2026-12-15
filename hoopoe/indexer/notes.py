@@ -37,7 +37,7 @@ def _run(cmd: str, arg: str = "") -> int:
 def update() -> int:
     c = load()
     if c["NOTES_ENABLED"] != "yes":
-        print(f"Notes indexing is off (tick a vault in the Index → Sources, or: {prog()} index set NOTES_ENABLED yes).")
+        print(f"Notes indexing is off (tick a vault in the Corpus → Sources, or: {prog()} index set NOTES_ENABLED yes).")
         ev("notes", "skipped", "Notes indexing is off")
         return 0
     for v in [x for x in c["VAULT_DIR"].split("|") if x]:

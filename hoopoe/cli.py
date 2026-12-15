@@ -342,7 +342,7 @@ def repeat_check(settings: Settings) -> int:
         awake = ["/usr/bin/caffeinate", "-i"] if os.path.exists("/usr/bin/caffeinate") else []   # no idle sleep meanwhile
         from . import paths
         paths.INDEX_LOG.parent.mkdir(parents=True, exist_ok=True)
-        log = open(paths.INDEX_LOG, "a")   # what it does goes into the index log (the Index → Log reads Hoopoe's own runs)
+        log = open(paths.INDEX_LOG, "a")   # what it does goes into the index log (the Corpus → Log reads Hoopoe's own runs)
         subprocess.Popen([*awake, sys.executable, "-m", "hoopoe.indexer", "index", "scheduled"],
                          env={**os.environ, "CQ_PROG": "hoopoe", "CQ_ASSUME_YES": "1", **({"CQ_CONTINUE": "1"} if stopped else {})},
                          stdout=log, stderr=subprocess.STDOUT, start_new_session=True)

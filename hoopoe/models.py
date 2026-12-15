@@ -1,4 +1,4 @@
-"""The models the Index settings offer, looked up each time the pane asks (no list kept in the code):
+"""The models the Corpus settings offer, looked up each time the pane asks (no list kept in the code):
 
 - embedding models: the ones Ollama has on this Mac (localhost:11434/api/tags), then Ollama's catalog of embedding
   models (ollama.com/search?c=embedding), most popular first;

@@ -82,7 +82,7 @@ struct SpaceControl: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("\(sp.title) (⌃\(n + 1))")
+                .help(model.hotkeys.key(["spaceConversations", "spaceConfigure", "spaceCorpus"][n])?.display.map { "\(sp.title) (\($0))" } ?? sp.title)
             }
         }
         .padding(2)

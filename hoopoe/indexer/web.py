@@ -1,4 +1,4 @@
-"""`hoopoe web update | status [--json] | search QUERY`: the websites index (the Index → Sources → Websites)."""
+"""`hoopoe web update | status [--json] | search QUERY`: the websites index (the Corpus → Sources → Websites)."""
 from __future__ import annotations
 
 from pathlib import Path

@@ -1123,7 +1123,6 @@ async function loadIndexSettings() {
   S.idxOrig = {}; idxDirty();
   try {
     const d = await api("/api/index/settings");
-    try { const pr = await api("/api/prefs", {quiet: true}); S.tabOrder = pr.index_tabs || S.tabOrder; S.cardLayout = pr.index_cards || S.cardLayout; } catch (e) { /* the defaults */ }
     const by = Object.fromEntries((d.settings || []).map(x => [x.key, x]));
     const val = k => (by[k] || {}).value ?? "";
     const rb = k => (by[k] || {}).needs_rebuild ? ' <span class="muted">(rebuild)</span>' : "";
@@ -1167,15 +1166,13 @@ async function loadIndexSettings() {
       Log: `<div class="loghead">${info("Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.")}</div>
         <div id="job"></div><div id="hist" class="muted">…</div>`,
     };
-    // Four cards in the index card (drawn by renderCards, in your order: drag a card, or ⌥← ⌥→ on it; kept on both
-    // Macs); each opens its settings here, one at a time. All closed when you come back.
-    const saved = (S.tabOrder || []).map(n => n === "History" ? "Log" : n);   // History became Log (0.20.12)
-    S.cardNames = [...saved.filter(n => n in TABS), ...Object.keys(TABS).filter(n => !saved.includes(n))];
+    // The four parts, in the order of the Corpus's sidebar (0.40.1: no longer reordered, resized or laid out by hand:
+    // each card is a link to its part). The part shown has its settings open here.
+    S.cardNames = ["Sources", "Model", "Snapshots", "Log"];
     S.openCard = null;
     const partCard = S.part && S.part !== "overview" ? S.part[0].toUpperCase() + S.part.slice(1) : null;
     $("slist").innerHTML = !d.available ? `<p class="err">Hoopoe's index isn't set up on this Mac yet.</p>` :
       S.cardNames.map(n => `<section class="ipanel" data-g="${n}" role="tabpanel" hidden>
-          <div class="iphead">${icon(CARD_ICON[n], 16)}<b>${esc(n)}</b><button class="btn ib" aria-label="Close" title="Close (Esc)" onclick="openCard(null)">${icon("x", 13)}</button></div>
           <div class="ipbody">${TABS[n]}</div></section>`).join("")
       + `<p class="muted" id="idxDirty" hidden style="font-size:12px;margin-top:12px"></p>`;
     if (partCard && partCard in TABS) setTimeout(() => openCard(partCard), 0);   // its own part: shown, not as a panel
@@ -1380,7 +1377,7 @@ async function loadMaintenance() {
   $("btnPause").hidden = !(running && d.job && d.job.kind === "update");
   renderStopped(running ? null : d.unfinished);
   // A task that has just started opens the Log card (its progress shows on the card too).
-  if (running && !S.wasRunning) { if (!S.part) openCard("Log"); else if (S.part === "overview") tell("corpus:log"); }
+  if (running && !S.wasRunning && S.part === "overview") tell("corpus:log");   // a task started: its log
   S.wasRunning = !!running;
   renderCards();
   const stamping = d.snapshot && d.snapshot.stamping;
@@ -1520,20 +1517,6 @@ function renderJob(j) {
     box._lines = lines;
   }
 }
-/* The Index cards as they stand now, left to right (read from the page each time: never an order kept from earlier). */
-const tabOrderNow = () => [...document.querySelectorAll("#icards .icard")].map(b => b.dataset.g);
-/* Move an Index card to position `to` (in the order as it stands); saved (and synced) at once. */
-async function moveTab(name, to, refocus) {
-  const tabs = tabOrderNow(), from = tabs.indexOf(name);
-  if (from < 0 || to < 0 || to >= tabs.length || to === from) return;
-  tabs.splice(to, 0, tabs.splice(from, 1)[0]);
-  S.tabOrder = tabs;
-  S.cardNames = tabs;
-  const bar = $("icards"), cards = Object.fromEntries([...bar.children].map(b => [b.dataset.g, b]));
-  tabs.forEach(n => bar.appendChild(cards[n]));   // lay them out in the new order
-  if (refocus) cards[name].focus();
-  try { await api("/api/prefs", {method: "POST", body: JSON.stringify({index_tabs: tabs}), quiet: true}); } catch (e) { errN(e.message); }
-}
 /* Past tasks, newest first: one row each (what, when, how it ended, how long); open a row for its steps and its log.
    Rows stay open across refreshes (only a new run adds a row). */
 function renderHistory(h) {
@@ -1560,46 +1543,7 @@ async function loadRunLog(d) {
     pre.textContent = (await r.text()).replace(/corpus-query/g, "hoopoe") || "This task left no log.";
   } catch (e) { pre.textContent = e.message; d._loaded = false; }
 }
-function showIdxTab(n) { openCard(n); }
 const CARD_ICON = {Sources: "books", Model: "sparkle", Snapshots: "archive", Log: "history"};
-/* Card layout: four across, two by two, or one under another (never three and one), with column widths you drag
-   (the handles between columns); both kept on both Macs. */
-function cardLayout() { const l = S.cardLayout || {}; const cols = [1, 2, 4].includes(l.cols) ? l.cols : 4; return {cols, w: (l.w && l.w[cols]) || Array(cols).fill(1)}; }
-function applyCardLayout() {
-  const box = $("icards"); if (!box) return;
-  const {cols, w} = cardLayout();
-  box.style.gridTemplateColumns = w.map(x => `minmax(0, ${x}fr)`).join(" ");
-  document.querySelectorAll(".iclayout button").forEach(b => b.setAttribute("aria-checked", String(+b.dataset.cols === cols)));
-}
-function placeGrips() {
-  const box = $("icards"); if (!box) return;
-  const {cols} = cardLayout(), cards = [...box.querySelectorAll(".icard")].slice(0, cols);
-  box.querySelectorAll(".icgrip").forEach((g, k) => {
-    g.hidden = k >= cols - 1 || !cards[k + 1];
-    if (!g.hidden) g.style.left = (cards[k].offsetLeft + cards[k].offsetWidth + (cards[k + 1].offsetLeft - cards[k].offsetLeft - cards[k].offsetWidth) / 2 - 4) + "px";
-  });
-}
-function saveCardLayout() { api("/api/prefs", {method: "POST", body: JSON.stringify({index_cards: S.cardLayout}), quiet: true}).catch(e => errN(e.message)); }
-document.addEventListener("pointerdown", e => {
-  const g = e.target.closest && e.target.closest(".icgrip"); if (!g) return;
-  e.preventDefault(); g.setPointerCapture(e.pointerId);
-  const box = $("icards"), k = +g.dataset.k, {cols, w} = cardLayout(), total = w.reduce((a, b) => a + b, 0);
-  const x0 = e.clientX, width = box.clientWidth, a0 = w[k], b0 = w[k + 1], min = total * 120 / width;   // no card under 120 px
-  const move = ev => {
-    const d = (ev.clientX - x0) / width * total, a = Math.max(min, Math.min(a0 + b0 - min, a0 + d));
-    const nw = [...w]; nw[k] = a; nw[k + 1] = a0 + b0 - a;
-    S.cardLayout = {cols, w: {...((S.cardLayout || {}).w || {}), [cols]: nw.map(x => Math.round(x * 100) / 100)}};
-    applyCardLayout(); placeGrips();
-  };
-  const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); saveCardLayout(); };
-  g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
-});
-document.addEventListener("click", e => {
-  const b = e.target.closest && e.target.closest(".iclayout button"); if (!b) return;
-  S.cardLayout = {...(S.cardLayout || {}), cols: +b.dataset.cols};
-  applyCardLayout(); placeGrips(); saveCardLayout();
-});
-addEventListener("resize", () => placeGrips());
 /* Open a card's settings in the panel under the cards (a second click, ×, or Esc closes it). */
 function openCard(n) {
   S.openCard = n;
@@ -1631,31 +1575,13 @@ function renderCards() {
     Log: j ? [esc(j.title), `${p.pct != null ? Math.floor(p.pct) + "%" : "running"}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""}`]
            : lastRun ? [fmtFull(lastRun.started), ...(["ok", "warnings"].includes(lastRun.result) ? [] : [`<span class="err">${esc(lastRun.result)}</span>`])] : ["–"],
   };
-  applyCardLayout();
-  const html = S.cardNames.map(n => `<button class="icard ${S.openCard === n ? "on" : ""}" role="tab" aria-selected="${S.openCard === n}" data-g="${n}" draggable="true">
+  const html = S.cardNames.map(n => `<button class="icard" data-g="${n}" title="Open ${n}">
       <span class="ict">${icon(CARD_ICON[n], 14)}${esc(n)}</span>
       ${lines[n].filter(Boolean).map(l => `<span class="icl">${l}</span>`).join("")}
-      ${n === "Log" && j ? `<span class="icbar"><i style="width:${p.pct || 0}%"></i></span>` : ""}</button>`).join("")
-    + `<span class="icgrip" data-k="0" title="Drag to resize the columns"></span><span class="icgrip" data-k="1"></span><span class="icgrip" data-k="2"></span>`;
-  if (box._h === html) { placeGrips(); return; }
+      ${n === "Log" && j ? `<span class="icbar"><i style="width:${p.pct || 0}%"></i></span>` : ""}</button>`).join("");
+  if (box._h === html) return;
   setHTML(box, html);
-  placeGrips();
-  box.querySelectorAll(".icard").forEach(c => {
-    c.onclick = () => S.part ? tell("corpus:" + c.dataset.g.toLowerCase()) : openCard(S.openCard === c.dataset.g ? null : c.dataset.g);
-    c.ondragstart = e => { e.dataTransfer.setData("text/plain", c.dataset.g); c.classList.add("dragging"); };
-    c.ondragend = () => c.classList.remove("dragging");
-    c.ondragover = e => { e.preventDefault(); c.classList.add("dropto"); };
-    c.ondragleave = () => c.classList.remove("dropto");
-    c.ondrop = e => { e.preventDefault(); c.classList.remove("dropto"); moveTab(e.dataTransfer.getData("text/plain"), tabOrderNow().indexOf(c.dataset.g)); };
-    c.onkeydown = e => {  // ←→ between the cards; ⌥← ⌥→ move this card; Esc closes the panel
-      if (e.key === "Escape" && S.openCard) { e.preventDefault(); e.stopPropagation(); openCard(null); return; }
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault();
-      const d = e.key === "ArrowRight" ? 1 : -1;
-      if (e.altKey) { moveTab(c.dataset.g, tabOrderNow().indexOf(c.dataset.g) + d, true); return; }
-      const cs = [...box.querySelectorAll(".icard")]; (cs[cs.indexOf(c) + d] || c).focus();
-    };
-  });
+  box.querySelectorAll(".icard").forEach(c => { c.onclick = () => tell("corpus:" + c.dataset.g.toLowerCase()); });
 }
 /* Compact Index: the index rebuilt from its own files without the passages it deleted (no re-reading, no
    re-embedding). Also done after each update when it's worth it (Snapshots → Compact after each update). */
@@ -1670,7 +1596,7 @@ async function startUpdate() {
     if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
 }
-/* While a task runs, the Index follows it. Its progress and its milestones (every 10%, each step done) are
+/* While a task runs, the Corpus follows it. Its progress and its milestones (every 10%, each step done) are
    the Mac app's to announce, in its own window and its status bar. */
 let watching = false;
 async function watchJob() {
@@ -1837,14 +1763,11 @@ async function deleteFeedback() {
   // Esc, with no sheet open on the page, takes the Mac app back to where you were.
   addEventListener("keydown", e => {
     if (e.key !== "Escape" || S.modals.length || e.defaultPrevented) return;
-    // Esc closes the open Index card first. preventDefault tells WebKit the key was used, or it passes it on to the
-    // window, which closes Settings.
-    if (S.openCard && S.settingsTab === "index" && !S.part) { e.preventDefault(); openCard(null); return; }
     tell("close");
   });
   // The Corpus space (0.40): the app shows one part of the index page at a time (?part=overview|sources|model|
   // snapshots|log), chosen in its sidebar: Overview is the state, its actions and the cards (a card opens its part).
-  S.part = Q.get("part") || "";
+  S.part = Q.get("part") || (Q.get("tab") === "index" ? "overview" : "");
   if (S.part) document.body.dataset.part = S.part;
   if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }

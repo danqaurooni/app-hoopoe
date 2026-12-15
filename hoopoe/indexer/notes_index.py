@@ -61,7 +61,7 @@ def run(cmd: str, arg: str, vault: str, db: str, manifest_path: str, model: str,
     if cmd == "update":
         for v in VAULTS:
             if not os.path.isdir(v):
-                print(f"Vault not found: {v}  (the Index → Sources)"); ev("failed", "Vault not found"); sys.exit(1)
+                print(f"Vault not found: {v}  (the Corpus → Sources)"); ev("failed", "Vault not found"); sys.exit(1)
         old = json.load(open(manifest_path)) if os.path.exists(manifest_path) else {}
         cur = {}
         for v in VAULTS:

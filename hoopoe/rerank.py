@@ -1,5 +1,5 @@
 """Reranking: the index finds candidate passages by meaning (bge-m3); a reranker then reads each one beside the
-question and orders them by how well they answer it. Optional (the Index → Model), off by default.
+question and orders them by how well they answer it. Optional (the Corpus → Model), off by default.
 
 The model is a setting, like the embedding model: any Hugging Face cross-encoder that sentence-transformers can load
 (BAAI/bge-reranker-v2-m3, mixedbread-ai/mxbai-rerank-large-v1…), or one of Qwen3's rerankers (0.6B, 4B, 8B), which

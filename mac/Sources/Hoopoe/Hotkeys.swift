@@ -87,6 +87,11 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "previousComment", group: "View", title: "Previous Comment", initial: .cmd("[", option: true)),
         .init(id: "back", group: "Go", title: "Back", initial: .cmd("[")),
         .init(id: "forward", group: "Go", title: "Forward", initial: .cmd("]")),
+        .init(id: "spaceConversations", group: "Go", title: "Conversations Space", initial: Hotkey(key: "1", control: true)),
+        .init(id: "spaceConfigure", group: "Go", title: "Configure Space", initial: Hotkey(key: "2", control: true)),
+        .init(id: "spaceCorpus", group: "Go", title: "Corpus Space", initial: Hotkey(key: "3", control: true)),
+        .init(id: "nextSpace", group: "Go", title: "Next Space", initial: .cmd("right", option: true)),
+        .init(id: "previousSpace", group: "Go", title: "Previous Space", initial: .cmd("left", option: true)),
         .init(id: "goConversations", group: "Go", title: "Conversations", initial: .cmd("1", option: true)),
         .init(id: "allConversations", group: "Go", title: "All Conversations", initial: nil),
         .init(id: "goProjects", group: "Go", title: "Contexts", initial: .cmd("2", option: true)),   // id kept: saved hotkeys

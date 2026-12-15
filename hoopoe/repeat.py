@@ -1,4 +1,4 @@
-"""When the index updates itself (the Index → the Repeat button), the way Things repeats a to-do:
+"""When the index updates itself (the Corpus → the Repeat button), the way Things repeats a to-do:
 
     never
     daily    every N days, at a time

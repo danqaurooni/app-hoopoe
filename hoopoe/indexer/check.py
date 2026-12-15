@@ -42,7 +42,7 @@ def job_remove() -> int:
     for label in OLD_LABELS:
         subprocess.run(["launchctl", "bootout", f"gui/{_uid()}/{label}"], capture_output=True)
         (HOME / f"Library/LaunchAgents/{label}.plist").unlink(missing_ok=True)
-    print("The old scheduled job is removed (the Index → Repeat schedules updates now).")
+    print("The old scheduled job is removed (the Corpus → Repeat schedules updates now).")
     return 0
 
 
@@ -262,7 +262,7 @@ def setup() -> int:
             c["BACKUP_ENABLED"] = "no"
     else:
         c["OCR_ENABLED"] = "no"
-    c["SCHEDULE"] = "manual"   # Hoopoe's Repeat (the Index) schedules updates
+    c["SCHEDULE"] = "manual"   # Hoopoe's Repeat (the Corpus) schedules updates
     save(c)
     print(f"\nSaved {pretty(conf_path())}")
     print("\n--- Ollama")
