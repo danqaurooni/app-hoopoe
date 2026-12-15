@@ -86,6 +86,37 @@ final class AppModel {
             saveDraftsSoon()
         }
     }
+    /// ⌘F: finding in the conversation open (0.42.1). The hits are in the text views (Transcript), marked there.
+    var findOpen = false
+    var findTerm = "" { didSet { if findTerm != oldValue { findAt = 0; runFind() } } }
+    var findCount = 0
+    var findAt = 0
+    var findFocus = 0   // bumped to put the keyboard in the find field
+    var composerMenu = false   // the @ or / list is open over the question box (Esc is its)
+    @ObservationIgnored private var findHits: [(Int, NSRange)] = []
+    func openFind() {
+        guard screen == .chat, currentID != nil else { palette = .conversations; return }
+        findOpen = true; findFocus += 1
+        runFind()
+    }
+    func runFind() {
+        findHits = Transcript.shared.find(findOpen ? findTerm : "", count: messages.count, in: NSApp.keyWindow)
+        findCount = findHits.count
+        findAt = findCount == 0 ? 0 : min(findAt, findCount - 1)
+        Transcript.shared.show(findHits.isEmpty ? nil : findHits[findAt])
+    }
+    func stepFind(_ d: Int) {
+        guard findOpen else { return }
+        guard findCount > 0 else { NSSound.beep(); return }
+        findAt = (findAt + d + findCount) % findCount
+        Transcript.shared.show(findHits[findAt])
+    }
+    func closeFind() {
+        findOpen = false
+        findHits = []; findCount = 0
+        _ = Transcript.shared.find("", count: 0, in: nil)
+        Transcript.shared.show(nil)
+    }
     /// Items named with @ in the question box: the text put in the box ("@Winner 1993") → its Zotero key. Sent with a
     /// question whose text still has it; in scope for that question only (0.42.0).
     @ObservationIgnored var mentions: [String: String] = [:]

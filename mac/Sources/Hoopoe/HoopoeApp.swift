@@ -113,7 +113,10 @@ struct HoopoeCommands: Commands {
             Button("Rebuild from Saved Records…") { model.rebuildRecords() }
         }
         CommandGroup(after: .textEditing) {
-            Button("Find in Conversations…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("find"))
+            Button("Find in This Conversation…") { model.openFind() }.keyboardShortcut(model.hotkeys.shortcut("findHere"))
+            Button("Find Next") { model.stepFind(1) }.keyboardShortcut(model.hotkeys.shortcut("findNext")).disabled(!model.findOpen)
+            Button("Find Previous") { model.stepFind(-1) }.keyboardShortcut(model.hotkeys.shortcut("findPrevious")).disabled(!model.findOpen)
+            Button("Search All Conversations…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("find"))
         }
         FormatCommands(model: model)
         SidebarCommands()
@@ -253,6 +256,9 @@ struct RootView: View {
                     if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
                     // View all's filter: Esc clears what's typed first.
                     if model.screen == .allConversations, let tv = fr as? NSTextView, tv.isFieldEditor, !tv.string.isEmpty { return e }
+                    // The @ or / list over the question box closes itself; then the find bar closes, before anything else.
+                    if model.composerFocused, model.composerMenu { return e }
+                    if model.findOpen, model.screen == .chat { model.closeFind(); return nil }
                     // A comment being written is dropped; the comment in front steps back.
                     if model.commentDraft != nil { model.commentDraft = nil; return nil }
                     if model.focusedComment != nil, !model.composerFocused { model.focusedComment = nil; return nil }

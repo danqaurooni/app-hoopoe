@@ -58,6 +58,8 @@ struct LinkText: NSViewRepresentable {
             DispatchQueue.main.async { (tv as? TranscriptTextView)?.refreshTips() }
         }
         mark(highlights, in: tv)
+        let hs = highlights
+        (tv as? TranscriptTextView)?.remark = { [weak tv] in if let tv { mark(hs, in: tv) } }
     }
 
     /// The commented passages, tinted (darker for the comment in front). Drawn over the text, not part of it, so
@@ -72,6 +74,7 @@ struct LinkText: NSViewRepresentable {
             guard r.length > 0 else { continue }
             lm.addTemporaryAttribute(.backgroundColor, value: tint.withAlphaComponent(h.focused ? 0.55 : 0.28), forCharacterRange: r)
         }
+        Transcript.shared.markFound(in: tv, at: index)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView tv: NSTextView, context: Context) -> CGSize? {
@@ -198,6 +201,51 @@ struct LinkText: NSViewRepresentable {
     }
     func forget() { last = nil }
 
+    // ⌘F (0.42.1): what was found, by message, and the hit in front; drawn over the text like the comments' tints.
+    private var found: [Int: [NSRange]] = [:]
+    private var current: (index: Int, range: NSRange)?
+    /// Every place `term` is (any case, any accents) in the conversation's text, in order; marked. "" clears.
+    func find(_ term: String, count: Int, in window: NSWindow?) -> [(Int, NSRange)] {
+        var hits: [(Int, NSRange)] = []
+        if !term.isEmpty {
+            for i in 0..<count {
+                guard let tv = views[i]?.view, tv.window == window else { continue }
+                let s = tv.string as NSString
+                var from = 0
+                while from < s.length {
+                    let f = s.range(of: term, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: from, length: s.length - from))
+                    if f.location == NSNotFound { break }
+                    hits.append((i, f)); from = f.location + max(f.length, 1)
+                }
+            }
+        }
+        found = Dictionary(grouping: hits, by: \.0).mapValues { $0.map(\.1) }
+        repaint()
+        return hits
+    }
+    /// The hit in front: marked more strongly, and scrolled into view.
+    func show(_ hit: (Int, NSRange)?) {
+        current = hit.map { (index: $0.0, range: $0.1) }
+        repaint()
+        if let h = current, let tv = views[h.index]?.view {
+            tv.scrollRangeToVisible(h.range)
+            // A little room above and below it, not flush with the edge.
+            if let lm = tv.layoutManager, let tc = tv.textContainer {
+                let g = lm.glyphRange(forCharacterRange: h.range, actualCharacterRange: nil)
+                tv.scrollToVisible(lm.boundingRect(forGlyphRange: g, in: tc).insetBy(dx: 0, dy: -80))
+            }
+        }
+    }
+    func markFound(in tv: NSTextView, at i: Int) {
+        guard let lm = tv.layoutManager, let rs = found[i] else { return }
+        let len = (tv.string as NSString).length
+        for r in rs where NSMaxRange(r) <= len {
+            let front = current?.index == i && current?.range == r
+            lm.addTemporaryAttribute(.backgroundColor, value: front ? NSColor.findHighlightColor : NSColor.systemOrange.withAlphaComponent(0.25), forCharacterRange: r)
+        }
+    }
+    private func repaint() { for w in views.values { (w.view as? TranscriptTextView)?.remark?() } }
+
     /// Back into the conversation: where you were, or the end of the last message.
     func enter(_ window: NSWindow?) -> Bool {
         if let l = last, let tv = views[l.index]?.view, tv.window == window {
@@ -237,6 +285,7 @@ struct LinkText: NSViewRepresentable {
 /// typing, pasting, cutting and dropping are all refused.
 final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     var messageID: String?   // set on an answer's text: it takes comments
+    var remark: (() -> Void)?   // draws its tints again (comments, then what ⌘F found)
     private var tips: [NSView.ToolTipTag: String] = [:]
 
     /// A citation dot's source on hover: a tooltip over each run that carries one. (NSTextView doesn't show the text's

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.0, 2026-12-15.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.42.1, 2026-12-15.)
 
 ## To do
 
@@ -222,6 +222,7 @@ What's still open, newest state on top of each section. Updated with every chang
 167. Misread PDFs: the better of two readings (0.41.2; at the researcher's request). Not an OCR fault: the publisher's text layer is fine, but zotero-mcp's PDF reader (pdf-inspector) turns evenly spaced lines into tables of single words ("|the|attempt|to|them|"), runs words together ("scatteredor") and makes lines headings. Now each page is also read with pdfium and both are scored (indexer/pdf_text.py: the share of words that are words, less for single-word table rows); pdfium's replaces pdf-inspector's only when clearly better. In the index (zotero-mcp's extract_pdf, wrapped in Hoopoe's wrapper) and in answers (read pages, find in item: pdfium's reading when better). Tested on the researcher's Mac before shipping: Pinch & Bijker 55% → 98% (pdfium for 38 of 43 pages), Collins 1981 82% → 95%. Once, an update samples every item's first passages in the index (7 s on the researcher's: 3,952 items, 595 below 88%, both test items among them, a clean book at 94% not) and has those read again.
 168. Misread threshold, in the Model menu (0.41.3; at the researcher's request). At 98% the check counted 3,511 of 3,952 items misread, clean books among them (a clean English book scores about 94%: names, numbers and foreign terms aren't in the word list); the researcher chose 92% as the default. Corpus → Model → Misread PDFs (MISREAD_BELOW, 50–100). The pass that reads misread items again now runs once per threshold: changing it looks again at the next update.
 169. @ to name an item for one question (0.42.0; at the researcher's request). Typing @ and two letters in the question box opens a list of Zotero items (title, author, year) above it; ↑↓, ↵ or Tab, Esc. The item becomes "@Author Year" in the question and its key goes with it (mentions): for that question it joins the scope, even outside the context, and Claude is told to read it. The context itself doesn't change. Limits: the list follows an @ at the end of the box only (where you type), and the name is plain text, not a coloured token (a SwiftUI text field can't hold one).
+170. ⌘F finds in the conversation open (0.42.1; at the researcher's request). A bar over the conversation, as in Safari: every hit marked (any case, any accents), the one in front stronger and scrolled to, "n of m", ↵ ⇧↵ and ⌘G ⇧⌘G for next and previous, Esc or Done closes; it follows new answers and closes on another conversation. Searching all conversations moved to ⇧⌘F (⌘O as before). Esc now reaches the @ and / lists over the question box (the window's Esc handling had swallowed it while a question was typed).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

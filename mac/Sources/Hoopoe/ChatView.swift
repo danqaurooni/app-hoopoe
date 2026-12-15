@@ -67,6 +67,7 @@ struct ChatView: View {
     // The conversation, then the question box under it (comments are in the sidebar's Commentary tab).
     @ViewBuilder private var conversation: some View {
         VStack(spacing: 0) {
+            if model.findOpen { FindBar() }
             ScrollViewReader { proxy in
                 ScrollView {
                     messages
@@ -122,6 +123,50 @@ struct ChatView: View {
             }
             return true
         }
+    }
+}
+
+/// ⌘F: a bar over the conversation, as in Safari: what to find, which hit of how many, previous and next, Done.
+/// ↵ next, ⇧↵ previous (⌘G ⇧⌘G too), Esc closes. Finds in this conversation only; ⇧⌘F searches them all.
+struct FindBar: View {
+    @Environment(AppModel.self) private var model
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        @Bindable var model = model
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.system(size: 11))
+                TextField("Find in this conversation", text: $model.findTerm)
+                    .textFieldStyle(.plain)
+                    .focused($focused)
+                    .onSubmit { model.stepFind(NSEvent.modifierFlags.contains(.shift) ? -1 : 1); focused = true }
+                if !model.findTerm.isEmpty {
+                    Text(model.findCount == 0 ? "Not found" : "\(model.findAt + 1) of \(model.findCount)")
+                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .frame(maxWidth: 360)
+            .fieldBox(radius: 7)
+            ControlGroup {
+                Button { model.stepFind(-1) } label: { Image(systemName: "chevron.left") }
+                    .help(model.hotkeys.hint("Previous", "findPrevious"))
+                Button { model.stepFind(1) } label: { Image(systemName: "chevron.right") }
+                    .help(model.hotkeys.hint("Next", "findNext"))
+            }
+            .controlSize(.small).fixedSize()
+            .disabled(model.findCount == 0)
+            Spacer()
+            Button("Done") { model.closeFind() }.controlSize(.small)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
+        .onAppear { focused = true }
+        .onChange(of: model.findFocus) { focused = true }
+        .onChange(of: model.messages.count) { DispatchQueue.main.async { model.runFind() } }
+        .onChange(of: model.currentID) { model.closeFind() }
     }
 }
 
@@ -475,6 +520,7 @@ struct Composer: View {
                             slashClosed = model.draft; return .handled
                         }
                         .onChange(of: model.draft) { slashIndex = 0; lookUp() }
+                        .onChange(of: atOpen || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
                         .padding(.vertical, 4)
                     if model.busy && model.busyIn == (model.currentID ?? "") {
                         // While the answer is being written, the send button stops it.
