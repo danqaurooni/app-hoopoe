@@ -1172,11 +1172,13 @@ async function loadIndexSettings() {
     const saved = (S.tabOrder || []).map(n => n === "History" ? "Log" : n);   // History became Log (0.20.12)
     S.cardNames = [...saved.filter(n => n in TABS), ...Object.keys(TABS).filter(n => !saved.includes(n))];
     S.openCard = null;
+    const partCard = S.part && S.part !== "overview" ? S.part[0].toUpperCase() + S.part.slice(1) : null;
     $("slist").innerHTML = !d.available ? `<p class="err">Hoopoe's index isn't set up on this Mac yet.</p>` :
       S.cardNames.map(n => `<section class="ipanel" data-g="${n}" role="tabpanel" hidden>
           <div class="iphead">${icon(CARD_ICON[n], 16)}<b>${esc(n)}</b><button class="btn ib" aria-label="Close" title="Close (Esc)" onclick="openCard(null)">${icon("x", 13)}</button></div>
           <div class="ipbody">${TABS[n]}</div></section>`).join("")
       + `<p class="muted" id="idxDirty" hidden style="font-size:12px;margin-top:12px"></p>`;
+    if (partCard && partCard in TABS) setTimeout(() => openCard(partCard), 0);   // its own part: shown, not as a panel
     S.idxVals = {web: val("WEB_DOMAINS"), embed: val("EMBED_MODEL"), rerank: val("RERANK") === "yes" ? val("RERANK_MODEL") : "", ocr: val("OCR_ENABLED") === "yes" ? val("OCR_LANGS") : ""};
     renderCards();
     attachChecks($("slist"));
@@ -1378,7 +1380,7 @@ async function loadMaintenance() {
   $("btnPause").hidden = !(running && d.job && d.job.kind === "update");
   renderStopped(running ? null : d.unfinished);
   // A task that has just started opens the Log card (its progress shows on the card too).
-  if (running && !S.wasRunning) openCard("Log");
+  if (running && !S.wasRunning) { if (!S.part) openCard("Log"); else if (S.part === "overview") tell("corpus:log"); }
   S.wasRunning = !!running;
   renderCards();
   const stamping = d.snapshot && d.snapshot.stamping;
@@ -1639,7 +1641,7 @@ function renderCards() {
   setHTML(box, html);
   placeGrips();
   box.querySelectorAll(".icard").forEach(c => {
-    c.onclick = () => openCard(S.openCard === c.dataset.g ? null : c.dataset.g);
+    c.onclick = () => S.part ? tell("corpus:" + c.dataset.g.toLowerCase()) : openCard(S.openCard === c.dataset.g ? null : c.dataset.g);
     c.ondragstart = e => { e.dataTransfer.setData("text/plain", c.dataset.g); c.classList.add("dragging"); };
     c.ondragend = () => c.classList.remove("dragging");
     c.ondragover = e => { e.preventDefault(); c.classList.add("dropto"); };
@@ -1837,9 +1839,13 @@ async function deleteFeedback() {
     if (e.key !== "Escape" || S.modals.length || e.defaultPrevented) return;
     // Esc closes the open Index card first. preventDefault tells WebKit the key was used, or it passes it on to the
     // window, which closes Settings.
-    if (S.openCard && S.settingsTab === "index") { e.preventDefault(); openCard(null); return; }
+    if (S.openCard && S.settingsTab === "index" && !S.part) { e.preventDefault(); openCard(null); return; }
     tell("close");
   });
+  // The Corpus space (0.40): the app shows one part of the index page at a time (?part=overview|sources|model|
+  // snapshots|log), chosen in its sidebar: Overview is the state, its actions and the cards (a card opens its part).
+  S.part = Q.get("part") || "";
+  if (S.part) document.body.dataset.part = S.part;
   if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }
   else if (embed === "voice" && id) openVoice(id);

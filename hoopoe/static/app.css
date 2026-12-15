@@ -425,3 +425,12 @@ body.inpanel #ctxView.view{padding-top:34px}
 .story .now{color:var(--text)}.story .warn{color:#c98a1b}
 .jobmore{margin-top:12px;border-top:1px solid var(--line, rgba(128,128,128,.25));padding-top:8px}
 .jobmore summary{font-size:12px;color:var(--muted);cursor:default}
+
+/* The Corpus space (0.40): one part of the index page at a time. Overview: the state, its actions, the cards. A
+   part: its settings alone, without the cards or a panel's own head (the app's sidebar names it). The Log part keeps
+   the actions (Pause, Cancel). */
+body[data-part]:not([data-part="overview"]) .icards, body[data-part]:not([data-part="overview"]) .iclayout { display: none }
+body[data-part]:not([data-part="overview"]):not([data-part="log"]) .idxhead, body[data-part]:not([data-part="overview"]):not([data-part="log"]) #stopped { display: none }
+body[data-part] .ipanel .iphead { display: none }
+body[data-part]:not([data-part="overview"]) .idxcard { background: transparent; border: 0; padding: 0; box-shadow: none }
+body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; padding: 0 }

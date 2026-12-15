@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Like Claude's: the window controls; New conversation, Search, Contexts, Configure; then Pinned, Recents and View all;
-/// at the foot, the Index (IndexFoot, StatusBar.swift). Trash is in the command bar (⌘K) and the filter menu over Recents. The sidebar
-/// is for conversations; voices, contexts and skills are under Configure.
+/// The window controls; the three spaces' control (0.40: Conversations, Configure, Corpus, as spaces in Arc and Dia);
+/// then the space: the conversations (New, Search; Pinned, Recents, View all), Configure's list, or the Corpus's parts.
+/// A two-finger swipe over the sidebar slides to the next or previous space; ⌃1 ⌃2 ⌃3 or ⌘⌥← ⌘⌥→ too.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
     @FocusState private var listFocused: Bool
@@ -18,35 +18,94 @@ struct Sidebar: View {
             .frame(height: model.headerHeight)
             .dragsWindow()
             Divider()   // continues the pane header's line to the window's left edge
-            Color.clear.frame(height: 6)
-            // The top row: three tiles (as in Arc and Dia). Contexts, voices and skills are under Configure.
+            SpaceControl().padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 6)
+            ZStack(alignment: .top) {
+                switch model.space {
+                case .conversations: conversations.transition(slide)
+                case .configure: ConfigureList().transition(slide)
+                case .corpus: VStack(spacing: 0) { CorpusStatus().padding(.horizontal, 18).padding(.bottom, 6); CorpusList() }.transition(slide)
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .clipped()
+            .animation(.smooth(duration: 0.28), value: model.space)
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .scrollContentBackground(.hidden)
+        .background(Surface.pane.ignoresSafeArea())
+        .onHover { model.pointerInSidebar = $0 }
+    }
+
+    /// The space slides in from the side it lies on (the next one from the right).
+    private var slide: AnyTransition {
+        let forward = model.spaceStep >= 0
+        return .asymmetric(insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                           removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
+    }
+
+    private var conversations: some View {
+        VStack(spacing: 0) {
             HStack(spacing: 6) {
                 SideTile(symbol: "plus", help: "New conversation", key: model.hotkeys.key("newConversation")?.display,
                          active: model.newConversationSheet) { model.askNewConversation() }
                 SideTile(symbol: "magnifyingglass", help: "Search", key: model.hotkeys.key("find")?.display, active: false) { model.palette = .conversations }
-                SideTile(symbol: "slider.horizontal.3", help: "Configure: principles, skills, contexts, voices, comments", key: model.hotkeys.key("goProjects")?.display,
-                         active: { if case .configure = model.screen { return true }
-                                   if case .project = model.screen { return true }
-                                   return false }()) {
-                    model.go(.configure("contexts"))
-                }
             }
             .padding(.horizontal, 10)
-            .padding(.top, 4)
             .padding(.bottom, 6)
             SidebarList()
                 .focused($listFocused)
                 .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
                 .onChange(of: model.focusSidebar) { listFocused = true }
                 .onChange(of: listFocused) { _, f in model.sidebarFocused = f }
-            Divider()
-            IndexFoot()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
         }
-        .ignoresSafeArea(.container, edges: .top)
-        .scrollContentBackground(.hidden)
-        .background(Surface.pane.ignoresSafeArea())
+    }
+}
+
+/// The three spaces, as one control: an icon each, the chosen one with its name. The Corpus's icon carries a ring of
+/// progress while the index updates, and a dot when something needs you (stopped, or the server out of reach).
+struct SpaceControl: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(Space.allCases.enumerated()), id: \.element.id) { n, sp in
+                let on = model.space == sp
+                Button { model.goSpace(sp) } label: {
+                    HStack(spacing: 6) {
+                        icon(sp)
+                        if on { Text(sp.title).font(.system(size: 12, weight: .medium)).lineLimit(1) }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 26)
+                    .foregroundStyle(on ? .primary : .secondary)
+                    .background(on ? Surface.field : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .shadow(color: .black.opacity(on ? 0.18 : 0), radius: 1, y: 0.5)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("\(sp.title) (⌃\(n + 1))")
+            }
+        }
+        .padding(2)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    @ViewBuilder private func icon(_ sp: Space) -> some View {
+        if sp == .corpus && model.jobRunning {
+            ZStack {
+                Circle().stroke(Color.primary.opacity(0.15), lineWidth: 1.8)
+                Circle().trim(from: 0, to: max(0.03, (model.jobPct ?? 0) / 100))
+                    .stroke(Color.orange, style: StrokeStyle(lineWidth: 1.8, lineCap: .round)).rotationEffect(.degrees(-90))
+                    .animation(.easeOut(duration: 0.4), value: model.jobPct)
+            }
+            .frame(width: 13, height: 13)
+        } else {
+            Image(systemName: sp.symbol).font(.system(size: 12))
+                .overlay(alignment: .topTrailing) {
+                    if sp == .corpus && (model.statusBad || model.disconnected || model.jobStopped != nil) {
+                        Circle().fill(model.statusBad || model.disconnected ? Color.red : Color.orange).frame(width: 5, height: 5).offset(x: 3, y: -2)
+                    }
+                }
+        }
     }
 }
 

@@ -221,6 +221,10 @@ struct RootView: View {
                 if !e.modifierFlags.contains(.command), model.cmdHeld || model.cmdDown { model.cmdChanged(false) }
                 return e
             }
+            // A two-finger swipe over the sidebar: the next or previous space (0.40).
+            _ = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { e in
+                model.swipe(e) ? nil : e
+            }
             _ = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in
                 model.tintCaret()
                 if model.optionsFocused && !model.optionsHover { model.leaveOptions() }   // a click elsewhere
@@ -266,6 +270,11 @@ struct RootView: View {
                    let dir = ["focusLeft": "left", "focusRight": "right", "focusDown": "down", "focusUp": "up"].first(where: { model.hotkeys.matches($0.key, e) })?.value {
                     if model.moveFocus(dir, window: NSApp.keyWindow) { return nil }
                 }
+                // ⌘⌥← ⌘⌥→: the previous or next space (as in Arc).
+                if mods == [.option, .command], e.keyCode == 123 || e.keyCode == 124, !sheetOpen, model.settingsTab == nil {
+                    model.stepSpace(e.keyCode == 124 ? 1 : -1)
+                    return nil
+                }
                 // ⌥⌘↑ / ⌥⌘↓ in the sidebar: move the pinned conversation one place up or down.
                 if mods == [.option, .command], e.keyCode == 125 || e.keyCode == 126, model.sidebarFocused, !sheetOpen,
                    let id = model.sidebarSelection, model.pinnedItems.contains(id) {
@@ -277,6 +286,11 @@ struct RootView: View {
                 // ⌃Tab, ⌃⇧Tab (Settings → Hotkeys): the next or previous Hoopoe window.
                 if model.palette == nil, model.hotkeys.matches("nextWindow", e) { model.cycleWindows(1); return nil }
                 if model.palette == nil, model.hotkeys.matches("previousWindow", e) { model.cycleWindows(-1); return nil }
+                // ⌃1 ⌃2 ⌃3: the three spaces (as in Arc).
+                if mods == .control, !sheetOpen, model.settingsTab == nil,
+                   let ch = e.charactersIgnoringModifiers, let n = Int(ch), (1...3).contains(n) {
+                    model.goSpace(Space.allCases[n - 1]); return nil
+                }
                 // ⌘1–⌘9: the conversations numbered in the list.
                 if mods == .command, !sheetOpen, model.settingsTab == nil,
                    let ch = e.charactersIgnoringModifiers, let n = Int(ch), (1...9).contains(n) {
@@ -348,10 +362,10 @@ struct MainView: View {
         case .project(let id):
             ProjectPage(id: id)
         case .configure(let tab):
-            ConfigurePage(tab: tab)
-        case .index:   // a place of its own, not a setting (0.37): the server's index page, in the middle
-            if let url = model.webURL("settings&tab=index") {
-                WebPane(url: url, model: model, onClose: { model.closePage() })
+            ConfigureDetail(tab: tab)
+        case .corpus(let part):   // the Corpus space: one part of the server's index page (0.40)
+            if let url = model.webURL("settings&tab=index&part=\(part)") {
+                WebPane(url: url, model: model, onClose: { model.closePage() }).id(part)
             } else {
                 ProgressView()
             }

@@ -354,7 +354,7 @@ extension AppModel {
             ("Trash", "trash", { self.archiveMode = false; self.trashMode = true; self.screen = .chat; return .close }),
             ("Empty the trash", "trash", { self.emptyTrash(); return .close }),
             ("Settings", "gearshape", { self.showSettings(); return .close }),
-            ("Index", "cylinder.split.1x2", { self.go(.index); return .close }),
+            ("Corpus", "books.vertical", { self.go(.corpus("overview")); return .close }),
             ("Activity log", "waveform.path.ecg", { self.showSettings("activity"); return .close }),
             ("Hotkeys", "keyboard", { self.showSettings("hotkeys"); return .close }),
             ("Sound", "speaker.wave.2", { self.showSettings("sound"); return .close }),

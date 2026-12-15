@@ -105,7 +105,18 @@ final class AppModel {
     var archiveMode = false
     var archiveRowShown = false
     var view = ViewOptions()
-    var screen: Screen = .chat
+    var screen: Screen = .chat {
+        didSet {   // where each space was last: switching back goes there
+            if case .configure(let t) = screen { lastConfigure = t }
+            if case .corpus(let p) = screen { lastCorpus = p }
+        }
+    }
+    var lastConfigure = "principles"
+    var spaceStep = 1                       // the last switch went to the next space (1) or the previous (-1): how it slides
+    var pointerInSidebar = false
+    @ObservationIgnored private var swipeX: CGFloat = 0
+    @ObservationIgnored private var swiped = false
+    var lastCorpus = "overview"
     var settingsTab: String?          // the Settings window is open on this pane
     /// Changes in the Settings page not yet saved (the page says how many), and the page itself, to save them from here.
     // Updates (Updates.swift)
@@ -945,7 +956,7 @@ final class AppModel {
     func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
     func showSettings(_ tab: String = "appearance") {
         SelectionMenu.shared.close()
-        if tab == "index" || tab == "snapshot" { go(.index); return }   // the Index is its own place (0.37)
+        if tab == "index" || tab == "snapshot" { go(.corpus(tab == "snapshot" ? "snapshots" : "overview")); return }   // the Index is its own place (0.37)
         let t = tab
         if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
     }
@@ -962,7 +973,7 @@ final class AppModel {
         case .allConversations: return "All conversations"
         case .project(let id): return contexts.first { $0.id == id }?.title ?? "Context"
         case .configure: return "Configure"
-        case .index: return "Index"
+        case .corpus: return "Corpus"
         }
     }
 
@@ -1700,6 +1711,80 @@ final class AppModel {
 
     /// ↑↓ when no list or text field has the keyboard: move through what the window shows —
     /// the Settings panes, the voices or contexts beside the one open, or the sidebar's conversations.
+    // MARK: - spaces (0.40)
+
+    var space: Space {
+        switch screen {
+        case .configure: return .configure
+        case .corpus: return .corpus
+        default: return .conversations
+        }
+    }
+    /// The control at the top of the sidebar: a space, where you were in it.
+    func goSpace(_ s: Space) {
+        guard s != space else { return }
+        let all = Space.allCases
+        spaceStep = (all.firstIndex(of: s) ?? 0) >= (all.firstIndex(of: space) ?? 0) ? 1 : -1
+        switch s {
+        case .conversations:
+            if let id = currentID { open(id) } else if composing { screen = .chat } else { clearConversation() }
+        case .configure: go(.configure(lastConfigure))
+        case .corpus: go(.corpus(lastCorpus))
+        }
+    }
+    /// The next (1) or previous (-1) space: ⌘⌥→ ⌘⌥←, or a swipe.
+    func stepSpace(_ d: Int) {
+        let all = Space.allCases, n = (all.firstIndex(of: space) ?? 0) + d
+        if all.indices.contains(n) { goSpace(all[n]) }
+    }
+    /// A two-finger swipe over the sidebar, sideways: once it has gone far enough, the next or previous space (fingers to
+    /// the left: the next, as in Arc). True while the swipe is the sidebar's (the list doesn't scroll sideways meanwhile).
+    func swipe(_ e: NSEvent) -> Bool {
+        guard pointerInSidebar, e.hasPreciseScrollingDeltas else { return false }
+        if e.phase == .began { swipeX = 0; swiped = false }
+        if e.phase == .ended || e.phase == .cancelled { swipeX = 0; swiped = false; return false }
+        guard e.phase == .began || e.phase == .changed else { return false }
+        if swiped { return true }
+        let dx = e.scrollingDeltaX, dy = e.scrollingDeltaY
+        guard abs(dx) > abs(dy) * 1.5 else { return false }
+        swipeX += e.isDirectionInvertedFromDevice ? dx : -dx   // how far the fingers went: right is positive
+        if abs(swipeX) > 60 {
+            swiped = true
+            stepSpace(swipeX < 0 ? 1 : -1)
+        }
+        return true
+    }
+    static let corpusParts: [(id: String, title: String, symbol: String)] = [
+        ("overview", "Overview", "square.grid.2x2"), ("sources", "Sources", "tray.full"), ("model", "Model", "sparkle"),
+        ("snapshots", "Snapshots", "archivebox"), ("log", "Log", "clock.arrow.circlepath")]
+    /// The Configure space's list: one section's rows.
+    func configureRows(_ tab: String) -> [ConfigRow] {
+        switch tab {
+        case "principles":
+            return principles.map { ConfigRow(id: $0.id, title: $0.name.isEmpty ? $0.text : $0.name, sub: "") }
+        case "skills":
+            return (skillOpen == "new" ? [ConfigRow(id: "new", title: "New skill", sub: "")] : [])
+                + prompts.map { ConfigRow(id: $0.id, title: $0.name, sub: "/" + $0.slug) }
+        case "contexts":
+            return contexts.map { ConfigRow(id: $0.id, title: $0.title, sub: "") }
+        case "voices":
+            return voices.map { ConfigRow(id: $0.id, title: $0.name, sub: "") }
+        default: return []
+        }
+    }
+    func configureOpen(_ tab: String) -> String? {
+        ["principles": principleOpen, "skills": skillOpen, "contexts": contextOpen, "voices": voiceOpen][tab] ?? nil
+    }
+    func configureSelect(_ tab: String, _ id: String) {
+        switch tab {
+        case "principles": principleOpen = id
+        case "skills": skillOpen = id
+        case "contexts": contextOpen = id
+        default: voiceOpen = id
+        }
+        if screen != .configure(tab) { replacePage(.configure(tab)) }
+    }
+
     func moveWithArrows(_ d: Int) {
         func step(_ ids: [String], _ current: String?, _ go: (String) -> Void) {
             guard !ids.isEmpty else { return }
@@ -1709,6 +1794,8 @@ final class AppModel {
         if let t = settingsTab { step(settingsPanes.map(\.id), t) { id in leaveSettings { self.settingsTab = id } }; return }
         switch screen {
         case .chat: step(archiveMode ? visible().map(\.id) : sidebarOrder, currentID) { open($0) }
+        case .configure(let tab): step(configureRows(tab).map(\.id), configureOpen(tab)) { configureSelect(tab, $0) }
+        case .corpus(let p): step(Self.corpusParts.map(\.id), p) { replacePage(.corpus($0)) }
         default: break
         }
     }

@@ -75,33 +75,47 @@ struct EscCloses: View {
 
 // MARK: - pages opened from the sidebar
 
-/// Configure: what shapes every conversation, from the most general to the most particular. Principles (always on,
-/// ranked), Skills, Contexts and Voices are each a list beside the open one (BinderPane, 0.38.5; all four 0.39.1);
-/// Comments (how Hoopoe answers in the margin) is one page, so the card alone.
-struct ConfigurePage: View {
+/// The Configure space's middle (0.40): the item chosen in the sidebar's list (ConfigureList), whole. Principles and
+/// skills are edited here; a context's or a voice's page, and Comments, come from the server.
+struct ConfigureDetail: View {
     @Environment(AppModel.self) private var model
     let tab: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            TabPills(tabs: [.init(id: "principles", title: "Principles"), .init(id: "skills", title: "Skills"), .init(id: "contexts", title: "Contexts"),
-                            .init(id: "voices", title: "Voices"), .init(id: "comments", title: "Comments")],
-                     selection: Binding(get: { tab }, set: { model.replacePage(.configure($0)) }))   // a tab is the same step: Back leaves Configure
-            if tab == "comments" {   // one page, not a list: just the card
-                Group {
-                    if let url = model.webURL("settings&tab=commentary") {
-                        WebPane(url: url, model: model, onClose: {}).id(tab)
-                    } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                }
-                .binderCard().padding(.bottom, 20)
-            } else {
-                BinderPane(kind: tab).padding(.bottom, 20)
+        Group {
+            switch tab {
+            case "principles":
+                if let id = model.principleOpen, model.principles.contains(where: { $0.id == id }) { PrincipleEditor(id: id).id(id).page(maxWidth: 760) }
+                else { empty("No principles yet. Add one with + beside Principles: a stance Hoopoe holds in every answer.") }
+            case "skills":
+                if model.skillOpen == "new" { SkillEditor(id: nil, prompt: nil).id("new").page(maxWidth: 900) }
+                else if let id = model.skillOpen, let p = model.prompts.first(where: { $0.id == id }) { SkillEditor(id: id, prompt: p).id(id).page(maxWidth: 900) }
+                else { empty("No skills yet. Write one with + beside Skills, or import a SKILL.md.") }
+            case "contexts":
+                if let id = model.contextOpen, model.contexts.contains(where: { $0.id == id }), let url = model.webURL("context&id=\(id)") {
+                    WebPane(url: url, model: model, onClose: { model.closePage() }).id(id)
+                } else { empty("No contexts yet. Make one with + beside Contexts: a named set of sources, whole or in part.") }
+            case "voices":
+                if let id = model.voiceOpen, model.voices.contains(where: { $0.id == id }), let url = model.webURL("voice&id=\(id)") {
+                    WebPane(url: url, model: model, onClose: { model.closePage() }).id(id)
+                } else { empty("No voices yet. Make one with + beside Voices: an author's manner, from their works.") }
+            default:   // Comments: one page
+                if let url = model.webURL("settings&tab=commentary") { WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab) }
+                else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
         }
-        .page(maxWidth: 1100)
+        .task(id: tab) {
+            if tab == "principles" { await model.loadPrinciples() }
+            // Nothing open (or what was open is gone): the first one.
+            let ids = model.configureRows(tab).map(\.id)
+            if let o = model.configureOpen(tab), o == "new" || ids.contains(o) { return }
+            if let first = ids.first { model.configureSelect(tab, first) }
+        }
+    }
+    private func empty(_ t: String) -> some View {
+        Text(t).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(40).frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
-
 
 /// One context: its conversations, and a new one in it.
 struct ProjectPage: View {
@@ -239,107 +253,52 @@ struct AllConversationsPage: View {
 
 
 
-// MARK: - Skills and Principles: a list, and the open one beside it
+// MARK: - the Configure space's list (0.40)
 
-/// The list on the left, the open item as a card on the right; the open item's tab joins the card, like a binder's
-/// tab (0.38.5; the researcher chose B of three prototypes). Principles are numbered by rank and dragged to rerank. Skills,
-/// Contexts and Voices (0.39.1) have a filter; a context's or a voice's card is its page from the server.
-struct BinderPane: View {
+/// The sidebar in the Configure space: Principles, Skills, Contexts, Voices and Comments, one section open at a time
+/// (its items under it, + beside it); the others a line each with their count. Comments is one page: no items.
+/// Principles are numbered by rank, and dragged to rerank.
+struct ConfigureList: View {
     @Environment(AppModel.self) private var model
-    let kind: String   // "principles" | "skills" | "contexts" | "voices"
-    @Local private var filter = ""
-    @FocusState private var listFocused: Bool
-
-    /// One row: its id, name, the line under it.
-    private struct Row { let id: String; let title: String; let sub: String }
-
-    private func matches(_ t: String, _ sub: String) -> Bool {
-        let f = filter.trimmingCharacters(in: .whitespaces)
-        return f.isEmpty || t.localizedCaseInsensitiveContains(f) || sub.localizedCaseInsensitiveContains(f)
-    }
-    private var rows: [Row] {
-        switch kind {
-        case "principles":
-            return model.principles.map { Row(id: $0.id, title: $0.name.isEmpty ? $0.text : $0.name, sub: $0.name.isEmpty ? "" : $0.text) }
-        case "skills":
-            return (model.skillOpen == "new" ? [Row(id: "new", title: "New skill", sub: "")] : [])
-                + model.prompts.filter { matches($0.name, $0.summary) }.map { Row(id: $0.id, title: $0.name, sub: "/" + $0.slug) }
-        case "contexts":
-            return model.contexts.map { w -> Row in
-                let n = model.projectConversations(w.id).count
-                return Row(id: w.id, title: w.title, sub: n == 1 ? "1 conversation" : "\(n) conversations")
-            }.filter { matches($0.title, "") }
-        default:
-            return model.voices.filter { matches($0.name, "") }
-                .map { Row(id: $0.id, title: $0.name, sub: $0.nWorks == 1 ? "1 work" : "\($0.nWorks) works") }
-        }
-    }
-    private var open: String? {
-        switch kind {
-        case "principles": return model.principleOpen
-        case "skills": return model.skillOpen
-        case "contexts": return model.contextOpen
-        default: return model.voiceOpen
-        }
-    }
-    private func select(_ id: String) {
-        switch kind {
-        case "principles": model.principleOpen = id
-        case "skills": model.skillOpen = id
-        case "contexts": model.contextOpen = id
-        default: model.voiceOpen = id
-        }
-    }
+    static let sections: [(id: String, title: String)] = [("principles", "Principles"), ("skills", "Skills"), ("contexts", "Contexts"),
+                                                         ("voices", "Voices"), ("comments", "Comments")]
+    private var openTab: String { if case .configure(let t) = model.screen { return t }; return model.lastConfigure }
 
     var body: some View {
-        HStack(alignment: .top, spacing: -1) {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    if kind != "contexts" && kind != "voices" {
-                        Text(kind == "principles" ? "Ranked: the higher one wins" : "Invoked with /name").font(.caption).foregroundStyle(.secondary)
-                            .help(kind == "skills" ? "Type / and a skill's name at the start of a question: it shapes that answer." : "Stances Hoopoe holds in every answer and comment, in every conversation. Unlike a skill, a principle is never invoked: it is always on. Keep each short. Where two pull apart, the higher one wins. Drag one to change its rank.")
-                        Spacer()
-                    } else {
-                        TextField("Filter", text: $filter).textFieldStyle(.plain).padding(.horizontal, 8).padding(.vertical, 4).fieldBox(radius: 6)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(Self.sections, id: \.id) { sec in
+                    let isOpen = sec.id == openTab
+                    let rows = model.configureRows(sec.id)
+                    SideRow(title: sec.title, trailing: isOpen || sec.id == "comments" ? nil : "\(rows.count)",
+                            on: isOpen && sec.id == "comments", heading: true, open: isOpen) {
+                        model.replacePage(.configure(sec.id))
                     }
-                    Button { add() } label: { Image(systemName: "plus").frame(width: 22, height: 20) }
-                        .buttonStyle(.plain).fieldBox(radius: 6)
-                        .help(["principles": "New principle", "skills": "Write a skill, or import a SKILL.md",
-                               "contexts": "New context: library, vaults, web, a folder, whole or in part",
-                               "voices": "New voice: an author's manner, from their works"][kind] ?? "New")
-                }
-                .padding(.trailing, 12)
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
-                            row(i, r)
+                    .overlay(alignment: .trailing) {
+                        if isOpen && sec.id != "comments" {
+                            Button { add(sec.id) } label: { Image(systemName: "plus").font(.system(size: 11, weight: .semibold)).frame(width: 22, height: 20) }
+                                .buttonStyle(.plain).foregroundStyle(.secondary).padding(.trailing, 4)
+                                .help(["principles": "New principle", "skills": "Write a skill, or import a SKILL.md",
+                                       "contexts": "New context", "voices": "New voice"][sec.id] ?? "New")
                         }
                     }
-                    .padding(.top, 10)
-                }
-                .focusable().focused($listFocused).focusEffectDisabled()
-                .onMoveCommand { d in   // ↑ ↓ go through the list, as in any Mac list
-                    let ids = rows.map(\.id)
-                    guard d == .up || d == .down, !ids.isEmpty else { return }
-                    let i = open.flatMap { ids.firstIndex(of: $0) } ?? -1
-                    select(ids[max(0, min(ids.count - 1, i + (d == .up ? -1 : 1)))])
+                    if isOpen && sec.id != "comments" {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                            item(sec.id, i, r).padding(.leading, 14)
+                        }
+                        Color.clear.frame(height: 6)
+                    }
                 }
             }
-            .frame(width: 230)
-            .zIndex(1)   // the open tab covers the card's edge where they join
-            card.binderCard(padded: kind == "principles" || kind == "skills")
-        }
-        .task(id: kind) {
-            if kind == "principles" { await model.loadPrinciples() }
-            // Nothing open (or what was open is gone): the first one.
-            let ids = rows.map(\.id)
-            if open == nil || (open != "new" && !ids.contains(open ?? "")), let first = ids.first(where: { $0 != "new" }) { select(first) }
+            .padding(.horizontal, 10).padding(.vertical, 4)
         }
     }
 
-    @ViewBuilder private func row(_ i: Int, _ r: Row) -> some View {
-        let base = BinderRow(number: kind == "principles" ? i + 1 : nil, title: r.title, sub: r.sub, open: open == r.id) { select(r.id) }
-        switch kind {
+    @ViewBuilder private func item(_ tab: String, _ i: Int, _ r: ConfigRow) -> some View {
+        let base = SideRow(title: r.title, number: tab == "principles" ? i + 1 : nil, on: model.configureOpen(tab) == r.id && model.screen == .configure(tab)) {
+            model.configureSelect(tab, r.id)
+        }
+        switch tab {
         case "principles":
             base.draggable(r.id)
                 .dropDestination(for: String.self) { got, _ in
@@ -383,101 +342,63 @@ struct BinderPane: View {
         }
     }
 
-    private func add() {
-        switch kind {
+    private func add(_ tab: String) {
+        switch tab {
         case "principles": model.newPrinciple()
         case "skills": PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })])
         case "contexts": model.newContext()
         default: model.newVoice()
         }
     }
-
-    @ViewBuilder private var card: some View {
-        switch kind {
-        case "principles":
-            if let id = model.principleOpen, model.principles.contains(where: { $0.id == id }) { PrincipleEditor(id: id).id(id) }
-            else { empty("No principles yet. Add one with +: a stance Hoopoe holds in every answer.") }
-        case "skills":
-            if model.skillOpen == "new" { SkillEditor(id: nil, prompt: nil).id("new") }
-            else if let id = model.skillOpen, let p = model.prompts.first(where: { $0.id == id }) { SkillEditor(id: id, prompt: p).id(id) }
-            else { empty("No skills yet. Write one with +, or import a SKILL.md.") }
-        case "contexts":
-            if let id = model.contextOpen, model.contexts.contains(where: { $0.id == id }), let url = model.webURL("context&id=\(id)") {
-                WebPane(url: url, model: model, onClose: {}).id(id)
-            } else { empty("No contexts yet. Make one with +: a named set of sources, whole or in part.") }
-        default:
-            if let id = model.voiceOpen, model.voices.contains(where: { $0.id == id }), let url = model.webURL("voice&id=\(id)") {
-                WebPane(url: url, model: model, onClose: {}).id(id)
-            } else { empty("No voices yet. Make one with +: an author's manner, from their works.") }
-        }
-    }
-    private func empty(_ t: String) -> some View {
-        Text(t).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
 }
 
-extension View {
-    /// The card beside a Configure list (and Comments' page): the field's color, a hairline, round corners. A page
-    /// from the server brings its own margins (padded: false).
-    func binderCard(padded: Bool = false) -> some View {
-        padding(padded ? 20 : 0)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Surface.field, in: RoundedRectangle(cornerRadius: 12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
-    }
-}
-
-/// One item in the list: a binder's tab when it's the open one (filled like the card, no line on the card's side).
-struct BinderRow: View {
-    let number: Int?
-    let title: String
-    let sub: String
-    let open: Bool
-    let select: () -> Void
-    @Local private var hover = false
-
+/// The sidebar in the Corpus space: the parts of the index (Overview, Sources, Model, Snapshots, Log), its state above.
+struct CorpusList: View {
+    @Environment(AppModel.self) private var model
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if let number {
-                Text("\(number)").font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 14, alignment: .trailing)
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title.isEmpty ? "Untitled" : title).lineLimit(1).foregroundStyle(title.isEmpty ? .secondary : .primary)
-                if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(AppModel.corpusParts, id: \.id) { p in
+                SideRow(title: p.title, symbol: p.symbol,
+                        trailing: p.id == "log" && model.jobRunning ? "\(Int(model.jobPct ?? 0))%" : nil,
+                        on: model.screen == .corpus(p.id)) { model.replacePage(.corpus(p.id)) }
             }
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 7).padding(.leading, 10).padding(.trailing, 8)
-        .background {
-            if open {
-                ZStack { TabShape().fill(Surface.field); TabShape().stroke(Color.primary.opacity(0.12)) }
-            } else if hover {
-                RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.05)).padding(.trailing, 12)
-            }
+        .padding(.horizontal, 10).padding(.vertical, 4)
+    }
+}
+
+/// A row of the Configure and Corpus lists: the same look as a conversation's row (a soft fill when chosen).
+struct SideRow: View {
+    let title: String
+    var symbol: String? = nil
+    var number: Int? = nil
+    var trailing: String? = nil
+    var on = false
+    var heading = false   // a section of Configure: muted, unless open
+    var open = false
+    let action: () -> Void
+    @Local private var hover = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let symbol { Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 16) }
+            if let number { Text("\(number)").font(.caption).monospacedDigit().foregroundStyle(.tertiary).frame(width: 12, alignment: .trailing) }
+            Text(title.isEmpty ? "Untitled" : title).lineLimit(1)
+                .fontWeight(heading && open ? .semibold : .regular)
+                .foregroundStyle(heading && !open ? .secondary : .primary)
+            Spacer(minLength: 4)
+            if let trailing { Text(trailing).font(.caption).monospacedDigit().foregroundStyle(.tertiary) }
         }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(on ? Color.primary.opacity(0.09) : hover ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
-        .onTapGesture(perform: select)
+        .onTapGesture(perform: action)
         .onHover { hover = $0 }
     }
 }
 
-/// A tab's outline, open on its right side, where it joins the card.
-struct TabShape: Shape {
-    func path(in r: CGRect) -> Path {
-        let c: CGFloat = 9
-        var p = Path()
-        p.move(to: CGPoint(x: r.maxX, y: r.minY + 0.5))
-        p.addLine(to: CGPoint(x: r.minX + c, y: r.minY + 0.5))
-        p.addArc(center: CGPoint(x: r.minX + c, y: r.minY + c), radius: c - 0.5, startAngle: .degrees(-90), endAngle: .degrees(180), clockwise: true)
-        p.addLine(to: CGPoint(x: r.minX + 0.5, y: r.maxY - c))
-        p.addArc(center: CGPoint(x: r.minX + c, y: r.maxY - c), radius: c - 0.5, startAngle: .degrees(180), endAngle: .degrees(90), clockwise: true)
-        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - 0.5))
-        return p
-    }
-}
-
-/// A principle, as the card beside the list: its name and the stance. Saved as you type.
+/// A principle, in the Configure space's middle: its name and the stance. Saved as you type.
 struct PrincipleEditor: View {
     @Environment(AppModel.self) private var model
     let id: String

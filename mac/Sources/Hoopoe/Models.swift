@@ -462,13 +462,25 @@ struct Principle: Codable, Identifiable, Hashable {
     }
 }
 
+/// The app's three spaces (0.40, as spaces in Arc and Dia): what the sidebar holds, switched by the control at its top
+/// (or ⌃1 ⌃2 ⌃3).
+enum Space: String, CaseIterable, Identifiable {
+    case conversations, configure, corpus
+    var id: String { rawValue }
+    var title: String { ["conversations": "Conversations", "configure": "Configure", "corpus": "Corpus"][rawValue]! }
+    var symbol: String { ["conversations": "bubble.left.and.bubble.right", "configure": "slider.horizontal.3", "corpus": "books.vertical"][rawValue]! }
+}
+
+/// A row of the Configure space's list: a principle, skill, context or voice.
+struct ConfigRow: Identifiable { let id: String; let title: String; let sub: String }
+
 enum Screen: Equatable {
     case chat
     case allConversations  // "View all": every conversation
     case project(String)   // one context: its conversations
     case configure(String) // Principles, Skills, Contexts, Voices, Comments ("principles", "skills", "contexts", "voices", "comments")
     case web(String)       // a page shown from Hoopoe's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
-    case index             // the index: its state, Update, its sources and settings (from the foot of the sidebar)
+    case corpus(String)    // the Corpus space: a part of the index page: "overview", "sources", "model", "snapshots", "log"
 }
 
 enum PaletteKind: Identifiable, Hashable {
