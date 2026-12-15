@@ -113,7 +113,7 @@ def patch() -> bool:
     return True
 
 
-def misread_items(db: str, sample: int = 6, below: float = 0.88) -> dict[str, float]:
+def misread_items(db: str, sample: int = 6, below: float = 0.92) -> dict[str, float]:
     """The items whose indexed text looks misread: their first passages scored (page_quality), averaged. Read from
     the index's database, read-only. {item key: score} for those below `below`."""
     import sqlite3

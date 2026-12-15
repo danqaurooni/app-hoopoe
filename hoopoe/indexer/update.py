@@ -293,19 +293,33 @@ def library_state() -> str | None:
         return None
 
 
+def misread_below(c: dict) -> float:
+    """MISREAD_BELOW, in % (Model menu; 92 by default), as a share."""
+    try:
+        return min(max(float(c.get("MISREAD_BELOW", "92")), 50.0), 100.0) / 100
+    except ValueError:
+        return 0.92
+
+
 def reread_misread(c: dict) -> int:
-    """Once (0.41.2): the items whose indexed text pdf-inspector misread (tables of single words, words run together)
-    cleared, so this update reads them again, now the better of its reading and pdfium's (pdf_text). Returns how many."""
+    """The items whose indexed text pdf-inspector misread (tables of single words, words run together), cleared so this
+    update reads them again, now the better of its reading and pdfium's (pdf_text). Once per threshold: the marker
+    keeps the threshold it ran at, so a change in the Model menu looks again. Returns how many."""
     marker = conf_dir() / "pdftext.done"
-    if marker.exists():
-        return 0
+    below = misread_below(c)
+    try:
+        done = marker.read_text(encoding="utf-8").split()
+        if len(done) > 1 and abs(float(done[1]) - below) < 1e-6:
+            return 0
+    except (OSError, ValueError):
+        pass
     from . import compact, pdf_text
     db = compact.index_dir() / "chroma.sqlite3"
     if not db.exists():
         return 0
-    say("Looking for PDFs whose text was misread (once): sampling every item's first passages")
+    say(f"Looking for PDFs whose text was misread (below {round(below * 100)}% of words read): sampling every item's first passages")
     try:
-        bad = pdf_text.misread_items(str(db))
+        bad = pdf_text.misread_items(str(db), below=below)
     except Exception as e:
         say(f"  couldn't look ({type(e).__name__}: {e}); it will look again next update")
         return 0
@@ -318,7 +332,7 @@ def reread_misread(c: dict) -> int:
         worst = sorted(bad.items(), key=lambda kv: kv[1])[:10]
         say(f"  {len(bad)} item(s) misread, read again in this update; the worst: "
             + ", ".join(f"{k} ({round(v * 100)}%)" for k, v in worst))
-    marker.write_text(str(len(bad)), encoding="utf-8")
+    marker.write_text(f"{len(bad)} {below}", encoding="utf-8")
     ev("index", "progress", f"{len(bad)} misread PDFs to read again")
     return len(bad)
 

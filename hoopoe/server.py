@@ -60,6 +60,7 @@ INDEX_KEYS = {
     "OCR_ENABLED": ("Read the text of scanned PDFs (OCR)", "choice", ["yes", "no"], False),
     "OCR_ENGINE": ("OCR engine", "choice", ["apple", "tesseract"], False),
     "OCR_LANGS": ("OCR languages (Tesseract codes, joined by +)", "text", None, False),
+    "MISREAD_BELOW": ("Misread below (% of words read)", "text", None, False),
     "BACKUP_ENABLED": ("Keep originals before OCR", "choice", ["yes", "no"], False),
     "BACKUP_DIR": ("Backup folder", "path", None, False),
     "SCHEDULE": ("The index tool's own schedule (kept off: Repeat replaces it)", "choice", ["manual", "daily", "twice-daily", "weekly"], False),
@@ -69,7 +70,7 @@ INDEX_KEYS = {
 OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
                    "NOTEXT_TAG": "notext_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "BACKUP_ENABLED": "yes",
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "MISREAD_BELOW": "92", "BACKUP_ENABLED": "yes",
                   "SCHEDULE": "manual"}
 
 
