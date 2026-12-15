@@ -343,9 +343,6 @@ struct MainView: View {
         switch model.screen {
         case .chat:
             ChatView()
-        case .skill(let id):
-            SkillPage(id: id, prompt: id.flatMap { i in model.prompts.first { $0.id == i } })
-                .id(id ?? "new")   // a fresh page for each skill
         case .allConversations:
             AllConversationsPage()
         case .projects:

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.38.4, 2026-12-14.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.38.5, 2026-12-14.)
 
 ## To do
 
@@ -203,6 +203,7 @@ What's still open, newest state on top of each section. Updated with every chang
 148. The update's % jumped from 9 to 95 in two seconds and stood there (0.38.2; at the researcher's request). Cause: zotero-mcp names all the items of a batch of 25 as it takes the batch up, then reads them; Hoopoe counted each name as an item done, so "22 of 23" came before any reading. Now an item counts as done only once the next batch is taken up; a run of 25 items or fewer is one batch, so the bar shows no % ("Indexing 23 items") instead of a false one. Also the job card simplified (the researcher chose C of three prototypes): finished steps that did something each say one plain sentence, timed; steps with nothing to do say nothing; what needs attention is amber; every step and the raw log are under "Details". Not yet: past runs (the history rows) still list every step.
 149. Sources you've read: no setting of their own (0.38.3; at the researcher's request). The "In answers" menu (prefer / search first / off) is gone; read sources are always searched first, after the notes and before the rest of the library and the web, and the answer prompt now states the order as one rule, near before far. The read tag is now a row under References · Zotero, like the no-text tag: a checkbox and the tag's name; the Debug Bridge token shows while either is ticked. The old read_priority setting is ignored.
 150. Principles have names; dialogs centre the icon (0.38.4; at the researcher's request). Each principle now has a name above its text (Configure → Principles); the answer's guidance reads "1. Name: text". NSAlert puts its icon on the left once it carries a text field, so the dialogs that ask for text (Rename…, a page's prompt) are now Hoopoe's own: the icon centred above the question, the field, then Cancel and OK side by side, as macOS alerts look. ↵ answers, Esc cancels. Next: Skills and Principles as a list beside the open item (prototypes).
+151. Skills and Principles: a list, the open one beside it (0.38.5; at the researcher's request). Configure → Skills and → Principles are now the list on the left (Skills with a filter; Principles numbered by rank, dragged to rerank, or Move Up/Down on right-click) and the open item as a card on the right; the open item's tab joins the card, like a binder's tab. ↑↓ move through the list; + makes a new one (for skills, or imports a SKILL.md). A skill no longer opens as a page of its own (the skill screen is gone); Principles moved from a web page into the app (the web page, its code and styles removed).
 36. Snapshot page updating in place; progress and time left in the status bar; notifications in the app's corner, spaced out (0.16.0).
 
 ## Open question

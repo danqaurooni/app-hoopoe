@@ -28,6 +28,12 @@ final class AppModel {
     var contexts: [ContextSet] = []
     var voices: [Voice] = []
     var prompts: [Prompt] = []
+    var principles: [Principle] = []
+    var principlesStatus = ""
+    @ObservationIgnored private var principlesSaving: Task<Void, Never>?
+    /// What's open in Configure → Skills (an id, "new" for one being made) and → Principles (an id).
+    var skillOpen: String?
+    var principleOpen: String?
     var tags: [TagInfo]?
     var colItems: [String: [Source]] = [:]
     var ctxItems: [String: ContextItems] = [:]
@@ -798,7 +804,6 @@ final class AppModel {
         switch s {
         case .web(let e) where e.hasPrefix("voice&id="): return voices.contains { $0.id == e.dropFirst(9) }
         case .web(let e) where e.hasPrefix("context&id="): return contexts.contains { $0.id == e.dropFirst(11) }
-        case .skill(let id?): return prompts.contains { $0.id == id }
         case .project(let id): return contexts.contains { $0.id == id }
         default: return true
         }
@@ -820,15 +825,19 @@ final class AppModel {
     }
     func editSkill(_ id: String) {
         guard prompts.contains(where: { $0.id == id }) else { return }
-        if case .skill(nil) = screen { replacePage(.skill(id)) } else { go(.skill(id)) }
+        skillOpen = id
+        if screen != .configure("skills") { go(.configure("skills")) }
     }
-    func newSkill() { go(.skill(nil)) }
+    func newSkill() {
+        skillOpen = "new"
+        if screen != .configure("skills") { go(.configure("skills")) }
+    }
     /// True when it was deleted (not cancelled).
     @discardableResult
     func deleteSkill(_ id: String) -> Bool {
         guard let p = prompts.first(where: { $0.id == id }), confirm("Delete the skill “\(p.name)”?", "Conversations that use it stop using it.") else { return false }
         deleteInstruction(id)
-        if screen == .skill(id) { leavePage(to: .configure("skills")) }
+        if skillOpen == id { skillOpen = prompts.first { $0.id != id }?.id }
         return true
     }
     /// The page on screen is gone (its skill or voice was deleted): back to the list it belongs to.
@@ -942,8 +951,6 @@ final class AppModel {
             if e.hasPrefix("voice&id=") { return voiceName(String(e.dropFirst(9))) }
             if e.hasPrefix("context&id=") { let id = String(e.dropFirst(11)); return contexts.first { $0.id == id }?.title ?? "Context" }
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
-        case .skill(let id):
-            return id.flatMap { i in prompts.first { $0.id == i }?.name } ?? "New skill"
         case .allConversations: return "All conversations"
         case .projects: return "Contexts"
         case .project(let id): return contexts.first { $0.id == id }?.title ?? "Context"
@@ -1235,6 +1242,55 @@ final class AppModel {
             if env.contains(where: { $0.type == "prompt" && $0.id == id }) { setEnv(env.filter { !($0.type == "prompt" && $0.id == id) }) }
             await loadPrompts()
         }
+    }
+
+    // MARK: - principles
+
+    func loadPrinciples() async {
+        guard let api, let l = try? await api.get("/api/principles", as: [Principle].self) else { return }
+        principles = l
+        if principleOpen == nil || !l.contains(where: { $0.id == principleOpen }) { principleOpen = l.first?.id }
+    }
+    /// Saved a moment after the last change (a principle with no stance yet isn't saved, but stays in the list).
+    func principlesEdited() {
+        principlesStatus = "Edited"
+        principlesSaving?.cancel()
+        principlesSaving = Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled, let api else { return }
+            let body = principles.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .map { ["id": $0.id, "name": $0.name, "text": $0.text, "not": $0.not] }
+            do {
+                _ = try await api.send("/api/principles", method: "PUT", body: body, as: [Principle].self)
+                principlesStatus = "Saved"
+            } catch { principlesStatus = "Not saved"; fail(error) }
+        }
+    }
+    func newPrinciple() {
+        let p = Principle()
+        principles.append(p)
+        principleOpen = p.id
+    }
+    func deletePrinciple(_ id: String) {
+        guard let p = principles.first(where: { $0.id == id }),
+              p.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || confirm("Delete the principle “\(p.name.isEmpty ? p.text : p.name)”?", "Answers stop following it.") else { return }
+        let at = principles.firstIndex { $0.id == id } ?? 0
+        principles.removeAll { $0.id == id }
+        if principleOpen == id { principleOpen = principles.isEmpty ? nil : principles[min(at, principles.count - 1)].id }
+        principlesEdited()
+    }
+    /// Moves a principle to where another one is (its rank), or by one place up (-1) or down (+1).
+    func movePrinciple(_ id: String, to target: String) {
+        guard id != target, let from = principles.firstIndex(where: { $0.id == id }),
+              let to = principles.firstIndex(where: { $0.id == target }) else { return }
+        principles.insert(principles.remove(at: from), at: to)
+        principlesEdited()
+    }
+    func movePrinciple(_ id: String, by d: Int) {
+        guard let i = principles.firstIndex(where: { $0.id == id }), principles.indices.contains(i + d) else { return }
+        principles.swapAt(i, i + d)
+        principlesEdited()
     }
 
     // MARK: - contexts and sources

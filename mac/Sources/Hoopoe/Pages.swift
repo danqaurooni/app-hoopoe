@@ -112,8 +112,8 @@ struct Tile<Menu: View>: View {
 private let tileColumns = [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 14)]
 
 /// Configure: what shapes every conversation, from the most general to the most particular. Principles (always on,
-/// ranked) and Comments (how Hoopoe answers in the margin) are pages from the server; Skills, Contexts and Voices are
-/// tiles, each opening its setup.
+/// ranked) and Skills are a list beside the open one (BinderPane); Contexts and Voices are tiles, each opening its
+/// setup; Comments (how Hoopoe answers in the margin) is a page from the server.
 struct ConfigurePage: View {
     @Environment(AppModel.self) private var model
     let tab: String
@@ -123,8 +123,10 @@ struct ConfigurePage: View {
             TabPills(tabs: [.init(id: "principles", title: "Principles"), .init(id: "skills", title: "Skills"), .init(id: "contexts", title: "Contexts"),
                             .init(id: "voices", title: "Voices"), .init(id: "comments", title: "Comments")],
                      selection: Binding(get: { tab }, set: { model.replacePage(.configure($0)) }))   // a tab is the same step: Back leaves Configure
-            if tab == "principles" || tab == "comments" {
-                if let url = model.webURL("settings&tab=\(tab == "comments" ? "commentary" : tab)") {
+            if tab == "skills" || tab == "principles" {
+                BinderPane(kind: tab).padding(.bottom, 20)
+            } else if tab == "comments" {
+                if let url = model.webURL("settings&tab=commentary") {
                     WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab)
                 } else { ProgressView() }
             } else {
@@ -143,17 +145,6 @@ struct ConfigurePage: View {
                                 Divider()
                                 Button("Rename…") { model.renameContext(w.id) }
                                 Button("Delete…", role: .destructive) { model.deleteContext(w.id) }
-                            }
-                        }
-                    case "skills":
-                        Tile(symbol: "plus", title: "New skill", sub: "Write one, or import a SKILL.md", dashed: true,
-                             open: { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }) { EmptyView() }
-                        ForEach(model.prompts) { p in
-                            Tile(symbol: KindIcon.skill, title: p.name, sub: "/\(p.slug) · " + p.summary, open: { model.editSkill(p.id) }) {
-                                Button("Open") { model.editSkill(p.id) }
-                                Button("Use in This Conversation") { model.add(Attachment(type: "prompt", id: p.id)) }
-                                Divider()
-                                Button("Delete…", role: .destructive) { model.deleteSkill(p.id) }
                             }
                         }
                     default:
@@ -345,3 +336,203 @@ struct AllConversationsPage: View {
     }
 }
 
+
+
+// MARK: - Skills and Principles: a list, and the open one beside it
+
+/// The list on the left, the open item as a card on the right; the open item's tab joins the card, like a binder's
+/// tab (0.38.5; the researcher chose B of three prototypes). Principles are numbered by rank and dragged to rerank.
+struct BinderPane: View {
+    @Environment(AppModel.self) private var model
+    let kind: String   // "skills" | "principles"
+    @Local private var filter = ""
+    @FocusState private var listFocused: Bool
+    private var skills: Bool { kind == "skills" }
+
+    private var ids: [String] {
+        skills ? (model.skillOpen == "new" ? ["new"] : []) + shownSkills.map(\.id) : model.principles.map(\.id)
+    }
+    private var shownSkills: [Prompt] {
+        let f = filter.trimmingCharacters(in: .whitespaces)
+        return f.isEmpty ? model.prompts : model.prompts.filter { $0.name.localizedCaseInsensitiveContains(f) || $0.summary.localizedCaseInsensitiveContains(f) }
+    }
+    private var open: String? { skills ? model.skillOpen : model.principleOpen }
+    private func select(_ id: String) { if skills { model.skillOpen = id } else { model.principleOpen = id } }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: -1) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    if skills {
+                        TextField("Filter", text: $filter).textFieldStyle(.plain).padding(.horizontal, 8).padding(.vertical, 4).fieldBox(radius: 6)
+                    } else {
+                        Text("Ranked: the higher one wins").font(.caption).foregroundStyle(.secondary)
+                            .help("Stances Hoopoe holds in every answer and comment, in every conversation. Unlike a skill, a principle is never invoked: it is always on. Keep each short, and say what it rules out. Where two pull apart, the higher one wins. Drag one to change its rank.")
+                        Spacer()
+                    }
+                    Button { add() } label: { Image(systemName: "plus").frame(width: 22, height: 20) }
+                        .buttonStyle(.plain).fieldBox(radius: 6)
+                        .help(skills ? "Write a skill, or import a SKILL.md" : "New principle")
+                }
+                .padding(.trailing, 12)
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        if skills {
+                            if model.skillOpen == "new" { BinderRow(number: nil, title: "New skill", sub: "", open: true) {} }
+                            ForEach(shownSkills) { p in
+                                BinderRow(number: nil, title: p.name, sub: "/" + p.slug, open: open == p.id) { select(p.id) }
+                                    .contextMenu {
+                                        Button("Use in This Conversation") { model.add(Attachment(type: "prompt", id: p.id)) }
+                                        Divider()
+                                        Button("Delete…", role: .destructive) { model.deleteSkill(p.id) }
+                                    }
+                            }
+                        } else {
+                            ForEach(Array(model.principles.enumerated()), id: \.element.id) { i, p in
+                                BinderRow(number: i + 1, title: p.name.isEmpty ? p.text : p.name, sub: p.name.isEmpty ? "" : p.text, open: open == p.id) { select(p.id) }
+                                    .draggable(p.id)
+                                    .dropDestination(for: String.self) { got, _ in
+                                        guard let from = got.first else { return false }
+                                        model.movePrinciple(from, to: p.id); return true
+                                    }
+                                    .contextMenu {
+                                        Button("Move Up") { model.movePrinciple(p.id, by: -1) }.disabled(i == 0)
+                                        Button("Move Down") { model.movePrinciple(p.id, by: 1) }.disabled(i == model.principles.count - 1)
+                                        Divider()
+                                        Button("Delete…", role: .destructive) { model.deletePrinciple(p.id) }
+                                    }
+                            }
+                        }
+                    }
+                    .padding(.top, 10)
+                }
+                .focusable().focused($listFocused).focusEffectDisabled()
+                .onMoveCommand { d in   // ↑ ↓ go through the list, as in any Mac list
+                    guard d == .up || d == .down, !ids.isEmpty else { return }
+                    let i = open.flatMap { ids.firstIndex(of: $0) } ?? -1
+                    select(ids[max(0, min(ids.count - 1, i + (d == .up ? -1 : 1)))])
+                }
+            }
+            .frame(width: 230)
+            .zIndex(1)   // the open tab covers the card's edge where they join
+            card
+        }
+        .task(id: kind) {
+            if !skills { await model.loadPrinciples() }
+            else if model.skillOpen == nil || (model.skillOpen != "new" && !model.prompts.contains { $0.id == model.skillOpen }) {
+                model.skillOpen = model.prompts.first?.id
+            }
+        }
+    }
+
+    private func add() {
+        if skills { PointerMenu.show([("New Skill…", { model.newSkill() }), ("Import Skill…", { model.importSkills() })]) }
+        else { model.newPrinciple() }
+    }
+
+    private var card: some View {
+        Group {
+            if skills {
+                if model.skillOpen == "new" { SkillEditor(id: nil, prompt: nil).id("new") }
+                else if let id = model.skillOpen, let p = model.prompts.first(where: { $0.id == id }) { SkillEditor(id: id, prompt: p).id(id) }
+                else { empty("No skills yet. Write one with +, or import a SKILL.md.") }
+            } else if let id = model.principleOpen, model.principles.contains(where: { $0.id == id }) {
+                PrincipleEditor(id: id).id(id)
+            } else { empty("No principles yet. Add one with +: a stance Hoopoe holds in every answer.") }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Surface.field, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.12)))
+    }
+    private func empty(_ t: String) -> some View {
+        Text(t).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// One item in the list: a binder's tab when it's the open one (filled like the card, no line on the card's side).
+struct BinderRow: View {
+    let number: Int?
+    let title: String
+    let sub: String
+    let open: Bool
+    let select: () -> Void
+    @Local private var hover = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if let number {
+                Text("\(number)").font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 14, alignment: .trailing)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title.isEmpty ? "Untitled" : title).lineLimit(1).foregroundStyle(title.isEmpty ? .secondary : .primary)
+                if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 7).padding(.leading, 10).padding(.trailing, 8)
+        .background {
+            if open {
+                ZStack { TabShape().fill(Surface.field); TabShape().stroke(Color.primary.opacity(0.12)) }
+            } else if hover {
+                RoundedRectangle(cornerRadius: 7).fill(Color.primary.opacity(0.05)).padding(.trailing, 12)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: select)
+        .onHover { hover = $0 }
+    }
+}
+
+/// A tab's outline, open on its right side, where it joins the card.
+struct TabShape: Shape {
+    func path(in r: CGRect) -> Path {
+        let c: CGFloat = 9
+        var p = Path()
+        p.move(to: CGPoint(x: r.maxX, y: r.minY + 0.5))
+        p.addLine(to: CGPoint(x: r.minX + c, y: r.minY + 0.5))
+        p.addArc(center: CGPoint(x: r.minX + c, y: r.minY + c), radius: c - 0.5, startAngle: .degrees(-90), endAngle: .degrees(180), clockwise: true)
+        p.addLine(to: CGPoint(x: r.minX + 0.5, y: r.maxY - c))
+        p.addArc(center: CGPoint(x: r.minX + c, y: r.maxY - c), radius: c - 0.5, startAngle: .degrees(180), endAngle: .degrees(90), clockwise: true)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - 0.5))
+        return p
+    }
+}
+
+/// A principle, as the card beside the list: its name, the stance, and what it rules out. Saved as you type.
+struct PrincipleEditor: View {
+    @Environment(AppModel.self) private var model
+    let id: String
+    @FocusState private var focused: Bool
+
+    private func field(_ k: WritableKeyPath<Principle, String>) -> Binding<String> {
+        Binding(get: { model.principles.first { $0.id == id }?[keyPath: k] ?? "" },
+                set: { v in
+                    guard let i = model.principles.firstIndex(where: { $0.id == id }), model.principles[i][keyPath: k] != v else { return }
+                    model.principles[i][keyPath: k] = v
+                    model.principlesEdited()
+                })
+    }
+
+    var body: some View {
+        let rank = (model.principles.firstIndex { $0.id == id } ?? 0) + 1
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Principle \(rank) of \(model.principles.count)").font(.caption).foregroundStyle(.secondary).textCase(.uppercase)
+            TextField("Name, e.g. Near before far", text: field(\.name))
+                .textFieldStyle(.plain).font(.title2.weight(.semibold)).focused($focused)
+            Text("The stance").font(.caption).foregroundStyle(.secondary).padding(.top, 10)
+            TextField("e.g. Search my notes first, then what I've read, then the rest", text: field(\.text), axis: .vertical)
+                .textFieldStyle(.plain).lineLimit(3...10).padding(8).fieldBox(radius: 8)
+            Text("Rather than (what it rules out)").font(.caption).foregroundStyle(.secondary).padding(.top, 10)
+            TextField("e.g. treating every source alike", text: field(\.not))
+                .textFieldStyle(.plain).padding(8).fieldBox(radius: 8)
+            HStack {
+                Text(model.principlesStatus).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Delete…", role: .destructive) { model.deletePrinciple(id) }
+            }
+            .padding(.top, 10)
+        }
+        .onAppear { if model.principles.first(where: { $0.id == id })?.name.isEmpty ?? false { focused = true } }
+    }
+}

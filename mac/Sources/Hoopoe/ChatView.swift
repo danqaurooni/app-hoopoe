@@ -1189,7 +1189,8 @@ let newSkillTemplate = "---\nname: \ndescription: When these instructions apply\
 
 /// A skill, in the middle pane: its name and its SKILL.md text. A skill already made saves itself as you type
 /// (and when you leave the page); a new one is made with Create, ↵ in its name, or ⌘S.
-struct SkillPage: View {
+/// A skill, as the card beside the list in Configure → Skills (nil id: one being made).
+struct SkillEditor: View {
     @Environment(AppModel.self) private var model
     let id: String?
     @Local private var name: String
@@ -1214,11 +1215,16 @@ struct SkillPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Name, e.g. Close reading", text: $name)
-                .textFieldStyle(.plain)
-                .font(.title2.weight(.semibold))
-                .focused($field, equals: .name)
-                .onSubmit { if id == nil { create() } else { field = .body } }
+            VStack(alignment: .leading, spacing: 2) {
+                TextField("Name, e.g. Close reading", text: $name)
+                    .textFieldStyle(.plain)
+                    .font(.title2.weight(.semibold))
+                    .focused($field, equals: .name)
+                    .onSubmit { if id == nil { create() } else { field = .body } }
+                if !trimmedName.isEmpty {
+                    Text("/" + Prompt(id: "", name: trimmedName, body: "").slug).font(.system(.callout, design: .monospaced)).foregroundStyle(.tint)
+                }
+            }
             TextEditor(text: $text)
                 .font(.system(.body, design: .monospaced))
                 .scrollContentBackground(.hidden)
@@ -1245,8 +1251,6 @@ struct SkillPage: View {
                 }
             }
         }
-        .padding(.bottom, 20)
-        .page()
         .onAppear { field = trimmedName.isEmpty ? .name : .body }
         .onChange(of: name) { edited() }
         .onChange(of: text) { edited() }

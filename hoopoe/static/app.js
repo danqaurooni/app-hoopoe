@@ -981,7 +981,6 @@ function showSettings(tab) {
   if (t === "index") { S.askedFailed = false; S.failedCount = null; loadIndexSettings(); loadMaintenance(); loadRepeat(); }
   if (t === "feedback") loadFeedback();
   if (t === "activity") loadActivity();
-  if (t === "principles") loadPrinciples();
   if (t === "updates") checkUpdate(false);
 }
 
@@ -1951,42 +1950,6 @@ function renderRepeatNext(next, r) {
   const fmt = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", ...(r.kind === "after" ? {hour: "numeric", minute: "2-digit"} : {})});
   el.innerHTML = next && next.length ? `Next: <span class="muted">${next.map(fmt).join(", ")}${r.kind === "after" ? "" : ", …"}</span>` : "";
 }
-
-/* Configure → Principles: ranked stances, followed in every answer; saved as you change them. */
-let prTimer;
-function prRows() {
-  return [...document.querySelectorAll("#prList li")].map(li => ({id: li.dataset.id, name: li.querySelector(".prname").value, text: li.querySelector("textarea").value, not: li.querySelector(".prnot").value}));
-}
-function prSave(now) {
-  $("prSaved").textContent = ""; clearTimeout(prTimer);
-  prTimer = setTimeout(async () => {
-    try { await api("/api/principles", {method: "PUT", body: JSON.stringify(prRows().filter(p => p.text.trim())), quiet: true}); $("prSaved").textContent = "Saved"; }
-    catch (e) { errN(e.message); }
-  }, now ? 0 : 700);
-}
-function prRender(list) {
-  $("prList").innerHTML = list.map(p => `<li draggable="true" data-id="${esc(p.id || "")}">
-    <input class="prname" dir="auto" placeholder="Name, e.g. Near before far" value="${esc(p.name || "")}">
-    <textarea rows="1" dir="auto" placeholder="A stance, e.g. Treat the AI as a clever but superficial colleague">${esc(p.text || "")}</textarea>
-    <span class="acts"><button class="ib" data-tip="Up" onclick="prMove(this,-1)">${icon("up", 13)}</button><button class="ib" data-tip="Down" onclick="prMove(this,1)">${icon("down", 13)}</button><button class="ib" data-tip="Delete" onclick="this.closest('li').remove();prSave(true)">${icon("x", 13)}</button></span>
-    <input class="prnot" dir="auto" placeholder="Rather than… (what it rules out)" value="${esc(p.not || "")}"></li>`).join("");
-  iconize($("prList"));
-  $("prList").querySelectorAll("textarea").forEach(t => { const fit = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }; fit(); t.addEventListener("input", () => { fit(); prSave(); }); });
-  $("prList").querySelectorAll("input").forEach(i => i.addEventListener("input", () => prSave()));
-  let dragged = null;
-  $("prList").querySelectorAll("li").forEach(li => {
-    li.addEventListener("dragstart", () => { dragged = li; li.classList.add("drag"); });
-    li.addEventListener("dragend", () => { li.classList.remove("drag"); dragged = null; prSave(true); });
-    li.addEventListener("dragover", e => { e.preventDefault(); if (!dragged || dragged === li) return;
-      const r = li.getBoundingClientRect(); li.parentNode.insertBefore(dragged, e.clientY < r.top + r.height / 2 ? li : li.nextSibling); });
-  });
-}
-function prMove(btn, d) {
-  const li = btn.closest("li"), to = d < 0 ? li.previousElementSibling : li.nextElementSibling;
-  if (!to) return; li.parentNode.insertBefore(li, d < 0 ? to : to.nextSibling); prSave(true);
-}
-async function loadPrinciples() { try { prRender(await api("/api/principles", {quiet: true})); } catch (e) { errN(e.message); } }
-$("prAdd").addEventListener("click", () => { prRender([...prRows(), {name: "", text: "", not: ""}]); const ts = $("prList").querySelectorAll(".prname"); ts[ts.length - 1].focus(); });
 
 /* Settings → Commentary: the length and the guidance for Hoopoe's answers to comments, saved as you change them. */
 async function saveCommentary(change) {
