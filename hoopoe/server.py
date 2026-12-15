@@ -720,7 +720,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return sorted(({"key": k, **v} for k, v in m["items"].items()), key=lambda x: (x.get("authors") or "", x.get("year") or ""))
 
     @app.get("/api/library/search")
-    async def library_search(q: str = "", within: str = ""):
+    async def library_search(q: str = "", within: str = "", limit: int = 25):
         """Zotero search with /author: /year: /title: /context: /type:. `within` = a context's id: only its items.
         /context: names a Zotero tag (any case) or a context by its name."""
         free, filters = library.parse_query(q.strip())
@@ -744,7 +744,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if len(free) < 2 and not any(v for k, v in filters.items() if k != "keys") and "keys" not in filters:
             return []
         try:
-            return await asyncio.to_thread(library.search_items, free, 25, filters)
+            return await asyncio.to_thread(library.search_items, free, max(1, min(limit, 100)), filters)
         except LibraryError as e:
             raise HTTPException(502, str(e))
 

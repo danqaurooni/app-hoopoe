@@ -84,6 +84,39 @@ def item_summary(it: dict) -> dict:
             "year": _year(data.get("date"))}
 
 
+def rank(raw: list, words: str) -> list:
+    """Zotero's quick search matches anywhere in a word ("logic" in "sociological") and in no useful order. Best
+    first (0.42.9): every word starting a word of the title or an author's name before those found only inside a word;
+    then the title starting with the words, the words together in the title, a word as a whole word, a match on an
+    author; ties by title."""
+    import re as _re
+    ws = [w for w in _re.findall(r"\w+", words.lower()) if w]
+    if not ws:
+        return raw
+    phrase = " ".join(ws)
+
+    def score(it):
+        d = it.get("data", it)
+        title = " ".join(_re.findall(r"\w+", (d.get("title") or "").lower()))
+        names = " ".join(f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in d.get("creators", [])).lower()
+        year = (d.get("date") or "")
+        s, starts = 0.0, 0
+        for w in ws:
+            if _re.search(rf"\b{_re.escape(w)}", title):
+                starts += 1; s += 3 + (1 if _re.search(rf"\b{_re.escape(w)}\b", title) else 0)
+            elif _re.search(rf"\b{_re.escape(w)}", names):
+                starts += 1; s += 4 + (1 if _re.search(rf"\b{_re.escape(w)}\b", names) else 0)
+            elif w.isdigit() and w in year:
+                starts += 1; s += 2
+        if title.startswith(phrase) or _re.sub(r"^(the|a|an|le|la|les|l) ", "", title).startswith(phrase):
+            s += 6
+        elif len(ws) > 1 and phrase in title:
+            s += 4
+        return (starts == len(ws), s, -len(title))
+
+    return sorted(raw, key=lambda it: score(it), reverse=True)
+
+
 class Library:
     def __init__(self, zotero_cli: str, zotero_mcp_config: str):
         self.zotero_cli = zotero_cli
@@ -201,7 +234,15 @@ class Library:
                     params["tag"] = f["collection"]
                 if not qq and not f.get("collection"):
                     continue
-                raw += self._local("items/top?" + urllib.parse.urlencode(params))
+                # Every match, not Zotero's first 100 (0.42.9: "logic" found "sociological" and missed The Logic of
+                # Sense): a page at a time, up to 500; they're ranked below.
+                for start in range(0, 500, 100):
+                    page = self._local("items/top?" + urllib.parse.urlencode({**params, "start": start}))
+                    raw += page
+                    if len(page) < 100:
+                        break
+        if words and keys is None:
+            raw = rank(raw, words)
         seen, out = set(), []
         for it in raw:
             data = it.get("data", it)

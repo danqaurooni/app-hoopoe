@@ -398,41 +398,51 @@ struct Composer: View {
     @Environment(AppModel.self) private var model
     @Local private var slashIndex = 0
     @Local private var slashClosed = ""   // the box's text when Esc closed the skills list (it stays closed for it)
-    @Local private var atHits: [Source] = []   // "@": the Zotero items matching what follows it
+    @Local private var atHits: [Source] = []   // "@": the Zotero items matching what's typed in its search field
     @Local private var atIndex = 0
-    @Local private var atClosed = ""           // the box's text when Esc closed the @ list
+    @Local private var atOpen = false           // the @ list is open; the keyboard is in its search field (0.42.9)
+    @Local private var atText = ""
     @Local private var atSearch: Task<Void, Never>?
     @Local private var atDone = ""             // the words last looked up (so "nothing matches" isn't "looking")
 
-    /// "@" and what follows it, at the end of the box (where you type): the words to look up; nil when there's none.
-    private var atQuery: String? {
-        let d = model.draft
-        guard d != atClosed, let r = d.range(of: #"(?:^|\s)@([^\s@]*)$"#, options: .regularExpression) else { return nil }
-        return String(d[r].drop(while: { $0 != "@" }).dropFirst())
+    /// An "@" just typed, at the start or after a space: the list opens, and the keyboard goes to its search field,
+    /// where any words (spaces too: "logic of sense") look for an item.
+    private func draftChanged(from old: String, to new: String) {
+        slashIndex = 0
+        guard !atOpen, new.count == old.count + 1, new.hasSuffix("@"),
+              new.dropLast().last.map({ $0.isWhitespace }) ?? true else { return }
+        atText = ""; atHits = []; atIndex = 0; atDone = ""
+        atOpen = true
     }
-    private var atOpen: Bool { atQuery != nil }
-    /// Looks the words after "@" up in Zotero (title, author, year), a moment after typing stops.
+    /// Looks what's typed in the search field up in Zotero (title, author, year), a moment after typing stops.
     private func lookUp() {
         atSearch?.cancel()
-        guard let q = atQuery, q.count >= 2, let api = model.api else { atHits = []; return }
+        let q = atText.trimmingCharacters(in: .whitespaces)
+        guard atOpen, q.count >= 2, let api = model.api else { atHits = []; return }
         atSearch = Task {
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
-            let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)", as: [Source].self)) ?? []
-            guard !Task.isCancelled, atQuery == q else { return }
-            atHits = Array(hits.prefix(8)); atIndex = 0; atDone = q
+            let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=12", as: [Source].self)) ?? []
+            guard !Task.isCancelled, atText.trimmingCharacters(in: .whitespaces) == q else { return }
+            atHits = hits; atIndex = 0; atDone = q
         }
     }
-    /// The item chosen: "@words" becomes "@Author Year", sent with the question as that item's key.
+    /// The list closed: Esc leaves the "@" as typed; ⌫ in the empty search field takes it back. The keyboard returns.
+    private func closeAt(removeAt: Bool) {
+        atOpen = false; atHits = []; atSearch?.cancel()
+        if removeAt, model.draft.hasSuffix("@") { model.draft.removeLast() }
+        model.focusAsk += 1
+    }
+    /// The item chosen: the "@" becomes "@Author Year", sent with the question as that item's key.
     private func mention(_ s: Source) {
-        let d = model.draft
-        guard let r = d.range(of: #"@[^\s@]*$"#, options: .regularExpression) else { return }
         let who = s.authors.isEmpty ? String(s.title.prefix(30)) : s.authors
         var label = "@" + who + (s.year.isEmpty ? "" : " " + s.year)
         if let other = model.mentions[label], other != s.key { label += " [" + s.key + "]" }   // two items, one name
         model.mentions[label] = s.key
-        model.draft = String(d[..<r.lowerBound]) + label + " "
-        atHits = []; atIndex = 0
+        var d = model.draft
+        if d.hasSuffix("@") { d.removeLast() }
+        model.draft = d + label + " "
+        atOpen = false; atHits = []; atIndex = 0
         model.focusAsk += 1
     }
 
@@ -455,23 +465,18 @@ struct Composer: View {
         let items = slashItems
         switch k {
         case .submit:
-            if atOpen { if !atHits.isEmpty { mention(atHits[min(atIndex, atHits.count - 1)]) }; return true }
             if !items.isEmpty { choose(items[min(slashIndex, items.count - 1)]) } else { model.send() }
             return true
         case .up:
-            if atOpen && !atHits.isEmpty { atIndex = max(0, atIndex - 1); return true }
             guard !items.isEmpty else { return false }
             slashIndex = max(0, slashIndex - 1); return true
         case .down:
-            if atOpen && !atHits.isEmpty { atIndex = min(atHits.count - 1, atIndex + 1); return true }
             guard !items.isEmpty else { return false }
             slashIndex = min(items.count - 1, slashIndex + 1); return true
         case .tab:
-            if atOpen { if !atHits.isEmpty { mention(atHits[min(atIndex, atHits.count - 1)]) }; return true }
             guard !items.isEmpty else { return false }
             choose(items[min(slashIndex, items.count - 1)]); return true
         case .escape:
-            if atOpen { atClosed = model.draft; atHits = []; return true }
             guard !items.isEmpty else { return false }
             slashClosed = model.draft; return true
         }
@@ -514,7 +519,9 @@ struct Composer: View {
             // "/": the list sits above the box, in its own place, never over what you type. ↑↓ to move, Return or Tab to
             // choose, Esc to close.
             if atOpen {
-                MentionMenu(hits: atHits, index: min(atIndex, max(atHits.count - 1, 0)), typed: atQuery ?? "", done: atDone == (atQuery ?? "")) { mention($0) }
+                MentionMenu(text: $atText, index: $atIndex, hits: atHits, done: atDone == atText.trimmingCharacters(in: .whitespaces),
+                            pick: { mention($0) }, close: { closeAt(removeAt: $0) })
+                    .onChange(of: atText) { lookUp() }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(.opacity)
             }
@@ -531,7 +538,7 @@ struct Composer: View {
                                   accent: NSColor(model.accent), tokens: Array(model.mentions.keys), focusToken: model.focusAsk,
                                   onFocus: { f in model.composerFocused = f; if f { model.leaveOptions() } },
                                   onKey: key)
-                        .onChange(of: model.draft) { slashIndex = 0; lookUp() }
+                        .onChange(of: model.draft) { old, new in draftChanged(from: old, to: new) }
                         .onChange(of: atOpen || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
                         .padding(.vertical, 4)
                     if model.busy && model.busyIn == (model.currentID ?? "") {
@@ -1460,48 +1467,80 @@ struct SlashItem: Identifiable, Hashable {
     var id: String { key }
 }
 
-/// The list "@" opens above the question box: Zotero items matching what follows the @, for this question only.
+/// The list "@" opens above the question box (0.42.9): a search field of its own, with the keyboard, so any words
+/// can be typed ("logic of sense", "deleuze 1990"); the items that match, best first, titles in full. ↑↓ choose,
+/// ↵ or Tab add, Esc closes (the "@" stays), ⌫ in the empty field closes and takes the "@" back.
 struct MentionMenu: View {
     @Environment(AppModel.self) private var model
+    @Binding var text: String
+    @Binding var index: Int
     let hits: [Source]
-    let index: Int
-    let typed: String
     let done: Bool   // looked up already: no hits means nothing matches
     let pick: (Source) -> Void
+    let close: (Bool) -> Void
+    @FocusState private var focused: Bool
 
     var body: some View {
+        let typed = text.trimmingCharacters(in: .whitespaces)
+        let at = min(index, max(hits.count - 1, 0))
         VStack(alignment: .leading, spacing: 0) {
-            if hits.isEmpty {
-                Text(typed.count < 2 ? "Type a title, author or year" : done ? "No item in Zotero matches “\(typed)”" : "Looking in Zotero…")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 10).padding(.vertical, 6)
-            }
-            ForEach(Array(hits.enumerated()), id: \.element.id) { i, s in
-                Button { pick(s) } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(s.title).font(.system(size: 13))   // in full, wrapped, as in the sidebar
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(s.authors + (s.year.isEmpty ? "" : " " + s.year))
-                            .font(.system(size: 12)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: 150, alignment: .trailing)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if hits.isEmpty {
+                            Text(typed.count < 2 ? "Type a title, an author or a year: as many words as you like"
+                                 : done ? "No item in Zotero matches “\(typed)”" : "Looking in Zotero…")
+                                .font(.system(size: 12)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                        }
+                        ForEach(Array(hits.enumerated()), id: \.element.id) { i, s in
+                            Button { pick(s) } label: {
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    Text(s.title).font(.system(size: 13))   // in full, wrapped, as in the sidebar
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(s.authors + (s.year.isEmpty ? "" : " " + s.year))
+                                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .frame(maxWidth: 150, alignment: .trailing)
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(i == at ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .id(s.id)
+                        }
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .frame(maxHeight: 360)
+                .fixedSize(horizontal: false, vertical: true)
+                .onChange(of: index) { if hits.indices.contains(at) { proxy.scrollTo(hits[at].id) } }
             }
             Divider().padding(.vertical, 3)
+            HStack(spacing: 6) {
+                Text("@").font(.system(size: 13, weight: .semibold)).foregroundStyle(model.accent)
+                TextField("Search Zotero", text: $text)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .focused($focused)
+                    .onSubmit { if hits.indices.contains(at) { pick(hits[at]) } }
+                    .onKeyPress(.upArrow) { index = max(0, at - 1); return .handled }
+                    .onKeyPress(.downArrow) { index = min(max(hits.count - 1, 0), at + 1); return .handled }
+                    .onKeyPress(.tab) { if hits.indices.contains(at) { pick(hits[at]) }; return .handled }
+                    .onKeyPress(.escape) { close(false); return .handled }
+                    .onKeyPress(.delete) { if text.isEmpty { close(true); return .handled }; return .ignored }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 4)
             Text("For this question · ↑↓ choose · ↵ add · esc close")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.horizontal, 10).padding(.bottom, 2)
         }
         .padding(4)
-        .frame(width: 440, alignment: .leading)
+        .frame(width: 520, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
+        .onAppear { focused = true }
     }
 }
 

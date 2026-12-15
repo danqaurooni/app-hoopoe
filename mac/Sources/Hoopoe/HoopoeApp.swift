@@ -257,7 +257,7 @@ struct RootView: View {
                     // View all's filter: Esc clears what's typed first.
                     if model.screen == .allConversations, let tv = fr as? NSTextView, tv.isFieldEditor, !tv.string.isEmpty { return e }
                     // The @ or / list over the question box closes itself; then the find bar closes, before anything else.
-                    if model.composerFocused, model.composerMenu { return e }
+                    if model.composerMenu { return e }
                     if model.findOpen, model.screen == .chat { model.closeFind(); return nil }
                     // A comment being written is dropped; the comment in front steps back.
                     if model.commentDraft != nil { model.commentDraft = nil; return nil }
