@@ -270,6 +270,7 @@ final class AppModel {
     // Comments in the margin of Hoopoe's answers (see Comments.swift).
     var comments: [Comment] = []
     var commentDraft: CommentDraft? = nil          // a passage just chosen for a comment, waiting for its question
+    @ObservationIgnored var draftLeft: (Bool, String)? = nil   // the sidebar as it was before the draft opened it
     var focusedComment: String? = nil              // the comment in front (its card raised, its passage darker)
     var commentAnswering: [String: String] = [:]   // comment id → Hoopoe's answer as it is written
     var commentWords = 200
@@ -719,7 +720,7 @@ final class AppModel {
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
         summary = nil
-        comments = []; commentDraft = nil; focusedComment = nil
+        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil
         screen = .chat
         loadingConversation = id   // the transcript says "Opening …" until the messages are here, instead of a blank
         // Each opening has its own token: only the latest one fills the transcript, so a slower, earlier load (the same
@@ -762,7 +763,7 @@ final class AppModel {
         if record { remember(.conversation(nil)) }
         SelectionMenu.shared.close()
         currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []; loadingConversation = nil
-        comments = []; commentDraft = nil; focusedComment = nil
+        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil
         composing = true
         loadDraft()
         Transcript.shared.forget()
@@ -812,7 +813,7 @@ final class AppModel {
     func clearConversation() {
         SelectionMenu.shared.close()
         currentID = nil; messages = []; memory = []; loadingConversation = nil
-        comments = []; commentDraft = nil; focusedComment = nil
+        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil
         composing = false
         Transcript.shared.forget()
         screen = .chat; trashMode = false

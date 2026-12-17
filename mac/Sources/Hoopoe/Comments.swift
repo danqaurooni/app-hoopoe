@@ -30,6 +30,7 @@ struct CommentDraft: Equatable {
     let start: Int
     let length: Int
     let quote: String
+    var text = ""                // the question being written
 }
 
 /// A passage marked in an answer's text: a comment's (or the draft's), and whether it is the one in front.
@@ -95,8 +96,19 @@ extension AppModel {
     /// Comment on a passage of an answer: the margin opens with a card for the question.
     func startComment(messageID: String, range: NSRange, quote: String) {
         focusedComment = nil
+        let opened = !rightOpen || rightTab != "commentary"
         commentDraft = CommentDraft(messageID: messageID, start: range.location, length: range.length, quote: quote)
+        if opened { draftLeft = (rightOpen, rightTab) }
         rightOpen = true; rightTab = "commentary"   // comments live in the sidebar's Commentary tab
+    }
+
+    /// The comment being written, dropped (Cancel, Esc, or a click elsewhere in the conversation before a word of it
+    /// was written): its passage is no longer marked, and the sidebar goes back to how it was before.
+    func cancelDraft() {
+        guard commentDraft != nil else { return }
+        commentDraft = nil
+        if let (open, tab) = draftLeft { rightTab = tab; rightOpen = open }
+        draftLeft = nil
     }
 
     /// The draft's question: the comment is made, then asked.
@@ -104,7 +116,7 @@ extension AppModel {
         guard let d = commentDraft, let api, let cid = currentID else { return }
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
-        commentDraft = nil
+        commentDraft = nil; draftLeft = nil
         Task {
             do {
                 let r = try await api.call("/api/conversations/\(cid)/comments",
@@ -361,27 +373,45 @@ struct CommentCard: View {
     }
 }
 
-/// The card for a passage just chosen: what was selected, the question box, Cancel and Comment.
+/// The card for a passage just chosen: the passage, the question box, Cancel and Ask. Return asks (⌥Return: a new
+/// line), Esc or Cancel drops it; so does a click elsewhere in the conversation while nothing is written yet.
 struct CommentDraftCard: View {
     @Environment(AppModel.self) private var model
     let draft: CommentDraft
-    @Local private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
-        // Just the question box, growing with the question: Return asks (⌥Return: a new line), Esc cancels.
-        TextField("Ask about this…", text: $text, axis: .vertical)
-            .textFieldStyle(.plain)
-            .font(ConversationFont.swiftUI(model.eliFont, size: max(11, model.respSize - 2)))
-            .lineLimit(1...12)
-            .focused($focused)
-            .onSubmit { model.submitDraft(text) }
-            .onKeyPress(.escape) { model.commentDraft = nil; return .handled }
+        let font = ConversationFont.swiftUI(model.eliFont, size: max(11, model.respSize - 2))
+        let text = Binding(get: { model.commentDraft?.text ?? "" }, set: { model.commentDraft?.text = $0 })
+        let empty = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 6) {
+                Text(draft.quote).font(font).italic().foregroundStyle(.secondary).lineLimit(3)
+                    .padding(.leading, 8)
+                    .overlay(alignment: .leading) { Rectangle().fill(Color.yellow.opacity(0.7)).frame(width: 2) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                IconButton("xmark", help: "Cancel (Esc)") { model.cancelDraft() }
+            }
+            TextField("Ask about this…", text: text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(font)
+                .lineLimit(1...12)
+                .focused($focused)
+                .onSubmit { model.submitDraft(text.wrappedValue) }
+                .onKeyPress(.escape) { model.cancelDraft(); return .handled }
+            HStack {
+                Spacer()
+                Button("Cancel") { model.cancelDraft() }
+                Button("Ask") { model.submitDraft(text.wrappedValue) }
+                    .buttonStyle(.borderedProminent).disabled(empty)
+            }
+            .controlSize(.small)
+        }
         .padding(10)
         .background(Surface.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(model.accent.opacity(0.6), lineWidth: 1.5))
         .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
-
         .onAppear { DispatchQueue.main.async { focused = true } }
+        .onChange(of: draft.start) { DispatchQueue.main.async { focused = true } }   // another passage chosen: its question
     }
 }

@@ -229,7 +229,7 @@ struct RootView: View {
                     if model.composerMenu { return e }
                     if model.findOpen, model.screen == .chat { model.closeFind(); return nil }
                     // A comment being written is dropped; the comment in front steps back.
-                    if model.commentDraft != nil { model.commentDraft = nil; return nil }
+                    if model.commentDraft != nil { model.cancelDraft(); return nil }
                     if model.focusedComment != nil, !model.composerFocused { model.focusedComment = nil; return nil }
                     // Typing: Esc never leaves the conversation. In the question box with a question half written it
                     // does nothing.

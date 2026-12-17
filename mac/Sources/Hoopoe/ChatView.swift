@@ -113,6 +113,8 @@ struct ChatView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
             model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
+            // A comment begun but not written: a click elsewhere in the conversation drops it (one with words stays).
+            if let d = model.commentDraft, d.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { model.cancelDraft() }
         }
         .onChange(of: model.currentID) { model.composerOpen = model.composerFocused }
         .overlay {
@@ -139,12 +141,16 @@ struct TurnRail: View {
     @Environment(AppModel.self) private var model
     let proxy: ScrollViewProxy
     @Local private var open = false
+    @Local private var listHeight: CGFloat = 0
 
     var body: some View {
         let qs = model.messages.filter { $0.role == "user" }
         if qs.count >= 2 {
-            let top = model.transcriptScroll.offset + 80
-            let now = qs.lastIndex { (model.questionTops[$0.id] ?? .infinity) <= top } ?? 0
+            // The turn in view: the last whose question has reached the top; at the end of the conversation, the last
+            // one, which may never reach the top (nothing below it to scroll up).
+            let sc = model.transcriptScroll
+            let atEnd = sc.content > 0 && sc.offset + sc.height >= sc.content - 40
+            let now = atEnd ? qs.count - 1 : (qs.lastIndex { (model.questionTops[$0.id] ?? .infinity) <= sc.offset + 80 } ?? 0)
             HStack(alignment: .center, spacing: 6) {
                 if open {
                     ScrollView {
@@ -164,10 +170,9 @@ struct TurnRail: View {
                             }
                         }
                         .padding(5)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                     }
-                    .frame(width: 290)
-                    .frame(maxHeight: 380)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 290, height: min(max(listHeight, 40), 380))   // as tall as the list, scrolling past 380
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.1)))
                     .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .trailing)))
@@ -182,6 +187,11 @@ struct TurnRail: View {
                 }
                 .padding(.vertical, 9).padding(.horizontal, 5)
                 .background(Capsule().fill(.regularMaterial).opacity(open ? 1 : 0))
+                // Scrolling over the lines steps from turn to turn.
+                .overlay(WheelSteps { d in
+                    let i = max(0, min(qs.count - 1, now + d))
+                    if i != now { go(qs[i].id) }
+                })
             }
             .onHover { h in withAnimation(.easeOut(duration: 0.15)) { open = h } }
             .animation(.snappy(duration: 0.2), value: now)
@@ -189,6 +199,29 @@ struct TurnRail: View {
     }
 
     private func go(_ id: String) { withAnimation(.snappy) { proxy.scrollTo(id, anchor: .top) } }
+}
+
+/// Scroll-wheel and trackpad scrolling over a view, as steps: one per notch, or per 40 points of a trackpad's glide
+/// (its momentum ignored), down = +1. Clicks pass through.
+struct WheelSteps: NSViewRepresentable {
+    let step: (Int) -> Void
+    final class V: NSView {
+        var step: (Int) -> Void = { _ in }
+        private var sum: CGFloat = 0
+        override func scrollWheel(with e: NSEvent) {
+            if e.momentumPhase != [] { return }
+            if !e.hasPreciseScrollingDeltas { step(e.scrollingDeltaY > 0 ? -1 : 1); return }
+            sum += e.scrollingDeltaY
+            if abs(sum) >= 40 { step(sum > 0 ? -1 : 1); sum = 0 }
+            if e.phase == .ended || e.phase == .cancelled { sum = 0 }
+        }
+        override func hitTest(_ p: NSPoint) -> NSView? {
+            // only scrolling is ours: clicks go to the lines under it
+            NSApp.currentEvent?.type == .scrollWheel ? super.hitTest(p) : nil
+        }
+    }
+    func makeNSView(context: Context) -> V { let v = V(); v.step = step; return v }
+    func updateNSView(_ v: V, context: Context) { v.step = step }
 }
 
 /// ⌘F: a bar over the conversation, as in Safari: what to find, which hit of how many, previous and next, Done.
