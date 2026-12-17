@@ -12,9 +12,10 @@ import WebKit
 final class AppModel {
     // connection
     var api: API?
-    var statusText = "Starting Hoopoe…"
-    var statusBusy = true
     var statusBad = false
+    var needs: [NeedItem] = []           // what Hoopoe needs (StatusLine): Zotero, the Bridge, Obsidian, Ollama, Claude, OCR
+    var needsChecked: Double? = nil
+    var needsOpen = false                // its checklist, open
     var disconnected = false   // the server stopped answering after the app had connected
     private var starting = false
     private var loopsStarted = false
@@ -347,13 +348,13 @@ final class AppModel {
         guard api == nil, !starting else { return }
         starting = true
         defer { starting = false }
-        statusText = "Starting Hoopoe…"; statusBusy = true; statusBad = false
+        statusBad = false
         if draft.isEmpty { loadDraft() }   // what was left unsent in the box last time
         do {
             let info = try await ServerManager.shared.connect()
             api = API(base: URL(string: "http://127.0.0.1:\(info.port)")!, token: info.token)
         } catch {
-            statusText = error.localizedDescription + " Click to try again."; statusBad = true; statusBusy = false
+            statusBad = true
             notify(error.localizedDescription, .error)
             return
         }
@@ -371,6 +372,7 @@ final class AppModel {
         watchUpdates()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(jobRunning ? 3 : 20)); await refreshStatus() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(300)); await loadUsage() } }
+        Task { await loadNeeds(); while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); await loadNeeds() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)); if !busy { await loadConversations(); await loadContexts() } } }
     }
 
@@ -410,7 +412,7 @@ final class AppModel {
     func refreshStatus() async {
         guard let api else { return }
         guard let s = try? await api.json("/api/status") as? [String: Any] else {
-            statusText = "Not connected. Click to reconnect."; statusBad = true; statusBusy = false; disconnected = true
+            statusBad = true; disconnected = true
             return
         }
         disconnected = false
@@ -424,38 +426,18 @@ final class AppModel {
         let engine = s["engine"] as? String ?? ""
         let pending = s["pending_downloads"] as? Int ?? 0
         pendingDownloads = pending
-        let maint = s["maintenance"] as? String
-        let updating = s["update_running"] as? Bool ?? false
         version = s["version"] as? String ?? ""
         vaultName = (s["notes"] as? [String: Any])?["vault_name"] as? String ?? vaultName
         let job = s["job"] as? [String: Any]
         followJob(job)
         jobPct = job?["pct"] as? Double
         indexUpdatedAt = s["index_updated"] as? Double ?? indexUpdatedAt
-        statusText = [pending > 0 ? (pending == 1 ? "1 change syncing" : "\(pending) changes syncing") : "Synced",
-                      maint.map { jobStatus($0, job) } ?? stoppedStatus(job) ?? (updating ? "Corpus updating" : "Corpus ready"),
-                      engine == "test" ? "Test engine" : engine.contains("/") ? "Claude ready" : "Claude not found"].joined(separator: " · ")
-        statusBusy = maint != nil || updating || pending > 0
         statusBad = engine == "claude not found"
     }
 
-    /// "Updating the index: indexing 24 of 804 items · 3% · about 2 h left"
-    private func jobStatus(_ title: String, _ job: [String: Any]?) -> String {
-        var parts = [title]
-        if let text = job?["text"] as? String, !text.isEmpty { parts[0] += ": " + (text.prefix(1).lowercased() + text.dropFirst()).replacingOccurrences(of: ": ", with: " ") }
-        if let pct = job?["pct"] as? Double { parts.append("\(Int(pct))%") }
-        if let eta = job?["eta"] as? Double { parts.append("about \(Self.duration(eta)) left") }
-        return parts.joined(separator: " · ")
-    }
     static func duration(_ s: Double) -> String {
         s < 90 ? "\(Int(s)) s" : s < 5400 ? "\(Int((s / 60).rounded())) min"
             : "\(Int(s / 3600)) h \(Int((s.truncatingRemainder(dividingBy: 3600) / 60).rounded())) min"
-    }
-    /// "Update paused at 34%": an update that stopped (paused, interrupted, failed) and waits for Continue.
-    private func stoppedStatus(_ job: [String: Any]?) -> String? {
-        guard let state = job?["stopped"] as? String else { return nil }
-        let how = ["paused": "paused", "interrupted": "interrupted", "failed": "stopped"][state] ?? "stopped"
-        return "Update \(how)" + ((job?["pct"] as? Double).map { " at \(Int($0))%" } ?? "")
     }
     var jobRunning = false
     var pendingDownloads = 0             // records iCloud hasn't downloaded yet (from the other Mac)
@@ -992,7 +974,6 @@ final class AppModel {
     func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
     func showSettings(_ tab: String = "appearance") {
         SelectionMenu.shared.close()
-        if tab == "index" || tab == "snapshot" { go(.corpus(tab == "snapshot" ? "snapshots" : lastCorpus)); return }   // the Index became the Corpus space (0.40)
         let t = tab
         if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
     }

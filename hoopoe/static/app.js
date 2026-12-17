@@ -625,12 +625,13 @@ async function ctxItems(wid, force) {
  
 /* a context: its Zotero tags, sources, conversations and memory. Renaming and deleting it are on its tile in the Mac
    app (Configure → Contexts); ⌘R or the button here edits its sources. */
-/* ---------- a context: four sources (Library, Vault, Web, Folder), each a tile (on or off) and a line of + and −.
-   On with nothing in its line: all of it. "+x" takes in only such things, "−x" leaves them out. Typing + or − opens
-   what that source has. An existing context saves as you change it; a new one with Save (or Save and Use, when it was
-   opened from the New conversation sheet, which then gets it). ---------- */
+/* ---------- a context: four sources (Library, Vault, Web, Folder), a row each (0.44.29, bctx.html's 1): Everything,
+   Some of it, or Off (a folder: Off or the folder chosen). "Some of it" adds tags, collections, items, folders or sites
+   from a list as chips; a chip's sign says how it counts: + takes in only such things, − leaves them out (click the
+   sign to flip it). On with no chips: all of it. An existing context saves as you change it; a new one with Save (or
+   Save and Use, when it was opened from the New conversation sheet, which then gets it). ---------- */
 const CX_SRC = [["library", "Library", "library"], ["vault", "Vault", "vault"], ["web", "Web", "globe"], ["folder", "Folder", "folder"]];
-const CX_HINT = {library: "a tag or an item", vault: "a vault or a folder", web: "a site", folder: "a subfolder or a kind of file"};
+const CX_HINT = {library: "Add a tag or an item…", vault: "Add a vault or a folder…", web: "Add a site…", folder: "Narrow to a subfolder or a kind of file…"};
 async function openCtxView(wid) {
   S.cxView = wid; showView("ctxView");
   let d;
@@ -653,53 +654,75 @@ async function openCtxView(wid) {
   cxDraw();
   if (wid === "new") $("cxName").focus();
 }
+function cxMode(k) { const s = S.cx.sources[k]; return !s.on ? "off" : (s.rules.length || (S.cx.some || {})[k]) ? "some" : "all"; }
 function cxDraw() {
   const d = S.cx;
   $("cxSrcs").innerHTML = CX_SRC.map(([k, n, ic]) => {
-    const s = d.sources[k];
-    const chips = s.rules.map((r, i) => `<span class="${r[0] === "+" ? "p" : "m"}" title="${r[0] === "+" ? "Only" : "Not"}: ${esc(r[4] || r[3] || r[2])}">${r[0] === "+" ? "" : "not "}${esc(r[3] || r[2])}<i onclick="cxDrop('${k}',${i})">✕</i></span>`).join("");
-    return `<div class="cxrow ${s.on ? "" : "off"}">
-      <button class="cxtile ${s.on ? "on" : ""}" onclick="cxToggle('${k}')" aria-pressed="${s.on}" data-tip="${s.on ? "On: click to turn off" : "Off: click to turn on"}">${icon(ic, 22)}<b>${n}</b><small>${s.on ? (s.rules.length ? "curated" : "everything") : "off"}</small></button>
-      <div class="cxright">${k === "folder" ? `<div class="cxpath"><code id="cxPath">${esc(s.path || "No folder chosen")}</code><button class="btn" ${s.on ? "" : "disabled"} onclick="cxPickFolder()">${icon("folder", 14)}Choose…</button></div>` : ""}
-        <div class="cxline${s.rules.length ? "" : " empty"}" onclick="this.querySelector('input') && this.querySelector('input').focus()">${chips}<input data-k="${k}" ${s.on ? "" : "disabled"} spellcheck="false" placeholder="${s.rules.length ? "" : s.on ? `Everything. Type + or − and ${CX_HINT[k]}` : "Off"}"></div>
-        <div class="cxac" id="cxac-${k}" hidden></div></div></div>`;
+    const s = d.sources[k], mode = cxMode(k);
+    const modes = k === "folder" ? [["off", "Off"], ["some", s.path ? "This folder" : "Choose…"]]
+      : [["all", k === "web" ? "Any site" : "Everything"], ["some", "Some of it"], ["off", "Off"]];
+    const pills = modes.map(([m, t]) => `<button class="cxpill ${mode === m || (k === "folder" && m === "some" && s.on) ? "on" : ""}" onclick="cxMode_('${k}','${m}')">${t}</button>`).join("");
+    const chips = s.rules.map((r, i) => `<span class="cxchip ${r[0] === "+" ? "" : "out"}" title="${esc(r[4] || r[3] || r[2])}"><button class="sg" onclick="cxFlip('${k}',${i})" title="${r[0] === "+" ? "Taken in only: click to leave it out instead" : "Left out: click to take it in only instead"}">${r[0] === "+" ? "+" : "−"}</button><span class="kd">${esc(r[1])}</span>${esc(r[3] || r[2])}<button class="x" onclick="cxDrop('${k}',${i})" title="Remove">✕</button></span>`).join("");
+    const open = mode === "some" || (k === "folder" && s.on);
+    return `<div class="cxrow" data-k="${k}"><span class="cxk">${icon(ic, 15)}${n}</span><div class="cxv">${pills}</div>
+      ${open ? `<span></span><div class="cxv">${k === "folder" && s.path ? `<span class="cxchip path"><span class="kd">folder</span>${esc(s.path)}<button class="x" onclick="cxPickFolder()" title="Choose another">…</button></span>` : ""}${chips}
+        <span class="cxadd"><input data-k="${k}" spellcheck="false" placeholder="${CX_HINT[k]}"><span class="cxac" id="cxac-${k}" hidden></span></span></div>` : ""}</div>`;
   }).join("");
-  document.querySelectorAll(".cxline input").forEach(inp => {
+  document.querySelectorAll(".cxadd input").forEach(inp => {
     inp.addEventListener("input", () => cxSuggest(inp));
+    inp.addEventListener("focus", () => cxSuggest(inp));
     inp.addEventListener("keydown", e => cxKey(e, inp));
     inp.addEventListener("blur", () => setTimeout(() => { const b = $("cxac-" + inp.dataset.k); if (b) b.hidden = true; }, 150));
   });
   iconize($("cxSrcs"));
-  const on = CX_SRC.filter(([k]) => d.sources[k].on);
-  $("cxSum").innerHTML = "<b>Takes in:</b> " + (on.map(([k, n]) => {
-    const r = d.sources[k].rules, plus = r.filter(x => x[0] === "+").map(x => x[3] || x[2]), minus = r.filter(x => x[0] !== "+").map(x => "not " + (x[3] || x[2]));
-    return `<b>${n}</b> ${esc([...(plus.length ? plus : [k === "folder" ? (d.sources.folder.path || "no folder yet") : "everything"]), ...minus].join(", "))}`;
-  }).join(" · ") || "nothing: answers from Claude alone");
+  cxSum();
 }
-function cxToggle(k) {
-  S.cx.sources[k].on = !S.cx.sources[k].on; cxDraw(); cxChanged();
-  if (k === "folder" && S.cx.sources.folder.on && !S.cx.sources.folder.path) cxPickFolder();
-  else if (S.cx.sources[k].on) cxFocus(k);   // its box, to narrow it; left with nothing typed, the box goes again
+/* What a conversation in this context searches, in words; the library's part counted (POST /api/contexts/size). */
+let cxSizeT;
+function cxSum() {
+  const d = S.cx, on = CX_SRC.filter(([k]) => d.sources[k].on);
+  const word = ([k, n]) => {
+    const r = d.sources[k].rules, plus = r.filter(x => x[0] === "+").map(x => x[3] || x[2]), minus = r.filter(x => x[0] !== "+").map(x => x[3] || x[2]);
+    const base = k === "folder" ? (d.sources.folder.path || "no folder yet").split("/").pop() : plus.length ? plus.join(", ") : k === "web" ? "any site" : "everything";
+    return `<b>${n}</b> ${esc(base)}${minus.length ? ", not " + esc(minus.join(", ")) : ""}`;
+  };
+  $("cxSum").innerHTML = `<span class="tx">${on.map(word).join(" · ") || "Nothing: answers from Claude alone"}</span><span class="n" id="cxSize"></span>`;
+  clearTimeout(cxSizeT);
+  if (!d.sources.library.on) return;
+  cxSizeT = setTimeout(async () => {
+    try {
+      const z = await api("/api/contexts/size", {method: "POST", body: JSON.stringify({sources: d.sources}), quiet: true});
+      if ($("cxSize")) $("cxSize").textContent = z.whole ? (z.out ? `all your library but ${num(z.out)} item${z.out === 1 ? "" : "s"}` : "all your library") : `${num(z.items)} item${z.items === 1 ? "" : "s"} from your library`;
+    } catch (e) {}
+  }, 300);
 }
+function cxMode_(k, m) {
+  const s = S.cx.sources[k]; S.cx.some = S.cx.some || {};
+  if (m === "off") { s.on = false; S.cx.some[k] = false; }
+  else if (m === "all") { s.on = true; s.rules = []; S.cx.some[k] = false; }
+  else if (k === "folder") { if (!s.path) { cxPickFolder(); return; } s.on = true; }
+  else { s.on = true; S.cx.some[k] = true; }
+  cxDraw(); cxChanged();
+  if (m === "some") cxFocus(k);
+}
+function cxFlip(k, i) { const r = S.cx.sources[k].rules[i]; r[0] = r[0] === "+" ? "-" : "+"; cxDraw(); cxChanged(); }
 function cxDrop(k, i) { S.cx.sources[k].rules.splice(i, 1); cxDraw(); cxChanged(); }
 async function cxPickFolder() {
   try { const p = await pickPath("folder", "Folder (full path):"); if (p) { S.cx.sources.folder.path = p.replace(/\/$/, ""); S.cx.sources.folder.on = true; cxDraw(); cxChanged(); } }
   catch (e) { errN(e.message); }
 }
-let cxAC = {k: null, i: 0, list: [], sign: "+"}, cxT;
+let cxAC = {k: null, i: 0, list: []}, cxT;
 async function cxSuggest(inp) {
-  const k = inp.dataset.k, box = $("cxac-" + k), m = inp.value.match(/^([+\-−])(.*)$/);
-  if (!m) { box.hidden = true; return; }
-  const q = m[2], sign = m[1] === "+" ? "+" : "-";
+  const k = inp.dataset.k, box = $("cxac-" + k), q = inp.value.replace(/^[+\-−]/, "");
   clearTimeout(cxT);
   cxT = setTimeout(async () => {
     let list = [];
     try { list = await api(`/api/contexts-suggest?source=${k}&q=${encodeURIComponent(q)}&path=${encodeURIComponent(S.cx.sources.folder.path || "")}`, {quiet: true}); } catch (e) {}
     const have = new Set(S.cx.sources[k].rules.map(r => r[1] + "|" + r[2]));
-    list = list.filter(o => !have.has(o.kind + "|" + o.value));
-    cxAC = {k, i: 0, list, sign};
-    box.innerHTML = `<div class="hd">${sign === "+" ? "Take in only…" : "Leave out…"}</div>` + (list.map((o, i) => `<div class="o ${i ? "" : "hi"}" onmousedown="cxPick(${i})"><span class="k">${esc(o.kind)}</span><span class="v">${esc(o.label)}${o.title ? ` <span class="muted">${esc(o.title)}</span>` : ""}</span><span class="c">${esc(String(o.count || ""))}</span></div>`).join("") || `<div class="hd">Nothing matches.</div>`);
-    box.hidden = false;
+    list = list.filter(o => !have.has(o.kind + "|" + o.value)).slice(0, 12);
+    cxAC = {k, i: 0, list};
+    box.innerHTML = list.map((o, i) => `<div class="o ${i ? "" : "hi"}" onmousedown="event.preventDefault();cxPick(${i})"><span class="k">${esc(o.kind)}</span><span class="v">${esc(o.label)}${o.title ? ` <span class="muted">${esc(o.title)}</span>` : ""}</span><span class="c">${esc(String(o.count || ""))}</span></div>`).join("") || (q ? `<div class="hd">Nothing matches.</div>` : "");
+    box.hidden = !box.innerHTML;
   }, 120);
 }
 function cxKey(e, inp) {
@@ -710,12 +733,14 @@ function cxKey(e, inp) {
   else if (e.key === "Enter") { e.preventDefault(); cxPick(cxAC.i); }
   else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); inp.value = ""; box.hidden = true; }
 }
+/* A pick goes in taken in (+); a typed − first leaves it out instead. */
 function cxPick(i) {
   const o = cxAC.list[i]; if (!o) return;
-  S.cx.sources[cxAC.k].rules.push([cxAC.sign, o.kind, o.value, o.label, o.title || ""]);
+  const inp = document.querySelector(`.cxadd input[data-k="${cxAC.k}"]`), sign = inp && /^[\-−]/.test(inp.value) ? "-" : "+";
+  S.cx.sources[cxAC.k].rules.push([sign, o.kind, o.value, o.label, o.title || ""]);
   const k = cxAC.k; cxDraw(); cxChanged(); cxFocus(k);
 }
-function cxFocus(k) { const i = document.querySelector(`.cxline input[data-k="${k}"]`); if (i) i.focus(); }
+function cxFocus(k) { const i = document.querySelector(`.cxadd input[data-k="${k}"]`); if (i) i.focus(); }
 let cxSaveT;
 function cxChanged() {
   if (S.cx.id === "new") return;   // a new context: Save

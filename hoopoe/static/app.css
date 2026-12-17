@@ -341,25 +341,6 @@ h2 .info{vertical-align:2px}
 /* A context (openCtxView): four rows, each a tile (on or off) beside its line of + and −. */
 input.cxname{font-size:19px;font-weight:600;line-height:1.3;font-family:inherit;border:0;outline:0;background:transparent;width:100%;color:inherit;padding:4px 0;margin:2px 0 12px}
 input.cxname::placeholder{color:var(--muted)}
-.cxrow{display:grid;grid-template-columns:118px 1fr;gap:12px;align-items:stretch;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}
-.cxrow.off{background:transparent}
-.cxtile{border-radius:10px;border:1.5px solid var(--line);background:var(--hover);color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 6px;cursor:pointer;font:inherit;min-height:88px}
-.cxtile b{font-weight:500;font-size:12.5px}.cxtile small{font-size:11px}
-.cxtile.on{background:var(--field);border-color:var(--accent);color:var(--text)}.cxtile.on svg{color:var(--accent)}
-.cxright{display:flex;flex-direction:column;gap:7px;min-width:0;position:relative}
-.cxline{flex:1;display:flex;flex-wrap:wrap;gap:5px;align-content:flex-start;border:1px solid var(--line);border-radius:8px;padding:6px 7px;background:var(--field);font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;cursor:text;min-height:60px}
-.cxline:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
-.cxrow.off .cxline{opacity:.5}
-.cxline span{border-radius:5px;padding:2px 4px 2px 7px;display:inline-flex;gap:5px;align-items:center;height:22px}
-.cxline .p{background:color-mix(in srgb,var(--ok) 16%,transparent)}.cxline .m{background:color-mix(in srgb,var(--err) 14%,transparent)}
-.cxline span i{font-style:normal;opacity:.45;cursor:pointer;padding:0 3px}
-.cxline input{border:0;outline:0;flex:1;min-width:180px;font:inherit;background:transparent;color:inherit}
-.cxpath{display:flex;gap:6px;align-items:center}.cxpath code{flex:1;background:var(--hover);border-radius:6px;padding:6px 8px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cxac{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--field);border-radius:9px;box-shadow:var(--shadow);z-index:50;padding:5px;max-height:260px;overflow:auto}
-.cxac .o{display:flex;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;align-items:center}.cxac .o.hi{background:var(--sel)}
-.cxac .k{font-size:11px;color:var(--muted);width:68px;flex:none}.cxac .v{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cxac .c{color:var(--muted);font-size:11.5px}
-.cxac .hd{font-size:11px;color:var(--muted);padding:4px 8px}
-.cxsum{background:var(--hover);border-radius:8px;padding:9px 12px;margin:4px 0 14px;font-size:12.5px}
 .cxfoot{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}
 
 /* A form in a window of its own over the app (New voice, New context): the app's window is blurred behind it, so the
@@ -428,14 +409,6 @@ input.cfgname:hover{border-color:var(--line)}input.cfgname:focus{outline:none;bo
 .cfgbd > div.muted:first-child{display:none}
 .cfgbd #cxBody h2,.cfgbd h2{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin:16px 0 4px}
 /* a context in its card: a row per source, its switch and name at the left, what it takes in at the right; off, just the name */
-.cfgbd .cxrow{grid-template-columns:104px 1fr;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:9px 0;margin:0;align-items:start}
-.cfgbd .cxrow:first-child{border-top:0}
-.cfgbd .cxtile{min-height:0;flex-direction:row;justify-content:flex-start;align-items:center;background:none;border:0;padding:3px 0;gap:7px;text-align:left}
-.cfgbd .cxtile b{font-weight:600;font-size:13px}.cfgbd .cxtile small{display:none}
-.cfgbd .cxtile.on{background:none}.cfgbd .cxtile:not(.on){color:var(--muted)}
-.cfgbd .cxrow.off .cxright{display:none}
-.cfgbd .cxline{min-height:32px;font:12.5px/1.4 inherit;font-family:inherit}
-.cfgbd .cxline .p{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 
 /* ===== The Corpus (0.44.21, layouts.html: rows with hairlines; the state's buttons stacked, small push buttons) =====
    The page 640 points wide, centred. Each setting a row: what it is on the left, a short line under it when it needs
@@ -514,3 +487,28 @@ body[data-part] .idxcard{display:block;background:var(--field);border:0;border-r
 #pane-appearance,#pane-updates{max-width:640px;margin:0 auto}
 #pane-appearance>h3.sh:first-child{margin-top:18px}
 #updState .big{font-weight:500}#updState .muted,#updState .err{font-size:12px}
+
+/* A context's sources, a row each (0.44.29): Everything · Some of it · Off; chips with a sign; a field to add */
+.cxrow{display:grid;grid-template-columns:104px 1fr;gap:8px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.cxrow:first-child{border-top:0}
+.cxk{display:flex;gap:7px;align-items:center;color:var(--muted);padding-top:3px}
+.cxv{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.cxpill{border:0;font:inherit;font-size:12.5px;padding:3px 10px;border-radius:14px;background:color-mix(in srgb,var(--text) 6%,transparent);color:var(--text);cursor:pointer}
+.cxpill:hover{background:color-mix(in srgb,var(--text) 10%,transparent)}
+.cxpill.on{background:color-mix(in srgb,var(--accent) 16%,transparent);color:color-mix(in srgb,var(--accent) 85%,var(--text));font-weight:500}
+.cxchip{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 3px 2px 4px;font-size:12.5px;background:color-mix(in srgb,var(--ok) 11%,transparent);max-width:100%;min-width:0}
+.cxchip.out{background:color-mix(in srgb,var(--err) 10%,transparent)}
+.cxchip.path{background:var(--hover);padding-left:7px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px}
+.cxchip .sg{border:0;background:none;font:700 13px/1 inherit;font-family:inherit;width:16px;color:var(--ok);cursor:pointer;padding:0}
+.cxchip.out .sg{color:var(--err)}
+.cxchip .kd{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+.cxchip .x{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:0 4px}
+.cxadd{position:relative;display:inline-block}
+.cxadd input{font:inherit;font-size:12.5px;border:0;box-shadow:0 0 0 .5px var(--line);background:var(--field);color:var(--text);border-radius:6px;padding:3px 8px;width:240px;outline:0}
+.cxadd input:focus{box-shadow:0 0 0 1px var(--accent),0 0 0 3px color-mix(in srgb,var(--accent) 15%,transparent)}
+.cxac{position:absolute;left:0;top:100%;margin-top:4px;width:360px;background:var(--field);border-radius:9px;box-shadow:var(--shadow);z-index:50;padding:5px;max-height:280px;overflow:auto}
+.cxac .o{display:flex;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;align-items:center}.cxac .o.hi{background:var(--sel)}
+.cxac .k{font-size:11px;color:var(--muted);width:68px;flex:none}.cxac .v{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cxac .c{color:var(--muted);font-size:11.5px}
+.cxac .hd{font-size:11px;color:var(--muted);padding:4px 8px}
+.cxsum{display:flex;gap:12px;align-items:baseline;background:color-mix(in srgb,var(--accent) 7%,transparent);border-radius:8px;padding:9px 12px;margin:10px 0 14px;font-size:12.5px}
+.cxsum .tx{flex:1;min-width:0}.cxsum .n{color:var(--muted);font-size:12px;white-space:nowrap}

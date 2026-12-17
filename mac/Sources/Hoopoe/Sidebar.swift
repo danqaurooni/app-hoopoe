@@ -29,6 +29,7 @@ struct Sidebar: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .clipped()
             .animation(.smooth(duration: 0.28), value: model.space)
+            StatusLine()   // what Hoopoe needs, in every space (0.44.29)
         }
         .ignoresSafeArea(.container, edges: .top)
         .scrollContentBackground(.hidden)

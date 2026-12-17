@@ -661,6 +661,20 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         store.update_workspace(wid, title=title, rule={**w["rule"], "sources": src}, manifest=m)
         return ctx_view(store.workspace(wid))
 
+    @app.post("/api/contexts/size")
+    async def context_size(body: dict):
+        """How much of the library a context's sources take in (the New Context sheet's line): {whole, out} for all
+        of it but what is left out, else {items}."""
+        try:
+            m = await asyncio.to_thread(resolve_sources, clean_sources(body.get("sources") or {}))
+        except Exception as e:
+            raise HTTPException(400, str(e)[:200])
+        if m.get("off"):
+            return {"off": True}
+        if m.get("whole"):
+            return {"whole": True, "out": len(m.get("out") or [])}
+        return {"items": len(m.get("items") or {})}
+
     @app.get("/api/contexts-suggest")
     async def context_suggest(source: str, q: str = "", path: str = ""):
         """What a source has, for the + and − list: [{kind, value, label, count}]."""
@@ -1014,6 +1028,110 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 out["web"] = {"ok": False, "why": "No internet connection."}
             return out
         return await asyncio.to_thread(check)
+
+    # ---------- what Hoopoe needs: the six things outside it, each checked, with the one fix (0.44.29) ----------
+
+    needs_cache = {"t": 0.0, "out": None}
+
+    @app.get("/api/needs")
+    async def needs(fresh: bool = False):
+        """Zotero, its Debug Bridge, Obsidian, Ollama, Claude and OCR, in that order: each {id, name, serves, state
+        (ok, warn: needs you, off: not in use), says, fix: {label, action}}. The sidebar's status line shows them as
+        six glyphs; its checklist, with the fixes. Kept 30 seconds unless fresh."""
+        if not fresh and needs_cache["out"] and time.time() - needs_cache["t"] < 30:
+            return needs_cache["out"]
+        import urllib.request
+        conf = paths.index_conf_dir() / "index.conf"
+        c = await asyncio.to_thread(_read_shell_conf, conf, ["OCR_ENABLED", "OCR_ENGINE", "EMBED_MODEL"]) if conf.exists() else {}
+
+        def item(id_, name, serves, state, says, label="", action=""):
+            return {"id": id_, "name": name, "serves": serves, "state": state, "says": says,
+                    "fix": {"label": label, "action": action} if label else None}
+
+        def zotero():
+            try:
+                urllib.request.urlopen("http://127.0.0.1:23119/connector/ping", timeout=1.5)
+                return item("zotero", "Zotero", "your library", "ok", "Running")
+            except Exception:
+                return item("zotero", "Zotero", "your library", "warn", "Not running: Update can't read your library, and citations can't open their PDFs.",
+                            "Open Zotero", "open:org.zotero.zotero|Zotero")
+
+        def bridge(zotero_up: bool):
+            name, serves = "Debug Bridge", "Zotero's tags"
+            if not any(settings.get(k) for k in ("zotero_tags", "misread_tagging", "read_tagging")):
+                return item("bridge", name, serves, "off", "No tags asked for", "Settings…", "settings:corpus")
+            tok, _ = zotero_tags.token(settings)
+            if not tok:
+                return item("bridge", name, serves, "warn", "No token: Hoopoe can't write its tags.", "Add Token…", "settings:corpus")
+            if not zotero_up:
+                return item("bridge", name, serves, "off", "Waits for Zotero")
+            try:
+                ok = zotero_tags.run("return JSON.stringify({ok: 1+1})", tok, 5)
+                if isinstance(ok, dict) and ok.get("ok") == 2:
+                    return item("bridge", name, serves, "ok", "Zotero accepts the token")
+                return item("bridge", name, serves, "warn", "Zotero gave an odd answer.", "Settings…", "settings:corpus")
+            except zotero_tags.BridgeError as e:
+                return item("bridge", name, serves, "warn", f"Zotero didn't accept the token: {e}"[:160], "New Token…", "settings:corpus")
+
+        def obsidian():
+            name, serves = "Obsidian", "your notes"
+            chosen = settings.get("vaults") or []
+            if not chosen:
+                return item("obsidian", name, serves, "off", "No vault read", "Choose…", "corpus:sources")
+            if not vault.cli():
+                return item("obsidian", name, serves, "warn", "Its command line is off: turn it on in Obsidian, Settings → General → Command line interface.",
+                            "Open Obsidian", "open:md.obsidian|Obsidian")
+            try:
+                vault.vaults()
+                return item("obsidian", name, serves, "ok", " · ".join(chosen))
+            except vault.VaultError as e:
+                if re.search(r"unable to find obsidian|not running|ECONNREFUSED", str(e), re.I):
+                    return item("obsidian", name, serves, "warn", "Not running: your notes can't be read.", "Open Obsidian", "open:md.obsidian|Obsidian")
+                return item("obsidian", name, serves, "warn", str(e)[:160], "Open Obsidian", "open:md.obsidian|Obsidian")
+
+        def ollama():
+            name, serves, model = "Ollama", "search", c.get("EMBED_MODEL") or "bge-m3"
+            try:
+                tags = json.loads(urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5).read())
+            except Exception:
+                return item("ollama", name, serves, "warn", "Not running: searches can't find passages.", "Open Ollama", "open:com.electron.ollama|Ollama")
+            have = {m.get("name", "").split(":")[0] for m in tags.get("models", [])}
+            if model.split(":")[0] not in have:
+                return item("ollama", name, serves, "warn", f"Running, but {model} isn't installed: run ollama pull {model}.")
+            return item("ollama", name, serves, "ok", f"Running · {model}")
+
+        def claude():
+            name, serves = "Claude", "answers"
+            if _fake():
+                return item("claude", name, serves, "ok", "The test engine")
+            if not settings.claude_cli:
+                return item("claude", name, serves, "warn", "Claude Code isn't installed: no answers can be written.")
+            a = auth_state()
+            if a["source"] == "claude-code":
+                return item("claude", name, serves, "ok", "Through Claude Code's sign-in")
+            left = a.get("days_left")
+            if left is not None and left <= 0:
+                return item("claude", name, serves, "warn", "Signed out: no answers can be written.", "Sign In…", "signin")
+            if left is not None and left <= 14:
+                return item("claude", name, serves, "warn", f"The sign-in ends in {left} day{'' if left == 1 else 's'}.", "Sign In Again…", "signin")
+            until = time.strftime("%b %Y", time.localtime(a["expires"])) if a.get("expires") else ""
+            return item("claude", name, serves, "ok", f"Signed in until {until}" if until else "Signed in")
+
+        def ocr():
+            name, serves = "OCR", "scanned PDFs"
+            if c.get("OCR_ENABLED", "yes") != "yes":
+                return item("ocr", name, serves, "off", "Off", "Settings…", "settings:corpus")
+            if c.get("OCR_ENGINE") == "tesseract":
+                if not shutil.which("tesseract") and not Path("/opt/homebrew/bin/tesseract").exists():
+                    return item("ocr", name, serves, "warn", "Tesseract isn't installed: brew install tesseract, or use Apple's engine.", "Settings…", "settings:corpus")
+                return item("ocr", name, serves, "ok", "Tesseract")
+            return item("ocr", name, serves, "ok", "Apple's engine")
+
+        z, o, ol, cl, oc = await asyncio.gather(*(asyncio.to_thread(f) for f in (zotero, obsidian, ollama, claude, ocr)))
+        b = await asyncio.to_thread(bridge, z["state"] == "ok")
+        out = {"items": [z, b, o, ol, cl, oc], "checked": time.time()}
+        needs_cache.update(t=time.time(), out=out)
+        return out
 
     @app.patch("/api/contexts/{wid}")
     async def rename_workspace(wid: str, body: Rename):
