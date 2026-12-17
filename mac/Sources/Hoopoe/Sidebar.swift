@@ -217,7 +217,13 @@ struct SidebarList: View {
                     // Recents, under Today, Yesterday and Earlier (latest activity first): dragging only starts a pin,
                     // and a pinned row dropped on a heading is unpinned.
                     ForEach(model.recentGroups, id: \.0) { group, ids in
-                        HeadingRow { Text(group) }
+                        HeadingRow {
+                            HStack {
+                                Text(group)
+                                Spacer()
+                                if group == model.recentGroups.first?.0 { ViewMenu(sorting: false) }   // filters Recents
+                            }
+                        }
                             .dropDestination(for: String.self) { ids, _ in
                                 ids.forEach { model.dropPinned($0, at: nil) }
                                 return !ids.isEmpty
@@ -232,7 +238,11 @@ struct SidebarList: View {
                         }
                     }
                     Group {
-                        if model.recents.isEmpty { Text("No conversations yet.").foregroundStyle(.secondary) }
+                        if model.recents.isEmpty {
+                            // filtered to nothing: the menu stays, to take the filter off
+                            HeadingRow { HStack { Text("Recents"); Spacer(); ViewMenu(sorting: false) } }
+                            Text(model.view.filters ? "No conversations match the filter." : "No conversations yet.").foregroundStyle(.secondary)
+                        }
                         if model.recentsOverflow { Button { model.go(.allConversations) } label: {
                             HStack(spacing: 6) { Text("View all"); Image(systemName: "chevron.right").font(.caption2) }
                                 .foregroundStyle(.secondary)
@@ -359,20 +369,24 @@ struct FoldTitle: View {
 }
 
 /// View all: newest or oldest first, one voice or all; and the way to the archive and the trash.
-/// The sliders over View all: sort, filter and group, as in Claude Desktop (Recents are by date, not sorted).
+/// The filter menu over Recents and View all: filter by last activity and voice, the archive and the trash, as in
+/// Claude Desktop; over View all, sort and group too (Recents are always by last activity, under dates).
 struct ViewMenu: View {
     @Environment(AppModel.self) private var model
-    var grouping = false   // View all groups by date; the sidebar's Recents don't
+    var grouping = false   // View all: group by date or not
+    var sorting = true     // View all: sort by activity, date created or title
 
     var body: some View {
         @Bindable var model = model
         Menu {
-            Picker("Sort by", selection: $model.view.sort) {
-                Text("Last activity").tag("activity")
-                Text("Date created").tag("created")
-                Text("Title").tag("title")
+            if sorting {
+                Picker("Sort by", selection: $model.view.sort) {
+                    Text("Last activity").tag("activity")
+                    Text("Date created").tag("created")
+                    Text("Title").tag("title")
+                }
+                .pickerStyle(.inline)
             }
-            .pickerStyle(.inline)
             Picker("Last activity", selection: $model.view.since) {
                 Text("Any time").tag("any")
                 Text("Today").tag("day")
@@ -405,7 +419,7 @@ struct ViewMenu: View {
         .plainMenu()
         .menuIndicator(.hidden)
         .frame(width: 18, height: 18)
-        .help(model.view.filters ? "Sort and filter (filtered)" : "Sort and filter")
+        .help((sorting ? "Sort and filter" : "Filter") + (model.view.filters ? " (filtered)" : ""))
     }
 }
 

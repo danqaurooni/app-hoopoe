@@ -559,15 +559,18 @@ final class AppModel {
     }
 
     /// Recents: the conversations with the latest activity, newest first (pinned ones are under Pinned), under Today,
-    /// Yesterday and Earlier. Opening one doesn't move it; a new question in it does. Not sorted or filtered (View all
-    /// is). As many as fit the sidebar's height; View all when there are more.
+    /// This Week and Earlier, filtered as the filter menu on the first heading says (by activity and voice; never
+    /// sorted otherwise). Opening one doesn't move it; a new question in it does. As many as fit the sidebar's height;
+    /// View all when there are more.
     var recentsAll: [String] {
-        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }.sorted { $0.time > $1.time }.map(\.id)
+        var v = view; v.sort = "activity"
+        return v.arrange(conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }).map(\.id)
     }
-    /// The heading a conversation is under in Recents.
+    /// The heading a conversation is under in Recents: Today, This Week (the calendar week, as the Mac's region starts
+    /// it), Earlier.
     static func recentGroup(_ time: Double) -> String {
         let d = Date(timeIntervalSince1970: time), cal = Calendar.current
-        return cal.isDateInToday(d) ? "Today" : cal.isDateInYesterday(d) ? "Yesterday" : "Earlier"
+        return cal.isDateInToday(d) ? "Today" : cal.isDate(d, equalTo: Date(), toGranularity: .weekOfYear) ? "This Week" : "Earlier"
     }
     /// Recents in their groups, in order: (heading, ids).
     var recentGroups: [(String, [String])] {
@@ -1047,7 +1050,10 @@ final class AppModel {
             await loadConversations()
         }
     }
+    /// Rename: the conversation on screen in place, in its title at the top of the page; another one in a dialog.
+    var renameHere = 0
     func rename(_ id: String) {
+        if id == currentID, screen == .chat { renameHere += 1; return }
         guard let c = conversations.first(where: { $0.id == id }) else { return }
         if let t = ask("Rename the conversation", value: c.title) { Task { await patch(id, ["title": t]) } }
     }

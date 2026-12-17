@@ -189,21 +189,34 @@ struct OpeningChat: View {
     }
 }
 
-/// The top of the conversation, as a page: its title, large (double-click to rename), and one quiet line of what it
-/// draws on, when it started, and its voice (a menu: the voice can change). It scrolls away with the page; the window's
-/// header takes the title then.
+/// The top of the conversation, as a page: its title, large and edited in place (click it, type, Return or a click
+/// elsewhere keeps it, Esc puts it back), and one quiet line of what it draws on, when it started, and its voice (a
+/// menu: the voice can change). It scrolls away with the page; the window's header takes the title then.
 struct ConversationHead: View {
     @Environment(AppModel.self) private var model
     let c: Conversation
+    @Local private var title = ""
+    @FocusState private var editing: Bool
+
+    private func keep() {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { title = c.title; return }
+        if t != c.title { let id = c.id; Task { await model.patch(id, ["title": t]) } }
+    }
 
     var body: some View {
         let qf = ConversationFont.resolve(model.questionFont, size: 27)
         VStack(alignment: .leading, spacing: 8) {
-            Text(c.title.isEmpty ? "New conversation" : c.title)
+            TextField("New conversation", text: $title, axis: .vertical)
+                .textFieldStyle(.plain)
                 .font(qf.family.map { Font.custom($0, size: qf.size).weight(.semibold) } ?? .system(size: qf.size, weight: .semibold, design: qf.design))
-                .fixedSize(horizontal: false, vertical: true)
-                .onTapGesture(count: 2) { model.rename(c.id) }
-                .help("Double-click to rename")
+                .focused($editing)
+                .onSubmit { editing = false }
+                .onExitCommand { title = c.title; editing = false }
+                .onChange(of: editing) { if !editing { keep() } }
+                .onChange(of: c.title, initial: true) { if !editing { title = c.title } }
+                .onChange(of: c.id) { title = c.title }
+                .onChange(of: model.renameHere) { editing = true }
             HStack(spacing: 7) {
                 Symbol(KindIcon.context).scaleEffect(0.8)
                 Text(drawsOn).lineLimit(1)
