@@ -12,10 +12,12 @@ struct NeedItem: Decodable, Identifiable, Equatable {
     let says: String
     let fix: Fix?
 
-    /// A generic glyph for each (not the apps' logos).
+    /// The app's own symbol for what each serves (not the apps' logos): the library's columns (as Library and the
+    /// Corpus), a tag (Zotero's tags), a note (as Vault), Search's magnifying glass, a conversation (answers), and a
+    /// page being read (OCR).
     var symbol: String {
-        ["zotero": "books.vertical", "bridge": "link", "obsidian": "doc.text", "ollama": "magnifyingglass",
-         "claude": "asterisk", "ocr": "doc.viewfinder"][id] ?? "circle"
+        ["zotero": "building.columns", "bridge": "tag", "obsidian": "note.text", "ollama": "magnifyingglass",
+         "claude": KindIcon.conversation, "ocr": "doc.text.viewfinder"][id] ?? "circle"
     }
 }
 
@@ -65,7 +67,8 @@ struct StatusLine: View {
     var body: some View {
         @Bindable var model = model
         Button { model.needsOpen.toggle(); if model.needsOpen { Task { await model.loadNeeds(fresh: true) } } } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 10) {   // centered under the sidebar
+                Spacer(minLength: 0)
                 ForEach(model.needs) { n in
                     Glyph(item: n).help(n.name + " · " + n.serves + (n.state == "warn" ? ": needs you" : ""))
                 }
@@ -85,10 +88,10 @@ struct StatusLine: View {
 /// A glyph of the status line or the checklist: faint when fine, fainter when off, amber with a dot when it needs you.
 struct Glyph: View {
     let item: NeedItem
-    var size: CGFloat = 12
+    var size: CGFloat = 12.5
 
     var body: some View {
-        Image(systemName: item.symbol).font(.system(size: size))
+        Symbol(item.symbol).font(.system(size: size))
             .foregroundStyle(item.state == "warn" ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.secondary.opacity(item.state == "off" ? 0.35 : 0.6)))
             .frame(width: size + 6, height: size + 6)
             .overlay(alignment: .topTrailing) {
