@@ -597,7 +597,6 @@ struct Composer: View {
                         .help("Send (↵)" + model.usageHint)
                     }
                 }
-            }
                 // In the box, while it is open: attach and dictate on the left; the groups of options right-aligned,
                 // in the order chosen by dragging them.
                 if model.optionsShown {

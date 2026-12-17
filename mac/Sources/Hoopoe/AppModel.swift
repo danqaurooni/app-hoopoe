@@ -581,7 +581,7 @@ final class AppModel {
     var recents: [String] {
         let all = recentsAll
         let pins = pinnedItems.count
-        let headings = Set(all.prefix(40).map { Self.recentGroup(conversations.first { c in c.id == $0 }?.time ?? 0) }).count
+        let headings = Set(all.prefix(40).map { id in Self.recentGroup(conversations.first { $0.id == id }?.time ?? 0) }).count
         let used = max(1, headings) + (pins > 0 ? 1 + (pinnedOpen ? pins : 0) : 0) + (archiveRowShown && archivedCount > 0 ? 1 : 0)
         let fit = max(3, Int((sidebarHeight - 16) / max(sidebarRowHeight, 20)) - used)
         return all.count <= fit ? all : Array(all.prefix(fit - 1))   // the last place goes to View all
