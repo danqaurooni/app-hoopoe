@@ -20,6 +20,7 @@ const THEME_ACCENT = {grey: "#2f6fed", patina: "#b27a5f", sand: "#bd8a63"};
 /* ---------- icons: minimal, monochrome, original line drawings ---------- */
 const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
@@ -213,7 +214,6 @@ function registerCommands() {
     {when: () => (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
   cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
   cmd("index.update", "Update the Corpus (OCR, references, notes)", "refresh", "", () => startUpdate());
-  cmd("index.compact", "Compact the Corpus (give back the room deleted passages take)", "archive", "", () => startCompact());
   cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
 }
@@ -1087,40 +1087,52 @@ async function loadIndexSettings() {
     const pathBox = (k, pick = true) => `<textarea class="f path" id="set-${k}" readonly rows="1" wrap="off" title="${esc(val(k))}">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">Choose…</button>` : ""}`;
     const field = (k, ph = "", size = 24, cls = "") => `<input class="f ${cls}" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" size="${size}" spellcheck="false">`;
     const pick = (k, kind, ph) => `<select class="f" id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select><input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden size="26">`;
-    const tags = val("ZOTERO_TAGS") === "yes" || val("READ_TAGGING") === "yes";
+    const tags = ["ZOTERO_TAGS", "MISREAD_TAGGING", "READ_TAGGING"].some(k => val(k) === "yes");
+    // 0.44.27: what is read stays in the Corpus (Sources); how it is read is Settings → Corpus (the Settings part,
+    // shown only in the Settings window); the snapshots have a part of their own.
     const TABS = {
       Sources: `<div class="srcstate" id="zoteroState" hidden></div>
         ${sec("References · Zotero",
           row("PDF and EPUB folder", "Where Zotero keeps your files. Zotero must be running for Update to read your library.", pathBox("PDF_DIR"))
           + row("Read whole books" + rb("WHOLE_TEXT"), "Past Zotero's limit of about 200 pages.", sw("WHOLE_TEXT"))
-          + row("Fix EPUBs Zotero can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
-          + row("Tag items with no text", "Kept up to date after each update, through Zotero's Debug Bridge.", field("NOTEXT_TAG", "hoopoe_notext", 13, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
-          + row("Tag what your notes cite", "Items your notes link to count as read: near before far.", field("READ_TAG", "read", 13, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
-          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `<span id="bridgeState"></span>`, `<input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub"))
           + `<div id="retryBox"></div>`)}
         ${sec("Notes · Obsidian", `<div id="vaultList" class="srcstate">Asking Obsidian…</div>`
           + `<div id="vaultMore" hidden>${row("Skip folders", "In any vault.", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
         ${sec("Websites", row("Sites", "Separated by semicolons; a path limits a site to that part of it.", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32)))}`,
-      Model: `${sec("Search",
-          row("Embedding model" + rb("EMBED_MODEL"), `Turns passages into meaning for search. Changing it rebuilds the Corpus. <span id="set-EMBED_MODEL-note"></span>`, pick("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3"))
-          + row("Rerank search results", "A second model rereads what was found and keeps the best: a second or two slower.", sw("RERANK", "under-RERANK"))
-          + under("under-RERANK", val("RERANK") === "yes", row("Reranker", `<span id="set-RERANK_MODEL-note"></span><span id="rerankState"></span>`, pick("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3"), "sub")))}
-        ${sec("Scanned PDFs",
-          row("Read the text of scanned PDFs (OCR)", `<span id="ocrCounts">${esc(S.ocrCounts || "On one Mac only.")}</span>`, sw("OCR_ENABLED", "under-OCR_ENABLED"))
+      Snapshots: `${sec("Snapshots",
+          row("Save the Corpus to a file", "All of it in one file: a backup, or the Corpus for another Mac.", `<button class="btn" id="btnExport" data-cmd="snapshot.export">Export…</button>`)
+          + row("Install a snapshot", "From this Mac or another. This Mac's current Corpus is kept, to go back to.", `<button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
+          + row("Look inside a snapshot", "What it holds, and whether it is newer than this Mac's, before you import it.", `<button class="btn" id="btnInspect" onclick="inspectSnap()">Inspect…</button>`)
+          + `<div id="snapInspect"></div>`
+          + row("Snapshot folder", `<span id="snapFolder">The folder Export… last wrote to.</span>`, `<button class="btn" id="btnSnapFolder" onclick="revealSnapFolder()" disabled>Show in Finder</button>`))}
+        <div id="snapFiles" class="muted snapfiles">…</div>`,
+      Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
+      Settings: `${sec("Zotero's tags",
+          row("Tag items with no text", "Nothing could be read from their file.", field("NOTEXT_TAG", "hoopoe_notext", 14, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
+          + row("Tag items read poorly", "Their text scores below Read poorly below: worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 14, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
+          + row("Tag what your notes cite", "Items your notes link to count as read: near before far.", field("READ_TAG", "read", 14, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
+          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `<span id="bridgeState"></span>`, `<input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
+        ${sec("Reading",
+          row("Fix EPUBs Zotero can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
+          + row("Read the text of scanned PDFs (OCR)", `<span id="ocrCounts">${esc(S.ocrCounts || "On one Mac only.")}</span>`, sw("OCR_ENABLED", "under-OCR_ENABLED"))
           + under("under-OCR_ENABLED", val("OCR_ENABLED") === "yes",
               row("Engine", "Apple's reads Latin scripts best; Tesseract reads more languages.", `<select class="f" id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>`, "sub")
               + row("Languages", "Tesseract's codes, joined by +.", field("OCR_LANGS", "eng+fra+fas", 14, "mono"), "sub")
               + row("Keep each original before OCR", "", pathBox("BACKUP_DIR") + sw("BACKUP_ENABLED"), "sub"))
-          + row("Read again below", "An item whose text scores lower is read again at the next update.", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % of words`))}`,
-      Snapshots: `${sec("Snapshots",
-          row("The whole Corpus in one file", "A backup, or the Corpus for another Mac.", `<button class="btn" id="btnExport" data-cmd="snapshot.export">Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
-          + row("Compact after each update", "When deleted passages are at least 15% of the Corpus and 1 GB: nothing read again.", sw("COMPACT")))}
-        <div id="snapFiles" class="muted snapfiles">…</div>`,
-      Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
+          + row("Read poorly below", "An item whose text scores lower is read again at the next update, and tagged if asked above.", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % of words`))}
+        ${sec("Search",
+          row("Embedding model" + rb("EMBED_MODEL"), `Turns passages into meaning for search. Changing it rebuilds the Corpus. <span id="set-EMBED_MODEL-note"></span>`, pick("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3"))
+          + row("Rerank search results", "A second model rereads what was found and keeps the best: a second or two slower.", sw("RERANK", "under-RERANK"))
+          + under("under-RERANK", val("RERANK") === "yes", row("Reranker", `<span id="set-RERANK_MODEL-note"></span><span id="rerankState"></span>`, pick("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3"), "sub")))}
+        ${sec("Upkeep",
+          row("Compact after each update", "Rewrites the Corpus without the passages it deleted, so it takes less room: nothing is read again.", sw("COMPACT", "under-COMPACT"))
+          + under("under-COMPACT", val("COMPACT") === "yes",
+              row("When deleted passages are at least", "", `<input class="f num" id="set-COMPACT_SHARE" type="number" min="1" max="90" step="1" value="${esc(val("COMPACT_SHARE") || "15")}"> % of the Corpus`, "sub")
+              + row("and take at least", "", `<input class="f num" id="set-COMPACT_GB" type="number" min="0.1" max="100" step="0.1" value="${esc(val("COMPACT_GB") || "1")}"> GB`, "sub")))}`,
     };
     // The four parts, in the order of the Corpus's sidebar (0.40.1: no longer reordered, resized or laid out by hand:
     // each card is a link to its part). The part shown has its settings open here.
-    S.cardNames = ["Sources", "Model", "Snapshots", "Log"];
+    S.cardNames = ["Sources", "Snapshots", "Log", "Settings"];
     S.openCard = null;
     const partCard = S.part && S.part !== "overview" ? S.part[0].toUpperCase() + S.part.slice(1) : null;
     $("slist").innerHTML = !d.available ? `<p class="err">The Corpus isn't set up on this Mac yet.</p>` :
@@ -1342,7 +1354,7 @@ function setRetry(on) { try { localStorage.setItem("hoopoe.retryOnce", on ? "yes
 /* The body of an Update request: the retry, if asked for, goes with this update and is then forgotten. */
 function updateBody() { const r = retryOn(); setRetry(false); const c = $("retryChk"); if (c) c.checked = false; return JSON.stringify({retry_failed: r}); }
 /* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
-function setButtonsBusy() { ["btnCompact", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); ixControls(); }
+function setButtonsBusy() { ["btnExport", "btnImport", "btnInspect", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); ixControls(); }
 function renderSnapInfo(s) {
   S.lastSnap = s;
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the Corpus's version.")}</span>`); return; }
@@ -1364,20 +1376,38 @@ function renderSnapInfo(s) {
   renderCards();
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
+function revealSnapFolder() { if (S.snapDir) revealPath(S.snapDir); }
+/* Inspect…: what a snapshot holds and how it stands to this Mac's Corpus, shown under the row, with Import… there. */
+async function inspectSnap(file) {
+  file = file || await pickPath("file", "Snapshot file to inspect (full path to the .hoopoesnap file):"); if (!file) return;
+  const box = $("snapInspect"); if (!box) return;
+  setHTML(box, `<div class="srow sub"><div class="sl"><small>Reading ${esc(file.split("/").pop())}…</small></div></div>`);
+  let info;
+  try { info = await api("/api/snapshot/inspect", {method: "POST", body: JSON.stringify({path: file})}); } catch (e) { setHTML(box, ""); return errN(e.message); }
+  if (info.error) { setHTML(box, `<div class="srow sub"><div class="sl"><small class="err">${esc(info.error)}</small></div></div>`); return; }
+  const sn = info.snapshot, cur = info.current || {};
+  const rel = {older: "older than this Mac's", same: "the one this Mac has", newer: "newer than this Mac's"}[info.relation] || "";
+  setHTML(box, `<div class="srow sub snapinfo"><div class="sl"><b>Corpus of ${esc(shortVer(sn.id))}${rel ? ` <span class="muted">· ${rel}</span>` : ""}</b>
+      <small>Made on ${esc(sn.host || "?")} · ${num(sn.items ?? 0)} items · ${num(sn.passages ?? 0)} passages · ${(sn.size_kb || 0) >= 1e6 ? ((sn.size_kb || 0) / 1048576).toFixed(1) + " GB" : Math.round((sn.size_kb || 0) / 1024) + " MB"}${cur.id ? ` · this Mac: Corpus of ${esc(shortVer(cur.id))}` : ""}</small></div>
+      <div class="sc"><button class="btn" onclick='importSnap(${esc(JSON.stringify(file))})'>Import…</button><button class="btn ib" aria-label="Close" title="Close" onclick="setHTML('snapInspect','')">${icon("x", 12)}</button></div></div>`);
+}
 /* the snapshot files (.hoopoesnap; older names open too) in the folder Export… writes to, and how the last attempt went.
    A list repeats no labeled button: each row has a small Show in Finder icon (as Safari's Downloads list does). */
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
   S.snapFiles = f;
-  const reveal = p => `<button class="btn ib" aria-label="Show in Finder" title="Show in Finder" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("search", 13)}</button>`;
+  const reveal = p => `<button class="btn ib" aria-label="Inspect" title="Inspect" onclick="inspectSnap(${esc(JSON.stringify(p))})">${icon("info", 13)}</button><button class="btn ib" aria-label="Show in Finder" title="Show in Finder" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("search", 13)}</button>`;
+  // The Show in Finder row: the folder Export… writes to (or the last snapshot's, before one was chosen).
+  S.snapDir = f.folder && f.exists ? f.folder : f.last && f.last.file ? f.last.file : "";
+  if ($("snapFolder")) $("snapFolder").textContent = f.folder ? (f.exists ? f.folder : f.folder + " (not found: on a drive that isn't connected?)") : S.snapDir ? "Where the last snapshot is." : "No snapshot yet: Export… asks where to put it.";
+  if ($("btnSnapFolder")) $("btnSnapFolder").disabled = !S.snapDir;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
   if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Last snapshot: <code class="path">${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
     : `<div>No snapshot yet. <b>Export…</b> asks where to put it.</div>`;
   else {
-    // The folder is a link (it opens in Finder); each file has the one Show in Finder button.
-    html = `<div>Saved in ${f.exists ? `<a class="lnk path" title="Open in Finder" onclick="revealPath(${esc(JSON.stringify(f.folder))})">${esc(f.folder)}</a>`
-      : `<code class="path">${esc(f.folder)}</code> <span class="err">(not found: on a drive that isn't connected?)</span>`}</div>`;
+    // The folder is on the Show in Finder row above; each file has Inspect and Show in Finder.
+    html = "";
     // The newest .partial file while an export runs is the one being written; any other .partial is left from an
     // export that stopped.
     const writing = S.exporting && f.files[0] && f.files[0].partial ? f.files[0].path : null;
@@ -1552,14 +1582,6 @@ function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: 
   if (j || ($("ixCard") && $("ixCard").dataset.state === "pause")) return ixControls();   // the card's second line says how far
   setHTML(box, facts || "&nbsp;");   // (unchanged: left alone)
 }
-/* Compact: the index rebuilt from its own files without the passages it deleted (no re-reading, no
-   re-embedding). Also done after each update when it's worth it (Snapshots → Compact after each update). */
-async function startCompact() {
-  if (!confirm("Compact the Corpus?\n\nHoopoe rebuilds it without the passages it deleted: nothing is read or embedded again. It can take an hour, and needs about as much free space as the Corpus takes; searches keep working meanwhile.")) return;
-  try { await api("/api/maintenance/compact", {method: "POST", quiet: true});
-    if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
-  catch (e) { errN(e.message); }
-}
 async function startUpdate() {
   try { await api("/api/maintenance/update", {method: "POST", body: updateBody(), quiet: true});
     if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
@@ -1631,9 +1653,6 @@ function ixPlay() {
   if (st === "pause") return continueUpdate();
   if (st === "idle") return run("index.update");
 }
-function ixMore(e) { e.stopPropagation(); const m = $("ixMenu"); m.hidden = !m.hidden; }
-function ixMenuClose() { $("ixMenu").hidden = true; }
-document.addEventListener("click", e => { const m = $("ixMenu"); if (m && !m.hidden && !e.target.closest(".ixmore")) m.hidden = true; });
 
 async function continueUpdate() {
   await once("continue", null, async () => {
@@ -1670,8 +1689,8 @@ async function exportSnap() {
   try { await api("/api/snapshot/export", {method: "POST", body: JSON.stringify({path: dest}), quiet: true}); watchJob(); if (S.settingsTab === "index") loadMaintenance();
     } catch (e) { errN(e.message); }
 }
-async function importSnap() {
-  const file = await pickPath("file", "Snapshot file to import (full path to the .hoopoesnap file):"); if (!file) return;
+async function importSnap(file) {
+  file = typeof file === "string" ? file : await pickPath("file", "Snapshot file to import (full path to the .hoopoesnap file):"); if (!file) return;
   let info;
   try { info = await api("/api/snapshot/inspect", {method: "POST", body: JSON.stringify({path: file})}); } catch (e) { return errN(e.message); }
   if (info.error) return errN(info.error);
@@ -1769,7 +1788,7 @@ async function deleteFeedback() {
   // The Corpus space (0.40): the app shows one part of the index page at a time (?part=overview|sources|model|
   // snapshots|log), chosen in its sidebar: Overview is the state, its actions and the cards (a card opens its part).
   S.part = Q.get("part") || (Q.get("tab") === "index" ? "sources" : "");
-  if (S.part === "overview") S.part = "sources";   // (no Overview since 0.44)
+  if (S.part === "overview" || S.part === "model") S.part = "sources";   // (no Overview since 0.44; the Model part's settings are Settings → Corpus since 0.44.27)
   if (S.part) document.body.dataset.part = S.part;
   if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }

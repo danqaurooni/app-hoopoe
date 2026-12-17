@@ -26,7 +26,7 @@ from . import paths
 from .words import count
 
 STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
-          ("notes", "Index Obsidian notes"), ("compact", "Compact the index"), ("tags", "Tag items in Zotero"), ("read", "Tag what your notes cite as read"),
+          ("notes", "Index Obsidian notes"), ("compact", "Compact the index"), ("tags", "Tag items in Zotero"), ("misread", "Tag items read poorly"), ("read", "Tag what your notes cite as read"),
           ("refresh", "Refresh contexts"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
@@ -357,7 +357,7 @@ class Maintenance:
             if c.get("quality") is not None:   # the text's quality over the whole index (0.42.6)
                 q.append(f"Text quality: {c['quality']}% of words read (the median of {count(n('quality_items'), 'item')} with text).")
                 if n("below"):
-                    q.append(f"!{count(n('below'), 'item')} below {n('threshold')}% of words read (Corpus → Model → Misread PDFs).")
+                    q.append(f"!{count(n('below'), 'item')} below {n('threshold')}% of words read (Settings → Corpus → Reading).")
             if n("metadata_only"):
                 return [("; ".join(out) + ".") if out else None, *q,
                         f"!{count(n('metadata_only'), 'item')} gave no text (scans, or files without a text layer): "
@@ -370,14 +370,14 @@ class Maintenance:
             return ("; ".join(out) + ".") if out else None
         if sid == "compact":
             return f"{message}." if n("saved") or n("left_out") else None
-        if sid in ("tags", "read"):
+        if sid in ("tags", "misread", "read"):
             return f"Zotero: {message}." if n("added") or n("removed") else None
         if sid == "refresh":
             return f"Contexts: {message}." if n("added") or n("removed") or n("flagged") else None
         return None   # health: said only when something is wrong
 
     # How long each step of an update usually takes (s), before there's history to go by.
-    TYPICAL = {"sync": 2, "epubs": 5, "ocr": 20, "index": 900, "notes": 120, "compact": 10, "tags": 20, "read": 20, "refresh": 30, "health": 5}
+    TYPICAL = {"sync": 2, "epubs": 5, "ocr": 20, "index": 900, "notes": 120, "compact": 10, "tags": 20, "misread": 20, "read": 20, "refresh": 30, "health": 5}
 
     def _typical(self) -> tuple[dict, int]:
         """Each step's usual time: the median over the last updates that finished, from when each step started and
@@ -518,17 +518,17 @@ class Maintenance:
 
     def tag_notext(self, stage: bool = False) -> dict:
         """Put the no-text tag (hoopoe_notext unless renamed) on exactly the items the index has no text for, through Zotero's Debug Bridge.
-        Off unless the Corpus → Sources says so. With stage, reports as the update's "tags" step."""
+        Off unless Settings → Corpus says so. With stage, reports as the update's "tags" step."""
         from . import zotero_tags
         def say(status, msg, **counts):
             if stage:
                 self._set("tags", status, msg, **counts)
             return {"status": status, "message": msg, **counts}
         if not self.settings.get("zotero_tags"):
-            return say("skipped", "off (the Corpus → Sources)")
+            return say("skipped", "off (Settings → Corpus)")
         tok, _ = zotero_tags.token(self.settings)
         if not tok:
-            return say("warning", "No Debug Bridge token: add it in the Corpus → Sources.")
+            return say("warning", "No Debug Bridge token: add it in Settings → Corpus.")
         if stage:
             self._set("tags", "running")
         try:
@@ -548,6 +548,39 @@ class Maintenance:
         self.log("zotero.tags", msg, "info", **r)
         return say("done", msg, **r)
 
+    def tag_misread(self, stage: bool = False) -> dict:
+        """Put the misread tag (hoopoe_misread unless renamed) on exactly the items whose indexed text scores below
+        Read poorly below (Settings → Corpus): copies worth replacing. Kept in step like the no-text tag: it comes off
+        once a new copy reads well. Off unless Settings → Corpus says so. With stage, the update's "misread" step."""
+        from . import zotero_tags
+        def say(status, msg, **counts):
+            if stage:
+                self._set("misread", status, msg, **counts)
+            return {"status": status, "message": msg, **counts}
+        if not self.settings.get("misread_tagging"):
+            return say("skipped", "off (Settings → Corpus)")
+        tok, _ = zotero_tags.token(self.settings)
+        if not tok:
+            return say("warning", "No Debug Bridge token: add it in Settings → Corpus.")
+        if stage:
+            self._set("misread", "running")
+        try:
+            p = subprocess.run([*self.indexer(), "index", "misread-keys"], capture_output=True, text=True, timeout=600)
+            if p.returncode != 0:
+                return say("warning", "Couldn't list the items read poorly: " + (p.stderr or p.stdout).strip()[-200:])
+            keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k)]
+            tag = self.settings.get("misread_tag") or "hoopoe_misread"
+            r = zotero_tags.sync_notext(keys, tok, tag, self.settings.get("misread_tag_prev"))
+        except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
+            self.log("zotero.tags", f"Couldn't tag items in Zotero: {e}", "warn")
+            return say("warning", str(e))
+        if self.settings.get("misread_tag_prev"):
+            self.settings.save(misread_tag_prev=None)
+        msg = f"{count(r['tagged'], 'item')} tagged {tag}: {r['added']} added, {r['removed']} removed" + \
+              (f", {r['renamed']} moved from the old name" if r.get("renamed") else "")
+        self.log("zotero.tags", msg, "info", **r)
+        return say("done", msg, **r)
+
     def tag_read(self, stage: bool = False) -> dict:
         """Tag as read ("read" unless renamed) every item your vaults link to with zotero://, through Zotero's Debug
         Bridge. Only added: a tag you put on or took off by hand stays as you left it, except that an item newly cited
@@ -558,10 +591,10 @@ class Maintenance:
                 self._set("read", status, msg, **counts)
             return {"status": status, "message": msg, **counts}
         if self.settings.get("read_tagging") is False:
-            return say("skipped", "off (the Corpus → Sources)")
+            return say("skipped", "off (Settings → Corpus)")
         tok, _ = zotero_tags.token(self.settings)
         if not tok:
-            return say("warning", "No Debug Bridge token: add it in the Corpus → Sources.")
+            return say("warning", "No Debug Bridge token: add it in Settings → Corpus.")
         # Every vault, not only those the notes index reads (0.38.6: it read only the ticked one, which wasn't the main
         # vault, and tagged 74 items from one output note). Obsidian's own list; the ticked ones if it can't be read.
         from . import vault
@@ -718,7 +751,7 @@ class Maintenance:
         """Fix every new or changed EPUB in Zotero's storage and the source folder that Zotero's reader can't open."""
         if self.settings.get("fix_epubs") is False:
             if stage:
-                self._set("epubs", "skipped", "Off in the Corpus → Sources")
+                self._set("epubs", "skipped", "Off in Settings → Corpus")
             return None
         from . import epubs, indexconf
         src = indexconf.read(["PDF_DIR"]).get("PDF_DIR") or ""
@@ -806,14 +839,6 @@ class Maintenance:
         elif status == "start":
             self._progress(0, ev.get("message", "Compacting the index"))
 
-    def start_compact(self) -> dict:
-        """Compact: the index rebuilt from its own files without the passages it deleted (index.compact)."""
-        def run():
-            rc = self._run_cq(["index", "compact"], lambda ev: self._compact_event(ev) if ev.get("stage") == "compact" else None)
-            if self._stage("compact")["status"] in ("pending", "running"):
-                self._set("compact", "failed" if rc else "done", f"the index tool exited with {rc}" if rc else "")
-        return self._start("compact", "Compact", [("compact", "Compact the index")], run)
-
     def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False, adopt: dict | None = None) -> dict:
         """retry_failed: also try again the items whose text extraction failed before (otherwise they're tried only
         when their Zotero record or attachments change). cont: continue the stopped update (see unfinished)."""
@@ -832,7 +857,7 @@ class Maintenance:
                 self._set("sync", "done", f"{count(n, 'new record')} from the other Mac", new=n)
                 if self.cancelled:
                     return
-                # 2. EPUBs Zotero's reader can't open (XML 1.1), fixed (the Corpus → Sources; on unless turned off)
+                # 2. EPUBs Zotero's reader can't open (XML 1.1), fixed (Settings → Corpus; on unless turned off)
                 self.fix_epubs()
                 if self.cancelled:
                     return
@@ -909,8 +934,12 @@ class Maintenance:
                 return
             if self.cancelled:
                 return
-            # 4. The no-text tag on the items the index has no text for (if asked for, in the Corpus → Sources)
+            # 4. The no-text tag on the items the index has no text for (if asked for, in Settings → Corpus)
             self.tag_notext(stage=True)
+            if self.cancelled:
+                return
+            # 4a. The misread tag on the items whose text scores below Read poorly below (0.44.27)
+            self.tag_misread(stage=True)
             if self.cancelled:
                 return
             # 4b. The read tag on what your notes cite with zotero:// links (added, never taken off)

@@ -468,6 +468,10 @@ input.cfgname:hover{border-color:var(--line)}input.cfgname:focus{outline:none;bo
    one; its control on the right, sized to what it holds. A section is a small heading over its rows. What depends
    on a switch is indented under it. Notices are rows with a small amber dot, not red text. */
 body[data-part] #pane-index{max-width:640px;margin:0 auto}
+/* Settings → Corpus (0.44.27): the Corpus page's settings part, in the Settings window: no state card over it */
+body[data-part=settings] #ixCard,body[data-part=settings] #ixNotes,body[data-part=settings] #stopped,body[data-part=settings] #jobsBox,body[data-part=settings] #idxDirty{display:none}
+.snapinfo{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.snapinfo .sc .btn.ib{margin-left:-2px}
 body[data-part] #btnExport,body[data-part] #btnImport,body[data-part] .srow .btn{
   justify-content:center;font-size:12px;padding:3px 10px;border-radius:6px;border:0;color:var(--text);
   background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 20%,transparent),0 .5px 1px rgba(0,0,0,.18)}
@@ -523,12 +527,6 @@ body[data-part] .idxcard{display:block;background:var(--field);border:0;border-r
 .ixbar.paused i{background:var(--warn,#cf9440)}
 .ixfoot{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:12px;margin-top:8px;min-height:30px}.ixfoot .sp{flex:1}
 .tb.sch{color:var(--muted)}.tb.sch.on{color:var(--text)}
-.ixmore{position:relative}
-.tb.more{height:28px;min-width:28px;background:color-mix(in srgb,var(--text) 7%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 16%,transparent)}
-.tb.more svg{fill:currentColor;stroke:none}
-.ixmenu{position:absolute;right:0;top:32px;background:var(--bg);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.3),0 0 0 .5px var(--line);padding:4px;min-width:160px;z-index:20}
-.ixmenu button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;padding:5px 10px;border-radius:5px;cursor:pointer}
-.ixmenu button:hover:not(:disabled){background:var(--accent);color:#fff}.ixmenu button:disabled{color:var(--muted)}
 #ixNotes{margin:8px 0 0}
 #idxFacts{margin:0}
 /* the Log: the run's steps and its log; how far it has got is in the card, not again here */

@@ -64,7 +64,7 @@
            task runs. (Until 0.44, an Overview with a card for each part, which only repeated the sidebar.) -->
       <!-- The state's card (0.44.24, corpus5.html's 1): the Corpus's version, then what it holds (or how far an update
            has got, or where it paused); stop, start over and the big play-or-pause at the right; the bar under them;
-           the last update, the schedule and ⋯ (Compact) at its foot. Every control is always there (dimmed when it
+           the last update and the schedule at its foot (0.44.27: Compact is only a setting, Settings → Corpus). Every control is always there (dimmed when it
            does nothing now), so the card never changes size; the run's steps are in the Log. -->
       <div class="card idxcard" id="ixCard">
         <div class="ixrow">
@@ -79,8 +79,6 @@
         <div class="ixfoot">
           <span id="ixLast"></span><span class="sp"></span>
           <button class="tb sch" id="btnRepeat" onclick="toggleRepeat()" title="Repeat"><svg viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg><span id="repeatText">Repeat…</span></button>
-          <span class="ixmore"><button class="tb more" id="btnMore" onclick="ixMore(event)" title="More" aria-label="More"><svg viewBox="0 0 16 16"><circle cx="4" cy="8" r=".9"/><circle cx="8" cy="8" r=".9"/><circle cx="12" cy="8" r=".9"/></svg></button>
-            <div class="ixmenu" id="ixMenu" hidden><button id="btnCompact" data-cmd="index.compact" onclick="ixMenuClose()">Compact now</button></div></span>
         </div>
         <div id="repeatPop" class="rppop" hidden></div>
       </div>

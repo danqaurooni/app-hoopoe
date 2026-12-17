@@ -124,7 +124,7 @@ class Library:
         self._search = None
         self._read_path = None
         self._pdf_cache: dict = {}
-        # Optional reranking (the Corpus → Model): rerank_on says whether it's on; reranker does it;
+        # Optional reranking (Settings → Corpus): rerank_on says whether it's on; reranker does it;
         # on_rerank_error hears (once per error) why it couldn't, and the search goes on in the index's order.
         self.rerank_on = lambda: False
         self.reranker = None

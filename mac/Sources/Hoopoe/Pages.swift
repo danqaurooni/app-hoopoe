@@ -30,7 +30,7 @@ struct SettingsWindow: View {
                     HotkeysPane()   // native: a page in the window couldn't hear keys the menus take first
                 } else if tab == "sound" {
                     SoundPane()     // native: the sounds play in the app
-                } else if let url = model.webURL("settings&tab=\(tab)") {
+                } else if let url = model.webURL(tab == "corpus" ? "settings&tab=index&part=settings" : "settings&tab=\(tab)") {
                     WebPane(url: url, model: model, onClose: { model.closeSettings() })
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

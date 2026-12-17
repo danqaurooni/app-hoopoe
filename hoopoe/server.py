@@ -46,9 +46,13 @@ INDEX_KEYS = {
     "EMBED_MODEL": ("Embedding model", "model", None, True),
     "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
     "COMPACT": ("Compact the index after each update", "choice", ["yes", "no"], False),
+    "COMPACT_SHARE": ("Compact when dead passages are at least (% of the index)", "text", None, False),
+    "COMPACT_GB": ("and take at least (GB)", "text", None, False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
     "ZOTERO_TAGS": ("Tag Zotero items with no text", "choice", ["yes", "no"], False),
     "NOTEXT_TAG": ("The tag for items with no text", "text", None, False),
+    "MISREAD_TAGGING": ("Tag Zotero items read poorly", "choice", ["yes", "no"], False),
+    "MISREAD_TAG": ("The tag for items read poorly", "text", None, False),
     "FIX_EPUBS": ("Fix EPUBs Zotero can't open", "choice", ["yes", "no"], False),
     "READ_TAGGING": ("Tag what your notes cite as read", "choice", ["yes", "no"], False),
     "READ_TAG": ("The tag for sources you've read", "text", None, False),
@@ -68,9 +72,9 @@ INDEX_KEYS = {
 
 # Settings in the Corpus pane that are Hoopoe's own (kept in its settings, not the index tool's index.conf).
 OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
-                   "NOTEXT_TAG": "notext_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag"}
+                   "NOTEXT_TAG": "notext_tag", "MISREAD_TAGGING": "misread_tagging", "MISREAD_TAG": "misread_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "RERANK": "no", "ZOTERO_TAGS": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "MISREAD_BELOW": "92", "BACKUP_ENABLED": "yes",
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "COMPACT_SHARE": "15", "COMPACT_GB": "1", "RERANK": "no", "ZOTERO_TAGS": "no", "MISREAD_TAGGING": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "MISREAD_BELOW": "92", "BACKUP_ENABLED": "yes",
                   "SCHEDULE": "manual"}
 
 
@@ -2008,14 +2012,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except RuntimeError as e:
             raise HTTPException(409, str(e))
 
-    @app.post("/api/maintenance/compact")
-    async def maintenance_compact():
-        """Compact: the index rebuilt from its own files without its deleted passages (no re-embedding)."""
-        try:
-            return maint.start_compact()
-        except RuntimeError as e:
-            raise HTTPException(409, str(e))
-
     @app.post("/api/maintenance/pause")
     async def maintenance_pause():
         return {"ok": await asyncio.to_thread(maint.pause)}
@@ -2290,6 +2286,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
                    "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes",
                    "NOTEXT_TAG": settings.get("notext_tag") or "hoopoe_notext",
+                   "MISREAD_TAGGING": "yes" if settings.get("misread_tagging") else "no",
+                   "MISREAD_TAG": settings.get("misread_tag") or "hoopoe_misread",
                    "READ_TAGGING": "no" if settings.get("read_tagging") is False else "yes",
                    "READ_TAG": settings.get("read_tag") or "read"}
         return {"available": conf.exists(),
@@ -2385,6 +2383,20 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     if settings.get("zotero_tags"):
                         threading.Thread(target=maint.tag_notext, daemon=True).start()
                 log("index.set", f"Index setting {body.key} set to {tag}", key=body.key)
+                return {"ok": True, "output": "", "needs_rebuild": False}
+            if body.key in ("MISREAD_TAGGING", "MISREAD_TAG"):   # 0.44.27
+                v = body.value.strip()
+                if body.key == "MISREAD_TAG":
+                    if not v or len(v) > 100:
+                        raise HTTPException(400, "The tag needs a name (at most 100 characters).")
+                    old = settings.get("misread_tag") or "hoopoe_misread"
+                    if v != old:   # the items keep the old tag until the next tagging moves them to the new one
+                        settings.save(misread_tag=v, misread_tag_prev=settings.get("misread_tag_prev") or old)
+                else:
+                    settings.save(misread_tagging=v == "yes")
+                if settings.get("misread_tagging") and (body.key == "MISREAD_TAGGING" or v != old):
+                    threading.Thread(target=maint.tag_misread, daemon=True).start()   # now, not only at the next update
+                log("index.set", f"Index setting {body.key} set to {v}", key=body.key)
                 return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key in ("READ_TAGGING", "READ_TAG"):
                 v = body.value.strip()

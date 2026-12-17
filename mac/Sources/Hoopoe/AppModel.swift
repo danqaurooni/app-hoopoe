@@ -1738,8 +1738,8 @@ final class AppModel {
         return true
     }
     static let corpusParts: [(id: String, title: String, symbol: String)] = [
-        ("sources", "Sources", "tray.full"), ("model", "Model", "sparkle"),
-        ("snapshots", "Snapshots", "archivebox"), ("log", "Log", "clock.arrow.circlepath")]
+        ("sources", "Sources", "tray.full"), ("snapshots", "Snapshots", "archivebox"),
+        ("log", "Log", "clock.arrow.circlepath")]   // (the Model part's settings: Settings → Corpus, 0.44.27)
     /// The Configure space's list: one section's rows.
     /// A card of a Configure section asked for from outside its page (a new one, or one opened from elsewhere):
     /// "<id>~<nonce>", so asking again reloads the page (ConfigureDetail).

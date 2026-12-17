@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import HOME, ZMCP_CONF, conf_dir, pretty
 
-KEYS = ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "PDF_MAX_PAGES", "MAX_CHUNKS", "WHOLE_TEXT", "COMPACT", "NOTES_ENABLED", "VAULT_DIR",
+KEYS = ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "PDF_MAX_PAGES", "MAX_CHUNKS", "WHOLE_TEXT", "COMPACT", "COMPACT_SHARE", "COMPACT_GB", "NOTES_ENABLED", "VAULT_DIR",
         "NOTES_EXCLUDE", "WEB_DOMAINS", "WEB_MAX_PAGES", "OCR_ENABLED", "OCR_ENGINE", "OCR_LANGS", "MISREAD_BELOW", "BACKUP_ENABLED", "BACKUP_DIR",
         "SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_MINUTE", "RUN_AT_LOGIN", "STATE_DIR", "LOG_FILE"]
 
@@ -22,6 +22,8 @@ DESCRIBE = {
     "MAX_CHUNKS": "Max passages indexed per item",
     "WHOLE_TEXT": "Where Zotero's own text of a file stops early (its characters-per-file limit), read the whole file: yes or no",
     "COMPACT": "After an update, compact the index when deleted passages take enough room (no re-embedding): yes or no",
+    "COMPACT_SHARE": "Compact when dead passages are at least this share of the index (in %)",
+    "COMPACT_GB": "and take at least this much room (in GB)",
     "NOTES_ENABLED": "Index the Obsidian notes too: yes or no (Hoopoe sets it from the vaults ticked)",
     "VAULT_DIR": "Vault folders, joined by | (Hoopoe sets them from the vaults ticked)",
     "NOTES_EXCLUDE": "Vault folders to skip, comma-separated",
@@ -84,7 +86,7 @@ def load() -> dict:
     d = dict(c)
     d.setdefault("PDF_DIR", _detect_pdf_dir())
     for k, v in {"EMBED_MODEL": "bge-m3", "COVERAGE": "whole", "PDF_MAX_PAGES": "2000", "MAX_CHUNKS": "2000",
-                 "WHOLE_TEXT": "yes", "COMPACT": "yes", "NOTES_ENABLED": "no", "NOTES_EXCLUDE": ".obsidian,.trash,Templates,templates",
+                 "WHOLE_TEXT": "yes", "COMPACT": "yes", "COMPACT_SHARE": "15", "COMPACT_GB": "1", "NOTES_ENABLED": "no", "NOTES_EXCLUDE": ".obsidian,.trash,Templates,templates",
                  "WEB_DOMAINS": "", "WEB_MAX_PAGES": "5000", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "OCR_LANGS": "eng", "MISREAD_BELOW": "92",
                  "BACKUP_ENABLED": "yes", "BACKUP_DIR": str(HOME / "ZoteroOCRBackup"), "SCHEDULE": "manual",
                  "RUN_WEEKDAY": "0", "RUN_HOUR": "12", "RUN_MINUTE": "0", "RUN_AT_LOGIN": "yes",

@@ -85,6 +85,15 @@ def main(argv: list[str] | None = None) -> int:
                 mid = len(t) // 2
                 print("  sample:\n" + "\n".join("    " + ln for ln in t[mid:mid + 900].splitlines()))
             return 0
+        if sub == "misread-keys":   # items whose text scores below MISREAD_BELOW: tagged hoopoe_misread (0.44.27)
+            try:
+                from . import compact, conf as iconf, pdf_text
+                db = compact.index_dir() / "chroma.sqlite3"
+                print("\n".join(sorted(pdf_text.misread_items(str(db), below=update.misread_below(iconf.load())))) if db.exists() else "")
+                return 0
+            except Exception as e:
+                print(f"  error: {e}", file=sys.stderr)
+                return 1
         if sub in ("failed-count", "notext-keys"):
             try:
                 print(zmcp.count_failed() if sub == "failed-count" else "\n".join(zmcp.notext_keys()))

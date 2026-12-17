@@ -49,7 +49,7 @@ DEFAULTS: dict = {
     "comment_words": 200,      # until 0.44.20: the comments skill took it over (read once, to write that skill)
     "comment_guide": "",       # what the researcher wants from those answers ("" : the built-in guidance)
     "notice_position": "top-right",
-    "rerank": False,          # rerank semantic search results (the Corpus → Model)
+    "rerank": False,          # rerank semantic search results (Settings → Corpus)
     "rerank_model": "Qwen/Qwen3-Reranker-4B",   # any Hugging Face cross-encoder, or a Qwen3 reranker
     # The Obsidian vault, by the name Obsidian knows it by (reached through Obsidian's command line); "" = its active vault.
     "vault_name": "",

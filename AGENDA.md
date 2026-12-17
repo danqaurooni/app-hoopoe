@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.26, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.27, 2026-12-17.)
 
 ## To do
 
@@ -288,6 +288,8 @@ What's still open, newest state on top of each section. Updated with every chang
 214. **Configure's items as cards (0.44.25).** Each principle, skill, context and voice is a card of its own: a fill, a hairline, a slight lift under the pointer, and a › at its right that turns down when it's open and closes it. Chosen from three prototypes (cards, one group of rows, tiles).
 
 215. **The Corpus card stays put between parts (0.44.26).** The window's crossfade keyed each page by its screen, so every Corpus part (Sources, Model, Snapshots, Log) was a new page: the web view was rebuilt and the card reloaded ("Reading the Corpus…"). The Corpus's parts now share one key, so WebPane only calls setPart and the card is never redrawn.
+
+216. **The Corpus split: what is read, and how (0.44.27).** The Corpus keeps what is read: Sources (Zotero's folder, whole books, the vaults, the websites), Snapshots and Log. How it is read is Settings → Corpus (the Corpus page's settings part, shown in the Settings window): Zotero's tags, Reading (EPUB fix, OCR, Read poorly below), Search (embedding, reranking), Upkeep. The Model part is gone. Snapshots gains Inspect… (what a snapshot holds and how it stands to this Mac's Corpus, with Import… beside it), a Snapshot folder row with Show in Finder, and Inspect on each file. Compact is no longer a command (gone from the card's ⋯, which is gone, the command bar and the API); Compact after each update has its two thresholds as settings (COMPACT_SHARE, 15%; COMPACT_GB, 1 GB). New: each update tags `hoopoe_misread` (renamable, off by default) on items whose text scores below Read poorly below, kept in step like `hoopoe_notext` (`hoopoe index misread-keys`), so the poorly read copies can be found in Zotero and replaced.
 
 ## Known limits
 

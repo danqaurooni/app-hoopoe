@@ -20,8 +20,24 @@ from pathlib import Path
 
 from . import ZMCP_CONF, ZMCP_DIR, busy, conf_dir, ev, say
 
-# Worth compacting: at least this share of the vectors dead, and at least this much room to win.
+# Worth compacting: at least this share of the vectors dead, and at least this much room to win (the defaults of
+# COMPACT_SHARE and COMPACT_GB, Settings → Corpus → Upkeep).
 SHARE, BYTES = 0.15, 1 << 30
+
+
+def thresholds() -> tuple[float, int]:
+    """(share, bytes) from the settings: COMPACT_SHARE in %, COMPACT_GB in GB; the defaults where unset or not numbers."""
+    from . import conf
+    c = conf.load()
+    try:
+        share = min(max(float(c.get("COMPACT_SHARE") or 15), 1.0), 90.0) / 100
+    except ValueError:
+        share = SHARE
+    try:
+        size = int(min(max(float(c.get("COMPACT_GB") or 1), 0.1), 100.0) * (1 << 30))
+    except ValueError:
+        size = BYTES
+    return share, size
 
 
 class _Any:
@@ -87,7 +103,8 @@ def compact(when_worth: bool = True, publish: bool = True) -> int:
     if w is None:
         ev("compact", "skipped", "No vector index to compact")
         return 0
-    if when_worth and (w["share"] < SHARE or w["bytes"] < BYTES):
+    share, size = thresholds()
+    if when_worth and (w["share"] < share or w["bytes"] < size):
         say(f"Compacting isn't worth it yet: {w['dead']:,} dead passages, {_gb(w['bytes'])}")
         ev("compact", "skipped", f"Not needed: {_gb(w['bytes'])} to win", dead=w["dead"])
         return 0

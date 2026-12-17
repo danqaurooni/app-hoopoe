@@ -446,6 +446,7 @@ struct Usage: Decodable, Hashable {
 /// A page of Settings, shown in the Settings window.
 struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
+                     SettingsPane(id: "corpus", title: "Corpus", symbol: "building.columns"),   // how the Corpus reads and searches (0.44.27)
                      SettingsPane(id: "sound", title: "Sound", symbol: "speaker.wave.2"),
                      SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
                      SettingsPane(id: "updates", title: "Updates", symbol: "arrow.down.circle"),
@@ -473,7 +474,7 @@ enum Screen: Equatable {
     case project(String)   // one context: its conversations
     case configure(String) // Principles, Skills, Contexts, Voices ("principles", "skills", "contexts", "voices"; comments are a skill since 0.44.20)
     case web(String)       // a page shown from Hoopoe's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
-    case corpus(String)    // the Corpus space: a part of the index page: "sources", "model", "snapshots", "log" (0.44: no Overview)
+    case corpus(String)    // the Corpus space: a part of the index page: "sources", "snapshots", "log" (0.44: no Overview; 0.44.27: no Model)
 }
 
 enum PaletteKind: Identifiable, Hashable {
