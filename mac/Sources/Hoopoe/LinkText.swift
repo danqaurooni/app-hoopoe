@@ -457,12 +457,20 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
         let accent = SelectionMenu.shared.model.map { NSColor($0.accent) } ?? .controlAccentColor
         accent.withAlphaComponent(0.9).setFill()
         let g = lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+        let text = string as NSString
         var k = 0
-        lm.enumerateEnclosingRects(forGlyphRange: g, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc) { box, _ in
-            guard box.width > 0.5 else { return }
-            let gi = lm.glyphIndex(for: NSPoint(x: box.minX + 1, y: box.midY), in: tc)
-            let line = lm.lineFragmentRect(forGlyphAt: gi, effectiveRange: nil)
-            let y = line.minY + lm.location(forGlyphAt: gi).y + 2.5 + o.y
+        // Line by line (AppKit's enclosing rects run a selection's first line to the margin and join its middle lines
+        // into one block): on each, from the first word taken to the last, the spaces and line end after it left out.
+        lm.enumerateLineFragments(forGlyphRange: g) { line, _, _, lineGlyphs, _ in
+            let part = NSIntersectionRange(lineGlyphs, g)
+            guard part.length > 0 else { return }
+            var chars = lm.characterRange(forGlyphRange: part, actualGlyphRange: nil)
+            while chars.length > 0, let u = UnicodeScalar(text.character(at: NSMaxRange(chars) - 1)),
+                  CharacterSet.whitespacesAndNewlines.contains(u) { chars.length -= 1 }
+            guard chars.length > 0 else { return }
+            let gl = lm.glyphRange(forCharacterRange: chars, actualCharacterRange: nil)
+            let box = lm.boundingRect(forGlyphRange: gl, in: tc)
+            let y = line.minY + lm.location(forGlyphAt: gl.location).y + 2.5 + o.y
             Self.pencil(from: box.minX + o.x - 1.5, to: box.maxX + o.x + 1.5, y: y, seed: Double(r.location * 31 + k * 97) + y.rounded()).fill()
             k += 1
         }

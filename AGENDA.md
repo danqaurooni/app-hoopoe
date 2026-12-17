@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.16, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.17, 2026-12-17.)
 
 ## To do
 
@@ -276,6 +276,7 @@ What's still open, newest state on top of each section. Updated with every chang
 203. No grey after Quote; curly quotes; Configure as rows (0.44.14; at the researcher's request). AppKit tints a selection grey once the keyboard leaves its text (after Quote, the question box has it), whatever selectedTextAttributes say: the conversation's text now has its own layout manager (PencilLayout) that draws no selection tint, active or not; comments' and found words' tints still draw. An answer's straight quotation marks are drawn curly (“ ” ‘ ’, an apostrophe ’), not in `code`, a link's address or a [[note's name]]; a comment made before keeps its mark (its quotation is looked for curled too). Configure: the cards are borderless rows, a light tint under the pointer, the grip and the chevron only under the pointer or on the open one, names medium weight; the open item is lifted into a card (a hairline and a soft shadow, room above and below); its text has no box and sits under the name; Delete… is a quiet text button.
 204. ⌥ and ⌘ with the arrows in an answer (0.44.15; at the researcher's request). They went to AppKit's own moves, which shifted an invisible insertion point and left the word cursor where it was. Now: ⌥← ⌥→ a sentence (to the first word of the next, or of this one and then the previous), ⌥↑ ⌥↓ a paragraph, ⌥ past the last into the next answer; ⌘← ⌘→ the first or last word of the line, ⌘↑ ⌘↓ of the answer; with ⇧, each takes the words passed, to the end (or start) of the sentence, paragraph, line or answer, then the next.
 205. Line spacing, in Settings → Appearance (0.44.16; at the researcher's request). Compact (a fifth of the text size between lines: the 3 points it always had, at 15), Medium (0.45), Airy (0.75: about 11 points at 15, the prototypes' 1.75 line height), the default; paragraphs a little more apart with it. Questions and answers both.
+206. The pencil line, line by line (0.44.17; at the researcher's request). The line was drawn per rect of AppKit's enclosingRects, which runs a selection's first line on to the right margin and joins all its middle lines into one block (drawn as a single line, at that block's middle). Now each line of text is taken by itself (its line fragment), from the first character taken to the last, trailing spaces and the line end left out; the line sits on that line's own baseline.
 
 ## Known limits
 
