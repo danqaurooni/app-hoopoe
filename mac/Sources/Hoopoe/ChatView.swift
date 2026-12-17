@@ -498,8 +498,10 @@ struct MessageRow: View {
         if url.host == "cite", let key = parts.first {
             let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let page = q.first { $0.name == "page" }?.value ?? "", quote = q.first { $0.name == "q" }?.value ?? ""
-            if page.isEmpty && quote.isEmpty { model.palette = .sources(nil) }
-            else { model.citePreview = CitePreview(key: key, page: page.isEmpty ? "1" : page, quote: quote) }
+            // Always the source itself, at the page cited; with no page named, the first page Hoopoe read in it (it
+            // used to open the list of the conversation's sources instead).
+            let read = message.run?.sources.first { $0.key == key }.map { Source.inOrder($0.pages) }?.first
+            model.citePreview = CitePreview(key: key, page: page.isEmpty ? (read ?? "1") : page, quote: quote)
         } else if url.host == "note", let title = parts.first {
             model.openNote(title)
         }
