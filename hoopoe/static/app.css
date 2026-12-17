@@ -286,9 +286,6 @@ pre.log::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 28%,tr
 pre.log::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 45%,transparent)}
 
 /* the Corpus: the index card on top (Update, Repeat), the tabs under it */
-.idxcard{margin:14px 0 16px;display:flex;flex-direction:column;gap:10px}
-.idxhead{display:flex;gap:8px;align-items:center}
-.idxcard .big{font-size:15px;font-weight:600}
 .idxcard .dot.ok,#updState .dot.ok{color:#5fb36a}.idxcard .dot.warn,#updState .dot.warn{color:var(--warn)}
 .lnk{color:var(--accent);cursor:pointer}
 .btn.ib{width:30px;height:30px;padding:0;justify-content:center}
@@ -302,7 +299,6 @@ pre.log::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 
 .rpline{padding:9px 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .rpline+.rpline{border-top:1px solid var(--line)}
 [hidden]{display:none !important}
-.idxcard>#job:empty,.idxcard>#jobsBox:empty{display:none}
 .retry{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12.5px}
 /* Long unbroken text (paths, URLs, error bodies) wraps instead of running off the side. */
 .act>span:last-child,.fbr span,.err,.note,.sdesc,code.path{overflow-wrap:anywhere;min-width:0}
@@ -328,8 +324,6 @@ details.run .pill{font-size:11.5px;padding:1px 7px;border-radius:6px;background:
 details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .runbody{padding:6px 0 0 20px}.runbody pre.log{max-height:320px;overflow:auto;margin-top:6px}
 /* the Corpus: the version with its buttons across from it, then four cards; a card opens its panel below. */
-.idxhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.idxhead #snapInfo{flex:1;min-width:220px}
-.idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 .ipanel{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .ipbody{display:grid;gap:10px}
 /* A scrollbar that appears (a section opens, the page grows) no longer narrows the page and shifts everything sideways:
@@ -415,8 +409,6 @@ body.inpanel #ctxView.view{padding-top:34px}
    part: its settings alone, without the cards or a panel's own head (the app's sidebar names it). The Log part keeps
    the actions (Pause, Cancel). */
 /* 0.44: every part under the same summary (the state, the buttons, what the index holds, a bar while a task runs) */
-body[data-part] .idxcard { background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 0 14px; margin-bottom: 16px; box-shadow: none }
-.idxfacts { color: var(--muted); margin-top: 4px }
 .idxbar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 8px; overflow: hidden }
 .idxbar i { display: block; height: 100%; background: var(--accent); transition: width .4s }
 body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; padding: 0 }
@@ -475,21 +467,14 @@ input.cfgname:hover{border-color:var(--line)}input.cfgname:focus{outline:none;bo
    one; its control on the right, sized to what it holds. A section is a small heading over its rows. What depends
    on a switch is indented under it. Notices are rows with a small amber dot, not red text. */
 body[data-part] #pane-index{max-width:640px;margin:0 auto}
-body[data-part] .idxcard .big{font-size:14px;font-weight:500;color:var(--text)}
-body[data-part] .idxcard .big .dot{font-size:9px;vertical-align:2px;margin-right:2px}
-body[data-part] .idxhead{align-items:flex-start}
-body[data-part] .idxacts{flex-direction:column;align-items:stretch;gap:5px;flex-wrap:nowrap;min-width:118px}
-body[data-part] .idxacts .btn,body[data-part] #btnExport,body[data-part] #btnImport,body[data-part] .srow .btn{
+body[data-part] #btnExport,body[data-part] #btnImport,body[data-part] .srow .btn{
   justify-content:center;font-size:12px;padding:3px 10px;border-radius:6px;border:0;color:var(--text);
   background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 20%,transparent),0 .5px 1px rgba(0,0,0,.18)}
-body[data-part] .idxacts .btn:hover:not(:disabled),body[data-part] .srow .btn:hover:not(:disabled){background:color-mix(in srgb,var(--text) 13%,transparent)}
-body[data-part] .idxacts .btn.primary{color:var(--accent);font-weight:600}
-body[data-part] .idxacts .btn.danger{color:var(--err,#c4302b)}
-body[data-part] .idxacts .btn:disabled,body[data-part] .srow .btn:disabled{opacity:.5}
-body[data-part] .idxacts .btn i svg,body[data-part] .idxacts .btn svg{width:13px;height:13px}
+body[data-part] .srow .btn:hover:not(:disabled){background:color-mix(in srgb,var(--text) 13%,transparent)}
+body[data-part] .srow .btn:disabled{opacity:.5}
 /* notices: a row with a small amber dot, in the text's color */
-body[data-part] .idxcard .err,body[data-part] .srcstate:not(:empty){color:var(--text);font-size:12.5px;position:relative;padding-left:14px;margin:6px 0}
-body[data-part] .idxcard .err::before,body[data-part] .srcstate:not(:empty)::before{content:"";position:absolute;left:1px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--warn,#cf9440)}
+body[data-part] .srcstate:not(:empty){color:var(--text);font-size:12.5px;position:relative;padding-left:14px;margin:6px 0}
+body[data-part] .srcstate:not(:empty)::before{content:"";position:absolute;left:1px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--warn,#cf9440)}
 #vaultList:not(.srcstate)::before{display:none}
 /* sections and rows */
 h3.sh{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:22px 0 4px}
@@ -511,11 +496,40 @@ body[data-part] input[type=checkbox]::after{content:"";position:absolute;left:2p
 body[data-part] input[type=checkbox]:checked{background:var(--accent)}
 body[data-part] input[type=checkbox]:checked::after{transform:translateX(12px)}
 body[data-part] input[type=checkbox]:disabled{opacity:.5;cursor:default}
-/* The state, two lines (its version, what it holds) beside its buttons, which fill that height, evenly spaced
-   (0.44.22); a running task's bar, a stopped update and Repeat's card come under both. */
-body[data-part] .idxcard{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;row-gap:6px;align-items:start}
-body[data-part] .idxhead{display:contents}
-body[data-part] #snapInfo{grid-column:1;grid-row:1;min-width:0}
-body[data-part] #idxFacts{grid-column:1;grid-row:2;margin-top:0;align-self:end}
-body[data-part] .idxacts{grid-column:2;grid-row:1 / 3;align-self:stretch;justify-content:space-between;margin-left:0}
-body[data-part] #repeatPop,body[data-part] #stopped,body[data-part] #jobsBox{grid-column:1 / -1}
+
+/* ===== The state's card (0.44.24, corpus5.html's 1) ===== */
+body[data-part] .idxcard{display:block;background:var(--field);border:0;border-radius:10px;box-shadow:0 0 0 .5px var(--line);padding:12px 14px;margin:6px 0 4px}
+.ixrow{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;align-items:center}
+.ix1{display:flex;align-items:center;gap:8px;font-weight:500;font-size:14px;height:22px;white-space:nowrap;overflow:hidden}
+.ix2{color:var(--muted);height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ix2 .ink{color:var(--text)}
+.ixdot{width:7px;height:7px;border-radius:50%;background:#5fb36a;flex:none}
+#ixCard[data-state=run] .ixdot,#ixCard[data-state=task] .ixdot{background:var(--accent);animation:ixpulse 1.4s ease-in-out infinite}
+#ixCard[data-state=pause] .ixdot{background:var(--warn,#cf9440)}#ixCard[data-state=loading] .ixdot{background:var(--muted)}
+@keyframes ixpulse{50%{opacity:.35}}
+.ixctl{display:flex;gap:4px;align-items:center}
+.tb{display:inline-grid;grid-auto-flow:column;gap:5px;place-items:center;height:26px;min-width:26px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);cursor:pointer;font:inherit;font-size:12px}
+.tb svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.tb:hover:not(:disabled){background:color-mix(in srgb,var(--text) 10%,transparent)}
+.tb:disabled{opacity:.3;cursor:default}
+.tb.big{width:38px;height:38px;border-radius:50%;padding:0;background:var(--accent);color:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);margin-left:4px}
+.tb.big:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
+.tb.big:disabled{opacity:.35}
+.tb.big svg{width:16px;height:16px;fill:currentColor;stroke:none}
+.tb.big .pause{display:none}.tb.big.on .pause{display:block}.tb.big.on .play{display:none}
+.tb.big.on{background:color-mix(in srgb,var(--text) 16%,transparent);color:var(--text)}
+.ixbar{height:3px;border-radius:2px;background:color-mix(in srgb,var(--text) 10%,transparent);overflow:hidden;margin-top:8px;visibility:hidden}
+.ixbar.on{visibility:visible}.ixbar i{display:block;height:100%;background:var(--accent);border-radius:2px;transition:width .6s;width:0}
+.ixbar.paused i{background:var(--warn,#cf9440)}
+.ixfoot{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:12px;margin-top:8px;min-height:30px}.ixfoot .sp{flex:1}
+.tb.sch{color:var(--muted)}.tb.sch.on{color:var(--text)}
+.ixmore{position:relative}
+.tb.more{height:28px;min-width:28px;background:color-mix(in srgb,var(--text) 7%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 16%,transparent)}
+.tb.more svg{fill:currentColor;stroke:none}
+.ixmenu{position:absolute;right:0;top:32px;background:var(--bg);border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.3),0 0 0 .5px var(--line);padding:4px;min-width:160px;z-index:20}
+.ixmenu button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;padding:5px 10px;border-radius:5px;cursor:pointer}
+.ixmenu button:hover:not(:disabled){background:var(--accent);color:#fff}.ixmenu button:disabled{color:var(--muted)}
+#ixNotes{margin:8px 0 0}
+#idxFacts{margin:0}
+/* the Log: the run's steps and its log; how far it has got is in the card, not again here */
+#job [data-r=state],#job [data-r=barbox]{display:none}
+#job:not(:empty){margin-top:14px}

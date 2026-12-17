@@ -1326,10 +1326,10 @@ async function loadMaintenance() {
   S.exporting = !!(running && d.job.kind === "export");
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
   setButtonsBusy();
-  $("btnCancel").hidden = !running;
-  // A running update: Pause (stops cleanly, keeps its place, even across restarts) and Cancel.
-  $("btnPause").hidden = !(running && d.job && d.job.kind === "update");
-  renderStopped(running ? null : d.unfinished);
+  S.unfinished = running ? null : d.unfinished;
+  S.lastDone = [d.job, ...(d.history || [])].find(h => h && h.kind === "update" && h.finished && h.result !== "cancelled") || null;
+  renderStopped(S.unfinished);
+  ixControls();
   S.wasRunning = !!running;
   renderCards();
   const stamping = d.snapshot && d.snapshot.stamping;
@@ -1342,7 +1342,7 @@ function setRetry(on) { try { localStorage.setItem("hoopoe.retryOnce", on ? "yes
 /* The body of an Update request: the retry, if asked for, goes with this update and is then forgotten. */
 function updateBody() { const r = retryOn(); setRetry(false); const c = $("retryChk"); if (c) c.checked = false; return JSON.stringify({retry_failed: r}); }
 /* While a task runs (or an update started elsewhere), the buttons that would start another wait. */
-function setButtonsBusy() { ["btnUpdate", "btnCompact", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
+function setButtonsBusy() { ["btnCompact", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); ixControls(); }
 function renderSnapInfo(s) {
   S.lastSnap = s;
   if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the Corpus's version.")}</span>`); return; }
@@ -1352,11 +1352,15 @@ function renderSnapInfo(s) {
   // them again, once (worth it after turning OCR on, or adding an OCR language). Off unless you tick it.
   setHTML("retryBox", `<div class="srow"><div class="sl"><b>Retry the items that gave no text${S.skippedFailed ? ` (${S.skippedFailed})` : ""}</b><small>In the next update only.</small></div>
       <div class="sc"><input type="checkbox" id="retryChk" ${retryOn() ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="setRetry(this.checked)"></div></div>`);
-  setHTML("snapInfo", i.id
-    ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Corpus of ${verTag(i.id)}</div>
-       ${rc && rc !== i.id ? `<div class="err">Hoopoe still searches the copy of ${verTag(rc)}: the newer version is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Hoopoe has no copy of its own yet: searches use the working copy.</div>` : ""}`
-    : s.stamping ? `<div class="big">Giving the Corpus its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Hoopoe couldn't give the Corpus a version: see Settings → Activity. Update gives it one.</div>`);
+  // The card's first line: the version (its dot: green, the accent while an update runs, amber while one is paused);
+  // what to know about it is a notice under the card.
+  setHTML("snapInfo", `<span class="ixdot"></span><span>${i.id ? `Corpus of ${verTag(i.id)}` : s.stamping ? "Giving the Corpus its version…" : "No version yet"}</span>`);
+  setHTML("ixNotes", [
+    i.id && rc && rc !== i.id ? `Hoopoe still searches the copy of ${verTag(rc)}: the newer one comes in when the running update finishes.` : "",
+    i.id && !rc ? "Hoopoe has no copy of its own yet: searches use the working copy." : "",
+    !i.id && s.stamping ? "It has none yet: it was built before versions, or its last update stopped early. This takes a minute." : "",
+    !i.id && !s.stamping ? "Hoopoe couldn't give the Corpus a version: see Settings → Activity. Update gives it one." : "",
+  ].filter(Boolean).map(t => `<div class="srcstate">${t}</div>`).join(""));   // (verTag's markup; the rest is ours)
   renderCards();
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
@@ -1545,9 +1549,8 @@ function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: 
   const facts = [i.items != null ? `${num(i.items)} references` : "", i.notes ? `${num(i.notes.notes)} notes` : "no notes",
     i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "web pages at the next update" : "no web pages",
     s.size ? gb(s.size) : "", oq && oq.median != null ? `text quality ${oq.median}%` : ""].filter(Boolean).join(" · ");
-  const html = j ? `<div>${esc(j.title)}: ${esc(p.text || "working")}${p.pct != null ? ` · ${Math.floor(p.pct)}%` : ""}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""}</div>
-      <div class="idxbar"><i style="width:${p.pct || 0}%"></i></div>` : `<div>${facts}</div>`;
-  setHTML(box, html);   // (unchanged: left alone)
+  if (j || ($("ixCard") && $("ixCard").dataset.state === "pause")) return ixControls();   // the card's second line says how far
+  setHTML(box, facts || "&nbsp;");   // (unchanged: left alone)
 }
 /* Compact: the index rebuilt from its own files without the passages it deleted (no re-reading, no
    re-embedding). Also done after each update when it's worth it (Snapshots → Compact after each update). */
@@ -1577,27 +1580,61 @@ async function watchJob() {
   watching = false;
 }
 async function pauseJob() {
-  await once("pauseJob", "btnPause", async () => {
+  await once("pauseJob", "btnUpdate", async () => {
     try { await api("/api/maintenance/pause", {method: "POST", quiet: true}); notice("Pausing: the update stops after what it's doing now…"); loadMaintenance(); }
     catch (e) { errN(e.message); }
   });
 }
-/* A stopped update (paused, interrupted by a restart, or failed): where it got to, Continue, Start over, Cancel. */
-function renderStopped(u) {
-  const box = $("stopped");
-  box.hidden = !u;
-  $("btnUpdate").hidden = !!u;
-  if (!u) return;
-  const how = {paused: "paused", interrupted: "stopped when Hoopoe or the Mac shut down", failed: "stopped by an error"}[u.state] || "stopped";
-  const when = u.at ? new Date(u.at * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
-  setHTML(box, `<div class="stopbox"><div><b>Update ${esc(how)}</b>${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${when ? ` · ${esc(when)}` : ""}
-      <div class="muted">${esc(u.text || "")}</div>
-      </div>
-    <div class="stopbtns"><button class="btn primary" onclick="continueUpdate()">${icon("play")}Continue</button>
-      <button class="btn" onclick="startOver()">${icon("refresh")}Start Over</button>
-      <button class="btn danger" onclick="cancelJob()">${icon("x")}Cancel</button>
-      ${info("Continue picks up where it stopped. Start Over checks every file again. Either way, the Corpus keeps what's already done.")}</div></div>`);
+/* A stopped update (paused, interrupted by a restart, or failed): the card says where it got to; its play continues
+   it, start over checks every file again, stop drops it (0.44.24: a box of its own with three more buttons). */
+function renderStopped(u) { const b = $("stopped"); if (b) { b.hidden = true; b.innerHTML = ""; } }
+
+/* The card's controls and its lines, from what is known now (before the first answer: all there, dimmed). */
+function ixControls() {
+  const card = $("ixCard"); if (!card) return;
+  const j = S.jobRunning && S.lastJob, u = S.unfinished, known = S.lastSnap !== undefined;
+  const st = !known ? "loading" : j ? (j.kind === "update" ? "run" : "task") : u ? "pause" : "idle";
+  card.dataset.state = st;
+  const up = $("btnUpdate"), stop = $("btnCancel"), reset = $("btnReset");
+  up.disabled = st === "loading" || st === "task" || (st === "idle" && !!S.idxBusy);
+  up.classList.toggle("on", st === "run");
+  const upTip = st === "run" ? "Pause the update (it carries on from there later)" : st === "pause" ? "Continue the update" : "Update now";
+  up.title = upTip; up.setAttribute("aria-label", upTip);
+  stop.disabled = !(st === "run" || st === "task" || st === "pause");
+  const stopTip = st === "pause" ? "Drop the paused update" : st === "task" ? "Stop the task" : "Stop the update";
+  stop.title = stopTip; stop.setAttribute("aria-label", stopTip);
+  reset.disabled = st !== "pause";
+  // what the second line says, and the bar
+  const p = (j && j.progress) || {}, bar = $("ixBar");
+  const pct = st === "run" || st === "task" ? p.pct : st === "pause" ? u.pct : null;
+  bar.classList.toggle("on", st === "run" || st === "task" || st === "pause");
+  bar.classList.toggle("paused", st === "pause");
+  bar.firstElementChild.style.width = (pct || 0) + "%";
+  const when = t => new Date(t * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  const day = t => { const d = new Date(t * 1000), n = new Date(), y = new Date(n); y.setDate(n.getDate() - 1);
+    const hm = d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+    return d.toDateString() === n.toDateString() ? `today at ${hm}` : d.toDateString() === y.toDateString() ? `yesterday at ${hm}`
+      : `${d.toLocaleDateString([], {month: "short", day: "numeric"})} at ${hm}`; };
+  const lastLine = S.lastDone ? `Last update ${day(S.lastDone.finished)}` : known ? "No update yet" : "";
+  setHTML("ixLast", lastLine);
+  if (st === "run" || st === "task") {
+    setHTML("idxFacts", `<span class="ink">${j.kind === "update" ? "" : esc(j.title) + " · "}${pct != null ? Math.floor(pct) + "%" : "Starting"}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""}</span>`);
+  } else if (st === "pause") {
+    const how = {paused: "Paused", interrupted: "Stopped when Hoopoe or the Mac shut down", failed: "Stopped by an error"}[u.state] || "Stopped";
+    setHTML("idxFacts", `<span class="ink">${how}${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${u.at ? ` · ${esc(when(u.at))}` : ""}</span>`);
+  } else renderCards();
 }
+/* The big button: update now, pause the update running, or continue the one paused. */
+function ixPlay() {
+  const st = $("ixCard").dataset.state;
+  if (st === "run") return pauseJob();
+  if (st === "pause") return continueUpdate();
+  if (st === "idle") return run("index.update");
+}
+function ixMore(e) { e.stopPropagation(); const m = $("ixMenu"); m.hidden = !m.hidden; }
+function ixMenuClose() { $("ixMenu").hidden = true; }
+document.addEventListener("click", e => { const m = $("ixMenu"); if (m && !m.hidden && !e.target.closest(".ixmore")) m.hidden = true; });
+
 async function continueUpdate() {
   await once("continue", null, async () => {
     try { await api("/api/maintenance/resume", {method: "POST", quiet: true}); loadMaintenance(); } catch (e) { errN(e.message); }
@@ -1611,7 +1648,7 @@ async function startOver() {
   });
 }
 async function cancelJob() {
-  const stopped = !$("stopped").hidden;
+  const stopped = $("ixCard") && $("ixCard").dataset.state === "pause";
   if (!confirm(stopped ? "Drop the stopped update?\n\nThe Corpus keeps what it already did; the next update compares every file again."
                        : "Stop the running task?\n\nThe Corpus keeps what it already did. To carry on later from here, use Pause instead.")) return;
   try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Cancelling…", {level: "warn"}); } catch (e) { errN(e.message); }
