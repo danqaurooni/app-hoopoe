@@ -12,7 +12,7 @@ struct LinkText: NSViewRepresentable {
     var bold = false                 // a question: semibold
     var circles = false              // links in their circle's color: notes, library, web (citations as dots)
     var textColor: Color? = nil      // nil: the label color
-    var index = -1                   // the message's place, so ⌃⌘↑ ⌃⌘↓ can find it
+    var index = -1                   // the message's place, so ⌃⌥↑ ⌃⌥↓ can find it
     var maxWidth: CGFloat? = nil     // never wider than this
     var hugs = false                 // as wide as its longest line (a question's bubble), not the whole width
     var family: String? = nil        // a named font (PostScript name) in place of the system font in `design`
@@ -183,7 +183,7 @@ struct LinkText: NSViewRepresentable {
     }
 }
 
-/// The answers' and questions' text views, by their place in the conversation, so ⌃⌘↑ ⌃⌘↓ can move between them.
+/// The answers' and questions' text views, by their place in the conversation, so ⌃⌥↑ ⌃⌥↓ can move between them.
 @MainActor final class Transcript {
     static let shared = Transcript()
     private var views: [Int: WeakView] = [:]

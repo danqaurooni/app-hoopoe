@@ -263,7 +263,7 @@ struct ConversationHead: View {
 struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: ChatMessage
-    var index = 0   // its place in the conversation: ⌃⌘↑ ⌃⌘↓ move through messages by it
+    var index = 0   // its place in the conversation: ⌃⌥↑ ⌃⌥↓ move through messages by it
 
     var body: some View {
         // One page (0.44.3): no bubbles, no names in a margin. The question set semibold, with room above it; the answer
@@ -465,7 +465,7 @@ struct Composer: View {
         atSearch = Task {
             try? await Task.sleep(for: .milliseconds(180))
             guard !Task.isCancelled else { return }
-            let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=12", as: [Source].self)) ?? []
+            let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=60", as: [Source].self)) ?? []
             guard !Task.isCancelled, atText.trimmingCharacters(in: .whitespaces) == q else { return }
             atHits = hits; atIndex = 0; atDone = q
         }
@@ -1420,6 +1420,8 @@ struct MentionMenu: View {
     let pick: (Source) -> Void
     let close: (Bool) -> Void
     @FocusState private var focused: Bool
+    @Local private var width: CGFloat = 520
+    private var authorsWidth: CGFloat { max(150, width * 0.4) }
 
     var body: some View {
         let typed = text.trimmingCharacters(in: .whitespaces)
@@ -1440,10 +1442,13 @@ struct MentionMenu: View {
                                     Text(s.title).font(.system(size: 13))   // in full, wrapped, as in the sidebar
                                         .fixedSize(horizontal: false, vertical: true)
                                         .frame(maxWidth: .infinity, alignment: .leading)
+                                    // As wide as the names need, up to two fifths of the row; the title wraps first.
                                     Text(s.authors + (s.year.isEmpty ? "" : " " + s.year))
                                         .font(.system(size: 12)).foregroundStyle(.secondary)
+                                        .multilineTextAlignment(.trailing)
                                         .fixedSize(horizontal: false, vertical: true)
-                                        .frame(maxWidth: 150, alignment: .trailing)
+                                        .frame(maxWidth: authorsWidth, alignment: .trailing)
+                                        .layoutPriority(1)
                                 }
                                 .padding(.horizontal, 10).padding(.vertical, 5)
                                 .background(i == at ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
@@ -1454,9 +1459,10 @@ struct MentionMenu: View {
                         }
                     }
                 }
-                .frame(maxHeight: 360)
+                .frame(maxHeight: 420)
                 .fixedSize(horizontal: false, vertical: true)
                 .onChange(of: index) { if hits.indices.contains(at) { proxy.scrollTo(hits[at].id) } }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
             Divider().padding(.vertical, 3)
             HStack(spacing: 6) {
@@ -1466,8 +1472,11 @@ struct MentionMenu: View {
                     .font(.system(size: 13))
                     .focused($focused)
                     .onSubmit { if hits.indices.contains(at) { pick(hits[at]) } }
-                    .onKeyPress(.upArrow) { index = max(0, at - 1); return .handled }
-                    .onKeyPress(.downArrow) { index = min(max(hits.count - 1, 0), at + 1); return .handled }
+                    // Held down, the arrows repeat (as in any Mac list), not one step per press.
+                    .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { p in
+                        index = p.key == .upArrow ? max(0, at - 1) : min(max(hits.count - 1, 0), at + 1)
+                        return .handled
+                    }
                     .onKeyPress(.tab) { if hits.indices.contains(at) { pick(hits[at]) }; return .handled }
                     .onKeyPress(.escape) { close(false); return .handled }
                     .onKeyPress(.delete) { if text.isEmpty { close(true); return .handled }; return .ignored }
@@ -1478,7 +1487,7 @@ struct MentionMenu: View {
                 .padding(.horizontal, 10).padding(.bottom, 2)
         }
         .padding(4)
-        .frame(width: 520, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)   // as wide as the question box
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
         .onAppear { focused = true }

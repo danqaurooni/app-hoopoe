@@ -218,8 +218,8 @@ final class AppModel {
     var respSize: CGFloat = 15         // Transcript text size
     var eliFont = "helvetica"          // the comments in the margin (named for the ELI pane it was the font of)
     var vaultReady = false             // Obsidian's command line answers and knows a vault
-    /// Which part of the window has the keyboard: ⌃⌘ and an arrow move between them.
-    /// The five parts of the window the keyboard can be in (⌃⌘ + arrows move between them).
+    /// Which part of the window has the keyboard: ⌃⌥ and an arrow move between them.
+    /// The five parts of the window the keyboard can be in (⌃⌥ + arrows move between them).
     enum Region { case sidebar, transcript, composer, options }
     var composerFocused = false { didSet { if composerFocused { composerOpen = true } } }
     /// The question box opened into its card: its options show (as a to-do in Things opens). It opens when you click
@@ -239,7 +239,7 @@ final class AppModel {
     var sidebarFocused = false
 
     // The options in the question box, while it is open: attach and dictate on the left; on the right, groups in the
-    // order chosen by dragging them (voice, depth, length, language, model, sources by default). ⌃⌘↓ from the
+    // order chosen by dragging them (voice, depth, length, language, model, sources by default). ⌃⌥↓ from the
     // question box puts the keyboard in them.
     var optionsFocused = false
     var optionIndex = 0
@@ -1355,9 +1355,9 @@ final class AppModel {
         return order.compactMap { seen[$0] }
     }
 
-    /// ⌃⌘ + arrow: the part of the window in that direction. Left goes to the sidebar, right back to the question box. From the question box, up goes to the conversation (back where you
-    /// were in it) and down to the options under the box. In the conversation, ⌃⌘↑ ⌃⌘↓ move between messages, and
-    /// ⌃⌘↓ after the last one returns to the question box.
+    /// ⌃⌥ + arrow: the part of the window in that direction. Left goes to the sidebar, right back to the question box. From the question box, up goes to the conversation (back where you
+    /// were in it) and down to the options under the box. In the conversation, ⌃⌥↑ ⌃⌥↓ move between messages, and
+    /// ⌃⌥↓ after the last one returns to the question box.
     func moveFocus(_ dir: String, window: NSWindow?) -> Bool {
         let here: Region = optionsFocused ? .options : composerFocused ? .composer : sidebarFocused ? .sidebar
             : (window?.firstResponder is TranscriptTextView ? .transcript : .composer)

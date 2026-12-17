@@ -104,7 +104,7 @@ struct HoopoeCommands: Commands {
                 .keyboardShortcut(model.hotkeys.shortcut("previousComment")).disabled(model.comments.isEmpty)
         }
         CommandMenu("Conversation") {
-            // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift). The ⌃⌘-arrow moves between the parts
+            // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift). The ⌃⌥-arrow moves between the parts
             // of the window aren't listed (0.37.4): they work from RootView's key watcher.
             Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut(model.hotkeys.shortcut("addSources"))
             Button("Add Context…") { model.palette = .collections }.keyboardShortcut(model.hotkeys.shortcut("addContext"))
@@ -239,7 +239,7 @@ struct RootView: View {
                     if model.escape() { return nil }
                     return e
                 }
-                // ⌃⌘ + arrow: to the part of the window in that direction (the sidebars, the question box, the
+                // ⌃⌥ + arrow: to the part of the window in that direction (the sidebars, the question box, the
                 // conversation, the options under the box). ⌃ alone is macOS's (Mission Control, desktops).
                 if !sheetOpen, !(NSApp.keyWindow is NSPanel),
                    let dir = ["focusLeft": "left", "focusRight": "right", "focusDown": "down", "focusUp": "up"].first(where: { model.hotkeys.matches($0.key, e) })?.value {
