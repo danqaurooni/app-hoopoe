@@ -296,18 +296,7 @@ def sync_prefs(settings: Settings, store: Store) -> None:
 
 
 def create_app(settings: Settings | None = None, token: str | None = None) -> FastAPI:
-    # Folders still named Research Companion or corpus-query move to Hoopoe's names first (paths.py), before
-    # anything opens them; the settings are read again if they changed.
-    try:
-        moved, move_error = paths.migrate(), ""
-    except Exception as e:
-        moved, move_error = [], f"{type(e).__name__}: {e}"
-    settings = Settings() if (settings is None or moved) else settings
-    # The scheduled index check under an earlier name becomes this name's (the same rule).
-    if repeat.has_old():
-        here = Path(sys.executable).parent / "hoopoe"
-        cli = str(here) if here.exists() else (shutil.which("hoopoe") or str(Path.home() / ".local/bin/hoopoe"))
-        moved = moved + [repeat.install(cli, (settings.get("repeat") or {}).get("kind", "never") != "never")]
+    settings = Settings() if settings is None else settings
     store = Store(settings["data_dir"], settings["sync_dir"])
     sync_prefs(settings, store)
     seeded = list(settings.get("skills_seeded") or [])
@@ -351,14 +340,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     app = FastAPI(title="Hoopoe", docs_url=None, redoc_url=None)
     app.state.token, app.state.store, app.state.library, app.state.settings = token, store, library, settings
     log("server.start", f"Hoopoe {__version__} started on {DEVICE}", version=__version__, device=DEVICE)
-    for line in moved:
-        log("folders.moved", line)
-    if move_error:
-        log("folders.moved", f"Couldn't move folders with old names: {move_error}", "warn")
 
     @app.middleware("http")
     async def check_token(request: Request, call_next):
-        if request.url.path.startswith("/api/") and (request.headers.get("x-hoopoe-token") or request.headers.get("x-hodhod-token") or request.headers.get("x-ibid-token") or request.headers.get("x-rc-token")) != token:
+        if request.url.path.startswith("/api/") and request.headers.get("x-hoopoe-token") != token:
             return JSONResponse({"detail": "Missing or wrong key. Quit Hoopoe and open it again."}, status_code=401)
         t0 = time.time()
         try:
@@ -429,23 +414,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     def rule_of(body: NewWorkspace) -> dict:
         return {"tags": [t for t in body.tags if t.strip()], "include": list(dict.fromkeys(body.items)), "exclude": []}
 
-    @app.post("/api/tags/preview")
-    async def preview(body: NewWorkspace):
-        try:
-            m = await asyncio.to_thread(library.resolve, rule_of(body))
-        except LibraryError as e:
-            raise HTTPException(502, str(e))
-        return {"tags": m["tags"], "unmatched_tags": m["unmatched_tags"], "n_items": len(m["items"]),
-                "sample": [{"key": k, **v} for k, v in list(m["items"].items())[:30]]}
-
-    @app.get("/api/workspaces")
+    @app.get("/api/contexts")
     async def workspaces():
         store.ingest()
         return [{k: v for k, v in w.items() if k != "manifest"} | {"tags": w["manifest"].get("tags", []),
                 "n_added": len(w["rule"].get("include", [])), "n_removed": len(w["rule"].get("exclude", []))}
                 for w in store.workspaces()]
 
-    @app.post("/api/workspaces")
+    @app.post("/api/contexts/from-picks")
     async def create_workspace(body: NewWorkspace):
         if not body.title.strip():
             raise HTTPException(400, "A name is required.")
@@ -548,7 +524,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 tot[k] += r[k]
         return tot
 
-    @app.put("/api/workspaces/{wid}/sources")
+    @app.put("/api/contexts/{wid}/sources")
     async def ws_sources(wid: str, body: Sources):
         """Change a workspace's tags, add items one by one, or remove items (even ones its tags bring in)."""
         ws = store.workspace(wid) or _404()
@@ -1023,7 +999,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return out
         return await asyncio.to_thread(check)
 
-    @app.patch("/api/workspaces/{wid}")
+    @app.patch("/api/contexts/{wid}")
     async def rename_workspace(wid: str, body: Rename):
         store.workspace(wid) or _404()
         t = body.title.strip()[:80]
@@ -1032,13 +1008,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         store.update_workspace(wid, title=t)
         return {"ok": True, "title": t}
 
-    @app.delete("/api/workspaces/{wid}")
+    @app.delete("/api/contexts/{wid}")
     async def delete(wid: str):
         store.workspace(wid) or _404()
         store.delete_workspace(wid)
         return {"ok": True}
 
-    @app.get("/api/workspaces/{wid}/items")
+    @app.get("/api/contexts/{wid}/items")
     async def ws_items(wid: str):
         ws = store.workspace(wid) or _404()
         m = ws["manifest"]
@@ -1313,8 +1289,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                         elif k == "folder":
                             spec["vault_in" if s == "+" else "vault_out"].append(val.strip("/"))
                 wb = src.get("web") or {}
-                if wb.get("on"):
-                    has = has | {"web"}
+                if wb.get("on"):   # its sites, used when the web switch is on: the switch alone turns the web on or off
                     for s, k, val, *_ in wb.get("rules", []):
                         spec["web_in" if s == "+" else "web_out"].append(val)
                 fo = src.get("folder") or {}
@@ -1752,7 +1727,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     # ---------- memory ----------
 
-    @app.get("/api/workspaces/{wid}/memory")
+    @app.get("/api/contexts/{wid}/memory")
     async def context_memory(wid: str):
         """A context's memory, as its page lists it. (A conversation's is /api/conversations/{cid}/memory.)"""
         store.workspace(wid) or _404()
@@ -2007,7 +1982,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/maintenance/update")
     async def maintenance_update(body: dict | None = None):
-        """Update index. With a stopped update: Repeat ({"scheduled": true}) continues an interrupted or failed one and
+        """Update. With a stopped update: Repeat ({"scheduled": true}) continues an interrupted or failed one and
         leaves a paused one alone (you paused it); start_over runs a new one in its place."""
         body = body or {}
         rec = maint.unfinished()
@@ -2022,7 +1997,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/maintenance/compact")
     async def maintenance_compact():
-        """Compact Index: the index rebuilt from its own files without its deleted passages (no re-embedding)."""
+        """Compact: the index rebuilt from its own files without its deleted passages (no re-embedding)."""
         try:
             return maint.start_compact()
         except RuntimeError as e:
@@ -2187,12 +2162,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if changes:
             settings.save(**changes)
         return {"saved": sorted(changes)}
-
-    @app.post("/api/activity/reveal")
-    async def activity_reveal():
-        if platform.system() == "Darwin":
-            subprocess.run(["open", str(log_dir)])
-        return {"folder": str(log_dir)}
 
     # ---------- feedback ----------
 

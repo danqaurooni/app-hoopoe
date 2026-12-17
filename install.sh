@@ -5,11 +5,6 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 VENV="$HOME/.local/share/hoopoe/venv"
-# Until 0.32 it was in ~/.local/share/hodhod/venv (until 0.27 ~/.local/share/ibid/venv): a new one is made here (a
-# venv can't be moved); Hoopoe removes the old one once nothing runs from it.
-# Before 0.3 the app was Research Companion: reuse its environment instead of downloading everything again.
-OLD="$HOME/.local/share/research-companion/venv"
-if [ ! -x "$VENV/bin/python" ] && [ -x "$OLD/bin/python" ]; then VENV="$OLD"; echo "Reusing the existing environment in $OLD"; fi
 
 ZM="$(command -v zotero-mcp || echo "$HOME/.local/bin/zotero-mcp")"
 [ -f "$ZM" ] || { echo "zotero-mcp not found. Install it first: uv tool install 'zotero-mcp-server[semantic,pdf]' (then: hoopoe index setup)."; exit 1; }
@@ -42,14 +37,10 @@ fi
 
 mkdir -p "$HOME/.local/bin"
 ln -sf "$VENV/bin/hoopoe" "$HOME/.local/bin/hoopoe"
-ln -sf "$VENV/bin/hodhod" "$HOME/.local/bin/hodhod"   # the earlier names, still answering
-ln -sf "$VENV/bin/ibid" "$HOME/.local/bin/ibid"
-# corpus-query, the old index tool, is gone since 0.24.5 (its index is `hoopoe index …`; its agent module was dropped).
-# Remove the shim earlier installs left, only if it is ours.
-OLD_CQ="$HOME/.local/bin/corpus-query"
-if [ -f "$OLD_CQ" ] && grep -q "ibid-shim" "$OLD_CQ" 2>/dev/null; then rm -f "$OLD_CQ"; fi
-# The app was called Research Companion before 0.3; keep the old command working.
-[ -L "$HOME/.local/bin/research-companion" ] && ln -sf "$VENV/bin/hoopoe" "$HOME/.local/bin/research-companion"
+# The commands under the app's earlier names (hodhod, ibid, research-companion), gone since 0.45: removed if ours.
+for old in hodhod ibid research-companion corpus-query; do
+  [ -L "$HOME/.local/bin/$old" ] && rm -f "$HOME/.local/bin/$old"
+done
 echo
 echo "Installed: hoopoe"
 "$VENV/bin/hoopoe" doctor || true

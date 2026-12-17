@@ -7,7 +7,7 @@ files directly and writes the live passages, with their vectors, into a fresh in
 it, frees the old index, and refreshes its own copy.
 
     compact(when_worth=True)   only if the dead passages are worth it (after an update); False: whatever their share
-                               (Compact Index). Before it starts, the free space is checked: short, it says so.
+                               (Compact). Before it starts, the free space is checked: short, it says so.
 """
 from __future__ import annotations
 

@@ -241,7 +241,6 @@ struct ConfigureList: View {
     @Environment(AppModel.self) private var model
     static let sections: [(id: String, title: String)] = [("principles", "Principles"), ("skills", "Skills"), ("contexts", "Contexts"),
                                                          ("voices", "Voices"), ("comments", "Comments")]
-    private var openTab: String { if case .configure(let t) = model.screen { return t }; return model.lastConfigure }
 
     /// The sections, as the Corpus lists its parts (0.44): the items are cards on the section's page, opened there.
     /// No counts; + at the right of a section while the pointer is over it.

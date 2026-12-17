@@ -1,6 +1,6 @@
 # Hoopoe
 
-A research assistant over your Zotero library, as a Mac app. (It was called Hodhod, the hoopoe in Persian, until 0.32, and Ibid. before that; `hodhod` and `ibid` still work as commands, and an update from either moves everything to the new name.) It answers from your index through your signed-in Claude Code, drawing on what each conversation is given (the library, the web, your Obsidian vaults, a folder of your files, saved contexts that take in all or part of each, attached files), with citations you can open at the page.
+A research assistant over your Zotero library, as a Mac app. (It was called Hodhod, the hoopoe in Persian, until 0.32, and Ibid. before that.) It answers from your index through your signed-in Claude Code, drawing on what each conversation is given (the library, the web, your Obsidian vaults, a folder of your files, saved contexts that take in all or part of each, attached files), with citations you can open at the page.
 
 Two parts, installed together:
 
@@ -25,7 +25,7 @@ bash ~/.local/share/hoopoe/src/install.sh
 hoopoe update --app-only
 ```
 
-`gh` is GitHub's command-line tool: the repository is private, and Hoopoe fetches everything through your sign-in. `install.sh` installs the server and the `hoopoe` command (`ibid` still works); `hoopoe update --app-only` downloads the Mac app from the newest release and puts it in /Applications.
+`gh` is GitHub's command-line tool: the repository is private, and Hoopoe fetches everything through your sign-in. `install.sh` installs the server and the `hoopoe` command; `hoopoe update --app-only` downloads the Mac app from the newest release and puts it in /Applications.
 
 ## Update
 
@@ -48,15 +48,13 @@ fetches the newest Hoopoe from GitHub, reinstalls the server and replaces the ap
 | The index itself | `~/.config/zotero-mcp` (zotero-mcp's) |
 | Snapshot files | `hoopoe-index-<version>.hoopoesnap`, in the folder you export to |
 
-The index's commands (`hoopoe index`, `hoopoe snapshot`, `hoopoe notes`, `hoopoe web`, `hoopoe search`) are Hoopoe's own since 0.22. The old `corpus-query` command and its agent module are gone since 0.24.5.
-
-Folders with the old names (Research Companion, corpus-query) move here by themselves the first time 0.19.8 or later starts; the old places are left as links.
+The index's commands: `hoopoe index`, `hoopoe snapshot`, `hoopoe notes`, `hoopoe web`, `hoopoe search`.
 
 ## Releases
 
 Each push that changes the Mac app makes GitHub build it and publish a release, `v<version>`, on the repository's Releases page, with:
 
-- `Hoopoe-<version>.dmg`: the disk image `hoopoe update` installs (and `Ibid-<version>.dmg`, the same app, for Macs updating from Ibid. 0.26);
+- `Hoopoe-<version>.dmg`: the disk image `hoopoe update` installs;
 - `Hoopoe-<version>.tar.gz`: the app itself;
 - `hoopoe-<version>-source.tar.gz`: the whole source, server and app;
 - notes listing the changes since the previous release.
@@ -65,7 +63,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 ## The window
 
-**Three spaces** (0.40, as spaces in Arc and Dia): **Conversations**, **Configure** and **Corpus**, switched by the control at the top of the left sidebar, by ⌃1 ⌃2 ⌃3, ⌘⌥← ⌘⌥→, or a two-finger swipe over the sidebar (it slides to the next or previous space). The sidebar holds the space you're in; each space keeps where you were. **Conversations**: New conversation (⌘N), Search (⌘O or ⇧⌘F; ⌘F finds in the conversation open); then **Pinned** and **Recents** (the sliders on the Recents heading sort them by last activity, date created or title, and filter them by last activity and voice, as in Claude Desktop), and **View all**, which searches every word of every conversation (titles, questions, answers; all the words, in any order; "quotes" for a phrase), with the passage that matched under each, grouped by date. **Configure**: Principles, Skills, Contexts, Voices and Comments (+ at the right of a section while the pointer is over it; ↑↓ move through them); a section's page shows its items as cards that open in place. **Corpus**: Sources, Model, Snapshots and Log, each under one line: the index's state with Compact Index, Update Index and Repeat, and what it holds (or a running task's progress). The Corpus icon in the control carries a ring of progress while the index updates, and a dot when it needs you. Trash (30 days, then gone for good) is in the command bar (⌘K → Trash) and the filter menu over Recents; the archive is above the top of the list (pull down), or in the filter menu. If conversations ever look wrong, **File → Rebuild from Saved Records** makes Hoopoe's list again from what is saved in iCloud Drive (it also checks this by itself at each launch). There are no Go or Format menus: their keys (Back ⌘[, Forward ⌘], ⌘B and the rest in the question box) still work, and are listed in Settings → Hotkeys.
+**Three spaces** (0.40, as spaces in Arc and Dia): **Conversations**, **Configure** and **Corpus**, switched by the control at the top of the left sidebar, by ⌃1 ⌃2 ⌃3, ⌘⌥← ⌘⌥→, or a two-finger swipe over the sidebar (it slides to the next or previous space). The sidebar holds the space you're in; each space keeps where you were. **Conversations**: New conversation (⌘N), Search (⌘O or ⇧⌘F; ⌘F finds in the conversation open); then **Pinned** and **Recents** (the sliders on the Recents heading sort them by last activity, date created or title, and filter them by last activity and voice, as in Claude Desktop), and **View all**, which searches every word of every conversation (titles, questions, answers; all the words, in any order; "quotes" for a phrase), with the passage that matched under each, grouped by date. **Configure**: Principles, Skills, Contexts, Voices and Comments (+ at the right of a section while the pointer is over it; ↑↓ move through them); a section's page shows its items as cards that open in place. **Corpus**: Sources, Model, Snapshots and Log, each under one line: the Corpus's state with Compact, Update and Repeat, and what it holds (or a running task's progress). The Corpus icon in the control carries a ring of progress while the Corpus updates, and a dot when it needs you. Trash (30 days, then gone for good) is in the command bar (⌘K → Trash) and the filter menu over Recents; the archive is above the top of the list (pull down), or in the filter menu. If conversations ever look wrong, **File → Rebuild from Saved Records** makes Hoopoe's list again from what is saved in iCloud Drive (it also checks this by itself at each launch). There are no Go or Format menus: their keys (Back ⌘[, Forward ⌘], ⌘B and the rest in the question box) still work, and are listed in Settings → Hotkeys.
 
 - **Contexts**: named sets of sources (Zotero tags and items picked one by one), each with the conversations that use it; pin one to the sidebar.
 - **Configure**, five sections: **Principles** (named, ranked, always on), **Skills** (SKILL.md-style instructions, invoked with /name), **Contexts** and **Voices** (an author’s manner, from their works): each item a card with its name and a line of what it is, which opens in place (its name editable where it stands; one open at a time; drag a principle by its ⋮⋮ grip to rerank); and **Comments** (how Hoopoe answers in the margin: length and guidance). A context's items are named by author and year, with the title on hover. A conversation's ⋯ (or right-click) has Export as Markdown….
@@ -109,7 +107,7 @@ The keys Hoopoe starts with. Change any of them in Settings → Hotkeys.
 | ⌃Tab, ⌃⇧Tab | Next, previous Hoopoe window (main window, Settings, Feedback, a citation preview) |
 | ⌘[ · ⌘] | Back · Forward |
 | ⌃⌘ + arrows | ← to the sidebar, → to the question box; from the question box ↑ to the conversation, ↓ to the options under it |
-| ⌥⌘1 … ⌥⌘4 | Conversations · Contexts · Voices · Skills |
+| ⌥⌘1 | The conversation list |
 | ⌃⌘S · ⌥⌘I | Show or hide the sidebar · the comments |
 | ⌥⌘M · ⌥⌘] · ⌥⌘[ | Comment on the selection · next comment · previous comment |
 | ⌘B · ⌘I · ⌘E · ⇧⌘X · ⌘K | In the question box: Markdown bold · italic · code · strikethrough · link (again to take it off) |
@@ -125,7 +123,7 @@ To change a menu shortcut: System Settings → Keyboard → Keyboard Shortcuts �
 
 - **Appearance**: Claude usage (rings around Send, for the session and the week, from 75% used unless changed; ⌘K → Claude usage any time), theme, fonts, transcript size and width, accent and citation colors, the Dock icon.
 - The index is no longer here: it is the **Corpus** space (see above). What follows describes its parts.
-- **Corpus**: at the top of every part, this Mac's index version with **Compact Index** (rebuild it without the passages it deleted: smaller, nothing read or embedded again), **Update Index** (Pause and Cancel while it runs) and **Repeat** (its schedule as the label) across from it, and a line of what the index holds (references, notes, web pages, size, text quality), or a running task's progress with a bar. Sources: Zotero's folder, whole books, the box to retry items that gave no text (the next update only), `hoopoe_notext` and read tagging, the Obsidian vaults, Websites (sites separated by semicolons). Model: embedding model, reranking, OCR (Apple's engine by default, or Tesseract; skewed pages straightened first; each scanned PDF scored by the share of its words that are words, and those read before that score below 80% read again with Apple's engine, from the original where one was kept, keeping whichever reading scores better; the score is shown here and in each update's account). Snapshots: **Export…** (always the last complete version) and **Import…**, the files, and **Compact the index after each update** (on by default: when deleted passages are at least 15% of the index and 1 GB; short of free space it says so and leaves the index as it is). Log: the running task with its live log, then every past task, which opens to its steps and log.
+- **Corpus**: at the top of every part, this Mac's Corpus version with **Compact** (rebuild it without the passages it deleted: smaller, nothing read or embedded again), **Update** (Pause and Cancel while it runs) and **Repeat** (its schedule as the label) across from it, and a line of what the Corpus holds (references, notes, web pages, size, text quality), or a running task's progress with a bar. Sources: Zotero's folder, whole books, the box to retry items that gave no text (the next update only), `hoopoe_notext` and read tagging, the Obsidian vaults, Websites (sites separated by semicolons). Model: embedding model, reranking, OCR (Apple's engine by default, or Tesseract; skewed pages straightened first; each scanned PDF scored by the share of its words that are words, and those read before that score below 80% read again with Apple's engine, from the original where one was kept, keeping whichever reading scores better; the score is shown here and in each update's account). Snapshots: **Export…** (always the last complete version) and **Import…**, the files, and **Compact after each update** (on by default: when deleted passages are at least 15% of the Corpus and 1 GB; short of free space it says so and leaves it as it is). Log: the running task with its live log, then every past task, which opens to its steps and log.
 - **Hotkeys**: every command's key; click one (or ↵ on a row) and press the new key. Esc cancels, ⌫ leaves it without a key; the arrow at the end of a row puts the original back.
 - **Updates**: what happens when a new version is out (ask, download then ask, or install by itself) and the daily check. Hoopoe → Check for Updates… checks at any time. Releases: see above.
 - **Activity**: everything Hoopoe has told you and done, kept for two weeks.

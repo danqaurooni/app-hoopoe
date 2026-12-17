@@ -10,7 +10,7 @@ USAGE = """The index:
   hoopoe index setup | test | status | config | log [-f]
   hoopoe index set KEY VALUE                one setting (hoopoe index config lists them)
   hoopoe index update                       incremental update (also re-reads changed PDFs)
-  hoopoe index scheduled                    what Update Index runs: OCR (if on), the update, notes, websites
+  hoopoe index scheduled                    what Update runs: OCR (if on), the update, notes, websites
   hoopoe index ocr [--dry-run] [--limit N]
   hoopoe index failed | retry-failed        items whose text extraction failed
   hoopoe index rebuild                      the whole index again (slow)
@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
             return update.update()
         if sub in ("scheduled", "daily"):
             return update.scheduled()
-        if sub == "compact":   # Compact Index: now, whatever the share of dead passages
+        if sub == "compact":   # Compact: now, whatever the share of dead passages
             from . import compact
             return compact.compact(when_worth="--if-worth" in args)
         if sub == "rebuild":

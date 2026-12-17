@@ -1,5 +1,4 @@
-# Builds the Mac app on GitHub's Mac machines and publishes a release: Hoopoe-<version>.dmg, the app as .tar.gz, and the source as .tar.gz
-# (and Hodhod-<version>.dmg and Ibid-<version>.dmg, the same app under its earlier names, for updaters from before the renames).
+# Builds the Mac app on GitHub's Mac machines and publishes a release: Hoopoe-<version>.dmg, the app as .tar.gz, and the source as .tar.gz.
 name: Mac app
 
 on:
@@ -36,6 +35,6 @@ jobs:
           # Release notes: what changed since the last release (each commit's first line), then how to install.
           PREV=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$VER" | head -1)
           { echo "## What's new"; git log --no-merges --format='- %s' ${PREV:+$PREV..}HEAD | head -40; echo;
-            echo "Install or update with \`hoopoe update\`, or drag Hoopoe from the disk image onto Applications (the first time, right-click it and choose Open: it isn't notarized). Hoopoe's server is installed with install.sh. (Hodhod-$VER.dmg and Ibid-$VER.dmg are the same app under its earlier names, for Macs updating from Hodhod 0.32 or Ibid. 0.26 and earlier.)"; } > notes.md
+            echo "Install or update with \`hoopoe update\`, or drag Hoopoe from the disk image onto Applications (the first time, right-click it and choose Open: it isn't notarized). Hoopoe's server is installed with install.sh."; } > notes.md
           gh release delete "v$VER" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "v$VER" "mac/build/Hoopoe-$VER.dmg" "mac/build/Hodhod-$VER.dmg" "mac/build/Ibid-$VER.dmg" "mac/build/Hoopoe-$VER.tar.gz" "mac/build/hoopoe-$VER-source.tar.gz" --title "Hoopoe $VER" --notes-file notes.md
+          gh release create "v$VER" "mac/build/Hoopoe-$VER.dmg" "mac/build/Hoopoe-$VER.tar.gz" "mac/build/hoopoe-$VER-source.tar.gz" --title "Hoopoe $VER" --notes-file notes.md

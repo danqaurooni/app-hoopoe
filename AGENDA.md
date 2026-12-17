@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.1, 2026-12-16.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.2, 2026-12-17.)
 
 ## To do
 
@@ -261,8 +261,9 @@ What's still open, newest state on top of each section. Updated with every chang
 - More Zotero tags: ibid_ocr, ibid_ocrfailed, ibid_partial, ibid_lang_*, ibid_cited, ibid_memory, ibid_voice (discussed 2026-11-18; only ibid_notext built).
 
 - A way to compare search results with and without reranking on questions already asked.
+191. The review, first of four releases (0.44.2; at the researcher's request). Bugs: the maintenance folder no longer grows for ever (a task's raw output goes as it ends; only the last 60 tasks keep their record and log); a principle with no stance says "Kept once it has a stance", not "Saved"; @ names count only in the conversation where they were chosen ("This conversation only"); the engine's silent failures (outside-scope searches, the sources' titles) are logged; the web switch alone turns the web on or off, a context's sites applying while it is on ("The switch wins"). Legacy ("Yes, both on 0.44+"): the moves and copies from Research Companion, corpus-query, Ibid. and Hodhod are gone (folders, settings, keychain items, launchd jobs, server.json, the old token headers and commands, the Hodhod/Ibid disk images, the app's self-rename); old snapshot files still import, and stored comments keep their role. The index tool's variables are HOOPOE_* and its events "@@EV". APIs: /api/workspaces is /api/contexts (from-picks, sources, items, memory); /api/activity/reveal and /api/tags/preview, unused, are gone. Dead code removed: the native Configure editors' leftovers, TabPills, the Obsidian glyph, the dashed tile, the web page's New context sheet and its palette mode, unused CSS and imports. Naming ("Corpus everywhere"): Update and Compact; "index" stays in technical log lines. Keys: ⌃1–3 for the spaces; ⌥⌘2–4 gone (⌥⌘1 still focuses the conversation list).
 
 ## Known limits
 
-37. Zotero's own word search still stops at Zotero's limit; only Ibid.'s index reads whole books.
-38. `ibid update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `ibid update` avoids it.
+37. Zotero's own word search still stops at Zotero's limit; only Hoopoe's Corpus reads whole books.
+38. `hoopoe update --server-only` with an older Mac app: Settings' folder pickers wait forever. Plain `hoopoe update` avoids it.

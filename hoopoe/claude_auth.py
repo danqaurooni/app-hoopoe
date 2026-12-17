@@ -14,8 +14,6 @@ import threading
 import time
 
 SERVICE, ACCOUNT = "Hoopoe Claude token", "hoopoe"
-# The items under the earlier names (Hodhod until 0.32, Ibid. until 0.27): copied to the new item on first read.
-OLD_ITEMS = (("Hodhod Claude token", "hodhod"), ("Ibid Claude token", "ibid"))
 YEAR = 365 * 86400
 TOKEN_RE = re.compile(r"sk-ant-oat\d\d-[A-Za-z0-9_\-]*")
 URL_RE = re.compile(r"https://\S*(?:claude\.ai|anthropic\.com)/\S*oauth\S*")
@@ -72,20 +70,6 @@ def token() -> str:
         p = subprocess.run(["security", "find-generic-password", "-s", SERVICE, "-a", ACCOUNT, "-w"],
                            capture_output=True, text=True, timeout=30)
         tok = p.stdout.strip() if p.returncode == 0 else ""
-        for old_service, old_account in OLD_ITEMS if not tok else ():
-            # An earlier name's item: copied under the new name; the old one goes once the copy is there.
-            o = subprocess.run(["security", "find-generic-password", "-s", old_service, "-a", old_account, "-w"],
-                               capture_output=True, text=True, timeout=30)
-            if o.returncode == 0 and o.stdout.strip():
-                tok = o.stdout.strip()
-                w = subprocess.run(["security", "add-generic-password", "-U", "-s", SERVICE, "-a", ACCOUNT, "-w", tok],
-                                   capture_output=True, timeout=30)
-                again = subprocess.run(["security", "find-generic-password", "-s", SERVICE, "-a", ACCOUNT, "-w"],
-                                       capture_output=True, text=True, timeout=30)
-                if w.returncode == 0 and again.stdout.strip() == tok:
-                    subprocess.run(["security", "delete-generic-password", "-s", old_service, "-a", old_account],
-                                   capture_output=True, timeout=30)
-                break
     except (OSError, subprocess.SubprocessError):
         pass
     _cache.update(tok=tok, t=time.time())
@@ -100,8 +84,6 @@ def save(tok: str) -> None:
 
 def forget() -> None:
     subprocess.run(["security", "delete-generic-password", "-s", SERVICE, "-a", ACCOUNT], capture_output=True, timeout=30)
-    for old_service, old_account in OLD_ITEMS:
-        subprocess.run(["security", "delete-generic-password", "-s", old_service, "-a", old_account], capture_output=True, timeout=30)
     _cache.update(tok="", t=time.time())
 
 

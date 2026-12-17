@@ -745,8 +745,8 @@ private struct OptionRing: ViewModifier {
     }
 }
 
-/// Vault, Library and Web: what this conversation may draw on. Each is only its picture: bright on a light tile when on,
-/// dimmed when off. Click, or Space when it has the keyboard, to switch it.
+/// Under the question box: the context a new conversation starts in, and the web switch (it alone turns the web on or
+/// off; a context's sites apply while it is on).
 struct SourceToggles: View {
     @Environment(AppModel.self) private var model
 

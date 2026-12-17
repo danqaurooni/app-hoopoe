@@ -28,7 +28,6 @@ final class AppModel {
     var contexts: [ContextSet] = []
     var voices: [Voice] = []
     var prompts: [Prompt] = []
-    var principles: [Principle] = []
     /// What's open in Configure → Skills (an id, "new" for one being made) and → Principles (an id).
     var skillOpen: String?
     var principleOpen: String?
@@ -115,9 +114,14 @@ final class AppModel {
         _ = Transcript.shared.find("", count: 0, in: nil)
         Transcript.shared.show(nil)
     }
-    /// Items named with @ in the question box: the text put in the box ("@Winner 1993") → its Zotero key. Sent with a
-    /// question whose text still has it; in scope for that question only (0.42.0).
-    @ObservationIgnored var mentions: [String: String] = [:]
+    /// Items named with @ in the question box: the text put in the box ("@Winner 1993") → its Zotero key, for each
+    /// conversation ("" a new one). A name counts only in the conversation where it was chosen from the list; sent with a
+    /// question whose text still has it, in scope for that question only.
+    @ObservationIgnored private var mentionsBy: [String: [String: String]] = [:]
+    var mentions: [String: String] {
+        get { mentionsBy[currentID ?? ""] ?? [:] }
+        set { mentionsBy[currentID ?? ""] = newValue }
+    }
     @ObservationIgnored var drafts: [String: String] = (UserDefaults.standard.dictionary(forKey: "drafts") as? [String: String]) ?? [:]
     @ObservationIgnored private var draftSave: Task<Void, Never>?
     private func saveDraftsSoon() {
@@ -192,17 +196,6 @@ final class AppModel {
         Task { _ = try? await api.call("/api/prefs", body: [key: value]) }
     }
     @ObservationIgnored weak var mainWindow: NSWindow?
-    /// Makes the main window wider by `extra` points, keeping it on its screen (it moves left if it must).
-    func widenWindow(by extra: CGFloat) {
-        guard let w = mainWindow, !w.styleMask.contains(.fullScreen) else { return }
-        var f = w.frame
-        f.size.width += extra
-        if let vis = w.screen?.visibleFrame {
-            f.size.width = min(f.size.width, vis.width)
-            if f.maxX > vis.maxX { f.origin.x = max(vis.minX, vis.maxX - f.width) }
-        }
-        w.setFrame(f, display: true, animate: true)
-    }
     @ObservationIgnored weak var pageWeb: WKWebView?   // the voice or context page in the middle pane
     var feedbackPage: String?         // the Feedback window is open on this page
     // The sidebar's two sections, open or folded (kept between launches).
@@ -264,7 +257,6 @@ final class AppModel {
         }
     }
     var optionStop: String? { optionsFocused && optionIndex < optionStops.count ? optionStops[optionIndex] : nil }
-    var voiceSearches = 40             // library searches per round when drafting a voice's profile
     // Comments in the margin of Hoopoe's answers (see Comments.swift).
     var comments: [Comment] = []
     var commentDraft: CommentDraft? = nil          // a passage just chosen for a comment, waiting for its question
@@ -372,7 +364,7 @@ final class AppModel {
     }
     func loadContexts() async {
         guard let api else { return }
-        if let list = try? await api.get("/api/workspaces", as: [ContextSet].self) { contexts = list }
+        if let list = try? await api.get("/api/contexts", as: [ContextSet].self) { contexts = list }
     }
     func loadVoices() async {
         guard let api else { return }
@@ -417,7 +409,7 @@ final class AppModel {
         jobPct = job?["pct"] as? Double
         indexUpdatedAt = s["index_updated"] as? Double ?? indexUpdatedAt
         statusText = [pending > 0 ? (pending == 1 ? "1 change syncing" : "\(pending) changes syncing") : "Synced",
-                      maint.map { jobStatus($0, job) } ?? stoppedStatus(job) ?? (updating ? "Index updating" : "Index ready"),
+                      maint.map { jobStatus($0, job) } ?? stoppedStatus(job) ?? (updating ? "Corpus updating" : "Corpus ready"),
                       engine == "test" ? "Test engine" : engine.contains("/") ? "Claude ready" : "Claude not found"].joined(separator: " · ")
         statusBusy = maint != nil || updating || pending > 0
         statusBad = engine == "claude not found"
@@ -435,11 +427,11 @@ final class AppModel {
         s < 90 ? "\(Int(s)) s" : s < 5400 ? "\(Int((s / 60).rounded())) min"
             : "\(Int(s / 3600)) h \(Int((s.truncatingRemainder(dividingBy: 3600) / 60).rounded())) min"
     }
-    /// "Index update paused at 34%": an update that stopped (paused, interrupted, failed) and waits for Continue.
+    /// "Update paused at 34%": an update that stopped (paused, interrupted, failed) and waits for Continue.
     private func stoppedStatus(_ job: [String: Any]?) -> String? {
         guard let state = job?["stopped"] as? String else { return nil }
         let how = ["paused": "paused", "interrupted": "interrupted", "failed": "stopped"][state] ?? "stopped"
-        return "Index update \(how)" + ((job?["pct"] as? Double).map { " at \(Int($0))%" } ?? "")
+        return "Update \(how)" + ((job?["pct"] as? Double).map { " at \(Int($0))%" } ?? "")
     }
     var jobRunning = false
     var pendingDownloads = 0             // records iCloud hasn't downloaded yet (from the other Mac)
@@ -462,8 +454,8 @@ final class AppModel {
     private func followJob(_ job: [String: Any]?) {
         let stopped = job?["stopped"] as? String
         if stopped != jobStopped, let stopped, jobSeen != nil {
-            notify(stopped == "paused" ? "Index update paused. Continue it from the Corpus or the command palette, now or after a restart."
-                   : "The index update stopped. Continue it from the Corpus.", stopped == "paused" ? .info : .warn)
+            notify(stopped == "paused" ? "The update is paused. Continue it from the Corpus or the command palette, now or after a restart."
+                   : "The update stopped. Continue it from the Corpus.", stopped == "paused" ? .info : .warn)
         }
         jobStopped = stopped
         guard let job, stopped == nil, let id = job["id"] as? String else { jobRunning = false; if stopped != nil { jobSeen = ("stopped", "", 0, [:], true) }; return }
@@ -745,8 +737,7 @@ final class AppModel {
             ("spaceConversations", { self.goSpace(.conversations) }), ("spaceConfigure", { self.goSpace(.configure) }),
             ("spaceCorpus", { self.goSpace(.corpus) }), ("nextSpace", { self.stepSpace(1) }), ("previousSpace", { self.stepSpace(-1) }),
             ("goConversations", { self.focusSection("conversations") }), ("allConversations", { self.go(.allConversations) }),
-            ("goProjects", { self.focusSection("contexts") }), ("goVoices", { self.focusSection("voices") }),
-            ("goSkills", { self.focusSection("skills") }), ("archived", { self.showArchive() }),
+            ("archived", { self.showArchive() }),
             ("trashList", { self.archiveMode = false; self.trashMode = true }), ("palette", { self.palette = .commands }),
         ]
         for (k, run) in go where hotkeys.matches(k, e) { run(); return true }
@@ -882,27 +873,12 @@ final class AppModel {
     func newSkill() { askCard("skills", "new") }
     /// True when it was deleted (not cancelled).
     @discardableResult
-    func deleteSkill(_ id: String) -> Bool {
-        guard let p = prompts.first(where: { $0.id == id }), confirm("Delete the skill “\(p.name)”?", "Conversations that use it stop using it.") else { return false }
-        deleteInstruction(id)
-        if skillOpen == id { skillOpen = prompts.first { $0.id != id }?.id }
-        return true
-    }
-    /// The page on screen is gone (its skill or voice was deleted): back to the list it belongs to.
-    func leavePage(to list: Screen) {
-        history.removeAll { $0 == .page(screen) }
-        historyIndex = min(historyIndex, history.count - 1)
-        if history.isEmpty { history = [.conversation(nil)]; historyIndex = 0 }
-        go(list)
-    }
 
-    /// ⌥⌘1–⌥⌘4 (the Go menu): the conversations in the sidebar, Contexts, or a tab of Configure.
+    /// ⌥⌘1: the conversations in the sidebar; the command bar's Show voices, contexts, skills: their Configure section.
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
-        case "projects": go(.configure("contexts"))
-        case "contexts": go(.configure("contexts"))   // where the Configure tile goes: the tile shows this shortcut
-        case "voices", "skills", "principles", "comments": go(.configure(which))
+        case "contexts", "voices", "skills", "principles", "comments": go(.configure(which))
         default: goSpace(.conversations); focusSidebar += 1   // the list is in the Conversations space
         }
     }
@@ -966,15 +942,6 @@ final class AppModel {
             setControl("voice", id)
             notify("Voice → \(voiceName(id)) for this conversation")
             focusAsk += 1
-        }
-    }
-    func deleteVoice(_ id: String) {
-        guard let v = voices.first(where: { $0.id == id }), confirm("Delete the voice “\(v.name)”?", "Conversations keep their answers.") else { return }
-        Task {
-            do { try await api?.call("/api/voices/\(id)", method: "DELETE") } catch { fail(error) }
-            if controls.voice == id { controls.voice = "" }
-            await loadVoices()
-            if voiceOpen == id { voiceOpen = voices.first?.id }
         }
     }
     /// Leaving the Settings pane (closing it, or another pane): the box you were typing in is saved first, as if you
@@ -1106,11 +1073,12 @@ final class AppModel {
                         if let id = ev["id"] as? String {
                             // So is anything typed in the box since: it's this conversation's now.
                             if sentFrom == nil, currentID == nil, let d = drafts.removeValue(forKey: "") { drafts[id] = d; saveDraftsSoon() }
+                            if sentFrom == nil, currentID == nil, let m = mentionsBy.removeValue(forKey: "") { mentionsBy[id] = m }
                             if currentID == sentFrom {
                                 currentID = id
                                 // The new conversation's place in the history now has its id.
                                 if history.indices.contains(historyIndex), history[historyIndex] == .conversation(nil) { history[historyIndex] = .conversation(id) }
-                                                    }
+                            }
                             convID = id; busyIn = id
                             await loadConversations()
                         }
@@ -1298,45 +1266,24 @@ final class AppModel {
         } catch { fail(error); return nil }
     }
 
-    func deleteInstruction(_ id: String) {
-        Task {
-            guard let api else { return }
-            do { try await api.call("/api/prompts/\(id)", method: "DELETE") } catch { fail(error) }
-            if env.contains(where: { $0.type == "prompt" && $0.id == id }) { setEnv(env.filter { !($0.type == "prompt" && $0.id == id) }) }
-            await loadPrompts()
-        }
-    }
-
     // MARK: - principles
 
-    func loadPrinciples() async {
-        guard let api, let l = try? await api.get("/api/principles", as: [Principle].self) else { return }
-        principles = l
-        if principleOpen == nil || !l.contains(where: { $0.id == principleOpen }) { principleOpen = l.first?.id }
-    }
     func newPrinciple() { askCard("principles", "new") }   // the page adds the card; saved once it has words
     // MARK: - contexts and sources
 
     func loadContextItems(_ wid: String, force: Bool = false) async {
         guard let api, force || ctxItems[wid] == nil else { return }
-        if let d = try? await api.get("/api/workspaces/\(wid)/items", as: ContextItems.self) { ctxItems[wid] = d }
+        if let d = try? await api.get("/api/contexts/\(wid)/items", as: ContextItems.self) { ctxItems[wid] = d }
     }
     func loadCollectionItems(_ tag: String) async {
         guard let api, colItems[tag] == nil else { return }
         colItems[tag] = (try? await api.get("/api/collections/items?tag=\(tag.urlQuery)", as: [Source].self)) ?? []
     }
 
-    /// Back to what the context's tags bring in: every item added or removed by hand is dropped.
-    func restoreContext(_ wid: String) {
-        let title = contexts.first { $0.id == wid }?.title ?? "this context"
-        guard confirm("Restore “\(title)”?", "Items you added by hand are dropped and items you removed come back.") else { return }
-        Task { await changeSources(wid, ["restore": true]) }
-    }
-
     func changeSources(_ wid: String, _ change: [String: Any]) async {
         guard let api else { return }
         do {
-            let r = try await api.call("/api/workspaces/\(wid)/sources", method: "PUT", body: change)
+            let r = try await api.call("/api/contexts/\(wid)/sources", method: "PUT", body: change)
             await loadContexts(); await loadContextItems(wid, force: true)
             let title = contexts.first { $0.id == wid }?.title ?? "The context"
             notify("“\(title)” now has \(r["n_items"] as? Int ?? 0) sources.", .ok)
@@ -1349,25 +1296,18 @@ final class AppModel {
         guard let api else { return }
         let name = current?.title ?? "Sources"
         do {
-            let r = try await api.call("/api/workspaces", body: ["title": name, "tags": [String](), "items": keys])
+            let r = try await api.call("/api/contexts/from-picks", body: ["title": name, "tags": [String](), "items": keys])
             await loadContexts()
             if let id = r["id"] as? String { add(Attachment(type: "context", id: id)); await loadContextItems(id, force: true) }
             notify("Made the context “\(name)” for this conversation's sources. Rename it any time.", .ok)
         } catch { fail(error) }
     }
 
-    func renameContext(_ wid: String) {
-        guard let w = contexts.first(where: { $0.id == wid }), let t = ask("Rename the context", value: w.title) else { return }
-        Task {
-            do { try await api?.call("/api/workspaces/\(wid)", method: "PATCH", body: ["title": t]) } catch { fail(error) }
-            await loadContexts()
-        }
-    }
     func deleteContext(_ wid: String) {
         guard let w = contexts.first(where: { $0.id == wid }),
               confirm("Delete the context “\(w.title)”?", "Its memory goes with it; conversations that used it keep their messages.") else { return }
         Task {
-            do { try await api?.call("/api/workspaces/\(wid)", method: "DELETE") } catch { fail(error) }
+            do { try await api?.call("/api/contexts/\(wid)", method: "DELETE") } catch { fail(error) }
             if env.contains(where: { $0.type == "context" && $0.id == wid }) { setEnv(env.filter { !($0.type == "context" && $0.id == wid) }) }
             await loadContexts()
             if contextOpen == wid { contextOpen = contexts.first?.id }
@@ -1383,11 +1323,6 @@ final class AppModel {
             }
         }
         return order.compactMap { seen[$0] }
-    }
-
-    func setVoiceSearches(_ n: Int) {
-        voiceSearches = n
-        Task { try? await api?.call("/api/appearance", body: ["voice_searches": n]) }
     }
 
     /// ⌃⌘ + arrow: the part of the window in that direction. Left goes to the sidebar, right back to the question box. From the question box, up goes to the conversation (back where you
@@ -1546,18 +1481,6 @@ final class AppModel {
         guard let api, let id = currentID else { memory = []; return }
         memory = (try? await api.get("/api/conversations/\(id)/memory", as: [MemoryEntry].self)) ?? []
     }
-    func setMemory(_ id: String, _ fields: [String: Any]) {
-        Task {
-            do { try await api?.call("/api/memory/\(id)", method: "PATCH", body: fields) } catch { fail(error) }
-            await loadMemory()
-        }
-    }
-    func deleteMemory(_ id: String) {
-        Task {
-            do { try await api?.call("/api/memory/\(id)", method: "DELETE") } catch { fail(error) }
-            await loadMemory()
-        }
-    }
 
     // MARK: - pages from the server (Settings, Feedback, a voice, a context)
 
@@ -1617,7 +1540,6 @@ final class AppModel {
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
         eliFont = a["eli_font"] as? String ?? "helvetica"
         commentWords = a["comment_words"] as? Int ?? 200
-        if let n = a["voice_searches"] as? Int { voiceSearches = n }
         noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         citeDots = (a["cite_style"] as? String ?? "dots") == "dots"
@@ -1778,15 +1700,6 @@ final class AppModel {
     }
     func configureOpen(_ tab: String) -> String? {
         ["principles": principleOpen, "skills": skillOpen, "contexts": contextOpen, "voices": voiceOpen][tab] ?? nil
-    }
-    func configureSelect(_ tab: String, _ id: String) {
-        switch tab {
-        case "principles": principleOpen = id
-        case "skills": skillOpen = id
-        case "contexts": contextOpen = id
-        default: voiceOpen = id
-        }
-        if screen != .configure(tab) { replacePage(.configure(tab)) }
     }
 
     func moveWithArrows(_ d: Int) {

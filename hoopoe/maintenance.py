@@ -88,13 +88,13 @@ class Maintenance:
 
     # ---------- info ----------
 
-    def cq(self) -> list[str]:
+    def indexer(self) -> list[str]:
         """The index's commands, run in this Python (see indexer; until 0.22, the bash tool corpus-query)."""
         return [sys.executable, "-m", "hoopoe.indexer"]
 
     def snapshot_info(self) -> dict:
         try:
-            p = subprocess.run([*self.cq(), "snapshot", "info", "--json"], capture_output=True, text=True, timeout=60)
+            p = subprocess.run([*self.indexer(), "snapshot", "info", "--json"], capture_output=True, text=True, timeout=60)
         except FileNotFoundError:
             return {"error": "Hoopoe's index tool isn't installed. Run Hoopoe's install.sh again."}
         except subprocess.TimeoutExpired:
@@ -108,7 +108,7 @@ class Maintenance:
             return {"error": "Couldn't read the index version: " + (out.splitlines()[-1] if out else "no output")[:300]}
 
     def inspect(self, file: str) -> dict:
-        p = subprocess.run([*self.cq(), "snapshot", "inspect", file, "--json"], capture_output=True, text=True,
+        p = subprocess.run([*self.indexer(), "snapshot", "inspect", file, "--json"], capture_output=True, text=True,
                            timeout=300)
         try:
             return json.loads(p.stdout)
@@ -181,7 +181,7 @@ class Maintenance:
     def _stamp(self) -> None:
         try:
             for step in (["snapshot", "stamp"], ["snapshot", "publish"]):
-                p = subprocess.run([*self.cq(), *step], capture_output=True, text=True, timeout=900)
+                p = subprocess.run([*self.indexer(), *step], capture_output=True, text=True, timeout=900)
                 out = (p.stdout + p.stderr).strip()
                 self.log("maintenance.stamp", out.splitlines()[-1] if out else " ".join(step),
                          "info" if p.returncode == 0 else "warn")
@@ -268,10 +268,33 @@ class Maintenance:
         if not log_file.exists():   # (every line is written as it comes; this only if none could be)
             with open(log_file, "w", encoding="utf-8") as f:
                 f.write("\n".join(job["lines"]))
+        (self.dir / "logs" / f"{job['id']}.raw").unlink(missing_ok=True)   # the tool's own output: its log says it all
+        self._prune()
         took = round(job["finished"] - job["started"])
         self.log("maintenance.end", f"{job['title']} finished: {job['result']} ({took // 60} min {took % 60} s)",
                  {"ok": "info", "warnings": "warn", "cancelled": "warn", "paused": "info"}.get(job["result"], "error"),
                  id=job["id"], result=job["result"])
+
+    KEEP = 60   # past tasks kept: their record and their log (0.45: until then all of them, for ever)
+
+    def _prune(self) -> None:
+        """Only the last KEEP tasks' records and logs are kept; a task's raw output goes as it ends (above)."""
+        try:
+            lines = self.history_path.read_text(encoding="utf-8").splitlines()
+            if len(lines) > self.KEEP:
+                self.history_path.write_text("\n".join(lines[-self.KEEP:]) + "\n", encoding="utf-8")
+            keep = set()
+            for ln in lines[-self.KEEP:]:
+                try:
+                    keep.add(json.loads(ln)["id"])
+                except (ValueError, KeyError):
+                    pass
+            running = self.job["id"] if self.job and not self.job.get("finished") else None
+            for f in (self.dir / "logs").iterdir():
+                if f.suffix in (".log", ".raw") and f.stem not in keep and f.stem != running:
+                    f.unlink(missing_ok=True)
+        except OSError:
+            pass
 
     def _stage(self, sid: str) -> dict:
         return next(s for s in self.job["stages"] if s["id"] == sid)
@@ -481,7 +504,7 @@ class Maintenance:
         job = self.job
         rec = None if job and not job.get("finished") else self.unfinished()
         if rec:
-            return {"id": "stopped", "kind": "update", "title": "Update index", "doing": "Index update",
+            return {"id": "stopped", "kind": "update", "title": "Update", "doing": "Update",
                     "stopped": rec.get("state"), "finished": None, "result": None, "started": rec.get("started"),
                     "pct": rec.get("pct"), "eta": None, "text": rec.get("text") or "", "stages": []}
         if not job:
@@ -494,7 +517,7 @@ class Maintenance:
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
 
     def tag_notext(self, stage: bool = False) -> dict:
-        """Put the no-text tag (hoopoe_notext unless renamed; hodhod_notext until 0.32, ibid_notext until 0.27) on exactly the items the index has no text for, through Zotero's Debug Bridge.
+        """Put the no-text tag (hoopoe_notext unless renamed) on exactly the items the index has no text for, through Zotero's Debug Bridge.
         Off unless the Corpus → Sources says so. With stage, reports as the update's "tags" step."""
         from . import zotero_tags
         def say(status, msg, **counts):
@@ -509,7 +532,7 @@ class Maintenance:
         if stage:
             self._set("tags", "running")
         try:
-            p = subprocess.run([*self.cq(), "index", "notext-keys"], capture_output=True, text=True, timeout=300)
+            p = subprocess.run([*self.indexer(), "index", "notext-keys"], capture_output=True, text=True, timeout=300)
             if p.returncode != 0:
                 return say("warning", "Couldn't list the items without text: " + (p.stderr or p.stdout).strip()[-200:])
             keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k)]
@@ -572,7 +595,7 @@ class Maintenance:
         """How many items the index has marked "text extraction failed" (skipped until they change), read from the
         index itself, so it's right whoever ran the last update. None if it couldn't be read."""
         try:
-            p = subprocess.run([*self.cq(), "index", "failed-count"], capture_output=True, text=True, timeout=180)
+            p = subprocess.run([*self.indexer(), "index", "failed-count"], capture_output=True, text=True, timeout=180)
             return int(p.stdout.strip().splitlines()[-1]) if p.returncode == 0 and p.stdout.strip() else None
         except (OSError, subprocess.SubprocessError, ValueError):
             return None
@@ -602,9 +625,9 @@ class Maintenance:
         holding the index's lock, shown only as "Also running on this Mac". Returns the exit code (None if followed)."""
         if adopt is None:
             raw = self.dir / "logs" / f"{self.job['id']}.raw"
-            env = {**os.environ, "CQ_JSON": "1", "CQ_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", "CQ_PROG": "hoopoe", **(extra_env or {})}
+            env = {**os.environ, "HOOPOE_EVENTS": "1", "HOOPOE_ASSUME_YES": "1", "PYTHONUNBUFFERED": "1", **(extra_env or {})}
             with open(raw, "w", encoding="utf-8") as out:
-                self.proc = subprocess.Popen([*self.cq(), *args], stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                self.proc = subprocess.Popen([*self.indexer(), *args], stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                              env=env, start_new_session=True)
             pid = self.proc.pid
             if self.job["kind"] == "update":
@@ -639,7 +662,7 @@ class Maintenance:
                     line, buf = buf.strip(), ""
                     if not line:
                         continue
-                    if line.startswith("@@CQ "):
+                    if line.startswith("@@EV "):
                         try:
                             on_event(json.loads(line[5:]))
                         except json.JSONDecodeError:
@@ -784,12 +807,12 @@ class Maintenance:
             self._progress(0, ev.get("message", "Compacting the index"))
 
     def start_compact(self) -> dict:
-        """Compact Index: the index rebuilt from its own files without the passages it deleted (index.compact)."""
+        """Compact: the index rebuilt from its own files without the passages it deleted (index.compact)."""
         def run():
             rc = self._run_cq(["index", "compact"], lambda ev: self._compact_event(ev) if ev.get("stage") == "compact" else None)
             if self._stage("compact")["status"] in ("pending", "running"):
                 self._set("compact", "failed" if rc else "done", f"the index tool exited with {rc}" if rc else "")
-        return self._start("compact", "Compact index", [("compact", "Compact the index")], run)
+        return self._start("compact", "Compact", [("compact", "Compact the index")], run)
 
     def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False, adopt: dict | None = None) -> dict:
         """retry_failed: also try again the items whose text extraction failed before (otherwise they're tried only
@@ -878,7 +901,7 @@ class Maintenance:
                 elif "PDF(s) changed since the last update" in line:
                     s["counts"]["changed_pdfs"] = int(line.split(" PDF(s)")[0].split()[-1])
 
-            env = {**({"CQ_RETRY_FAILED": "1"} if retry_failed and not cont else {}), **({"CQ_CONTINUE": "1"} if cont else {})}
+            env = {**({"HOOPOE_RETRY_FAILED": "1"} if retry_failed and not cont else {}), **({"HOOPOE_CONTINUE": "1"} if cont else {})}
             rc = self._run_cq(["index", "scheduled"], on_event, on_line, env, adopt=adopt)
             if self._stage("index")["status"] != "done":
                 self._set("index", "failed", f"the index tool exited with {rc}" if rc is not None
@@ -905,7 +928,7 @@ class Maintenance:
             problems = self.health()
             self._set("health", "warning" if problems else "done", "; ".join(problems) or "All good",
                       problems=len(problems))
-        r = self._start("update", "Continue the index update" if cont else "Update index", STAGES, run,
+        r = self._start("update", "Continue the update" if cont else "Update", STAGES, run,
                         job_id=adopt.get("job") if adopt else None)
         self.job["typical"], self.job["history_n"] = self._typical()
         return r

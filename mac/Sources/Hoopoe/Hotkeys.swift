@@ -97,9 +97,6 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "previousSpace", group: "Go", title: "Previous Space", initial: .cmd("left", option: true)),
         .init(id: "goConversations", group: "Go", title: "Conversations", initial: .cmd("1", option: true)),
         .init(id: "allConversations", group: "Go", title: "All Conversations", initial: nil),
-        .init(id: "goProjects", group: "Go", title: "Contexts", initial: .cmd("2", option: true)),   // id kept: saved hotkeys
-        .init(id: "goVoices", group: "Go", title: "Voices", initial: .cmd("3", option: true)),
-        .init(id: "goSkills", group: "Go", title: "Skills", initial: .cmd("4", option: true)),
         .init(id: "archived", group: "Go", title: "Archived Conversations", initial: nil),
         .init(id: "trashList", group: "Go", title: "Trash", initial: nil),
         .init(id: "palette", group: "Go", title: "Command Palette…", initial: .cmd("p", shift: true)),

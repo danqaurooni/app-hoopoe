@@ -204,15 +204,9 @@ import urllib.request
 from pathlib import Path
 
 LABEL = "local.hoopoe.repeat"
-OLD_LABELS = ("local.hodhod.repeat", "local.ibid.repeat")   # until 0.32 and 0.27
 PLIST = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 STATE = Path.home() / ".config" / "hoopoe" / "repeat-state.json"
 LOG = Path.home() / "Library" / "Logs" / "Hoopoe" / "repeat.log"
-
-
-def has_old() -> bool:
-    """A scheduled check still under an earlier name (it's replaced by one under this name at startup)."""
-    return any((PLIST.parent / f"{old}.plist").exists() for old in OLD_LABELS)
 
 
 def install(cli_path: str, on: bool) -> str:
@@ -227,9 +221,6 @@ def _install(cli_path: str, on: bool) -> str:
     uid = os.getuid()
     subprocess.run(["launchctl", "bootout", f"gui/{uid}/{LABEL}"], capture_output=True)
     # The check under an earlier name goes: this one replaces it.
-    for old in OLD_LABELS:
-        subprocess.run(["launchctl", "bootout", f"gui/{uid}/{old}"], capture_output=True)
-        (PLIST.parent / f"{old}.plist").unlink(missing_ok=True)
     if not on:
         PLIST.unlink(missing_ok=True)
         return "Repeat is off: no scheduled check."

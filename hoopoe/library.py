@@ -402,7 +402,7 @@ class Library:
     def web_search(self, query: str, limit: int = 8) -> list[dict]:
         path = self.web_dir()
         if not path:
-            raise LibraryError("No websites index yet. List a site in the Corpus → Sources, then Update index.")
+            raise LibraryError("No websites index yet. List a site in the Corpus → Sources, then Update.")
         if getattr(self, "_web_path", None) != path:
             import chromadb
             self._web_col = chromadb.PersistentClient(path=path).get_collection("web_pages")
@@ -426,7 +426,7 @@ class Library:
     def notes_search(self, query: str, limit: int = 8) -> list[dict]:
         path = self.notes_dir()
         if not path:
-            raise LibraryError("No notes index yet. Tick a vault in the Corpus → Sources, then Update index.")
+            raise LibraryError("No notes index yet. Tick a vault in the Corpus → Sources, then Update.")
         if getattr(self, "_notes_path", None) != path:
             import chromadb
             self._notes_col = chromadb.PersistentClient(path=path).get_collection("obsidian_notes")
@@ -853,8 +853,7 @@ class Library:
                 chain.append(procs[p][2]); p = procs[p][0]
             # (Hoopoe's own updates, scheduled or not, run "index scheduled" under the server: one not under this
             # server is from a server since stopped, cut off by a restart; 0.43.5: it was called "scheduled")
-            mine = any("index scheduled" in a or "hoopoe.update" in a or "hodhod.update" in a or "ibid.update" in a
-                       for a in [args, *chain])
+            mine = any("index scheduled" in a or "hoopoe.update" in a for a in [args, *chain])
             origin = "hoopoe" if pid in own else "orphan" if mine else "terminal"
             out.append({"pid": pid, "elapsed": elapsed, "command": args[:1000], "short": short_command(args),
                         "origin": origin, "_up": chain_pids(pid)})
@@ -877,6 +876,6 @@ def short_command(args: str) -> str:
             return " ".join(["hoopoe", *[x for x in words[i + 2:] if x not in ("zotero-mcp",)]]) if words[i + 1] == "hoopoe.indexer" \
                 else " ".join(["zotero-mcp", *words[i + 3:]])
         name = w.rsplit("/", 1)[-1]
-        if name in ("zotero-mcp", "ocrmypdf") or name.startswith("corpus-query"):
+        if name in ("zotero-mcp", "ocrmypdf"):
             return " ".join([name, *words[i + 1:]])
     return " ".join([words[0].rsplit("/", 1)[-1], *words[1:]]) if words else args

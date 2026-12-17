@@ -21,7 +21,7 @@ import urllib.request
 from pathlib import Path
 
 URL = "http://127.0.0.1:23119/debug-bridge/execute"
-TAG = "hoopoe_notext"   # hodhod_notext until 0.32, ibid_notext until 0.27 (renamed in Zotero by the migration, paths.py)
+TAG = "hoopoe_notext"
 
 
 class BridgeError(Exception):

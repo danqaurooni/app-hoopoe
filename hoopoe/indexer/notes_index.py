@@ -9,8 +9,8 @@ def run(cmd: str, arg: str, vault: str, db: str, manifest_path: str, model: str,
     EXCL = {x.strip() for x in exclude.split(",") if x.strip()}
 
     def ev(status, msg="", **kw):
-        if os.environ.get("CQ_JSON") == "1":
-            print("@@CQ " + json.dumps({"stage": "notes", "status": status, "message": msg, **kw}), flush=True)
+        if os.environ.get("HOOPOE_EVENTS") == "1":
+            print("@@EV " + json.dumps({"stage": "notes", "status": status, "message": msg, **kw}), flush=True)
 
     def embed(texts):
         out = []

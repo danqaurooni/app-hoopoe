@@ -1,12 +1,10 @@
 """Hoopoe's index: the Zotero full-text index (zotero-mcp, Ollama, optional OCR), the Obsidian notes index, the
 websites index, and their versions (snapshots, and the copy Hoopoe searches).
 
-This was a separate bash tool, corpus-query, until Hoopoe 0.22; it is Hoopoe's own Python now, run as
-`hoopoe index …`, `hoopoe snapshot …`, `hoopoe notes …`, `hoopoe web …`, `hoopoe search …`, `hoopoe scope …`, `hoopoe tags …`
-(and, for Hoopoe's server, `python -m hoopoe.indexer …`). Its files and settings are where corpus-query kept them
-(see paths.py), in the same formats, so an index built by corpus-query carries on unchanged.
+Run as `hoopoe index …`, `hoopoe snapshot …`, `hoopoe notes …`, `hoopoe web …`, `hoopoe search …`, `hoopoe scope …`, `hoopoe tags …`
+(and, for Hoopoe's server, `python -m hoopoe.indexer …`). Its files and settings: paths.py.
 
-Progress for the app: with CQ_JSON=1, lines "@@CQ {json}" (stage, status, message, counts) among the text output.
+Progress for the app: with HOOPOE_EVENTS=1, lines "@@EV {json}" (stage, status, message, counts) among the text output.
 """
 from __future__ import annotations
 
@@ -45,14 +43,14 @@ def read_root() -> Path:
 
 
 def prog() -> str:
-    """How the commands are named in messages: hoopoe (CQ_PROG, set by Hoopoe)."""
-    return os.environ.get("CQ_PROG") or "hoopoe"
+    """How the commands are named in messages."""
+    return "hoopoe"
 
 
 def ev(stage: str, status: str, message: str = "", **extra) -> None:
-    """A progress event for Hoopoe's server (CQ_JSON=1)."""
-    if os.environ.get("CQ_JSON") == "1":
-        print("@@CQ " + json.dumps({"stage": stage, "status": status, "message": message, **extra}), flush=True)
+    """A progress event for Hoopoe's server (HOOPOE_EVENTS=1)."""
+    if os.environ.get("HOOPOE_EVENTS") == "1":
+        print("@@EV " + json.dumps({"stage": stage, "status": status, "message": message, **extra}), flush=True)
 
 
 def say(msg: str) -> None:

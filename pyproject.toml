@@ -1,6 +1,6 @@
 [project]
 name = "hoopoe"
-version = "0.44.1"
+version = "0.44.2"
 description = "Hoopoe: a research correspondent over your Zotero library and notes, driven by Claude Code"
 requires-python = ">=3.10"
 dependencies = ["claude-agent-sdk>=0.2", "fastapi>=0.110", "uvicorn>=0.29", "pypdfium2>=4",
@@ -8,8 +8,6 @@ dependencies = ["claude-agent-sdk>=0.2", "fastapi>=0.110", "uvicorn>=0.29", "pyp
 
 [project.scripts]
 hoopoe = "hoopoe.cli:main"
-hodhod = "hoopoe.cli:main"    # the earlier names, kept for scripts and habits
-ibid = "hoopoe.cli:main"
 
 [build-system]
 requires = ["setuptools>=68"]

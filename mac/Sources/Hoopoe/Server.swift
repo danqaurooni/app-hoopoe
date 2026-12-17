@@ -35,10 +35,7 @@ final class ServerManager {
     }
 
     func readInfo() -> ServerInfo? {
-        // A server still running earlier code wrote it under its own name: Hodhod's (0.28–0.32) or Ibid.'s.
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let olds = [".config/hodhod/server.json", ".config/ibid/server.json"].map { home.appending(path: $0) }
-        guard let data = ([Self.infoURL] + olds).lazy.compactMap({ try? Data(contentsOf: $0) }).first else { return nil }
+        guard let data = try? Data(contentsOf: Self.infoURL) else { return nil }
         return try? JSONDecoder().decode(ServerInfo.self, from: data)
     }
 
@@ -46,7 +43,6 @@ final class ServerManager {
         guard let url = URL(string: "http://127.0.0.1:\(info.port)/api/status") else { return false }
         var req = URLRequest(url: url)
         req.setValue(info.token, forHTTPHeaderField: "X-Hoopoe-Token")
-        req.setValue(info.token, forHTTPHeaderField: "X-Hodhod-Token")   // a server still running Hodhod's code
         req.timeoutInterval = 4
         guard let (_, resp) = try? await URLSession.shared.data(for: req) else { return false }
         return (resp as? HTTPURLResponse)?.statusCode == 200
@@ -54,8 +50,7 @@ final class ServerManager {
 
     private func launch() throws {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        // hoopoe, or its earlier names (installed beside it): hodhod, ibid
-        let candidates = ["\(home)/.local/bin/hoopoe", "\(home)/.local/bin/hodhod", "\(home)/.local/bin/ibid", "/opt/homebrew/bin/ibid", "/usr/local/bin/ibid"]
+        let candidates = ["\(home)/.local/bin/hoopoe", "/opt/homebrew/bin/hoopoe", "/usr/local/bin/hoopoe"]
         guard let exe = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
             throw HoopoeError.message("Couldn't find the hoopoe command. Run Hoopoe's install.sh first.")
         }

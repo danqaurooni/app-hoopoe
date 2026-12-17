@@ -256,16 +256,13 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
                 print("Couldn't download the Mac app (see above)." + (" The server is updated." if server else "")
                       + "\nTry again with:  hoopoe update --app-only")
                 return 1
-            # A disk image under an earlier name (Hodhod-…, Ibid-…) still installs, as Hoopoe.
-            dmg = next(iter(sorted(Path(tmp).glob("Hoopoe-*.dmg")) or sorted(Path(tmp).glob("Hodhod-*.dmg")) or sorted(Path(tmp).glob("Ibid-*.dmg"))))
+            dmg = sorted(Path(tmp).glob("Hoopoe-*.dmg"))[0]
             mnt = Path(tmp) / "mnt"
             subprocess.run(["hdiutil", "attach", str(dmg), "-nobrowse", "-quiet", "-mountpoint", str(mnt)], check=True)
-            # The app's process: Hoopoe, or the same app under an earlier name.
-            alive = lambda: any(subprocess.run(["pgrep", "-x", n], capture_output=True).returncode == 0 for n in ("Hoopoe", "Hodhod", "Ibid"))   # noqa: E731
+            alive = lambda: subprocess.run(["pgrep", "-x", "Hoopoe"], capture_output=True).returncode == 0   # noqa: E731
             try:
                 if alive():
-                    for app_id in ("local.hoopoe.app", "local.hodhod.app", "local.ibid.app"):   # its identifiers, newest first
-                        subprocess.run(["osascript", "-e", f'tell application id "{app_id}" to quit'], capture_output=True)
+                    subprocess.run(["osascript", "-e", 'tell application id "local.hoopoe.app" to quit'], capture_output=True)
                     # It may ask first (unsaved settings): wait for it to go, and leave it alone if it stays.
                     for _ in range(60):
                         if not alive():
@@ -275,17 +272,14 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
                         print("Hoopoe didn't quit (it may be waiting for an answer), so the app wasn't replaced."
                               + (" The server is updated." if server else "") + " Quit it, then run:  hoopoe update --app-only")
                         return 1
-                src = next(p for p in (mnt / "Hoopoe.app", mnt / "Hodhod.app", mnt / "Ibid.app") if p.exists())
-                # Its earlier names go: Hodhod.app and Ibid.app are replaced by Hoopoe.app (the same app, the same settings).
+                src = mnt / "Hoopoe.app"
                 shutil.rmtree(APP_PATH, ignore_errors=True)
-                shutil.rmtree("/Applications/Hodhod.app", ignore_errors=True)
-                shutil.rmtree("/Applications/Ibid.app", ignore_errors=True)
                 subprocess.run(["cp", "-R", str(src), APP_PATH], check=True)
                 # Downloaded by gh rather than a browser, it carries no quarantine mark; clear one just in case.
                 subprocess.run(["xattr", "-dr", "com.apple.quarantine", APP_PATH], capture_output=True)
             finally:
                 subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"])
-            print(f"Mac app: {re.sub(r'^(Hoopoe|Hoopoe)-', '', dmg.stem)} installed in /Applications.")
+            print(f"Mac app: {re.sub(r'^Hoopoe-', '', dmg.stem)} installed in /Applications.")
             # The icon you chose (saved by the app), on the new copy before it opens: the Dock shows it from launch.
             png = Path.home() / "Library/Application Support/Hoopoe/AppIcon.png"
             if png.exists():
@@ -320,7 +314,6 @@ INDEX_COMMANDS = {
 
 def index_tool(args: list[str]) -> int:
     """The index's commands, run here (see indexer)."""
-    os.environ["CQ_PROG"] = "hoopoe"
     from .indexer.cli import main as run_index
     return run_index(args)
 
@@ -339,7 +332,7 @@ def repeat_check(settings: Settings) -> int:
                 last = datetime.fromtimestamp(r["finished"])
     except (OSError, ValueError):
         pass
-    running = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|hoopoe.indexer index (update|scheduled)|corpus-query index (update|scheduled)"],
+    running = subprocess.run(["pgrep", "-f", "zotero-mcp update-db|hoopoe.indexer index (update|scheduled)"],
                              capture_output=True).returncode == 0
 
     def start() -> str:
@@ -358,7 +351,7 @@ def repeat_check(settings: Settings) -> int:
         paths.INDEX_LOG.parent.mkdir(parents=True, exist_ok=True)
         log = open(paths.INDEX_LOG, "a")   # what it does goes into the index log (the Corpus → Log reads Hoopoe's own runs)
         subprocess.Popen([*awake, sys.executable, "-m", "hoopoe.indexer", "index", "scheduled"],
-                         env={**os.environ, "CQ_PROG": "hoopoe", "CQ_ASSUME_YES": "1", **({"CQ_CONTINUE": "1"} if stopped else {})},
+                         env={**os.environ, "HOOPOE_ASSUME_YES": "1", **({"HOOPOE_CONTINUE": "1"} if stopped else {})},
                          stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         return "started by itself (Hoopoe isn't running)"
 
@@ -370,12 +363,6 @@ def repeat_check(settings: Settings) -> int:
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    try:   # folders with old names (Research Companion, corpus-query) → Hoopoe's (paths.py)
-        from .paths import migrate
-        for line in migrate():
-            print(line)
-    except Exception as e:
-        print(f"Couldn't move folders with old names: {e}")
     if argv and argv[0] in INDEX_COMMANDS:
         return index_tool(argv)
     ap = argparse.ArgumentParser(prog="hoopoe", epilog="The index:\n" + "\n".join(f"  hoopoe {k:<9} {v}" for k, v in INDEX_COMMANDS.items()),
@@ -396,7 +383,7 @@ def main(argv=None) -> int:
     a.add_argument("--scope", default="context", choices=["context", "library", "web"])
     a.add_argument("--length", default="paragraph", choices=["sentence", "paragraph", "multi"])
     sub.add_parser("rebuild-cache", help="rebuild the local database from the synced records")
-    sub.add_parser("fix-epubs", help="fix the EPUBs Zotero can't open (XML 1.1), keeping the originals; Update Index does it too")
+    sub.add_parser("fix-epubs", help="fix the EPUBs Zotero can't open (XML 1.1), keeping the originals; the Corpus's Update does it too")
     sub.add_parser("repeat-check", help=argparse.SUPPRESS)   # run by the Repeat LaunchAgent
     u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")

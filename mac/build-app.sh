@@ -40,14 +40,9 @@ make_dmg() {   # make_dmg <folder name for the app> <disk image>
 # A disk image to keep, install from, or copy to another Mac: drag Hoopoe onto Applications.
 make_dmg Hoopoe.app "build/Hoopoe-$VER.dmg"
 echo "Disk image: $(cd build && pwd)/Hoopoe-$VER.dmg"
-# The bridges from the app's earlier names: an updater from Hodhod (0.28–0.32) looks for Hodhod-<version>.dmg holding
-# Hodhod.app, one from Ibid. (0.26 and earlier) for Ibid-<version>.dmg holding Ibid.app. The same app under those
-# names, so they can install it; it then moves itself to Hoopoe.app. Drop once no Mac runs an earlier version.
-make_dmg Hodhod.app "build/Hodhod-$VER.dmg"
-make_dmg Ibid.app "build/Ibid-$VER.dmg"
 cp "build/Hoopoe-$VER.dmg" ~/Downloads/ 2>/dev/null && echo "Copied to ~/Downloads/Hoopoe-$VER.dmg"
 if [ "${1:-}" = "--install" ]; then
-  rm -rf /Applications/Hoopoe.app /Applications/Hodhod.app /Applications/Ibid.app && cp -R "$APP" /Applications/ && touch /Applications/Hoopoe.app && echo "Installed: /Applications/Hoopoe.app"
+  rm -rf /Applications/Hoopoe.app && cp -R "$APP" /Applications/ && touch /Applications/Hoopoe.app && echo "Installed: /Applications/Hoopoe.app"
   # Make Finder and the Dock pick up the new icon.
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Hoopoe.app >/dev/null 2>&1 || true
 fi

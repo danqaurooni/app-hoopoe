@@ -231,7 +231,6 @@ table.t th{color:var(--muted);font-weight:600}
 .pal .foot .hint{font-size:11.5px;color:var(--muted)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-size:12px}
-.cxlist{max-width:860px}
 /* the off-white of the Mac app's middle pane */
 body.embed{--bg:#fbfbf9;background:var(--bg)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body.embed{--bg:#1c1c1e}}
@@ -333,7 +332,6 @@ details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
 .idxacts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 .ipanel{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .ipbody{display:grid;gap:10px}
-.icard .ick{color:var(--text)}
 /* A scrollbar that appears (a section opens, the page grows) no longer narrows the page and shifts everything sideways:
    its room is kept whether it shows or not. */
 html,body,#main{scrollbar-gutter:stable}

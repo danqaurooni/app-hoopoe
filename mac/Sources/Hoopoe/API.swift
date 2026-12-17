@@ -11,7 +11,6 @@ struct API: Sendable {
         var req = URLRequest(url: url(path))
         req.httpMethod = method
         req.setValue(token, forHTTPHeaderField: "X-Hoopoe-Token")
-        req.setValue(token, forHTTPHeaderField: "X-Hodhod-Token")   // a server still running Hodhod's code (≤ 0.32), until it restarts
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 120
         if let body { req.httpBody = try? JSONSerialization.data(withJSONObject: body) }

@@ -1,8 +1,4 @@
-"""Settings: ~/.config/hoopoe/settings.json (created with defaults on first run).
-
-The app was called Research Companion before 0.3: an existing ~/.config/research-companion/settings.json
-is copied over once, so its folders (and your conversations, workspaces and memory) carry on unchanged.
-"""
+"""Settings: ~/.config/hoopoe/settings.json (created with defaults on first run)."""
 from __future__ import annotations
 
 import json
@@ -11,7 +7,6 @@ import shutil
 from pathlib import Path
 
 SETTINGS_PATH = Path.home() / ".config" / "hoopoe" / "settings.json"
-OLD_SETTINGS = Path.home() / ".config" / "research-companion" / "settings.json"
 
 DEFAULTS: dict = {
     # Local, per-Mac: the SQLite cache (rebuilt from the records at any time).
@@ -69,9 +64,6 @@ class Settings:
     def __init__(self, path: Path = SETTINGS_PATH):
         self.path = path
         data = {}
-        if path == SETTINGS_PATH and not path.exists() and OLD_SETTINGS.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(OLD_SETTINGS.read_text(encoding="utf-8"), encoding="utf-8")
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
         else:

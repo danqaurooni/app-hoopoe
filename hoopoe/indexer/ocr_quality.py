@@ -76,7 +76,6 @@ def score(text: str) -> tuple[float | None, int]:
     if len(toks) < 30:
         return (0.0 if letters > 0 else None), len(toks)   # a page of scan with hardly any words read: as bad as it gets
     ok = 0
-    prev_end = ""
     for i, t in enumerate(toks):
         if _known(t, words):
             ok += 1

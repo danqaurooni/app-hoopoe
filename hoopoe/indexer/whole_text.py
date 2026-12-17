@@ -12,7 +12,7 @@ import os, re, subprocess, sys, zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-CACHE = Path.home() / ".local" / "share" / "hoopoe" / "index" / "whole-text"   # (was …/ibid/index until 0.27, …/corpus-query before 0.19.8)
+CACHE = Path.home() / ".local" / "share" / "hoopoe" / "index" / "whole-text"
 PARTIAL = ("(f.totalChars > 0 AND f.indexedChars < f.totalChars) OR (f.totalPages > 0 AND f.indexedPages < f.totalPages)")
 
 
@@ -211,8 +211,8 @@ if __name__ == "__main__":
             patch()
         patch_gaps()
         patch_prune()
-        from . import pdf_text   # each PDF page, the better of pdf-inspector's and pdfium's readings (0.41.2)
-        pdf_text.patch()
+        from . import pdf_text as better_of_two   # each PDF page, the better of pdf-inspector's and pdfium's readings
+        better_of_two.patch()
         from zotero_mcp.cli import main
         sys.argv = ["zotero-mcp", *sys.argv[2:]]
         sys.exit(main())

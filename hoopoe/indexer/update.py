@@ -13,7 +13,7 @@ import time
 import unicodedata
 from pathlib import Path
 
-from . import busy, conf_dir, ev, prog, say, zmcp
+from . import conf_dir, ev, prog, say, zmcp
 from .conf import load
 
 
@@ -272,7 +272,6 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
         else:
             from . import ocr_quality as oq
             r = redo_garbled(c, root, state, lists)
-            qs = oq.summary(state)
             later = f", {r['left']} left for the next update" if r["left"] else ""
             say(f"OCR finished: {nok} done, {nbad} failed, {checked} new PDFs checked; {r['redone']} garbled read again "
                 f"({r['better']} better, {r['redo_failed']} couldn't be read){later}.")
@@ -402,7 +401,7 @@ def update() -> int:
     edited file) changes neither, so its old text (or its "extraction failed" mark) would stay for ever. Before
     updating, the items whose files changed since the last update are cleared; zotero-mcp then reads them again.
 
-    Continuing (CQ_CONTINUE=1: Hoopoe's Continue after a pause or an interruption): the run that stopped did the
+    Continuing (HOOPOE_CONTINUE=1: Hoopoe's Continue after a pause or an interruption): the run that stopped did the
     clearing (its file list stays in files.manifest.pending until an update finishes), so it isn't repeated:
     zotero-mcp indexes what that run cleared or hadn't reached, and skips what it finished."""
     c = load()
@@ -412,7 +411,7 @@ def update() -> int:
     tmp = cd / "files.manifest.pending.tmp"
     state_path, state = cd / "library.state", library_state()
     quiet = False   # nothing changed in the library since the last update: zotero-mcp isn't run (0.38.8)
-    if os.environ.get("CQ_CONTINUE") == "1" and pending.exists():
+    if os.environ.get("HOOPOE_CONTINUE") == "1" and pending.exists():
         say("Continuing the update that stopped: what it finished is kept")
     else:
         pending.unlink(missing_ok=True)
@@ -450,14 +449,14 @@ def update() -> int:
             except Exception as e:
                 say(f"WARNING: couldn't look for books Zotero indexed only in part ({e})")
         # Asked for once (Hoopoe: "Retry the items that gave no text"): failed items are tried again in this update.
-        if os.environ.get("CQ_RETRY_FAILED") == "1":
+        if os.environ.get("HOOPOE_RETRY_FAILED") == "1":
             try:
                 print(f"  cleared {zmcp.reset_failed()} item(s) marked 'extraction failed'; the update retries them")
             except Exception as e:
                 say(f"WARNING: couldn't clear the 'failed' marks ({e})")
         misread = reread_misread(c)
         quiet = (bool(state) and manifest.exists() and not changed and not partial and not misread
-                 and os.environ.get("CQ_RETRY_FAILED") != "1"
+                 and os.environ.get("HOOPOE_RETRY_FAILED") != "1"
                  and state_path.exists() and state_path.read_text(encoding="utf-8") == state)
     if quiet:
         say("Nothing has changed in your library since the last update: the index is up to date")

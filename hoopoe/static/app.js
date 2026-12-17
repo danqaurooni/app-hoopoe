@@ -78,8 +78,8 @@ function iconize(root = document) {
    anything else means "something changed, refresh your lists" ---------- */
 /* Replace an element's content only when it changed: a poll that redraws the same thing leaves the page still. */
 function setHTML(el, html) { if (typeof el === "string") el = $(el); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
-/* to the Mac app (its handler is "hoopoe"; "hodhod" in an app from 0.28 to 0.32, "ibid" before) */
-function tell(msg) { try { const h = window.webkit.messageHandlers; (h.hoopoe || h.hodhod || h.ibid).postMessage(msg); return true; } catch (e) { return false; } }
+/* to the Mac app (its message handler, "hoopoe") */
+function tell(msg) { try { const h = window.webkit.messageHandlers; h.hoopoe.postMessage(msg); return true; } catch (e) { return false; } }
 
 /* ---------- client log (attached to problem reports) ---------- */
 const LOG = [];
@@ -106,7 +106,7 @@ function notice(text, o = {}) {
   // The same warning or note isn't shown again for ten minutes (pages reload as you move through Settings in the Mac app).
   if (!o.force && !o.busy && (level === "warn" || level === "info")) {
     try {
-      const seen = JSON.parse(localStorage.getItem("hoopoe.noticesSeen") || localStorage.getItem("hodhod.noticesSeen") || localStorage.getItem("ibid.noticesSeen") || "{}"), now = Date.now();
+      const seen = JSON.parse(localStorage.getItem("hoopoe.noticesSeen") || "{}"), now = Date.now();
       if (seen[text] && now - seen[text] < 600000) return null;
       seen[text] = now;
       for (const k in seen) if (now - seen[k] > 600000) delete seen[k];
@@ -141,7 +141,7 @@ const LAG_LABELS = [
   [/^POST \/api\/snapshot\/inspect/, "Reading the snapshot file…"],
   [/^POST \/api\/feedback/, "Saving…"],
   [/^GET \/api\/workspaces\/[^/]+\/items/, "Loading the context's sources…"],
-  [/^GET \/api\/index\/settings/, "Reading the index settings…"],
+  [/^GET \/api\/index\/settings/, "Reading the Corpus settings…"],
   [/^GET \/api\/tags$/, "Reading your Zotero tags…"],
 ];
 const NO_LAG = /^(GET \/api\/(maintenance|library\/search|creators|appearance|ui|activity|index\/status)|POST \/api\/(tags\/preview|voices\/preview|pick|activity))/;
@@ -210,10 +210,10 @@ function paintKeys(root = document) {
 function registerCommands() {
   // ⌘R: the sources of the voice or context on the page (or the items of the new context being made).
   cmd("sources.open", "Sources: search, add, remove, open", "books", "⌘R", () => openPalette(sourcesProvider()),
-    {when: () => S.pickFor === "sheet" || (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
+    {when: () => (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
   cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
-  cmd("index.update", "Update Index (OCR, references, notes)", "refresh", "", () => startUpdate());
-  cmd("index.compact", "Compact Index (give back the room deleted passages take)", "archive", "", () => startCompact());
+  cmd("index.update", "Update the Corpus (OCR, references, notes)", "refresh", "", () => startUpdate());
+  cmd("index.compact", "Compact the Corpus (give back the room deleted passages take)", "archive", "", () => startCompact());
   cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
 }
@@ -412,23 +412,20 @@ $("palActBtn").onclick = () => palActions();
 const CHECK = () => `<span class="inws">${icon("check", 15)}</span>`;
 
 /* ---------- sources palette: search with /author: /year: /title: /context: /type:, pick several, act on all.
-   Its target is the new context being made, the voice on the page, or the context on the page. ---------- */
+   Its target is the voice on the page or the context on the page. ---------- */
 const FILTER_HINT = "/author: /year: /title: /context: /type:";
 function sourcesProvider() {
   const W = S.wss.find(w => w.id === S.cxView);
-  const mode = S.pickFor || (S.screen === "voice" && S.voiceEdit ? "voice" : "context");
-  const target = () => ({sheet: "the new context", voice: S.voiceEdit && `the voice ${S.voiceEdit.name}`, context: W && `“${W.title}”`}[mode]);
-  const members = () => mode === "sheet" ? new Set(S.picked.map(x => x.key)) : mode === "voice" ? new Set((S.voiceEdit.works || []).map(w => w.key))
+  const mode = S.screen === "voice" && S.voiceEdit ? "voice" : "context";
+  const target = () => ({voice: S.voiceEdit && `the voice ${S.voiceEdit.name}`, context: W && `“${W.title}”`}[mode]);
+  const members = () => mode === "voice" ? new Set((S.voiceEdit.works || []).map(w => w.key))
     : mode === "context" && S.items[W.id] ? new Set(S.items[W.id].items.map(x => x.key)) : new Set();
-  const known = new Map();  // key → item, for acting on several
   const change = async (keys, add) => {
     if (!keys.length) return;
-    if (mode === "sheet") { if (add) keys.forEach(k => { if (!S.picked.some(x => x.key === k)) S.picked.push(known.get(k)); }); else S.picked = S.picked.filter(x => !keys.includes(x.key)); renderPicked(); previewWs(); }
-    else if (mode === "voice") { for (const k of keys) await voiceWork(k, add); }
+    if (mode === "voice") { for (const k of keys) await voiceWork(k, add); }
     else await wsSources(add ? {add: keys} : {remove: keys}, W.id);
   };
   const itemOf = it => {
-    known.set(it.key, it);
     const inside = members().has(it.key), acts = [];
     acts.push({label: inside ? `Remove from ${target()}` : `Add to ${target()}`, icon: inside ? "minus" : "plus", run: async () => { await change([it.key], !inside); return "keep"; }});
     acts.push({label: "Open the PDF", icon: "pdf", key: "⌘↵", run: () => openPdf(it.key)});
@@ -458,7 +455,7 @@ function sourcesProvider() {
       }
       if (!q) {
         const out = [];
-        const now = mode === "sheet" ? S.picked : mode === "voice" ? S.voiceEdit.works : mode === "context" && S.items[W.id] ? S.items[W.id].items : [];
+        const now = mode === "voice" ? S.voiceEdit.works : mode === "context" && S.items[W.id] ? S.items[W.id].items : [];
         if (now.length) out.push({sec: `In ${target()} (${now.length})`}, ...now.slice(0, 300).map(itemOf));
         return out;
       }
@@ -615,9 +612,9 @@ const fmtDur = s => s < 90 ? Math.round(s) + " s" : s < 5400 ? Math.round(s / 60
 /* =====================================================================
    contexts
    ===================================================================== */
-async function loadContexts() { try { S.wss = await api("/api/workspaces", {quiet: true}); } catch (e) {} }
+async function loadContexts() { try { S.wss = await api("/api/contexts", {quiet: true}); } catch (e) {} }
 async function ctxItems(wid, force) {
-  if (force || !S.items[wid]) { try { S.items[wid] = await api(`/api/workspaces/${wid}/items`, {quiet: true}); } catch (e) { S.items[wid] = null; } }
+  if (force || !S.items[wid]) { try { S.items[wid] = await api(`/api/contexts/${wid}/items`, {quiet: true}); } catch (e) { S.items[wid] = null; } }
   return S.items[wid];
 }
 
@@ -641,7 +638,7 @@ async function openCtxView(wid) {
   if (wid !== "new") {
     try { S.convs = await api("/api/conversations", {quiet: true}); } catch (e) {}
     convs = (S.convs || []).filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
-    try { mems = await api(`/api/workspaces/${wid}/memory`, {quiet: true}); } catch (e) {}
+    try { mems = await api(`/api/contexts/${wid}/memory`, {quiet: true}); } catch (e) {}
   }
   const back = new URLSearchParams(location.search).get("return");
   $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the context" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
@@ -733,18 +730,11 @@ async function cxSave() {
 }
 function cxCancel() { tell("close"); }
 
-/* one line per source; actions on hover */
-function srcRow(s, wid, inside) {
-  const b = (tip, ic, fn) => `<button class="ib" data-tip="${tip}" onclick="${fn}">${icon(ic, 15)}</button>`;
-  return `<div class="src one" id="src-${s.key}" dir="auto" data-tip="${esc(s.key)}${s.pages && s.pages.length ? " · p. " + esc(s.pages.join(", ")) : ""}"><div class="bd">${esc(s.authors || "—")} (${esc(s.year || "n.d.")}) <i>${esc(s.title)}</i></div>
-    <div class="acts">${b("Open the PDF", "pdf", `openPdf('${s.key}')`)}${b("Show in Zotero", "reveal", `location.href='zotero://select/library/items/${s.key}'`)}
-      ${wid ? b(inside ? "Remove from the context" : "Add to the context", inside ? "minus" : "plus", `wsSources(${inside ? `{remove:['${s.key}']}` : `{add:['${s.key}']}`}, '${wid}')`) : ""}</div></div>`;
-}
 async function wsSources(change, wid) {
   const w = S.wss.find(x => x.id === wid); if (!w) return;
   const before = (S.items[wid] && S.items[wid].rule.tags || []).length;
   try {
-    const r = await api(`/api/workspaces/${wid}/sources`, {method: "PUT", body: JSON.stringify(change)});
+    const r = await api(`/api/contexts/${wid}/sources`, {method: "PUT", body: JSON.stringify(change)});
     const what = change.tags ? (change.tags.length > before ? `Zotero tag “${change.tags[change.tags.length - 1]}” added` : "Zotero tag removed") : change.add ? (change.add.length > 1 ? `${change.add.length} sources added` : "Source added") : (change.remove.length > 1 ? `${change.remove.length} sources removed` : "Source removed");
     ok(`${what}. “${w.title}” now has ${r.n_items} source${r.n_items === 1 ? "" : "s"}.`);
     if (r.flagged) notice(`${r.flagged} memory entr${r.flagged === 1 ? "y cites" : "ies cite"} a removed source and ${r.flagged === 1 ? "is" : "are"} flagged for review.`, {level: "warn"});
@@ -787,57 +777,6 @@ function makeAC(container, o) {
   return {input: inp, redraw: drawChips};
 }
 async function zTags() { if (!S.tags) { try { S.tags = (await api("/api/tags")).tags; } catch (e) { S.tags = []; } } return S.tags; }
-
-/* =====================================================================
-   new context sheet
-   ===================================================================== */
-let wsAC;
-function openWsSheet() {
-  S.chips = []; S.picked = []; $("wtitle").value = ""; renderPicked();
-  wsAC = makeAC($("wsTagsAC"), {placeholder: "Zotero tags: type to search; * for wildcards", chips: () => S.chips,
-    add: v => { if (!S.chips.includes(v)) S.chips.push(v); previewWs(); }, remove: i => { S.chips.splice(i, 1); previewWs(); },
-    fetch: async q => { q = q.replace(/^#/, "").toLowerCase(); const tags = await zTags();
-      if (/[*?]/.test(q)) { const rx = new RegExp("^" + q.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i"); const n = tags.filter(t => rx.test(t.tag)).length; return [{value: q, label: q, sub: `${n} matching tag${n === 1 ? "" : "s"}`}]; }
-      return tags.filter(t => t.tag.toLowerCase().includes(q) && !S.chips.includes(t.tag)).sort((a, b) => (a.tag.toLowerCase().startsWith(q) ? 0 : 1) - (b.tag.toLowerCase().startsWith(q) ? 0 : 1) || a.tag.localeCompare(b.tag)).slice(0, 30).map(t => ({value: t.tag, label: t.tag, sub: t.numItems ?? ""})); },
-    free: v => { v = v.replace(/^#/, ""); if (/[*?]/.test(v) || (S.tags || []).some(t => t.tag.toLowerCase() === v.toLowerCase())) return v; notice(`No Zotero tag “${v}”. Pick one from the list, or use * as a wildcard.`, {level: "warn"}); return null; },
-    enter: () => createWs()});
-  openModal("wsSheet", () => { S.pickFor = null; });
-  zTags();
-}
-function renderPicked() {
-  $("pickedN").textContent = S.picked.length ? `${S.picked.length} item${S.picked.length === 1 ? "" : "s"} picked` : "";
-  $("wsCreate").disabled = !(S.chips.length || S.picked.length);
-}
-function pickForSheet() { S.pickFor = "sheet"; openPalette(sourcesProvider()); }
-let prevT, prevSeq = 0;
-function previewWs() {
-  renderPicked(); clearTimeout(prevT); const seq = ++prevSeq;
-  if (!S.chips.length && !S.picked.length) { $("wprev").textContent = "Add tags or items to see what the context holds."; return; }
-  $("wprev").textContent = "Counting items…";
-  prevT = setTimeout(async () => {
-    try {
-      const p = await api("/api/tags/preview", {method: "POST", body: JSON.stringify({title: "x", tags: S.chips, items: S.picked.map(x => x.key)})});
-      if (seq !== prevSeq) return;
-      $("wprev").innerHTML = `<b style="color:var(--text)">${p.n_items} item${p.n_items === 1 ? "" : "s"} in total</b>${p.unmatched_tags.length ? `<br><span class="err">No items: ${esc(p.unmatched_tags.join(", "))}</span>` : ""}` +
-        p.sample.slice(0, 10).map(s => `<div dir="auto">${esc(s.authors)} (${esc(s.year)}) ${esc(s.title).slice(0, 70)}</div>`).join("") + (p.n_items > 10 ? "<div>…</div>" : "");
-    } catch (e) { if (seq === prevSeq) $("wprev").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
-  }, 300);
-}
-$("wtitle").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); wsAC && wsAC.input.focus(); } });
-function createWs() { return once("createWs", "wsCreate", createWsNow); }
-async function createWsNow() {
-  if (!$("wtitle").value.trim()) { $("wtitle").focus(); return notice("Give the context a name.", {level: "warn"}); }
-  if (!S.chips.length && !S.picked.length) return notice("Add at least one tag or item.", {level: "warn"});
-  try {
-    const name = $("wtitle").value.trim();
-    const r = await api("/api/workspaces", {method: "POST", body: JSON.stringify({title: name, tags: S.chips, items: S.picked.map(x => x.key)})});
-    S.pickFor = null; await loadContexts();
-    if (r.unmatched_tags && r.unmatched_tags.length) notice(`No items carry: ${r.unmatched_tags.join(", ")}.`, {level: "warn"});
-    // The Mac app shows the new context's page; outside it, this page does.
-    S.screen = "leaving"; closeModal();
-    if (!tell("nav:context:" + r.id)) openCtxView(r.id);
-  } catch (e) { $("wprev").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
-}
 
 /* =====================================================================
    voices
@@ -1139,11 +1078,11 @@ async function loadIndexSettings() {
     const model = (k, kind, ph) => `<select class="f" id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}" style="margin-top:6px"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select>
         <input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden style="margin-top:6px"><div class="sdesc" id="set-${k}-note"></div>`;
     const TABS = {
-      Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero ${info("The folder where Zotero keeps your PDFs and EPUBs. Zotero must be running for Update Index to read your library.")}</label>
+      Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero ${info("The folder where Zotero keeps your PDFs and EPUBs. Zotero must be running for Update to read your library.")}</label>
           <div class="srcstate" id="zoteroState" hidden></div>${pathField("PDF_DIR")}
           <div id="retryBox"></div>
-          <div style="margin-top:10px">${check("WHOLE_TEXT", "Index whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Hoopoe reads the whole file instead.")}</div>
-          <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update Index changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Hoopoe's data folder (epub-originals).")}</div>
+          <div style="margin-top:10px">${check("WHOLE_TEXT", "Read whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Hoopoe reads the whole file instead.")}</div>
+          <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Hoopoe's data folder (epub-originals).")}</div>
           <div style="margin-top:10px"><div class="check tagrow"><input type="checkbox" id="set-ZOTERO_TAGS" data-yn data-reveals="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "checked" : ""}>
             <label for="set-ZOTERO_TAGS">Tag Zotero items with no text with</label><input class="f tagname" id="set-NOTEXT_TAG" value="${esc(val("NOTEXT_TAG") || "hoopoe_notext")}" spellcheck="false" aria-label="Tag">
             ${info("Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text, and moves to the new name if you change it. Written through Zotero's Debug Bridge plugin; Zotero must be running.")}</div>
@@ -1160,7 +1099,7 @@ async function loadIndexSettings() {
         <div class="scard"><label for="set-WEB_DOMAINS">Websites ${info("A path limits a site to that part of it. Read from each site's sitemap (or by following its links), as its robots.txt allows, one page a second at most. Searched with the whole library, not within a context.")}</label>
           <div class="flabel">Semicolon-separated list</div>
           ${text("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/")}</div>`,
-      Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")} ${info("Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the index.")}</label>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
+      Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")} ${info("Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the Corpus.")}</label>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
         <div class="scard">${check("RERANK", "<b>Rerank search results</b>", "A second model rereads the 40–100 passages found beside the question and keeps the best. A second or two slower; runs on this Mac.",
           model("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3") + '<div class="sdesc" id="rerankState"></div>')}</div>
         <div class="scard">${check("OCR_ENABLED", "<b>Read the text of scanned PDFs (OCR)</b>", "On one Mac only.",
@@ -1169,10 +1108,10 @@ async function loadIndexSettings() {
           <div class="flabel">Languages, joined by + ${info("Tesseract's language codes, e.g. eng+fra+fas. Apple's engine takes those it reads (English, French, German, …) and leaves out the others.")}</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>
         <div class="scard"><label for="set-MISREAD_BELOW">Misread PDFs ${info("Each PDF page is read two ways (zotero-mcp's reader and pdfium) and the one with more real words is kept. An item whose indexed text scores below this share of words read is read again at the next update, once per value. Names, numbers and foreign terms aren't in the word list, so a clean English book scores about 94%: a higher value reads much of the library again.")}</label>
           <div class="flabel">Read again below this % of words read</div><input class="f" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}" style="margin-top:6px;width:90px"></div>`,
-      Snapshots: `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>${info("The whole index in one file: a backup, or the index for another Mac.")}</div>
-          <div style="margin:4px 0 12px">${check("COMPACT", "Compact the index after each update, when deleted passages take room", "Every item read again leaves its old passages in the index as dead weight. After an update, when they are at least 15% of the index and 1 GB, Hoopoe rebuilds it without them: nothing read or embedded again. Short of free space, it says so and leaves the index as it is. Compact Index, beside Update Index, does it now.")}</div>
+      Snapshots: `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>${info("The whole Corpus in one file: a backup, or the Corpus for another Mac.")}</div>
+          <div style="margin:4px 0 12px">${check("COMPACT", "Compact after each update, when deleted passages take room", "Every item read again leaves its old passages in the Corpus as dead weight. After an update, when they are at least 15% of it and 1 GB, Hoopoe rebuilds it without them: nothing read or embedded again. Short of free space, it says so and leaves the Corpus as it is. Compact, beside Update, does it now.")}</div>
         <div id="snapFiles" class="muted">…</div>`,
-      Log: `<div class="loghead">${info("Every index task, newest first. Open one for what it did, step by step; the one running now is open at the top.")}</div>
+      Log: `<div class="loghead">${info("Every Corpus task, newest first. Open one for what it did, step by step; the one running now is open at the top.")}</div>
         <div id="job"></div><div id="hist" class="muted">…</div>`,
     };
     // The four parts, in the order of the Corpus's sidebar (0.40.1: no longer reordered, resized or laid out by hand:
@@ -1180,7 +1119,7 @@ async function loadIndexSettings() {
     S.cardNames = ["Sources", "Model", "Snapshots", "Log"];
     S.openCard = null;
     const partCard = S.part && S.part !== "overview" ? S.part[0].toUpperCase() + S.part.slice(1) : null;
-    $("slist").innerHTML = !d.available ? `<p class="err">Hoopoe's index isn't set up on this Mac yet.</p>` :
+    $("slist").innerHTML = !d.available ? `<p class="err">The Corpus isn't set up on this Mac yet.</p>` :
       S.cardNames.map(n => `<section class="ipanel" data-g="${n}" role="tabpanel" hidden>
           <div class="ipbody">${TABS[n]}</div></section>`).join("")
       + `<p class="muted" id="idxDirty" hidden style="font-size:12px;margin-top:12px"></p>`;
@@ -1261,7 +1200,7 @@ async function zoteroState() {
   const el = $("zoteroState"); if (!el) return;
   let s; try { s = (await api("/api/sources/status", {quiet: true})).library; } catch (e) { return; }
   el.hidden = !!(s && s.ok);
-  el.textContent = s && !s.ok ? "Zotero isn't running. Open it so Update Index can read your library." : "";
+  el.textContent = s && !s.ok ? "Zotero isn't running. Open it so Update can read your library." : "";
 }
 function watchSources() {
   clearInterval(S.srcT);
@@ -1277,7 +1216,7 @@ async function rerankState() {
   if (!r) return;
   const box = $("set-RERANK"), on = box ? box.checked : r.on;
   const text = !on ? "" : r.state === "loading" ? `⏳ Getting ${r.model} ready (the first time: downloading it)…`
-    : r.ready ? `✓ ${r.model} loaded.` : r.state === "failed" ? "⚠︎ Couldn't load the reranker: " + r.error + ". Searches use the index's order meanwhile."
+    : r.ready ? `✓ ${r.model} loaded.` : r.state === "failed" ? "⚠︎ Couldn't load the reranker: " + r.error + ". Searches use the Corpus's order meanwhile."
     : "The reranker loads with the first search (or now, while this pane is open).";
   el.textContent = text; el.style.color = r.state === "failed" && on ? "var(--warn)" : "";
   if (on && r.state === "loading" && S.settingsTab === "index") setTimeout(rerankState, 3000);
@@ -1338,7 +1277,7 @@ async function saveIndexSettings() {
   let keys = idxChanged(); if (!keys.length) return;
   if (S.idxSaving) return; S.idxSaving = true;
   try {
-  if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nThis only affects existing passages after a full rebuild of the index, which takes many hours.")) {
+  if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nThis only affects existing passages after a full rebuild of the Corpus, which takes many hours.")) {
     keys.filter(k => S.idxRb[k]).forEach(idxRevert);
     keys = keys.filter(k => !S.idxRb[k]);
     if (!keys.length) return;
@@ -1378,7 +1317,7 @@ async function loadMaintenance() {
   }
   const oq = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.quality;
   S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.`
-    + (oq && oq.items ? ` Text quality, the whole index: ${oq.median}% of words read (median of ${oq.items} items); ${oq.below} below ${oq.threshold}%.` : "") : "";
+    + (oq && oq.items ? ` Text quality, the whole Corpus: ${oq.median}% of words read (median of ${oq.items} items); ${oq.below} below ${oq.threshold}%.` : "") : "";
   if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
   S.exporting = !!(running && d.job.kind === "export");
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
@@ -1392,7 +1331,7 @@ async function loadMaintenance() {
   const stamping = d.snapshot && d.snapshot.stamping;
   if (S.screen === "settings" && S.settingsTab === "index" && (running || stamping || (d.snapshot && d.snapshot.busy))) maintT = setTimeout(loadMaintenance, running ? 1000 : stamping ? 2500 : 5000);
 }
-/* Update index's "Retry items that gave no text": for the next update only, then off again (0.38.10: it was on by
+/* Update's "Retry items that gave no text": for the next update only, then off again (0.38.10: it was on by
    default and stayed on, so every update cleared and re-read the same 21 items, for nothing, in about 25 minutes). */
 function retryOn() { try { return localStorage.getItem("hoopoe.retryOnce") === "yes"; } catch (e) { return false; } }
 function setRetry(on) { try { localStorage.setItem("hoopoe.retryOnce", on ? "yes" : "no"); localStorage.removeItem("hoopoe.retryFailed"); } catch (e) {} }
@@ -1402,22 +1341,22 @@ function updateBody() { const r = retryOn(); setRetry(false); const c = $("retry
 function setButtonsBusy() { ["btnUpdate", "btnCompact", "btnExport", "btnImport", "retryChk"].forEach(id => { if ($(id)) $(id).disabled = !!S.idxBusy; }); }
 function renderSnapInfo(s) {
   S.lastSnap = s;
-  if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the index version.")}</span>`); return; }
+  if (!s || s.error) { setHTML("snapInfo", `<span class="err">${esc((s && s.error) || "Couldn't read the Corpus's version.")}</span>`); return; }
   const i = s.index || {};
   const rc = s.read_copy && s.read_copy.id;
-  // Items whose text extraction failed are skipped until they change; ticking this makes the next Update index try
+  // Items whose text extraction failed are skipped until they change; ticking this makes the next Update try
   // them again, once (worth it after turning OCR on, or adding an OCR language). Off unless you tick it.
   setHTML("retryBox", `<label class="check retry"><input type="checkbox" id="retryChk" ${retryOn() ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="setRetry(this.checked)">
       In the next update, retry the items that gave no text${S.skippedFailed ? ` (${S.skippedFailed})` : ""}</label>`);
   setHTML("snapInfo", i.id
-    ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Index of ${verTag(i.id)}</div>
-       ${rc && rc !== i.id ? `<div class="err">Hoopoe still searches the copy of ${verTag(rc)}: the newer index is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Hoopoe has no copy of its own yet: searches use the working index.</div>` : ""}`
-    : s.stamping ? `<div class="big">Giving the index its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
-    : `<div class="big">No version yet</div><div class="muted">Hoopoe couldn't give the index a version: see Settings → Activity. Update Index gives it one.</div>`);
+    ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Corpus of ${verTag(i.id)}</div>
+       ${rc && rc !== i.id ? `<div class="err">Hoopoe still searches the copy of ${verTag(rc)}: the newer version is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Hoopoe has no copy of its own yet: searches use the working copy.</div>` : ""}`
+    : s.stamping ? `<div class="big">Giving the Corpus its version…</div><div class="muted">It has none yet: it was built before versions, or its last update stopped early. This takes a minute.</div>`
+    : `<div class="big">No version yet</div><div class="muted">Hoopoe couldn't give the Corpus a version: see Settings → Activity. Update gives it one.</div>`);
   renderCards();
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
-/* the snapshot files (.hoopoesnap; .ibidsnap until 0.27, .cqsnap before 0.19.8) in the folder Export… writes to, and how the last attempt went.
+/* the snapshot files (.hoopoesnap; older names open too) in the folder Export… writes to, and how the last attempt went.
    A list repeats no labeled button: each row has a small Show in Finder icon (as Safari's Downloads list does). */
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
@@ -1446,8 +1385,8 @@ function renderSnapFiles(f) {
   }
   setHTML(box, html);
 }
-/* "hoopoe-index-20261116-163332-studio-mac.hoopoesnap" → "Index of Nov 16, 8:03 PM" */
-function snapName(n) { const m = /(\d{8}-\d{6}[^.]*)/.exec(n); return m ? "Index of " + shortVer(m[1]) : n.replace(/\.partial$/, ""); }
+/* "hoopoe-index-20261116-163332-studio-mac.hoopoesnap" → "Corpus of Nov 16, 8:03 PM" */
+function snapName(n) { const m = /(\d{8}-\d{6}[^.]*)/.exec(n); return m ? "Corpus of " + shortVer(m[1]) : n.replace(/\.partial$/, ""); }
 /* Finder, from the Mac app (a page can't open it itself) */
 function revealPath(p) { if (!tell("reveal:" + p)) notice(p, {level: "info", force: true}); }
 /* A file or folder chosen in a Mac open panel (shown by the app over this window, so only the panel closes on Cancel). */
@@ -1488,7 +1427,7 @@ function renderJob(j) {
   S.lastJob = j;
   const box = $("job"); if (!box) return;
   if (!j || j.finished) { setHTML(box, ""); box._job = null; return; }
-  const clean = t => (t || "").replace(/corpus-query/g, "hoopoe");
+  const clean = t => t || "";
   if (box._job !== j.id) {
     box._job = j.id; box._h = null; box._lines = [];
     // The whole log so far (0.42.6: the view had only the lines since the page opened, the last 60 at most).
@@ -1569,7 +1508,7 @@ async function loadRunLog(d) {
   const pre = d.querySelector("pre"); if (d._loaded) return; d._loaded = true;
   try {
     const r = await fetch(`/api/maintenance/log/${d.dataset.id}`, {headers: {"X-Hoopoe-Token": TOKEN || ""}});
-    pre.textContent = (await r.text()).replace(/corpus-query/g, "hoopoe") || "This task left no log.";
+    pre.textContent = (await r.text()) || "This task left no log.";
   } catch (e) { pre.textContent = e.message; d._loaded = false; }
 }
 /* Shows a part's settings (the part chosen in the app's sidebar). */
@@ -1594,10 +1533,10 @@ function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: 
       <div class="idxbar"><i style="width:${p.pct || 0}%"></i></div>` : `<div>${facts}</div>`;
   setHTML(box, html);   // (unchanged: left alone)
 }
-/* Compact Index: the index rebuilt from its own files without the passages it deleted (no re-reading, no
+/* Compact: the index rebuilt from its own files without the passages it deleted (no re-reading, no
    re-embedding). Also done after each update when it's worth it (Snapshots → Compact after each update). */
 async function startCompact() {
-  if (!confirm("Compact the index?\n\nHoopoe rebuilds the index without the passages it deleted: nothing is read or embedded again. It can take an hour, and needs about as much free space as the index takes; searches keep working meanwhile.")) return;
+  if (!confirm("Compact the Corpus?\n\nHoopoe rebuilds it without the passages it deleted: nothing is read or embedded again. It can take an hour, and needs about as much free space as the Corpus takes; searches keep working meanwhile.")) return;
   try { await api("/api/maintenance/compact", {method: "POST", quiet: true});
     if (S.settingsTab === "index") loadMaintenance(); watchJob(); }
   catch (e) { errN(e.message); }
@@ -1635,13 +1574,13 @@ function renderStopped(u) {
   if (!u) return;
   const how = {paused: "paused", interrupted: "stopped when Hoopoe or the Mac shut down", failed: "stopped by an error"}[u.state] || "stopped";
   const when = u.at ? new Date(u.at * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
-  setHTML(box, `<div class="stopbox"><div><b>Index update ${esc(how)}</b>${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${when ? ` · ${esc(when)}` : ""}
-      <div class="muted">${esc((u.text || "").replace(/corpus-query/g, "hoopoe"))}</div>
+  setHTML(box, `<div class="stopbox"><div><b>Update ${esc(how)}</b>${u.pct != null ? ` at ${Math.floor(u.pct)}%` : ""}${when ? ` · ${esc(when)}` : ""}
+      <div class="muted">${esc(u.text || "")}</div>
       </div>
     <div class="stopbtns"><button class="btn primary" onclick="continueUpdate()">${icon("play")}Continue</button>
       <button class="btn" onclick="startOver()">${icon("refresh")}Start Over</button>
       <button class="btn danger" onclick="cancelJob()">${icon("x")}Cancel</button>
-      ${info("Continue picks up where it stopped. Start Over checks every file again. Either way, the index keeps what's already done.")}</div></div>`);
+      ${info("Continue picks up where it stopped. Start Over checks every file again. Either way, the Corpus keeps what's already done.")}</div></div>`);
 }
 async function continueUpdate() {
   await once("continue", null, async () => {
@@ -1657,8 +1596,8 @@ async function startOver() {
 }
 async function cancelJob() {
   const stopped = !$("stopped").hidden;
-  if (!confirm(stopped ? "Drop the stopped update?\n\nThe index keeps what it already did; the next update compares every file again."
-                       : "Stop the running task?\n\nThe index keeps what it already did. To carry on later from here, use Pause instead.")) return;
+  if (!confirm(stopped ? "Drop the stopped update?\n\nThe Corpus keeps what it already did; the next update compares every file again."
+                       : "Stop the running task?\n\nThe Corpus keeps what it already did. To carry on later from here, use Pause instead.")) return;
   try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Cancelling…", {level: "warn"}); } catch (e) { errN(e.message); }
 }
 async function pickPath(kind, ask, start = "") {
@@ -1684,11 +1623,11 @@ async function importSnap() {
   try { info = await api("/api/snapshot/inspect", {method: "POST", body: JSON.stringify({path: file})}); } catch (e) { return errN(e.message); }
   if (info.error) return errN(info.error);
   const sn = info.snapshot, cur = info.current || {};
-  const what = `Snapshot of ${shortVer(sn.id)}, made on ${sn.host}\n${sn.items ?? "?"} items, ${sn.passages ?? "?"} passages, ${Math.round((sn.size_kb || 0) / 1024)} MB\n\nThis Mac: ${cur.id ? "index of " + shortVer(cur.id) : "no versioned index"}`;
+  const what = `Snapshot of ${shortVer(sn.id)}, made on ${sn.host}\n${sn.items ?? "?"} items, ${sn.passages ?? "?"} passages, ${Math.round((sn.size_kb || 0) / 1024)} MB\n\nThis Mac: ${cur.id ? "Corpus of " + shortVer(cur.id) : "no version yet"}`;
   let force = false;
-  if (info.relation === "older") { if (!confirm(`Install an older snapshot?\n\nThis snapshot is older than this Mac's index.\n\n${what}\n\nInstalling it replaces the newer index, which is kept for rollback.`)) return; force = true; }
+  if (info.relation === "older") { if (!confirm(`Install an older snapshot?\n\nThis snapshot is older than this Mac's index.\n\n${what}\n\nInstalling it replaces the newer version, which is kept for rollback.`)) return; force = true; }
   else if (info.relation === "same") { if (!confirm(`Reinstall this snapshot?\n\nThis Mac already has this version.\n\n${what}`)) return; force = true; }
-  else if (!confirm(`Install this snapshot?\n\n${what}\n\nThis Mac's current index is kept for rollback.`)) return;
+  else if (!confirm(`Install this snapshot?\n\n${what}\n\nThis Mac's current version is kept for rollback.`)) return;
   try { await api("/api/snapshot/import", {method: "POST", body: JSON.stringify({path: file, force}), quiet: true}); watchJob(); if (S.settingsTab === "index") loadMaintenance();
     } catch (e) { errN(e.message); }
 }
@@ -1703,7 +1642,7 @@ async function loadActivity() {
   try {
     const d = await api(`/api/activity?limit=500&technical=${$("actTech").checked}`);
     $("actlist").innerHTML = d.events.map(e => `<div class="act lv-${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
-      <span dir="auto">${e.msg ? esc(e.msg.replace(/corpus-query/g, "hoopoe")) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>${e.trace ? `<details class="trace"><summary>Traceback</summary><pre>${esc(e.trace)}</pre></details>` : ""}` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+      <span dir="auto">${e.msg ? esc(e.msg) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>${e.trace ? `<details class="trace"><summary>Traceback</summary><pre>${esc(e.trace)}</pre></details>` : ""}` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
   } catch (e) { $("actlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -1929,7 +1868,12 @@ function cfgSavePrinciples(now) {
   clearTimeout(cfgPT);
   cfgPT = setTimeout(async () => {
     const body = S.cfg.list.filter(p => (p.text || "").trim()).map(p => ({id: p.id, name: p.name || "", text: p.text}));
-    try { await api("/api/principles", {method: "PUT", body: JSON.stringify(body), quiet: true}); const e2 = $("cfgSaved"); if (e2) e2.textContent = "Saved"; tell("changed"); }
+    try {
+      await api("/api/principles", {method: "PUT", body: JSON.stringify(body), quiet: true}); tell("changed");
+      // a principle with no stance yet isn't kept: say so, rather than "Saved"
+      const open = S.cfg.list.find(p => p.id === S.cfg.open), e2 = $("cfgSaved");
+      if (e2) e2.textContent = open && !(open.text || "").trim() ? "Kept once it has a stance" : "Saved";
+    }
     catch (e) { const e2 = $("cfgSaved"); if (e2) e2.textContent = "Not saved: " + e.message; }
   }, now ? 0 : 600);
 }
@@ -1975,7 +1919,7 @@ async function cfgNew() {
 }
 
 /* =====================================================================
-   Repeat: when the index updates itself, set like a repeating to-do in Things (the button right of Update index)
+   Repeat: when the index updates itself, set like a repeating to-do in Things (the button right of Update)
    ===================================================================== */
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const NTHS = [[1, "first"], [2, "second"], [3, "third"], [4, "fourth"], [-1, "last"]];
@@ -2019,7 +1963,7 @@ function renderRepeat(r) {
   if (k === "after") line = `${num} <select class="f" id="rpUnit">${["hours", "days", "weeks", "months"].map(u => opt(u, every == 1 ? u.slice(0, -1) : u, r.unit || "days")).join("")}</select> after the last update finished`;
   $("repeatPop").innerHTML = `<div class="rprow"><span style="display:inline-flex">${icon("repeat", 16)}</span><b>Repeat</b>
       <select class="f" id="rpKind">${[["never", "never"], ["daily", "daily"], ["weekly", "weekly"], ["monthly", "monthly"], ["after", "after completion"]].map(([v, l]) => opt(v, l, k)).join("")}</select></div>
-    ${k === "never" ? `<div class="rpline">Only when you press Update Index.</div>` : `<div class="rpbox"><div class="rpline">${line}</div><div class="rpline" id="rpNext"></div></div>
+    ${k === "never" ? `<div class="rpline">Only when you press Update.</div>` : `<div class="rpbox"><div class="rpline">${line}</div><div class="rpline" id="rpNext"></div></div>
       <label class="check" style="margin-top:8px"><input type="checkbox" id="rpLogin" ${r.login ? "checked" : ""}> Also when I log in</label>`}
     <div class="sdesc err" id="rpErr"></div>`;
   const pop = $("repeatPop");

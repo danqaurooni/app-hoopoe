@@ -446,22 +446,6 @@ enum Nav: Equatable {
     case page(Screen)
 }
 
-/// One of the researcher's principles: a stance followed in every answer, ranked (Configure → Principles).
-struct Principle: Codable, Identifiable, Hashable {
-    var id: String
-    var name: String
-    var text: String
-    init(id: String = UUID().uuidString.prefix(8).lowercased(), name: String = "", text: String = "") {
-        self.id = id; self.name = name; self.text = text
-    }
-    init(from d: Decoder) throws {   // principles saved before 0.38.4 have no name
-        let c = try d.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
-    }
-}
-
 /// The app's three spaces (0.40, as spaces in Arc and Dia): what the sidebar holds, switched by the control at its top
 /// (or ⌃1 ⌃2 ⌃3).
 enum Space: String, CaseIterable, Identifiable {

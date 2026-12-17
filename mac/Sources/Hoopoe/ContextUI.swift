@@ -174,16 +174,6 @@ private struct TileMenu<M: View>: View {
     }
 }
 
-/// The dashed + tile, as the strip's New context.
-private struct NewTile: View {
-    let help: String
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) { StripTile(on: false, dashed: true) { Image(systemName: "plus") } }
-            .buttonStyle(.plain).help(help)
-    }
-}
-
 /// New conversation, step by step (prototype newsheets4.html): Name, Project (optional), Voice, Context.
 /// Choosing a project sets the context to the project's; it can still be changed.
 /// Both sheets are as wide as their Context row (label, then the strip's tiles), nothing more.

@@ -81,8 +81,6 @@ def _detect_vault() -> str:
 def load() -> dict:
     """The settings, with the defaults for any not set (as corpus-query's load_conf)."""
     c = _read_file(path())
-    if not path().exists() and (HOME / ".config/zotero-index/config").exists():   # the tool before corpus-query
-        c = _read_file(HOME / ".config/zotero-index/config") | c
     d = dict(c)
     d.setdefault("PDF_DIR", _detect_pdf_dir())
     for k, v in {"EMBED_MODEL": "bge-m3", "COVERAGE": "whole", "PDF_MAX_PAGES": "2000", "MAX_CHUNKS": "2000",
@@ -180,7 +178,7 @@ def set_key(key: str, value: str) -> tuple[bool, str]:
     if key in ("COVERAGE", "EMBED_MODEL", "PDF_MAX_PAGES", "MAX_CHUNKS"):
         try:
             apply_zmcp(v)
-            msgs.append(f"zotero-mcp config updated. Existing passages keep the old settings until: hoopoe index rebuild")
+            msgs.append("zotero-mcp config updated. Existing passages keep the old settings until: hoopoe index rebuild")
         except RuntimeError as e:
             msgs.append(str(e))
     elif key == "PDF_DIR" and not Path(value).is_dir():

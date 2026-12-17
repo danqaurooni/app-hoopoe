@@ -365,9 +365,9 @@ extension AppModel {
         ]
         // The index update: pause it while it runs, continue it once stopped.
         if jobStopped != nil {
-            cmds.insert(("Continue the index update", "play", { self.pauseJob(false); return .close }), at: 0)
+            cmds.insert(("Continue the update", "play", { self.pauseJob(false); return .close }), at: 0)
         } else if jobRunning, jobKind == "update" {
-            cmds.insert(("Pause the index update", "pause", { self.pauseJob(true); return .close }), at: 0)
+            cmds.insert(("Pause the update", "pause", { self.pauseJob(true); return .close }), at: 0)
         }
         // The conversation on screen, as in the Conversation menu.
         if let c = current {

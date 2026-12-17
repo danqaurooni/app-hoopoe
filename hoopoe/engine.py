@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import logging
 import os
 import re
 import time
@@ -22,11 +23,13 @@ from typing import AsyncIterator
 from . import claude_auth, vault
 from .library import Library, LibraryError
 
+log = logging.getLogger("hoopoe.engine")
+
 DEPTHS = ("fast", "standard", "deep")
 LANGUAGES = ("simple", "standard", "technical")
 def _fake() -> bool:
-    """The test engine (no Claude usage): HOOPOE_FAKE_ENGINE=1 (HODHOD_ until 0.32, IBID_ until 0.27, RC_ before)."""
-    return "1" in (os.environ.get("HOOPOE_FAKE_ENGINE"), os.environ.get("HODHOD_FAKE_ENGINE"), os.environ.get("IBID_FAKE_ENGINE"), os.environ.get("RC_FAKE_ENGINE"))
+    """The test engine (no Claude usage): HOOPOE_FAKE_ENGINE=1."""
+    return os.environ.get("HOOPOE_FAKE_ENGINE") == "1"
 
 
 SCOPES = ("workspace", "library", "web")   # "workspace": only the items of the conversation's contexts and Zotero tags
@@ -418,7 +421,8 @@ class ResearchRun:
     async def _outside_semantic(self, q: str) -> str:
         try:
             hits = await asyncio.to_thread(self.library.semantic, q, 12, None, False)
-        except Exception:
+        except Exception as e:
+            log.warning("outside-scope search failed: %s: %s", type(e).__name__, e)
             return ""
         rows, seen = [], set()
         for h in hits:
@@ -457,8 +461,8 @@ class ResearchRun:
                 every = await asyncio.to_thread(self.library.exact_in_index, term, 40, None)
                 rows = [f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" for h in every if not self.in_scope(h["key"])]
                 outside = self.OUTSIDE_NOTE.format(rows="\n".join(rows[:8])) if rows else ""
-            except Exception:
-                pass
+            except Exception as e:
+                log.warning("outside-scope exact search failed: %s: %s", type(e).__name__, e)
         seen, lines = set(), []
         for h in index_hits:
             seen.add(h["key"])
@@ -568,8 +572,8 @@ class ResearchRun:
                     for f in ("title", "authors", "year"):
                         if meta.get(f) and not self.sources[k].get(f):
                             self.sources[k][f] = meta[f]
-            except Exception:
-                pass
+            except Exception as e:
+                log.warning("couldn't look up the sources' titles: %s: %s", type(e).__name__, e)
         # The steps, too: each one about a source gets its title (looked up just above if it wasn't known then).
         for e in self.log:
             if e.get("key") in self.sources and not e.get("title"):

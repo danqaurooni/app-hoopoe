@@ -181,7 +181,7 @@ def config() -> int:
 
 def _ask(c: dict, key: str, question: str = "") -> None:
     q = question or key
-    if os.environ.get("CQ_ASSUME_YES") == "1":
+    if os.environ.get("HOOPOE_ASSUME_YES") == "1":
         return
     ans = input(f"{q} [{pretty(c[key])}]: ").strip()
     if ans:
@@ -189,7 +189,7 @@ def _ask(c: dict, key: str, question: str = "") -> None:
 
 
 def _confirm(q: str, default: bool = True) -> bool:
-    if os.environ.get("CQ_ASSUME_YES") == "1":
+    if os.environ.get("HOOPOE_ASSUME_YES") == "1":
         return default
     ans = input(f"{q} [{'Y/n' if default else 'y/N'}]: ").strip().lower()
     return default if not ans else ans in ("y", "yes")
@@ -202,7 +202,7 @@ def _choose(c: dict, key: str, q: str, options: list[tuple[str, str]]) -> None:
     values = [v for v, _ in options]
     default = values.index(c[key]) + 1 if c[key] in values else (values.index("*") + 1 if "*" in values and c[key] else 1)
     while True:
-        ans = "" if os.environ.get("CQ_ASSUME_YES") == "1" else input(f"Choice [{default}]: ").strip()
+        ans = "" if os.environ.get("HOOPOE_ASSUME_YES") == "1" else input(f"Choice [{default}]: ").strip()
         n = int(ans) if ans.isdigit() else (default if not ans else 0)
         if 1 <= n <= len(options):
             break
@@ -304,7 +304,7 @@ def setup() -> int:
         from . import update
         update.rebuild(confirmed=True)
     else:
-        print(f"Later: {prog()} index rebuild, or Update Index in Hoopoe.")
+        print(f"Later: {prog()} index rebuild, or Update in Hoopoe's Corpus.")
     if _confirm("Run the index tests now?"):
         test()
     return 0

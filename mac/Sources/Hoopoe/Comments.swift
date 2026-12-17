@@ -87,9 +87,6 @@ extension AppModel {
 
     var openCommentCount: Int { comments.filter { !$0.resolved }.count }
 
-    /// Whether the conversation needs the margin: a comment on show, or one being written.
-    var conversationHasMargin: Bool { commentDraft != nil || !comments.isEmpty }
-
     func loadComments() async {
         guard let api, let id = currentID else { comments = []; return }
         if let list = try? await api.get("/api/conversations/\(id)/comments", as: [Comment].self), currentID == id { comments = list }

@@ -5,8 +5,7 @@ import SwiftUI
 @main
 struct HoopoeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    // Settings from the app's earlier identifiers (local.hodhod.app, local.ibid.app) are copied over before the model first reads them.
-    @Local private var model: AppModel = { AppDelegate.carrySettingsOver(); return AppModel() }()
+    @Local private var model = AppModel()
 
     var body: some Scene {
         WindowGroup("Hoopoe") {
@@ -42,39 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Run from `swift run` or a bare binary, the app still gets a Dock icon and a menu bar.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        Self.takeNewName()
     }
 
-    /// The app was local.hodhod.app until 0.32 and local.ibid.app until 0.27, and macOS keeps an app's settings under
-    /// its identifier: the first launch as local.hoopoe.app copies them across (hotkeys, window and sidebar sizes,
-    /// open folders and tabs…), once, from the newest earlier one there is. Runs before anything reads them.
-    static func carrySettingsOver() {
-        let d = UserDefaults.standard
-        guard !d.bool(forKey: "carriedOverFromHodhod") else { return }
-        if let old = d.persistentDomain(forName: "local.hodhod.app") ?? d.persistentDomain(forName: "local.ibid.app") {
-            for (k, v) in old where d.object(forKey: k) == nil && !k.hasPrefix("carriedOver") { d.set(v, forKey: k) }
-        }
-        d.removeObject(forKey: "bundleIcon")   // the icon is given to the app again under its new identifier
-        d.set(true, forKey: "carriedOverFromHodhod")
-    }
-    /// An update from an earlier version installs this app under the name that version's updater knows
-    /// (/Applications/Hodhod.app, or Ibid.app from 0.26 or earlier): it moves itself to Hoopoe.app, once, where Finder,
-    /// the Dock and later updates find it.
-    static func takeNewName() {
-        let fm = FileManager.default
-        let here = Bundle.main.bundleURL
-        guard ["Hodhod.app", "Ibid.app"].contains(here.lastPathComponent) else { return }
-        let there = here.deletingLastPathComponent().appendingPathComponent("Hoopoe.app")
-        guard !fm.fileExists(atPath: there.path) else { return }
-        do {
-            try fm.moveItem(at: here, to: there)
-            NSWorkspace.shared.noteFileSystemChanged(there.path)
-            let ls = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-            _ = try? Process.run(URL(fileURLWithPath: ls), arguments: ["-f", there.path])
-        } catch {
-            NSLog("Hoopoe: couldn't rename \(here.lastPathComponent) to Hoopoe.app: \(error.localizedDescription)")
-        }
-    }
     // Like other Mac apps: closing the window (⌘W) keeps Hoopoe running; the Dock icon brings it back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     /// An update chosen to install on quitting installs first.
