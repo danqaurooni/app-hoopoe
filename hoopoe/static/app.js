@@ -1077,49 +1077,46 @@ async function loadIndexSettings() {
     const by = Object.fromEntries((d.settings || []).map(x => [x.key, x]));
     const val = k => (by[k] || {}).value ?? "";
     const rb = k => (by[k] || {}).needs_rebuild ? ' <span class="muted">(rebuild)</span>' : "";
-    // A checkbox; what depends on it sits under it, shown only while it's ticked.
-    const check = (k, label, desc, under = "") => `<label class="check"><input type="checkbox" id="set-${k}" data-yn data-reveals="${under ? "under-" + k : ""}" ${val(k) === "yes" ? "checked" : ""}> ${label}${rb(k)}${desc ? " " + info(esc(desc)) : ""}</label>
-      ${under ? `<div class="under" id="under-${k}" ${val(k) === "yes" ? "" : "hidden"}>${under}</div>` : ""}`;
-    const pathField = (k, pick = true) => `<div style="display:flex;gap:6px;min-width:0;align-items:flex-start;margin-top:6px"><textarea class="f path" id="set-${k}" readonly rows="1">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${icon("folder", 14)}Choose…</button>` : ""}</div>`;
-    const text = (k, ph = "") => `<input class="f" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" style="margin-top:6px">`;
-    const model = (k, kind, ph) => `<select class="f" id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}" style="margin-top:6px"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select>
-        <input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden style="margin-top:6px"><div class="sdesc" id="set-${k}-note"></div>`;
+    // The settings as rows (0.44.21, layouts.html's A): what a setting is on the left, a short line under it when it
+    // needs one; its control on the right, sized to what it holds; a section a small heading over its rows; what
+    // depends on a switch, indented under it and shown only while it is on.
+    const sw = (k, reveals = "") => `<input type="checkbox" id="set-${k}" data-yn data-reveals="${reveals}" ${val(k) === "yes" ? "checked" : ""}>`;
+    const row = (label, small, control, cls = "") => `<div class="srow ${cls}"><div class="sl"><b>${label}</b>${small ? `<small>${small}</small>` : ""}</div><div class="sc">${control}</div></div>`;
+    const sec = (title, rows, extra = "") => `<h3 class="sh">${title}</h3>${extra}<div class="srows">${rows}</div>`;
+    const under = (id, shown, rows) => `<div id="${id}" ${shown ? "" : "hidden"}>${rows}</div>`;
+    const pathBox = (k, pick = true) => `<textarea class="f path" id="set-${k}" readonly rows="1" wrap="off" title="${esc(val(k))}">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">Choose…</button>` : ""}`;
+    const field = (k, ph = "", size = 24, cls = "") => `<input class="f ${cls}" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" size="${size}" spellcheck="false">`;
+    const pick = (k, kind, ph) => `<select class="f" id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select><input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden size="26">`;
+    const tags = val("ZOTERO_TAGS") === "yes" || val("READ_TAGGING") === "yes";
     const TABS = {
-      Sources: `<div class="scard"><label for="set-PDF_DIR">References · Zotero ${info("The folder where Zotero keeps your PDFs and EPUBs. Zotero must be running for Update to read your library.")}</label>
-          <div class="srcstate" id="zoteroState" hidden></div>${pathField("PDF_DIR")}
-          <div id="retryBox"></div>
-          <div style="margin-top:10px">${check("WHOLE_TEXT", "Read whole books, past Zotero's limit", "Zotero stops extracting a file's text at its own limit (500,000 characters, about 200 pages, unless you changed it). Hoopoe reads the whole file instead.")}</div>
-          <div style="margin-top:10px">${check("FIX_EPUBS", "Fix EPUBs Zotero can't open", "Some EPUBs declare XML 1.1, which Zotero's reader refuses (the book opens blank). Update changes that line to 1.0 in new or changed EPUBs; nothing else in the book changes, and each original is kept in Hoopoe's data folder (epub-originals).")}</div>
-          <div style="margin-top:10px"><div class="check tagrow"><input type="checkbox" id="set-ZOTERO_TAGS" data-yn data-reveals="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" ? "checked" : ""}>
-            <label for="set-ZOTERO_TAGS">Tag Zotero items with no text with</label><input class="f tagname" id="set-NOTEXT_TAG" value="${esc(val("NOTEXT_TAG") || "hoopoe_notext")}" spellcheck="false" aria-label="Tag">
-            ${info("Items whose text couldn't be read, or that have no PDF or EPUB. Kept up to date after each update: the tag comes off when an item gets text, and moves to the new name if you change it. Written through Zotero's Debug Bridge plugin; Zotero must be running.")}</div>
-            <div class="check tagrow" style="margin-top:8px"><input type="checkbox" id="set-READ_TAGGING" data-yn data-reveals="under-ZOTERO_TAGS" ${val("READ_TAGGING") === "yes" ? "checked" : ""}>
-            <label for="set-READ_TAGGING">Tag what your notes cite as read with</label><input class="f tagname" id="set-READ_TAG" value="${esc(val("READ_TAG") || "read")}" spellcheck="false" aria-label="Tag">
-            ${info("Zotero items your notes link to with zotero://, in any of your vaults (by item or by citekey), count as read: each update tags them, never taking the tag off (a tag you remove by hand stays off). Tag others yourself in Zotero. In answers they come right after your notes: near before far.")}</div>
-            <div class="under" id="under-ZOTERO_TAGS" ${val("ZOTERO_TAGS") === "yes" || val("READ_TAGGING") === "yes" ? "" : "hidden"}>
-            <div class="flabel">Debug Bridge token ${info("The one in Zotero's Config Editor: extensions.zotero.debug-bridge.token.")}</div>
-             <div style="display:flex;gap:6px;margin-top:6px"><input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" title="Saved when you paste it or press ↵"></div>
-             <div class="sdesc" id="bridgeState"></div></div></div></div>
-        <div class="scard"><label>Notes · Obsidian</label>
-          <div id="vaultList" class="muted" style="margin-top:6px">Asking Obsidian…</div>
-          <div id="vaultMore" hidden><div class="flabel" style="margin-top:10px">Folders to skip, in any vault</div>${text("NOTES_EXCLUDE", ".obsidian, .trash, Templates")}</div></div>
-        <div class="scard"><label for="set-WEB_DOMAINS">Websites ${info("A path limits a site to that part of it. Read from each site's sitemap (or by following its links), as its robots.txt allows, one page a second at most. Searched with the whole library, not within a context.")}</label>
-          <div class="flabel">Semicolon-separated list</div>
-          ${text("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/")}</div>`,
-      Model: `<div class="scard"><label for="set-EMBED_MODEL">Embedding model${rb("EMBED_MODEL")} ${info("Turns passages into meaning for search: models on this Mac first, then Ollama's library. Changing it means rebuilding the Corpus.")}</label>${model("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3")}</div>
-        <div class="scard">${check("RERANK", "<b>Rerank search results</b>", "A second model rereads the 40–100 passages found beside the question and keeps the best. A second or two slower; runs on this Mac.",
-          model("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3") + '<div class="sdesc" id="rerankState"></div>')}</div>
-        <div class="scard">${check("OCR_ENABLED", "<b>Read the text of scanned PDFs (OCR)</b>", "On one Mac only.",
-          `<div class="sdesc" id="ocrCounts">${esc(S.ocrCounts || "")}</div><div class="flabel">Engine ${info("Apple's is the Mac's own (Vision): much better than Tesseract on English and other Latin-script scans, and fast. Tesseract reads more languages (Persian, say). A change applies to PDFs read from now on.")}</div>
-          <select class="f" id="set-OCR_ENGINE" style="margin-top:6px"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>
-          <div class="flabel">Languages, joined by + ${info("Tesseract's language codes, e.g. eng+fra+fas. Apple's engine takes those it reads (English, French, German, …) and leaves out the others.")}</div>${text("OCR_LANGS", "eng+fra+fas")}<div style="margin-top:10px">${check("BACKUP_ENABLED", "Keep each PDF's original before OCR", "", pathField("BACKUP_DIR"))}</div>`)}</div>
-        <div class="scard"><label for="set-MISREAD_BELOW">Misread PDFs ${info("Each PDF page is read two ways (zotero-mcp's reader and pdfium) and the one with more real words is kept. An item whose indexed text scores below this share of words read is read again at the next update, once per value. Names, numbers and foreign terms aren't in the word list, so a clean English book scores about 94%: a higher value reads much of the library again.")}</label>
-          <div class="flabel">Read again below this % of words read</div><input class="f" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}" style="margin-top:6px;width:90px"></div>`,
-      Snapshots: `<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center"><button class="btn" id="btnExport" data-cmd="snapshot.export"><i data-i="export"></i>Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import"><i data-i="import"></i>Import…</button>${info("The whole Corpus in one file: a backup, or the Corpus for another Mac.")}</div>
-          <div style="margin:4px 0 12px">${check("COMPACT", "Compact after each update, when deleted passages take room", "Every item read again leaves its old passages in the Corpus as dead weight. After an update, when they are at least 15% of it and 1 GB, Hoopoe rebuilds it without them: nothing read or embedded again. Short of free space, it says so and leaves the Corpus as it is. Compact, beside Update, does it now.")}</div>
-        <div id="snapFiles" class="muted">…</div>`,
-      Log: `<div class="loghead">${info("Every Corpus task, newest first. Open one for what it did, step by step; the one running now is open at the top.")}</div>
-        <div id="job"></div><div id="hist" class="muted">…</div>`,
+      Sources: `<div class="srcstate" id="zoteroState" hidden></div>
+        ${sec("References · Zotero",
+          row("PDF and EPUB folder", "Where Zotero keeps your files. Zotero must be running for Update to read your library.", pathBox("PDF_DIR"))
+          + row("Read whole books" + rb("WHOLE_TEXT"), "Past Zotero's limit of about 200 pages.", sw("WHOLE_TEXT"))
+          + row("Fix EPUBs Zotero can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
+          + row("Tag items with no text", "Kept up to date after each update, through Zotero's Debug Bridge.", field("NOTEXT_TAG", "hoopoe_notext", 13, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
+          + row("Tag what your notes cite", "Items your notes link to count as read: near before far.", field("READ_TAG", "read", 13, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
+          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `<span id="bridgeState"></span>`, `<input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub"))
+          + `<div id="retryBox"></div>`)}
+        ${sec("Notes · Obsidian", `<div id="vaultList" class="srcstate">Asking Obsidian…</div>`
+          + `<div id="vaultMore" hidden>${row("Skip folders", "In any vault.", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
+        ${sec("Websites", row("Sites", "Separated by semicolons; a path limits a site to that part of it.", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32)))}`,
+      Model: `${sec("Search",
+          row("Embedding model" + rb("EMBED_MODEL"), `Turns passages into meaning for search. Changing it rebuilds the Corpus. <span id="set-EMBED_MODEL-note"></span>`, pick("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3"))
+          + row("Rerank search results", "A second model rereads what was found and keeps the best: a second or two slower.", sw("RERANK", "under-RERANK"))
+          + under("under-RERANK", val("RERANK") === "yes", row("Reranker", `<span id="set-RERANK_MODEL-note"></span><span id="rerankState"></span>`, pick("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3"), "sub")))}
+        ${sec("Scanned PDFs",
+          row("Read the text of scanned PDFs (OCR)", `<span id="ocrCounts">${esc(S.ocrCounts || "On one Mac only.")}</span>`, sw("OCR_ENABLED", "under-OCR_ENABLED"))
+          + under("under-OCR_ENABLED", val("OCR_ENABLED") === "yes",
+              row("Engine", "Apple's reads Latin scripts best; Tesseract reads more languages.", `<select class="f" id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>`, "sub")
+              + row("Languages", "Tesseract's codes, joined by +.", field("OCR_LANGS", "eng+fra+fas", 14, "mono"), "sub")
+              + row("Keep each original before OCR", "", pathBox("BACKUP_DIR") + sw("BACKUP_ENABLED"), "sub"))
+          + row("Read again below", "An item whose text scores lower is read again at the next update.", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % of words`))}`,
+      Snapshots: `${sec("Snapshots",
+          row("The whole Corpus in one file", "A backup, or the Corpus for another Mac.", `<button class="btn" id="btnExport" data-cmd="snapshot.export">Export…</button><button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
+          + row("Compact after each update", "When deleted passages are at least 15% of the Corpus and 1 GB: nothing read again.", sw("COMPACT")))}
+        <div id="snapFiles" class="muted snapfiles">…</div>`,
+      Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
     };
     // The four parts, in the order of the Corpus's sidebar (0.40.1: no longer reordered, resized or laid out by hand:
     // each card is a link to its part). The part shown has its settings open here.
@@ -1192,7 +1189,7 @@ async function loadVaults() {
   if (problem) { box.className = "srcstate"; box.textContent = problem; box.onchange = null; return; }
   const chosen = new Set(v.chosen || []);
   box.className = "";
-  box.innerHTML = v.vaults.map(n => `<label class="check" style="margin:4px 0"><input type="checkbox" data-vault="${esc(n)}" ${chosen.has(n) ? "checked" : ""}> ${esc(n)}</label>`).join("");
+  box.innerHTML = v.vaults.map(n => `<div class="srow"><div class="sl"><b>${esc(n)}</b></div><div class="sc"><input type="checkbox" data-vault="${esc(n)}" ${chosen.has(n) ? "checked" : ""}></div></div>`).join("");
   box.onchange = async e => {
     e.stopPropagation();   // not an unsaved setting: saved now
     const names = [...box.querySelectorAll("input[data-vault]")].filter(c => c.checked).map(c => c.dataset.vault);
@@ -1353,8 +1350,8 @@ function renderSnapInfo(s) {
   const rc = s.read_copy && s.read_copy.id;
   // Items whose text extraction failed are skipped until they change; ticking this makes the next Update try
   // them again, once (worth it after turning OCR on, or adding an OCR language). Off unless you tick it.
-  setHTML("retryBox", `<label class="check retry"><input type="checkbox" id="retryChk" ${retryOn() ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="setRetry(this.checked)">
-      In the next update, retry the items that gave no text${S.skippedFailed ? ` (${S.skippedFailed})` : ""}</label>`);
+  setHTML("retryBox", `<div class="srow"><div class="sl"><b>Retry the items that gave no text${S.skippedFailed ? ` (${S.skippedFailed})` : ""}</b><small>In the next update only.</small></div>
+      <div class="sc"><input type="checkbox" id="retryChk" ${retryOn() ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="setRetry(this.checked)"></div></div>`);
   setHTML("snapInfo", i.id
     ? `<div class="big"><span class="dot ${rc && rc !== i.id ? "warn" : "ok"}">●</span> Corpus of ${verTag(i.id)}</div>
        ${rc && rc !== i.id ? `<div class="err">Hoopoe still searches the copy of ${verTag(rc)}: the newer version is copied in when the running update finishes.</div>` : !rc ? `<div class="err">Hoopoe has no copy of its own yet: searches use the working copy.</div>` : ""}`

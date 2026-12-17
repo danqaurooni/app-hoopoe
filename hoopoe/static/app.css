@@ -470,42 +470,44 @@ input.cfgname:hover{border-color:var(--line)}input.cfgname:focus{outline:none;bo
 .cfgbd .cxline{min-height:32px;font:12.5px/1.4 inherit;font-family:inherit}
 .cfgbd .cxline .p{background:color-mix(in srgb,var(--accent) 14%,transparent)}
 
-/* ===== The Corpus, calm (0.44.19, calm.html; the review's fourth release) =====
-   One quiet line of state with text buttons across from it; notices as rows with a small dot, not red; each part's
-   settings as plain sections under a small heading and a hairline, not grey boxes; on and off as switches at the
-   right of their line, as in the Mac's own settings. */
-body[data-part] .idxcard .big{font-size:14px;font-weight:500}
+/* ===== The Corpus (0.44.21, layouts.html: rows with hairlines; the state's buttons stacked, small push buttons) =====
+   The page 640 points wide, centred. Each setting a row: what it is on the left, a short line under it when it needs
+   one; its control on the right, sized to what it holds. A section is a small heading over its rows. What depends
+   on a switch is indented under it. Notices are rows with a small amber dot, not red text. */
+body[data-part] #pane-index{max-width:640px;margin:0 auto}
+body[data-part] .idxcard .big{font-size:14px;font-weight:500;color:var(--text)}
 body[data-part] .idxcard .big .dot{font-size:9px;vertical-align:2px;margin-right:2px}
-body[data-part] .idxacts{gap:2px}
-body[data-part] .idxacts .btn{border:0;background:transparent;color:var(--accent);padding:4px 8px;border-radius:6px;box-shadow:none}
-body[data-part] .idxacts .btn:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 11%,transparent)}
+body[data-part] .idxhead{align-items:flex-start}
+body[data-part] .idxacts{flex-direction:column;align-items:stretch;gap:5px;flex-wrap:nowrap;min-width:118px}
+body[data-part] .idxacts .btn,body[data-part] #btnExport,body[data-part] #btnImport,body[data-part] .srow .btn{
+  justify-content:center;font-size:12px;padding:3px 10px;border-radius:6px;border:0;color:var(--text);
+  background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 20%,transparent),0 .5px 1px rgba(0,0,0,.18)}
+body[data-part] .idxacts .btn:hover:not(:disabled),body[data-part] .srow .btn:hover:not(:disabled){background:color-mix(in srgb,var(--text) 13%,transparent)}
 body[data-part] .idxacts .btn.primary{color:var(--accent);font-weight:600}
 body[data-part] .idxacts .btn.danger{color:var(--err,#c4302b)}
-body[data-part] .idxacts .btn:disabled{color:var(--muted);opacity:.6}
+body[data-part] .idxacts .btn:disabled,body[data-part] .srow .btn:disabled{opacity:.5}
+body[data-part] .idxacts .btn i svg,body[data-part] .idxacts .btn svg{width:13px;height:13px}
 /* notices: a row with a small amber dot, in the text's color */
-body[data-part] .idxcard .err,body[data-part] .scard .err,body[data-part] .srcstate:not(:empty){color:var(--text);font-size:12.5px;position:relative;padding-left:14px;margin-top:6px}
-body[data-part] .idxcard .err::before,body[data-part] .scard .err::before,body[data-part] .srcstate:not(:empty)::before{content:"";position:absolute;left:1px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--warn,#cf9440)}
-/* sections, not boxes */
-body[data-part] .scard{background:transparent;border-radius:0;padding:16px 0 8px;border-top:1px solid var(--line)}
-body[data-part] .scard:first-child{border-top:0;padding-top:4px}
-body[data-part] .scard > label:first-child:not(.check){font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
-body[data-part] .scard > label:first-child:not(.check) .info{text-transform:none;letter-spacing:0}
-body[data-part] .flabel{color:var(--muted)}
-/* on and off: a switch at the end of its line */
-body[data-part] label.check,body[data-part] .check.tagrow{width:100%}
-body[data-part] label.check input[type=checkbox],body[data-part] .check.tagrow > input[type=checkbox]{order:9;margin-left:auto}
+body[data-part] .idxcard .err,body[data-part] .srcstate:not(:empty){color:var(--text);font-size:12.5px;position:relative;padding-left:14px;margin:6px 0}
+body[data-part] .idxcard .err::before,body[data-part] .srcstate:not(:empty)::before{content:"";position:absolute;left:1px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--warn,#cf9440)}
+#vaultList:not(.srcstate)::before{display:none}
+/* sections and rows */
+h3.sh{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:22px 0 4px}
+.ipbody > h3.sh:first-child,.ipbody > .srcstate + h3.sh{margin-top:6px}
+.srows{border-top:1px solid var(--line)}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 18px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.srow.sub{padding-left:18px}
+.sl{min-width:0}.sl b{font-weight:500}.sl small{display:block;color:var(--muted);font-size:12px;margin-top:1px;line-height:1.35}
+.sc{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:nowrap;max-width:380px;min-width:0}
+.sc .f{width:auto;margin:0;font-size:12.5px;padding:3px 8px}
+.sc select.f{max-width:260px}
+.sc .f.mono,.sc .f.tagname{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.sc .f.num{width:56px;text-align:right}
+.sc textarea.path{width:200px;flex:1 1 auto;min-width:80px;min-height:0;height:24px;resize:none;border:0;background:transparent;color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.snapfiles{margin-top:14px}
+/* on and off: a switch */
 body[data-part] input[type=checkbox]{appearance:none;-webkit-appearance:none;width:28px;height:16px;border-radius:9px;background:color-mix(in srgb,var(--text) 16%,transparent);position:relative;flex:none;cursor:pointer;transition:background .15s;margin:0}
 body[data-part] input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 .5px 1.5px rgba(0,0,0,.3);transition:transform .15s}
 body[data-part] input[type=checkbox]:checked{background:var(--accent)}
 body[data-part] input[type=checkbox]:checked::after{transform:translateX(12px)}
 body[data-part] input[type=checkbox]:disabled{opacity:.5;cursor:default}
-body[data-part] .under{margin-left:0}
-body[data-part] .idxcard .big{color:var(--text)}
-body[data-part] .scard > label.check:first-child b{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
-body[data-part] #btnExport,body[data-part] #btnImport{border:0;background:transparent;color:var(--accent);padding:4px 8px;border-radius:6px;box-shadow:none}
-body[data-part] #btnExport:hover:not(:disabled),body[data-part] #btnImport:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 11%,transparent)}
-
-/* A source with no rules shows no box (0.44.20): only its "Everything…" line, until it has the keyboard (clicked, or
-   just turned on); left with nothing added, the box goes again. */
-.cxline.empty:not(:focus-within){border-color:transparent;background:transparent;box-shadow:none;padding-left:0}
-.cxline.empty:not(:focus-within) input::placeholder{color:var(--muted)}
