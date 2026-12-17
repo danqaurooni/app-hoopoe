@@ -107,7 +107,7 @@ The keys Hoopoe starts with. Change any of them in Settings → Hotkeys.
 | ⌃Tab, ⌃⇧Tab | Next, previous Hoopoe window (main window, Settings, Feedback, a citation preview) |
 | ⌘[ · ⌘] | Back · Forward |
 | ⌃⌥ + arrows | ← to the sidebar, → to the question box; from the question box ↑ to the conversation, ↓ to the options under it |
-| In an answer | ← → a word, ↑ ↓ a line (past either end into the answer before or after; questions are passed over); with ⇧ they take the words; type to find words in the answers (Tab the next place, ⌫ a letter back, Esc ends it); Return opens Copy, Quote, Comment |
+| In an answer | ← → a word, ↑ ↓ a line (past either end into the answer before or after; questions are passed over); ⌥← ⌥→ a sentence, ⌥↑ ⌥↓ a paragraph; ⌘← ⌘→ the line's first or last word, ⌘↑ ⌘↓ the answer's; with ⇧ any of them take the words; type to find words in the answers (Tab the next place, ⌫ a letter back, Esc ends it); Return opens Copy, Quote, Comment |
 | ⌥⌘1 | The conversation list |
 | ⌃⌘S · ⌥⌘I | Show or hide the sidebar · the comments |
 | ⌥⌘M · ⌥⌘] · ⌥⌘[ | Comment on the selection · next comment · previous comment |

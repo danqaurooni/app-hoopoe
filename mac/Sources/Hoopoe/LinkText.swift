@@ -542,9 +542,10 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
         let shift = mods == .shift, plain = mods.isEmpty
         let t = MainActor.assumeIsolated { Transcript.shared }
         switch event.keyCode {
-        case 123, 124, 125, 126 where plain || shift:   // ← → ↓ ↑
+        case 123, 124, 125, 126 where [[], [.option], [.command]].contains(mods.subtracting(.shift)):   // ← → ↓ ↑
             MainActor.assumeIsolated { t.endQuery() }
-            moveWord(event.keyCode, select: shift)
+            let unit: Unit = mods.contains(.option) ? .sentence : mods.contains(.command) ? .edge : .word
+            moveWord(event.keyCode, select: mods.contains(.shift), unit: unit)
             return
         case 48 where plain && !t.query.isEmpty:        // Tab: the next place the words are
             MainActor.assumeIsolated { t.nextFound() }
@@ -566,12 +567,66 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
         super.keyDown(with: event)
     }
 
-    private func moveWord(_ key: UInt16, select: Bool) {
+    /// How far an arrow goes: a word (no modifier); with ⌥ a sentence (← →) or a paragraph (↑ ↓); with ⌘ the line's
+    /// first or last word (← →) or the answer's (↑ ↓). ⇧ with any of them takes the words passed.
+    enum Unit { case word, sentence, edge }
+
+    /// The sentences or paragraphs of the text, in order.
+    private func pieces(_ by: NSString.EnumerationOptions) -> [NSRange] {
+        let s = string as NSString
+        var out: [NSRange] = []
+        s.enumerateSubstrings(in: NSRange(location: 0, length: s.length), options: [by, .substringNotRequired]) { _, r, _, _ in out.append(r) }
+        return out
+    }
+
+    /// Where ⌥ or ⌘ and an arrow go from word `w`. Taking (⇧): to the end (or start) of the sentence or paragraph it is
+    /// in, then of the next; moving: to the first word of the next (or this, then the previous) one.
+    private func far(_ key: UInt16, from w: NSRange, unit: Unit, select: Bool) -> NSRange? {
+        let len = (string as NSString).length
+        let forward = key == 124 || key == 125
+        if unit == .edge {
+            if key == 126 { return wordRange(at: 0) }
+            if key == 125 { return wordRange(at: len - 1, forward: false) }
+            guard let lm = layoutManager else { return nil }
+            var line = NSRange()
+            _ = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: w.location), effectiveRange: &line)
+            let chars = lm.characterRange(forGlyphRange: line, actualGlyphRange: nil)
+            let n = forward ? wordRange(at: NSMaxRange(chars) - 1, forward: false) : wordRange(at: chars.location)
+            return n == w ? nil : n
+        }
+        let ps = pieces(key == 123 || key == 124 ? .bySentences : .byParagraphs)
+        guard let i = ps.firstIndex(where: { NSLocationInRange(w.location, $0) }) ?? (ps.isEmpty ? nil : 0) else { return nil }
+        let lastOf = { (r: NSRange) in self.wordRange(at: NSMaxRange(r) - 1, forward: false) }
+        let firstOf = { (r: NSRange) in self.wordRange(at: r.location) }
+        if forward {
+            if select {
+                if let e = lastOf(ps[i]), NSMaxRange(e) > NSMaxRange(w) { return e }
+                return i + 1 < ps.count ? lastOf(ps[i + 1]) : nil
+            }
+            return i + 1 < ps.count ? firstOf(ps[i + 1]) : nil
+        }
+        if let f = firstOf(ps[i]), f.location < w.location { return f }
+        return i > 0 ? firstOf(ps[i - 1]) : nil
+    }
+
+    private func moveWord(_ key: UInt16, select: Bool, unit: Unit = .word) {
         let len = (string as NSString).length
         guard len > 0 else { return }
         let w = word ?? wordRange(at: selectedRange().location) ?? NSRange(location: 0, length: 0)
         if select, anchor == nil { anchor = selectedRange().length > 0 ? selectedRange() : w }
         if !select { anchor = nil }
+        if unit != .word {
+            guard let n = far(key, from: w, unit: unit, select: select) else {
+                // ⌥ past the last sentence or paragraph: into the next answer (not while taking words).
+                if !select, unit == .sentence, MainActor.assumeIsolated({ Transcript.shared.step(from: self, key == 123 || key == 126 ? -1 : 1) }) { return }
+                NSSound.beep(); return
+            }
+            word = n
+            if let a = anchor { setSelectedRange(NSUnionRange(a, n)) }
+            else if selectedRange().length > 0 { setSelectedRange(NSRange(location: n.location, length: 0)) }
+            scrollRangeToVisible(n)
+            return
+        }
         var next: NSRange?
         switch key {
         case 124: next = NSMaxRange(w) < len ? wordRange(at: NSMaxRange(w)) : nil
