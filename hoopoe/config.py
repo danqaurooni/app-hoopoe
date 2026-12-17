@@ -39,15 +39,12 @@ DEFAULTS: dict = {
     "palette": "grey",          # the theme: grey (with blue), patina or sand (Settings → Appearance)
     "question_style": "filled", # your questions' bubbles: filled with the accent, or tinted with it
     "icon_color": "#7a2a24",
-    "icon_font": "serif",
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
     "voice_searches": 40,
     "show_options": False,
     "notext_tag": "hoopoe_notext",
     "claude_token_at": 0,
     "notext_tag_prev": None,
-    "comment_words": 200,      # until 0.44.20: the comments skill took it over (read once, to write that skill)
-    "comment_guide": "",       # what the researcher wants from those answers ("" : the built-in guidance)
     "notice_position": "top-right",
     "rerank": False,          # rerank semantic search results (Settings → Corpus)
     "rerank_model": "Qwen/Qwen3-Reranker-4B",   # any Hugging Face cross-encoder, or a Qwen3 reranker

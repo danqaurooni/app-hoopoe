@@ -13,59 +13,43 @@
 <main id="main">
   <section class="view" id="settings">
     <div class="pane on" id="pane-appearance">
-      <h2>Window</h2>
-      <div class="prefs">
-        <div class="pref"><span>Light or dark</span>
-          <div class="seg" id="themeSeg" role="radiogroup" aria-label="Light or dark">
+      <!-- Settings' panes share one look (0.44.28): small headings over rows, what a setting is on the left, its control
+           on the right (as Settings → Corpus). -->
+      <h3 class="sh">Window</h3>
+      <div class="srows">
+          <div class="srow "><div class="sl"><b>Light or dark</b></div><div class="sc"><div class="seg" id="themeSeg" role="radiogroup" aria-label="Light or dark">
             <button role="radio" data-v="system" data-tip="Match the system"><i data-i="monitor"></i></button>
             <button role="radio" data-v="light" data-tip="Light"><i data-i="sun"></i></button>
-            <button role="radio" data-v="dark" data-tip="Dark"><i data-i="moon"></i></button></div></div>
-        <div class="pref"><label for="prefFont">Interface font</label>
-          <select id="prefFont"><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospaced</option></select></div>
-        <div class="pref"><label for="prefNotices">Notifications</label>
-          <select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div>
+            <button role="radio" data-v="dark" data-tip="Dark"><i data-i="moon"></i></button></div></div></div>
+          <div class="srow "><div class="sl"><label for="prefPalette">Theme</label></div><div class="sc"><select id="prefPalette"><option value="grey">Grey and blue</option><option value="patina">Patina</option><option value="sand">Sand</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefFont">Interface font</label></div><div class="sc"><select id="prefFont"><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospaced</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefNotices">Notifications</label><small>Where Hoopoe's notices appear in the window.</small></div><div class="sc"><select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefUsageFrom">Claude usage</label><small>When the meter of your Claude plan's use shows, around Send.</small></div><div class="sc"><select id="prefUsageFrom"><option value="0">Always</option><option value="50">From 50% used</option><option value="60">From 60% used</option><option value="75">From 75% used</option><option value="85">From 85% used</option><option value="95">From 95% used</option><option value="101">Never</option></select></div></div>
+          <div class="srow stack"><div class="sl"><b>Accent</b></div><div class="sc"><div class="swatches" id="swatches"></div></div></div>
       </div>
-      <h2>Colors</h2>
-      <div class="prefs">
-        <div class="pref"><label for="prefPalette">Theme</label>
-          <select id="prefPalette"><option value="grey">Grey and blue</option><option value="patina">Patina</option><option value="sand">Sand</option></select></div>
-                <div class="pref"><label for="prefUsageFrom">Claude usage</label>
-          <select id="prefUsageFrom"><option value="0">Always, around Send</option><option value="50">From 50% used</option><option value="60">From 60% used</option><option value="75">From 75% used</option><option value="85">From 85% used</option><option value="95">From 95% used</option><option value="101">Never</option></select></div>
-        <div class="pref"><label for="prefCiteStyle">Citations</label>
-          <select id="prefCiteStyle"><option value="sidenotes">Numbers, the sources in the margin</option><option value="text">Author and year, as text</option></select></div>
+      <h3 class="sh">Conversation</h3>
+      <div class="srows">
+          <div class="srow "><div class="sl"><label for="prefQFont">Your questions</label></div><div class="sc"><select id="prefQFont"><option value="newyork">New York</option><option value="iowan">Iowan Old Style</option><option value="charter">Charter</option><option value="georgia">Georgia</option><option value="sfpro">SF Pro</option><option value="artisan">The Artisan</option><option value="noteworthy">Noteworthy</option><option value="helvetica">Helvetica Neue</option><option value="sfmono">SF Mono</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefRespFont">Hoopoe's answers</label></div><div class="sc"><select id="prefRespFont"><option value="newyork">New York</option><option value="iowan">Iowan Old Style</option><option value="charter">Charter</option><option value="georgia">Georgia</option><option value="sfpro">SF Pro</option><option value="sfmono">SF Mono</option><option value="menlo">Menlo</option><option value="monaco">Monaco</option><option value="andale">Andale Mono</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefEliFont">Margin comments</label></div><div class="sc"><select id="prefEliFont"><option value="helvetica">Helvetica Neue</option><option value="avenir">Avenir Next</option><option value="rounded">SF Rounded</option><option value="noteworthy">Noteworthy</option><option value="chalkboard">Chalkboard SE</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefSize">Text size</label></div><div class="sc"><select id="prefSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefMargins">Margins</label></div><div class="sc"><select id="prefMargins"><option value="wide">Wide</option><option value="medium">Medium</option><option value="narrow">Narrow</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefSpacing">Line spacing</label></div><div class="sc"><select id="prefSpacing"><option value="compact">Compact</option><option value="medium">Medium</option><option value="airy">Airy</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefCiteStyle">Citations</label></div><div class="sc"><select id="prefCiteStyle"><option value="sidenotes">Numbers, sources in the margin</option><option value="text">Author and year, in the text</option></select></div></div>
+          <div class="srow stack"><div class="sl"><b>Citation color</b></div><div class="sc"><div class="swatches" id="citeSwatches"></div></div></div>
       </div>
-      <div class="sdesc">Accent</div><div class="swatches" id="swatches"></div>
-      <div class="sdesc">Citations</div><div class="swatches" id="citeSwatches"></div>
-      <h2>Conversation</h2>
-      <div class="prefs">
-        <div class="pref"><label for="prefQFont">Your questions</label>
-          <select id="prefQFont"><option value="newyork">New York</option><option value="iowan">Iowan Old Style</option><option value="charter">Charter</option><option value="georgia">Georgia</option><option value="sfpro">SF Pro</option><option value="artisan">The Artisan</option><option value="noteworthy">Noteworthy</option><option value="helvetica">Helvetica Neue</option><option value="sfmono">SF Mono</option></select></div>
-        <div class="pref"><label for="prefRespFont">Hoopoe's answers</label>
-          <select id="prefRespFont"><option value="newyork">New York</option><option value="iowan">Iowan Old Style</option><option value="charter">Charter</option><option value="georgia">Georgia</option><option value="sfpro">SF Pro</option><option value="sfmono">SF Mono</option><option value="menlo">Menlo</option><option value="monaco">Monaco</option><option value="andale">Andale Mono</option></select></div>
-        <div class="pref"><label for="prefEliFont">Comments</label>
-          <select id="prefEliFont"><option value="helvetica">Helvetica Neue</option><option value="avenir">Avenir Next</option><option value="rounded">SF Rounded</option><option value="noteworthy">Noteworthy</option><option value="chalkboard">Chalkboard SE</option></select></div>
-        <div class="pref"><label for="prefSize">Text size</label>
-          <select id="prefSize"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div>
-        <div class="pref"><label for="prefMargins">Margins</label>
-          <select id="prefMargins"><option value="wide">Wide</option><option value="medium">Medium</option><option value="narrow">Narrow</option></select></div>
-        <div class="pref"><label for="prefSpacing">Line spacing</label>
-          <select id="prefSpacing"><option value="compact">Compact</option><option value="medium">Medium</option><option value="airy">Airy</option></select></div>
-      </div>
-      <h2>App icon <span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">The Mac app's icon in the Dock: the hoopoe's head, or its crest alone.</span></span></h2>
-      <div class="icons" id="iconStyles"></div>
-      <h2>The hoopoe <span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">Split tips: each feather's black tip forks into a second, smaller curl, everywhere the hoopoe appears (the icon and the opener).</span></span></h2>
-      <div class="prefs">
-        <div class="pref"><label for="prefSplit">Split tips</label><span><input type="checkbox" id="prefSplit"></span></div>
+      <h3 class="sh">App icon</h3>
+      <div class="srows">
+          <div class="srow stack"><div class="sl"><b>Icon</b><small>The Mac app's icon in the Dock: the hoopoe's head, or its crest alone.</small></div><div class="sc"><div class="icons" id="iconStyles"></div></div></div>
+          <div class="srow "><div class="sl"><label for="prefSplit">Forked feather tips</label><small>Each feather's black tip forks into a second, smaller curl, in the icon and the opening animation.</small></div><div class="sc"><input type="checkbox" id="prefSplit"></div></div>
       </div>
     </div>
     <div class="pane" id="pane-index">
-      <!-- The Corpus (0.44): the app shows one part at a time (?part=sources|model|snapshots|log), under one line that
-           stays: the index's state with Compact, Update and Repeat across from it, what it holds, and a bar while a
-           task runs. (Until 0.44, an Overview with a card for each part, which only repeated the sidebar.) -->
-      <!-- The state's card (0.44.24, corpus5.html's 1): the Corpus's version, then what it holds (or how far an update
-           has got, or where it paused); stop, start over and the big play-or-pause at the right; the bar under them;
-           the last update and the schedule at its foot (0.44.27: Compact is only a setting, Settings → Corpus). Every control is always there (dimmed when it
-           does nothing now), so the card never changes size; the run's steps are in the Log. -->
+      <!-- The Corpus: one part at a time (?part=sources|snapshots|log, or settings for Settings → Corpus) under the
+           state's card: the Corpus's version, then what it holds (or how far an update has got, or where it paused);
+           stop, start over and the big play-or-pause at the right; the bar under them; the last update and the
+           schedule at its foot. Every control is always there (dimmed when it does nothing now), so the card never
+           changes size; the run's steps are in the Log. -->
       <div class="card idxcard" id="ixCard">
         <div class="ixrow">
           <div class="ixstate"><div id="snapInfo" class="ix1">Reading the Corpus…</div><div id="idxFacts" class="ix2">&nbsp;</div></div>
@@ -88,22 +72,18 @@
       <div id="slist"></div>
     </div>
     <div class="pane" id="pane-updates">
-      <div class="card" style="margin-top:14px">
-        <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap">
-          <div id="updState" style="flex:1;min-width:220px">…</div>
+      <div class="srows" style="margin-top:18px">
+        <div class="srow"><div class="sl" id="updState">…</div><div class="sc">
           <button class="btn" id="btnUpdCheck" onclick="checkUpdate(true)"><i data-i="refresh"></i>Check Now</button>
-          <button class="btn primary" id="btnUpdInstall" onclick="installUpdate()" hidden><i data-i="download"></i>Update Now</button>
-        </div>
-        <details id="updNotesBox" hidden style="margin-top:8px"><summary class="lnk">What's new</summary><pre id="updNotes" class="log" style="height:auto;max-height:220px;overflow:auto"></pre></details>
+          <button class="btn primary" id="btnUpdInstall" onclick="installUpdate()" hidden><i data-i="download"></i>Update Now</button></div></div>
       </div>
-      <h2>When a new version comes out</h2>
-      <div id="updModes" role="radiogroup" aria-label="When a new version comes out">
-        <label class="check"><input type="radio" name="updMode" value="ask"> Ask me <span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">A note in the corner, with Update Now.</span></span></label>
-        <label class="check"><input type="radio" name="updMode" value="download"> Download it, then ask me to restart <span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">The new version is fetched first, so Restart to Update is quick.</span></span></label>
-        <label class="check"><input type="radio" name="updMode" value="auto"> Install it by itself <span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">Fetched, then installed when Hoopoe has been in the background with nothing running for 10 minutes, or when you quit it.</span></span></label>
+      <details id="updNotesBox" hidden style="margin-top:8px"><summary class="lnk">What's new</summary><pre id="updNotes" class="log" style="height:auto;max-height:220px;overflow:auto"></pre></details>
+      <h3 class="sh">New versions</h3>
+      <div class="srows">
+        <div class="srow"><div class="sl"><label for="updMode">When one comes out</label><small id="updModeSay"></small></div><div class="sc">
+          <select id="updMode"><option value="ask">Ask me</option><option value="download">Download it, then ask me</option><option value="auto">Install it by itself</option></select></div></div>
+        <div class="srow"><div class="sl"><label for="updDaily">Check when Hoopoe opens and once a day</label><small>Through your signed-in <code>gh</code>, as <code>hoopoe update</code> does. Hoopoe → Check for Updates… asks at any time.</small></div><div class="sc"><input type="checkbox" id="updDaily"></div></div>
       </div>
-      <h2>Checking</h2>
-      <label class="check"><input type="checkbox" id="updDaily"> Check when Hoopoe opens and once a day <span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">Hoopoe asks its GitHub repository through your signed-in <code>gh</code>, as <code>hoopoe update</code> does. Hoopoe → Check for Updates… (in the menu bar) asks at any time.</span></span></label>
     </div>
     <div class="pane" id="pane-activity">
       <p class="muted" style="margin:14px 0 8px">Everything Hoopoe has told you and done, newest first; kept for two weeks. Problem reports include it.</p>
@@ -177,7 +157,7 @@
 <div class="overlay" id="fbSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fbH">
   <h3 id="fbH"><i data-i="flag"></i>Report a problem</h3>
   <textarea class="f" id="fbText" rows="5" dir="auto" placeholder="What happened? e.g. “text doesn't appear until I switch conversations”, “the app is slow”"></textarea>
-  <div class="muted" style="font-size:12px">The app's recent logs, timings and errors are attached. Nothing is sent anywhere: it's saved under Help → Your Feedback Reports.</div>
+  <div class="muted" style="font-size:12px">The app's recent logs, timings and errors are attached. Nothing is sent anywhere: it's saved under Help → Feedback Reports.</div>
   <div class="foot"><span class="hint">⌘↵ save</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="sendFeedback()">Save Report</button></div>
 </div></div>
 

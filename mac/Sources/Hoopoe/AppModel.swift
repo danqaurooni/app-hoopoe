@@ -1294,7 +1294,7 @@ final class AppModel {
     }
 
     /// Saves a skill (a new one when `id` is nil) and returns its id. A conversation uses a skill once it is added to it
-    /// (Conversation → Add a Skill…).
+    /// (Conversation → Add Skill…).
     @discardableResult
     func saveSkill(_ id: String?, name: String, body: String, quiet: Bool = false) async -> String? {
         guard let api else { return nil }
@@ -1302,7 +1302,7 @@ final class AppModel {
             let fields: [String: Any] = ["name": name, "body": body]
             let r = try await api.call(id.map { "/api/prompts/\($0)" } ?? "/api/prompts", method: id == nil ? "POST" : "PUT", body: fields)
             await loadPrompts()
-            if !quiet { notify(id == nil ? "Skill “\(name)” made. Add it to a conversation from Conversation → Add a Skill…" : "“\(name)” saved.", .ok) }
+            if !quiet { notify(id == nil ? "Skill “\(name)” made. Add it to a conversation from Conversation → Add Skill…" : "“\(name)” saved.", .ok) }
             return id ?? r["id"] as? String
         } catch { fail(error); return nil }
     }
@@ -1562,7 +1562,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "margins", "cite_color", "cite_style", "usage_from", "icon_color", "icon_font", "show_options", "notice_position", "split_tips", "palette"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "margins", "cite_color", "cite_style", "usage_from", "icon_color", "show_options", "notice_position", "split_tips", "palette"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }

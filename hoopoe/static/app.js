@@ -75,7 +75,7 @@ function iconize(root = document) {
   });
 }
 
-/* ---------- messages to the Mac app: "close", "typing"/"idle", "settings:<pane>", "nav:<kind>:<id>", "usevoice:<id>";
+/* ---------- messages to the Mac app: "close", "typing"/"idle", "nav:<kind>:<id>", "usevoice:<id>" and others (WebPane.swift);
    anything else means "something changed, refresh your lists" ---------- */
 /* Replace an element's content only when it changed: a poll that redraws the same thing leaves the page still. */
 function setHTML(el, html) { if (typeof el === "string") el = $(el); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
@@ -784,7 +784,6 @@ function makeAC(container, o) {
   drawChips();
   return {input: inp, redraw: drawChips};
 }
-async function zTags() { if (!S.tags) { try { S.tags = (await api("/api/tags")).tags; } catch (e) { S.tags = []; } } return S.tags; }
 
 /* =====================================================================
    voices
@@ -922,12 +921,9 @@ function showNothing() {
   if (S.cfg && S.cfg.inCard) { cfgPark(); cfgLoad().then(() => cfgDraw(null)); return; }   // deleted from its card: the list again
   showView(null); tell("close");
 }
-/* A pane of Settings (appearance, index, activity), or the Feedback reports ("feedback"). From any other
-   page, Settings is the Mac app's own window: ask the app to open it. */
+/* A pane of the Settings window (appearance, index, updates, activity), or the Feedback reports ("feedback"). */
 function showSettings(tab) {
-  if (S.embedKind !== "settings" && S.embedKind !== "feedback") { tell("settings:" + (tab || "appearance")); return; }
   showView("settings"); renderSwatches();
-  if (tab === "snapshot") { tab = "index"; S.idxTab = "Snapshots"; }   // Snapshot is a tab of Index now
   const t = S.settingsTab = tab || S.settingsTab || "appearance";
   document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + t));
   if (t === "index") { S.askedFailed = false; S.failedCount = null; loadIndexSettings(); loadMaintenance(); loadRepeat(); }
@@ -942,7 +938,7 @@ async function checkUpdate(force) {
   if (force) setHTML("updState", `<div class="big">Asking GitHub…</div>`);
   try {
     const u = S.update = await api(`/api/update?force=${!!force}&app=${encodeURIComponent(S.appVersion || "")}`, {quiet: true});
-    document.querySelectorAll('input[name=updMode]').forEach(r => r.checked = r.value === u.mode);
+    $("updMode").value = u.mode; updModeSay();
     $("updDaily").checked = u.check_daily;
     const when = `Checked at ${new Date(u.checked * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}.`;
     setHTML("updState", u.error
@@ -965,7 +961,11 @@ async function installUpdate() {
     } catch (e) { errN(e.message); }
   });
 }
-$("updModes").addEventListener("change", async e => {
+const UPD_SAY = {ask: "A note in the corner, with Update Now.", download: "The new version is fetched first, so Restart to Update is quick.",
+  auto: "Fetched, then installed when Hoopoe has been in the background with nothing running for 10 minutes, or when you quit it."};
+function updModeSay() { $("updModeSay").textContent = UPD_SAY[$("updMode").value] || ""; }
+$("updMode").addEventListener("change", async e => {
+  updModeSay();
   try { await api("/api/update/settings", {method: "POST", body: JSON.stringify({mode: e.target.value}), quiet: true}); }
   catch (x) { errN(x.message); }
 });
@@ -1076,7 +1076,6 @@ async function loadIndexSettings() {
     const d = await api("/api/index/settings");
     const by = Object.fromEntries((d.settings || []).map(x => [x.key, x]));
     const val = k => (by[k] || {}).value ?? "";
-    const rb = k => (by[k] || {}).needs_rebuild ? ' <span class="muted">(rebuild)</span>' : "";
     // The settings as rows (0.44.21, layouts.html's A): what a setting is on the left, a short line under it when it
     // needs one; its control on the right, sized to what it holds; a section a small heading over its rows; what
     // depends on a switch, indented under it and shown only while it is on.
@@ -1094,7 +1093,7 @@ async function loadIndexSettings() {
       Sources: `<div class="srcstate" id="zoteroState" hidden></div>
         ${sec("References · Zotero",
           row("PDF and EPUB folder", "Where Zotero keeps your files. Zotero must be running for Update to read your library.", pathBox("PDF_DIR"))
-          + row("Read whole books" + rb("WHOLE_TEXT"), "Past Zotero's limit of about 200 pages.", sw("WHOLE_TEXT"))
+          + row("Read whole books", "Past Zotero's limit of about 200 pages.", sw("WHOLE_TEXT"))
           + `<div id="retryBox"></div>`)}
         ${sec("Notes · Obsidian", `<div id="vaultList" class="srcstate">Asking Obsidian…</div>`
           + `<div id="vaultMore" hidden>${row("Skip folders", "In any vault.", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
@@ -1109,9 +1108,9 @@ async function loadIndexSettings() {
       Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
       Settings: `${sec("Zotero's tags",
           row("Tag items with no text", "Nothing could be read from their file.", field("NOTEXT_TAG", "hoopoe_notext", 14, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
-          + row("Tag items read poorly", "Their text scores below Read poorly below: worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 14, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
-          + row("Tag what your notes cite", "Items your notes link to count as read: near before far.", field("READ_TAG", "read", 14, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
-          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `<span id="bridgeState"></span>`, `<input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
+          + row("Tag items with poor text", "Their text is below the lowest text quality (under Reading): worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 14, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
+          + row("Tag what your notes cite", "Items your notes link to; searches look in them first.", field("READ_TAG", "read", 14, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
+          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero's Debug Bridge plugin: Hoopoe writes the tags through it. <span id="bridgeState"></span>`, `<input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
         ${sec("Reading",
           row("Fix EPUBs Zotero can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
           + row("Read the text of scanned PDFs (OCR)", `<span id="ocrCounts">${esc(S.ocrCounts || "On one Mac only.")}</span>`, sw("OCR_ENABLED", "under-OCR_ENABLED"))
@@ -1119,9 +1118,9 @@ async function loadIndexSettings() {
               row("Engine", "Apple's reads Latin scripts best; Tesseract reads more languages.", `<select class="f" id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>`, "sub")
               + row("Languages", "Tesseract's codes, joined by +.", field("OCR_LANGS", "eng+fra+fas", 14, "mono"), "sub")
               + row("Keep each original before OCR", "", pathBox("BACKUP_DIR") + sw("BACKUP_ENABLED"), "sub"))
-          + row("Read poorly below", "An item whose text scores lower is read again at the next update, and tagged if asked above.", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % of words`))}
+          + row("Lowest text quality", "An item whose text scores lower is read again at the next update (and tagged, if asked above).", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % of words`))}
         ${sec("Search",
-          row("Embedding model" + rb("EMBED_MODEL"), `Turns passages into meaning for search. Changing it rebuilds the Corpus. <span id="set-EMBED_MODEL-note"></span>`, pick("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3"))
+          row("Embedding model", `Turns passages into meaning for search. Changing it rebuilds the Corpus. <span id="set-EMBED_MODEL-note"></span>`, pick("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3"))
           + row("Rerank search results", "A second model rereads what was found and keeps the best: a second or two slower.", sw("RERANK", "under-RERANK"))
           + under("under-RERANK", val("RERANK") === "yes", row("Reranker", `<span id="set-RERANK_MODEL-note"></span><span id="rerankState"></span>`, pick("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3"), "sub")))}
         ${sec("Upkeep",
@@ -1404,7 +1403,7 @@ function renderSnapFiles(f) {
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
   if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Last snapshot: <code class="path">${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
-    : `<div>No snapshot yet. <b>Export…</b> asks where to put it.</div>`;
+    : "";   // (the Snapshot folder row above says there is none yet)
   else {
     // The folder is on the Show in Finder row above; each file has Inspect and Show in Finder.
     html = "";
@@ -1731,7 +1730,7 @@ async function sendFeedbackNow() {
   const text = $("fbText").value.trim(); if (!text) return $("fbText").focus();
   try { await api("/api/feedback", {method: "POST", body: JSON.stringify({text, client_log: LOG, view: viewState()})});
     $("fbText").value = "";
-    notice("Saved, with the app's logs. Find it under Help → Your Feedback Reports.", {level: "ok", important: true});
+    notice("Saved, with the app's logs. Find it under Help → Feedback Reports.", {level: "ok", important: true});
     if (S.settingsTab === "feedback" && S.screen === "settings") { closeModal(); loadFeedback(); }
     else setTimeout(closeModal, 1400);   // a moment to read the notice before the window closes
   }
@@ -1744,7 +1743,7 @@ async function loadFeedback() {
   catch (e) { $("fblist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 const fbChosen = () => [...document.querySelectorAll(".fbsel:checked")].map(x => x.value);
-function fbButtons() { const n = fbChosen().length; $("fbExport").disabled = $("fbDelete").disabled = !n; $("fbExport").lastChild.textContent = n ? `Export ${n} selected` : "Export selected"; }
+function fbButtons() { const n = fbChosen().length; $("fbExport").disabled = $("fbDelete").disabled = !n; $("fbExport").lastChild.textContent = n ? `Export ${n} Report${n === 1 ? "" : "s"}` : "Export Selected"; }
 $("fblist").addEventListener("change", fbButtons);
 $("fbAll").addEventListener("change", () => { document.querySelectorAll(".fbsel").forEach(x => x.checked = $("fbAll").checked); fbButtons(); });
 async function exportFeedback() {
@@ -1785,10 +1784,9 @@ async function deleteFeedback() {
     if (e.key !== "Escape" || S.modals.length || e.defaultPrevented) return;
     tell("close");
   });
-  // The Corpus space (0.40): the app shows one part of the index page at a time (?part=overview|sources|model|
-  // snapshots|log), chosen in its sidebar: Overview is the state, its actions and the cards (a card opens its part).
+  // The Corpus space: the app shows one part of the index page at a time (?part=sources|snapshots|log), chosen in its
+  // sidebar; Settings → Corpus is the same page's settings part (?part=settings).
   S.part = Q.get("part") || (Q.get("tab") === "index" ? "sources" : "");
-  if (S.part === "overview" || S.part === "model") S.part = "sources";   // (no Overview since 0.44; the Model part's settings are Settings → Corpus since 0.44.27)
   if (S.part) document.body.dataset.part = S.part;
   if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }
@@ -1820,6 +1818,7 @@ const SKILL_NEW = "---\nname: \ndescription: When these instructions apply\n---\
 const skillDesc = b => ((b || "").match(/^description:\s*(.+)$/m) || [])[1] || "";
 const slugOf = n => (n || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 async function openConfigure(section, openId) {
+  if (!CFG[section]) section = "principles";
   S.cfg = {section, open: null, list: [], lines: {}, inCard: false};
   showView("cfgView");
   $("cfgTitle").textContent = CFG[section].title;

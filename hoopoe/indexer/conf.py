@@ -12,7 +12,7 @@ from . import HOME, ZMCP_CONF, conf_dir, pretty
 
 KEYS = ["PDF_DIR", "EMBED_MODEL", "COVERAGE", "PDF_MAX_PAGES", "MAX_CHUNKS", "WHOLE_TEXT", "COMPACT", "COMPACT_SHARE", "COMPACT_GB", "NOTES_ENABLED", "VAULT_DIR",
         "NOTES_EXCLUDE", "WEB_DOMAINS", "WEB_MAX_PAGES", "OCR_ENABLED", "OCR_ENGINE", "OCR_LANGS", "MISREAD_BELOW", "BACKUP_ENABLED", "BACKUP_DIR",
-        "SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_MINUTE", "RUN_AT_LOGIN", "STATE_DIR", "LOG_FILE"]
+        "STATE_DIR", "LOG_FILE"]
 
 DESCRIBE = {
     "PDF_DIR": "Folder holding the Zotero PDFs",
@@ -35,11 +35,8 @@ DESCRIBE = {
     "MISREAD_BELOW": "A PDF whose indexed text scores below this share of words read (in %) counts as misread and is read again, the better of two readings",
     "BACKUP_ENABLED": "Keep a copy of each original before OCR changes it: yes or no",
     "BACKUP_DIR": "Where originals are copied before OCR",
-    "SCHEDULE": "The old tool's own schedule (kept manual: Hoopoe's Repeat replaces it)",
-    "RUN_WEEKDAY": "(old schedule) weekday", "RUN_HOUR": "(old schedule) hour", "RUN_MINUTE": "(old schedule) minute",
-    "RUN_AT_LOGIN": "(old schedule) at login",
     "STATE_DIR": "Where OCR progress lists and the lock are kept",
-    "LOG_FILE": "Log file for scheduled runs",
+    "LOG_FILE": "The indexer's log file",
 }
 
 
@@ -88,16 +85,12 @@ def load() -> dict:
     for k, v in {"EMBED_MODEL": "bge-m3", "COVERAGE": "whole", "PDF_MAX_PAGES": "2000", "MAX_CHUNKS": "2000",
                  "WHOLE_TEXT": "yes", "COMPACT": "yes", "COMPACT_SHARE": "15", "COMPACT_GB": "1", "NOTES_ENABLED": "no", "NOTES_EXCLUDE": ".obsidian,.trash,Templates,templates",
                  "WEB_DOMAINS": "", "WEB_MAX_PAGES": "5000", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "OCR_LANGS": "eng", "MISREAD_BELOW": "92",
-                 "BACKUP_ENABLED": "yes", "BACKUP_DIR": str(HOME / "ZoteroOCRBackup"), "SCHEDULE": "manual",
-                 "RUN_WEEKDAY": "0", "RUN_HOUR": "12", "RUN_MINUTE": "0", "RUN_AT_LOGIN": "yes",
+                 "BACKUP_ENABLED": "yes", "BACKUP_DIR": str(HOME / "ZoteroOCRBackup"),
                  "LOG_FILE": str(paths_log())}.items():
         d.setdefault(k, v)
     if "VAULT_DIR" not in d:
         d["VAULT_DIR"] = _detect_vault()
-    if "STATE_DIR" not in d:
-        st = conf_dir() / "ocr"
-        old = HOME / ".config/zotero-ocr"   # earlier versions
-        d["STATE_DIR"] = str(old if not st.is_dir() and old.is_dir() else st)
+    d.setdefault("STATE_DIR", str(conf_dir() / "ocr"))
     return d
 
 

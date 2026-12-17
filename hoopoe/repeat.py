@@ -179,22 +179,6 @@ def _ordinal(n: int) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-def from_legacy(conf: dict) -> dict:
-    """The index tool's old SCHEDULE settings as a rule (twice-daily becomes every 12 hours after each update)."""
-    s = conf.get("SCHEDULE", "manual")
-    hour = int(conf.get("RUN_HOUR") or 3)
-    minute = int(conf.get("RUN_MINUTE") or 0)
-    login = conf.get("RUN_AT_LOGIN", "yes") == "yes"
-    t = f"{hour:02d}:{minute:02d}"
-    if s == "daily":
-        return {"kind": "daily", "every": 1, "time": t, "login": login}
-    if s == "weekly":
-        return {"kind": "weekly", "every": 1, "time": t, "days": [int(conf.get("RUN_WEEKDAY") or 0) % 7], "login": login}
-    if s == "twice-daily":
-        return {"kind": "after", "every": 12, "unit": "hours", "login": login}
-    return {"kind": "never"}
-
-
 # ---------- running it: a LaunchAgent checks every 10 minutes (and at login) whether an update is due ----------
 
 import json

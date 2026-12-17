@@ -25,8 +25,8 @@ from pathlib import Path
 from . import paths
 from .words import count
 
-STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "OCR scanned PDFs"), ("index", "Update the index"),
-          ("notes", "Index Obsidian notes"), ("compact", "Compact the index"), ("tags", "Tag items in Zotero"), ("misread", "Tag items read poorly"), ("read", "Tag what your notes cite as read"),
+STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "OCR scanned PDFs"), ("index", "Read new and changed items"),
+          ("notes", "Read Obsidian notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items in Zotero"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite as read"),
           ("refresh", "Refresh contexts"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
@@ -61,7 +61,8 @@ def _took(s: float) -> str:
 
 
 # What a running task is called while it runs (the status bar, its progress notices): "Updating snapshot".
-DOING = {"update": "Updating the index", "compact": "Compacting the index", "export": "Exporting a snapshot", "import": "Importing a snapshot"}
+TITLES = {"update": "Update", "compact": "Compact", "export": "Export a snapshot", "import": "Import a snapshot"}
+DOING = {"update": "Updating the Corpus", "compact": "Compacting the Corpus", "export": "Exporting a snapshot", "import": "Importing a snapshot"}
 
 
 class Maintenance:
@@ -96,16 +97,16 @@ class Maintenance:
         try:
             p = subprocess.run([*self.indexer(), "snapshot", "info", "--json"], capture_output=True, text=True, timeout=60)
         except FileNotFoundError:
-            return {"error": "Hoopoe's index tool isn't installed. Run Hoopoe's install.sh again."}
+            return {"error": "Hoopoe's indexer isn't installed. Run Hoopoe's install.sh again."}
         except subprocess.TimeoutExpired:
-            return {"error": "Reading the index version took too long. Try again in a moment."}
+            return {"error": "Reading the Corpus's version took too long. Try again in a moment."}
         try:
             return json.loads(p.stdout.strip().splitlines()[-1])
         except (json.JSONDecodeError, IndexError):
             out = (p.stdout + p.stderr).strip()
             if "snapshot" not in out.lower() or "usage" in out.lower():
-                return {"error": "Hoopoe's index tool is out of date. Run Hoopoe's install.sh again to update it."}
-            return {"error": "Couldn't read the index version: " + (out.splitlines()[-1] if out else "no output")[:300]}
+                return {"error": "Hoopoe's indexer is out of date. Run Hoopoe's install.sh again to update it."}
+            return {"error": "Couldn't read the Corpus's version: " + (out.splitlines()[-1] if out else "no output")[:300]}
 
     def inspect(self, file: str) -> dict:
         p = subprocess.run([*self.indexer(), "snapshot", "inspect", file, "--json"], capture_output=True, text=True,
@@ -122,9 +123,12 @@ class Maintenance:
         out = []
         for line in reversed(lines):
             try:
-                out.append(json.loads(line))
+                r = json.loads(line)
             except json.JSONDecodeError:
-                pass
+                continue
+            # A task's name is its kind's, whatever the version that ran it called it ("Update index" before 0.44)
+            r["title"] = "Continue the update" if r.get("title", "").startswith("Continue") else TITLES.get(r.get("kind"), r.get("title", ""))
+            out.append(r)
         return out
 
     def state(self) -> dict:
@@ -198,7 +202,7 @@ class Maintenance:
         files = []
         if folder and Path(folder).is_dir():
             for f in Path(folder).iterdir():
-                if f.name.endswith((".hoopoesnap", ".hodhodsnap", ".ibidsnap", ".cqsnap", ".hoopoesnap.partial", ".hodhodsnap.partial", ".ibidsnap.partial", ".cqsnap.partial")):
+                if f.name.endswith((".hoopoesnap", ".hoopoesnap.partial")):
                     st = f.stat()
                     files.append({"path": str(f), "name": f.name, "bytes": st.st_size, "modified": st.st_mtime,
                                   "partial": f.name.endswith(".partial")})
@@ -550,7 +554,7 @@ class Maintenance:
 
     def tag_misread(self, stage: bool = False) -> dict:
         """Put the misread tag (hoopoe_misread unless renamed) on exactly the items whose indexed text scores below
-        Read poorly below (Settings → Corpus): copies worth replacing. Kept in step like the no-text tag: it comes off
+        the lowest text quality (Settings → Corpus): copies worth replacing. Kept in step like the no-text tag: it comes off
         once a new copy reads well. Off unless Settings → Corpus says so. With stage, the update's "misread" step."""
         from . import zotero_tags
         def say(status, msg, **counts):
@@ -567,7 +571,7 @@ class Maintenance:
         try:
             p = subprocess.run([*self.indexer(), "index", "misread-keys"], capture_output=True, text=True, timeout=600)
             if p.returncode != 0:
-                return say("warning", "Couldn't list the items read poorly: " + (p.stderr or p.stdout).strip()[-200:])
+                return say("warning", "Couldn't list the items with poor text: " + (p.stderr or p.stdout).strip()[-200:])
             keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k)]
             tag = self.settings.get("misread_tag") or "hoopoe_misread"
             r = zotero_tags.sync_notext(keys, tok, tag, self.settings.get("misread_tag_prev"))
@@ -725,7 +729,7 @@ class Maintenance:
         if "hoopoe.indexer" not in cmd:   # the number now names another program
             return False
         self.start_update(refresh_workspaces, retry_failed=bool(rec.get("retry_failed")), adopt=rec)
-        self.log("maintenance.adopt", "An index update started before Hoopoe restarted is running: followed again",
+        self.log("maintenance.adopt", "An update started before Hoopoe restarted is running: followed again",
                  "info", id=rec["job"], pid=rec["pid"])
         return True
 
@@ -837,7 +841,7 @@ class Maintenance:
             self._sub("compact", ev.get("done", 0) / ev["total"])
             self._progress(ev.get("done", 0) / ev["total"] * 100, "Compacting: " + ev.get("message", ""), units=ev["total"])
         elif status == "start":
-            self._progress(0, ev.get("message", "Compacting the index"))
+            self._progress(0, ev.get("message", "Compacting the Corpus"))
 
     def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False, adopt: dict | None = None) -> dict:
         """retry_failed: also try again the items whose text extraction failed before (otherwise they're tried only
@@ -868,8 +872,8 @@ class Maintenance:
                 st, status = ev.get("stage"), ev.get("status")
                 if ev.get("message"):
                     self._progress(0 if status == "start" else None,
-                                   "Comparing your library with the index" if st == "index" and status == "start"
-                                   else {"ocr": "OCR", "index": "Index", "compact": "Compacting", "notes": "Notes", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
+                                   "Comparing your library with the Corpus" if st == "index" and status == "start"
+                                   else {"ocr": "OCR", "index": "Library", "compact": "Compacting", "notes": "Notes", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
                 if st == "ocr":
                     self._set("ocr", {"start": "running", "progress": "running", "done": "done",
                                       "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
@@ -929,8 +933,8 @@ class Maintenance:
             env = {**({"HOOPOE_RETRY_FAILED": "1"} if retry_failed and not cont else {}), **({"HOOPOE_CONTINUE": "1"} if cont else {})}
             rc = self._run_cq(["index", "scheduled"], on_event, on_line, env, adopt=adopt)
             if self._stage("index")["status"] != "done":
-                self._set("index", "failed", f"the index tool exited with {rc}" if rc is not None
-                          else "the index tool ended without finishing (it was started before Hoopoe restarted)")
+                self._set("index", "failed", f"the indexer exited with {rc}" if rc is not None
+                          else "the indexer ended without finishing (it was started before Hoopoe restarted)")
                 return
             if self.cancelled:
                 return
@@ -938,7 +942,7 @@ class Maintenance:
             self.tag_notext(stage=True)
             if self.cancelled:
                 return
-            # 4a. The misread tag on the items whose text scores below Read poorly below (0.44.27)
+            # 4a. The misread tag on the items whose text is below the lowest text quality
             self.tag_misread(stage=True)
             if self.cancelled:
                 return
@@ -957,7 +961,7 @@ class Maintenance:
             problems = self.health()
             self._set("health", "warning" if problems else "done", "; ".join(problems) or "All good",
                       problems=len(problems))
-        r = self._start("update", "Continue the update" if cont else "Update", STAGES, run,
+        r = self._start("update", "Continue the update" if cont else TITLES["update"], STAGES, run,
                         job_id=adopt.get("job") if adopt else None)
         self.job["typical"], self.job["history_n"] = self._typical()
         return r
@@ -971,7 +975,7 @@ class Maintenance:
             except Exception:
                 problems.append(f"{name} not reachable")
         if not self.library.read_copy():
-            problems.append("Hoopoe's copy of the index is missing (hoopoe snapshot publish)")
+            problems.append("Hoopoe's copy of the Corpus is missing (hoopoe snapshot publish)")
         try:
             ok = self.store.db.execute("PRAGMA quick_check").fetchone()[0]
             if ok != "ok":
@@ -985,13 +989,13 @@ class Maintenance:
     def start_export(self, dest: str) -> dict:
         def run():
             self._set("export", "running", f"To {dest}")
-            self._progress(0, "Measuring the index…")
+            self._progress(0, "Measuring the Corpus…")
             home = Path.home()
             total = sum(_tree_size(p) for p in (home / ".config/zotero-mcp", paths.index_conf_dir() / "notes_db"))
             stop = threading.Event()
 
             def partial_size():
-                parts = [p for ext in ("hoopoesnap", "hodhodsnap", "ibidsnap", "cqsnap") for p in Path(dest).glob(f"*.{ext}.partial")]
+                parts = [p for p in Path(dest).glob("*.hoopoesnap.partial")]
                 return max((x.stat().st_size for x in parts), default=0)
             threading.Thread(target=self._watch_size, args=(partial_size, total, "Writing the snapshot", stop),
                              daemon=True).start()
@@ -1000,7 +1004,7 @@ class Maintenance:
                 if ev.get("stage") == "export":
                     msg = ev.get("message", "")
                     if ev.get("status") == "start":
-                        self._progress(None, "Checksumming the index (making sure the copy can be verified)…")
+                        self._progress(None, "Checking the copy (a checksum, so it can be verified)…")
                     self._set("export", {"done": "done", "failed": "failed"}.get(ev.get("status"), "running"),
                               msg, file=ev.get("file"))
                     if ev.get("status") == "done":
@@ -1009,7 +1013,7 @@ class Maintenance:
             stop.set()
             if rc != 0 and self._stage("export")["status"] != "failed":
                 self._set("export", "failed", self.job["lines"][-1] if self.job["lines"] else f"exit {rc}")
-        return self._start("export", "Export snapshot", [("export", "Write the snapshot file")], run)
+        return self._start("export", TITLES["export"], [("export", "Write the snapshot file")], run)
 
     def start_import(self, file: str, force: bool) -> dict:
         def run():
@@ -1032,7 +1036,7 @@ class Maintenance:
             stop.set()
             if rc != 0 and self._stage("import")["status"] != "failed":
                 self._set("import", "failed", self.job["lines"][-1] if self.job["lines"] else f"exit {rc}")
-        return self._start("import", "Import snapshot", [("import", "Install snapshot"),
+        return self._start("import", TITLES["import"], [("import", "Install snapshot"),
                                                           ("publish", "Refresh Hoopoe's copy")], run)
 
 
@@ -1042,8 +1046,8 @@ OBSIDIAN_ICLOUD = Path.home() / "Library" / "Mobile Documents" / "iCloud~md~obsi
 def pick(kind: str) -> str | None:
     """Native macOS chooser via AppleScript. Returns a POSIX path, or None if cancelled."""
     start = f' default location (POSIX file "{OBSIDIAN_ICLOUD}")' if OBSIDIAN_ICLOUD.is_dir() else ""
-    prompt = {"folder": 'choose folder with prompt "Export the index snapshot to:"',
-              "file": 'choose file with prompt "Choose an index snapshot (.hoopoesnap):"',
+    prompt = {"folder": 'choose folder with prompt "Save the snapshot in:"',
+              "file": 'choose file with prompt "Choose a snapshot (.hoopoesnap):"',
               "vault": f'choose folder with prompt "Choose your Obsidian vault (the folder that holds .obsidian):"{start}'}[kind]
     script = f'tell application (path to frontmost application as text) to POSIX path of ({prompt})'
     p = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)

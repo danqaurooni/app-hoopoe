@@ -266,7 +266,6 @@ def setup() -> int:
             c["BACKUP_ENABLED"] = "no"
     else:
         c["OCR_ENABLED"] = "no"
-    c["SCHEDULE"] = "manual"   # Hoopoe's Repeat (the Corpus) schedules updates
     save(c)
     print(f"\nSaved {pretty(conf_path())}")
     print("\n--- Ollama")

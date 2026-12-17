@@ -23,11 +23,6 @@ def _lock(state: Path) -> bool:
     """Take the OCR lock (a file with our PID); False if another live run holds it."""
     state.mkdir(parents=True, exist_ok=True)
     lock = state / "lock"
-    if lock.is_dir():   # the lock format of earlier versions
-        try:
-            lock.rmdir()
-        except OSError:
-            pass
     if lock.is_file():
         try:
             pid = int(lock.read_text().strip() or 0)

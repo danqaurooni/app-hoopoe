@@ -86,9 +86,7 @@ struct ConfigureDetail: View {
     /// address (configureAsk: a card opened from elsewhere, or a new one), which loads the page again.
     var body: some View {
         Group {
-            if tab == "comments" {   // a place from before 0.44.20 (a saved page, a link): the comments skill, in Skills
-                Color.clear.onAppear { model.replacePage(.configure("skills")) }
-            } else if let url = model.webURL("configure&section=\(tab)&open=\((model.configureAsk[tab] ?? "").urlQuery)") {
+            if let url = model.webURL("configure&section=\(tab)&open=\((model.configureAsk[tab] ?? "").urlQuery)") {
                 // Opened at a card only when asked (a new one, or one chosen elsewhere); come back to a section and
                 // its cards are all folded (0.44.20: the card open when you left opened again).
                 WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab)
@@ -130,7 +128,7 @@ struct ProjectPage: View {
 
     private var projectButtons: some View {
         HStack(spacing: 10) {
-            Button { model.newConversation(inProject: id) } label: { Label("New conversation", systemImage: "plus") }
+            Button { model.newConversation(inProject: id) } label: { Label("New Conversation", systemImage: "plus") }
                 .help("New conversation with this context")
             Button { model.openContext(id) } label: { Label { Text("Sources and setup") } icon: { Symbol(KindIcon.context) } }
                 .help("This context's sources and settings")

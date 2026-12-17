@@ -1072,7 +1072,7 @@ struct SourceToggles: View {
                         }
                     }
                     Divider()
-                    Button("Make or Edit Contexts in Configure…") { model.go(.configure("contexts")) }
+                    Button("Edit Contexts in Configure…") { model.go(.configure("contexts")) }
                 } label: {
                     ToggleTile(on: saved != nil) {
                         HStack(spacing: 4) {

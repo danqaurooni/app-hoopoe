@@ -41,41 +41,45 @@ from .words import count
 STATIC = Path(__file__).parent / "static"
 
 INDEX_KEYS = {
-    # key: (label, kind, options, needs_rebuild)
-    "PDF_DIR": ("Source folder (Zotero)", "path", None, False),
+    # key: (label, as the Corpus and Settings → Corpus name it; kind, options, needs_rebuild)
+    "PDF_DIR": ("PDF and EPUB folder", "path", None, False),
     "EMBED_MODEL": ("Embedding model", "model", None, True),
-    "WHOLE_TEXT": ("Index whole books, past Zotero's limit", "choice", ["yes", "no"], False),
-    "COMPACT": ("Compact the index after each update", "choice", ["yes", "no"], False),
-    "COMPACT_SHARE": ("Compact when dead passages are at least (% of the index)", "text", None, False),
-    "COMPACT_GB": ("and take at least (GB)", "text", None, False),
+    "WHOLE_TEXT": ("Read whole books", "choice", ["yes", "no"], False),
+    "COMPACT": ("Compact after each update", "choice", ["yes", "no"], False),
+    "COMPACT_SHARE": ("Compact when deleted passages are at least (% of the Corpus)", "text", None, False),
+    "COMPACT_GB": ("Compact when deleted passages take at least (GB)", "text", None, False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
-    "ZOTERO_TAGS": ("Tag Zotero items with no text", "choice", ["yes", "no"], False),
+    "ZOTERO_TAGS": ("Tag items with no text", "choice", ["yes", "no"], False),
     "NOTEXT_TAG": ("The tag for items with no text", "text", None, False),
-    "MISREAD_TAGGING": ("Tag Zotero items read poorly", "choice", ["yes", "no"], False),
-    "MISREAD_TAG": ("The tag for items read poorly", "text", None, False),
+    "MISREAD_TAGGING": ("Tag items with poor text", "choice", ["yes", "no"], False),
+    "MISREAD_TAG": ("The tag for items with poor text", "text", None, False),
     "FIX_EPUBS": ("Fix EPUBs Zotero can't open", "choice", ["yes", "no"], False),
-    "READ_TAGGING": ("Tag what your notes cite as read", "choice", ["yes", "no"], False),
-    "READ_TAG": ("The tag for sources you've read", "text", None, False),
-    "RERANK_MODEL": ("Reranking model", "model", None, False),
-    "NOTES_ENABLED": ("Index notes (set by the vaults ticked)", "choice", ["yes", "no"], False),
-    "VAULT_DIR": ("Vault folders (set by the vaults ticked)", "path", None, False),
-    "NOTES_EXCLUDE": ("Vault folders to skip (comma-separated)", "text", None, False),
-    "WEB_DOMAINS": ("Websites to index (separated by ;)", "text", None, False),
+    "READ_TAGGING": ("Tag what your notes cite", "choice", ["yes", "no"], False),
+    "READ_TAG": ("The tag for what your notes cite", "text", None, False),
+    "RERANK_MODEL": ("Reranker", "model", None, False),
+    "NOTES_ENABLED": ("Read notes (set by the vaults ticked)", "choice", ["yes", "no"], False),
+    "VAULT_DIR": ("Vaults (set by the vaults ticked)", "path", None, False),
+    "NOTES_EXCLUDE": ("Skip folders", "text", None, False),
+    "WEB_DOMAINS": ("Sites", "text", None, False),
     "OCR_ENABLED": ("Read the text of scanned PDFs (OCR)", "choice", ["yes", "no"], False),
     "OCR_ENGINE": ("OCR engine", "choice", ["apple", "tesseract"], False),
-    "OCR_LANGS": ("OCR languages (Tesseract codes, joined by +)", "text", None, False),
-    "MISREAD_BELOW": ("Misread below (% of words read)", "text", None, False),
-    "BACKUP_ENABLED": ("Keep originals before OCR", "choice", ["yes", "no"], False),
-    "BACKUP_DIR": ("Backup folder", "path", None, False),
-    "SCHEDULE": ("The index tool's own schedule (kept off: Repeat replaces it)", "choice", ["manual", "daily", "twice-daily", "weekly"], False),
+    "OCR_LANGS": ("OCR languages", "text", None, False),
+    "MISREAD_BELOW": ("Lowest text quality (% of words)", "text", None, False),
+    "BACKUP_ENABLED": ("Keep each original before OCR", "choice", ["yes", "no"], False),
+    "BACKUP_DIR": ("Folder for originals", "path", None, False),
 }
+
+
+def said(key: str, value: str) -> str:
+    """A setting's change as the Activity list says it: "Read whole books: on", not "WHOLE_TEXT set to yes"."""
+    label = INDEX_KEYS.get(key, (key,))[0]
+    return f"{label}: " + {"yes": "on", "no": "off"}.get(value, value or "(empty)")
 
 # Settings in the Corpus pane that are Hoopoe's own (kept in its settings, not the index tool's index.conf).
 OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
                    "NOTEXT_TAG": "notext_tag", "MISREAD_TAGGING": "misread_tagging", "MISREAD_TAG": "misread_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
-INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "COMPACT_SHARE": "15", "COMPACT_GB": "1", "RERANK": "no", "ZOTERO_TAGS": "no", "MISREAD_TAGGING": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "MISREAD_BELOW": "92", "BACKUP_ENABLED": "yes",
-                  "SCHEDULE": "manual"}
+INDEX_DEFAULTS = {"WHOLE_TEXT": "yes", "COMPACT": "yes", "COMPACT_SHARE": "15", "COMPACT_GB": "1", "RERANK": "no", "ZOTERO_TAGS": "no", "MISREAD_TAGGING": "no", "RERANK_MODEL": RERANK_DEFAULT, "FIX_EPUBS": "yes", "EMBED_MODEL": "bge-m3", "NOTES_ENABLED": "no", "OCR_ENABLED": "yes", "OCR_ENGINE": "apple", "MISREAD_BELOW": "92", "BACKUP_ENABLED": "yes"}
 
 
 class ContextIn(BaseModel):
@@ -158,10 +162,9 @@ ANSWER_FONTS = ("newyork", "iowan", "charter", "georgia", "sfpro", "sfmono", "me
 ELI_FONTS = ("helvetica", "avenir", "rounded", "noteworthy", "chalkboard")
 
 
-def _font_choice(value, allowed, default, legacy=None):
-    """A stored choice, or what an older setting becomes, or the default."""
-    v = (legacy or {}).get(value, value)
-    return v if v in allowed else default
+def _font_choice(value, allowed, default):
+    """A stored choice, or the default."""
+    return value if value in allowed else default
 
 
 class Appearance(BaseModel):
@@ -178,10 +181,9 @@ class Appearance(BaseModel):
     eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
     cite_color: str | None = None
     usage_from: int | None = None      # Claude usage shows around Send from this share used (101: never)
-    cite_style: str | None = None      # sidenotes (a number, the source in the margin; "dots" until 0.44.7) or text (Author Year, p. N)
+    cite_style: str | None = None      # sidenotes (a number, the source in the margin) or text (Author Year, p. N)
     margins: str | None = None         # around the conversation's text: wide, medium, narrow (Settings → Appearance)
     line_spacing: str | None = None    # between the conversation's lines: compact, medium, airy
-    icon_font: str | None = None
     voice_searches: int | None = None
     notice_position: str | None = None   # where the app shows notifications: top-right, top-left, bottom-right, bottom-left
     show_options: bool | None = None   # the options under the question box: always shown, or only when asked for
@@ -255,7 +257,7 @@ APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_car
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "cite_color", "cite_style", "usage_from",
     "principles",
-    "margins", "line_spacing", "icon_style", "split_tips", "palette", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
+    "margins", "line_spacing", "icon_style", "split_tips", "palette", "icon_color", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
 }
@@ -308,17 +310,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not store.prompt(sk["id"]):
                 store.save_prompt(None, new_id=sk["id"], **{k: v for k, v in sk.items() if k != "id"})
             seeded.append(sk["id"])
-    old_nr = store.prompt("skill-note-relate")   # 0.34.0's note-relate made margin comments; now it is a turn
-    if old_nr and (old_nr.get("body") or "").startswith("Review the conversation so far and annotate it"):
-        nr = next(sk for sk in BUILTIN_SKILLS if sk["id"] == "skill-note-relate")
-        store.save_prompt("skill-note-relate", body=nr["body"], kind=nr["kind"])
-    # How Hoopoe answers a comment in an answer's margin: a skill (0.44.20), where Configure → Comments was: its length
-    # ("about N words") and its guidance, from those settings the first time.
+    # How Hoopoe answers a comment in an answer's margin: a skill, its length ("about N words") and its guidance.
     if "skill-comments" not in seeded:
         if not store.prompt("skill-comments"):
-            words = settings.get("comment_words") or 200
             store.save_prompt(None, new_id="skill-comments", name="comments", kind="comments", builtin=True,
-                              body=COMMENTS_SKILL.format(words=words, guide=(settings.get("comment_guide") or COMMENT_GUIDE).strip()))
+                              body=COMMENTS_SKILL.format(words=200, guide=COMMENT_GUIDE.strip()))
         seeded.append("skill-comments")
     if seeded != list(settings.get("skills_seeded") or []):
         settings.save(skills_seeded=seeded)
@@ -417,7 +413,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     def rerank_failed(msg: str):
         if msg not in rerank_errors:   # once per error, not once per search
             rerank_errors.add(msg)
-            log("rerank.failed", f"Reranking is on, but {msg}. Searches use the index's order meanwhile.", level="warn")
+            log("rerank.failed", f"Reranking is on, but {msg}. Searches keep the Corpus's own order meanwhile.", level="warn")
 
     library.on_rerank_error = rerank_failed
     library.on_search_error = lambda tool, msg, trace: log(
@@ -1714,7 +1710,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except vault.VaultError as e:
             msg = str(e)
             if re.search(r"unable to find obsidian|not running|ECONNREFUSED", msg, re.I):
-                return {**base, "vaults": [], "running": False, "error": "Obsidian isn't running. Open it to choose the vaults to index."}
+                return {**base, "vaults": [], "running": False, "error": "Obsidian isn't running. Open it to choose the vaults to read."}
             return {**base, "vaults": [], "error": msg}
         return {**base, "vaults": names, "running": True}
 
@@ -1732,7 +1728,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not where:
                 raise HTTPException(400, f"Obsidian didn't say where the vault “{n}” is. Is Obsidian running?")
             if "|" in where:
-                raise HTTPException(400, f"The vault “{n}” is in a folder whose name has a “|”, which the notes index can't take.")
+                raise HTTPException(400, f"The vault “{n}” is in a folder whose name has a “|”, which the Corpus can't take.")
             folders.append(where)
         settings.save(vaults=names, vault_name=names[0] if names else "")
         try:
@@ -1740,7 +1736,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 await set_index_setting(IndexSetting(key="VAULT_DIR", value="|".join(folders)))
             await set_index_setting(IndexSetting(key="NOTES_ENABLED", value="yes" if folders else "no"))
         except HTTPException as e:
-            log("vault.select", f"The notes index couldn't be pointed at the vaults: {e.detail}", level="warn")
+            log("vault.select", f"Couldn't point the Corpus at the vaults: {e.detail}", level="warn")
             raise
         log("vault.select", f"Notes indexed from: {', '.join(names) or 'no vault'}")
         return {"ok": True, "chosen": names, "paths": folders}   # (was `paths`, the module: every save failed with a 500)
@@ -1882,7 +1878,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "line_spacing": settings.get("line_spacing") or "airy", "margins": settings.get("margins") or ("narrow" if settings.get("transcript_width") == "wide" else "medium"), "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", }
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork"), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "line_spacing": settings.get("line_spacing") or "airy", "margins": settings.get("margins") or "medium", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", }
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1948,10 +1944,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):
                 raise HTTPException(400, "Use a color like #7a2a24, or accent.")
             settings.save(icon_color=body.icon_color.lower())
-        if body.icon_font is not None:
-            if body.icon_font not in ("system", "serif", "rounded", "mono"):
-                raise HTTPException(400, "The icon font is system, serif, rounded or mono.")
-            settings.save(icon_font=body.icon_font)
         if body.voice_searches is not None:
             if not 5 <= body.voice_searches <= 500:
                 raise HTTPException(400, "Library searches per round: between 5 and 500.")
@@ -2055,12 +2047,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except (TypeError, ValueError):
             pid = 0
         if pid not in {j["pid"] for j in await asyncio.to_thread(library.running_jobs)}:
-            raise HTTPException(400, "That process isn't an index update or OCR.")
+            raise HTTPException(400, "That process isn't an update or OCR.")
         try:
             os.kill(pid, signal.SIGTERM)
         except OSError as e:
             raise HTTPException(400, f"Couldn't stop it: {e}")
-        log("index.stop", f"Stopped process {pid} (an index update or OCR)")
+        log("index.stop", f"Stopped process {pid} (an update or OCR)")
         return {"ok": True}
 
     @app.post("/api/snapshot/export")
@@ -2075,13 +2067,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.post("/api/snapshot/inspect")
     async def snapshot_inspect(body: PathIn):
         if not Path(body.path).expanduser().is_file():
-            raise HTTPException(400, "Choose a snapshot file (.hoopoesnap; .hodhodsnap, .ibidsnap and .cqsnap from earlier versions open too).")
+            raise HTTPException(400, "Choose a snapshot file (.hoopoesnap).")
         return await asyncio.to_thread(maint.inspect, str(Path(body.path).expanduser()))
 
     @app.post("/api/snapshot/import")
     async def snapshot_import(body: PathIn):
         if not Path(body.path).expanduser().is_file():
-            raise HTTPException(400, "Choose a snapshot file (.hoopoesnap; .hodhodsnap, .ibidsnap and .cqsnap from earlier versions open too).")
+            raise HTTPException(400, "Choose a snapshot file (.hoopoesnap).")
         try:
             return maint.start_import(str(Path(body.path).expanduser()), body.force)
         except RuntimeError as e:
@@ -2302,23 +2294,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return str(here) if here.exists() else (shutil.which("hoopoe") or str(Path.home() / ".local/bin/hoopoe"))
 
     async def _repeat_rule() -> dict:
-        rule = settings.get("repeat")
-        if rule is None:   # the index tool's old schedule, taken over once
-            conf = paths.index_conf_dir() / "index.conf"
-            old = await asyncio.to_thread(_read_shell_conf, conf, ["SCHEDULE", "RUN_WEEKDAY", "RUN_HOUR", "RUN_MINUTE", "RUN_AT_LOGIN"]) if conf.exists() else {}
-            rule = repeat.normalize(repeat.from_legacy(old))
-            await _save_repeat(rule, f"Took over the index tool's schedule ({old.get('SCHEDULE', 'manual')}).")
-        return rule
+        return repeat.normalize(settings.get("repeat") or {"kind": "never"})
 
-    async def _save_repeat(rule: dict, why: str):
+    async def _save_repeat(rule: dict):
         settings.save(repeat=rule)
         repeat.STATE.unlink(missing_ok=True)   # the next time is worked out again
         msg = await asyncio.to_thread(repeat.install, _cli_path(), rule["kind"] != "never")
-        try:   # the index tool's own scheduled job would run updates too
-            await set_index_setting(IndexSetting(key="SCHEDULE", value="manual"))
-        except HTTPException:
-            pass
-        log("repeat.set", f"{why} Index {repeat.describe(rule)}. {msg}")
+        log("repeat.set", f"Update {repeat.describe(rule)}. {msg}".strip())
 
     def _last_update_end():
         from datetime import datetime
@@ -2342,7 +2324,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             rule = repeat.normalize(body.get("rule"))
         except repeat.RuleError as e:
             raise HTTPException(400, str(e))
-        await _save_repeat(rule, "")
+        await _save_repeat(rule)
         return _repeat_view(rule)
 
     @app.post("/api/index/repeat/preview")
@@ -2370,7 +2352,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.key in OWN_INDEX_KEYS:
             if body.key == "FIX_EPUBS":
                 settings.save(fix_epubs=body.value == "yes")
-                log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
+                log("index.set", said(body.key, body.value), key=body.key)
                 return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key == "NOTEXT_TAG":
                 tag = body.value.strip()
@@ -2382,7 +2364,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     settings.save(notext_tag=tag, notext_tag_prev=settings.get("notext_tag_prev") or old)
                     if settings.get("zotero_tags"):
                         threading.Thread(target=maint.tag_notext, daemon=True).start()
-                log("index.set", f"Index setting {body.key} set to {tag}", key=body.key)
+                log("index.set", said(body.key, tag), key=body.key)
                 return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key in ("MISREAD_TAGGING", "MISREAD_TAG"):   # 0.44.27
                 v = body.value.strip()
@@ -2396,7 +2378,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     settings.save(misread_tagging=v == "yes")
                 if settings.get("misread_tagging") and (body.key == "MISREAD_TAGGING" or v != old):
                     threading.Thread(target=maint.tag_misread, daemon=True).start()   # now, not only at the next update
-                log("index.set", f"Index setting {body.key} set to {v}", key=body.key)
+                log("index.set", said(body.key, v), key=body.key)
                 return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key in ("READ_TAGGING", "READ_TAG"):
                 v = body.value.strip()
@@ -2405,13 +2387,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 settings.save(**{OWN_INDEX_KEYS[body.key]: (v == "yes") if body.key == "READ_TAGGING" else v})
                 if body.key == "READ_TAGGING" and v == "yes":   # tag now, not only at the next update
                     threading.Thread(target=maint.tag_read, daemon=True).start()
-                log("index.set", f"Index setting {body.key} set to {v}", key=body.key)
+                log("index.set", said(body.key, v), key=body.key)
                 return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key == "ZOTERO_TAGS":
                 settings.save(zotero_tags=body.value == "yes")
                 if body.value == "yes":   # tag now, not only at the next update
                     threading.Thread(target=maint.tag_notext, daemon=True).start()
-                log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
+                log("index.set", said(body.key, body.value), key=body.key)
                 return {"ok": True, "output": "", "needs_rebuild": False}
             if body.key == "RERANK_MODEL":
                 name = body.value.strip()
@@ -2425,11 +2407,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 library.reranker.warm()   # the first time: downloads the model
             else:
                 library.reranker.unload()
-            log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
+            log("index.set", said(body.key, body.value), key=body.key)
             return {"ok": True, "output": "", "needs_rebuild": False}
         from .indexer.conf import set_key
         ok, out = await asyncio.to_thread(set_key, body.key, body.value)
-        log("index.set", f"Index setting {body.key} set to {body.value}", key=body.key)
+        log("index.set", said(body.key, body.value), key=body.key)
         if not ok:
             raise HTTPException(400, out.strip()[:500])
         return {"ok": True, "output": out.strip()[-1000:], "needs_rebuild": INDEX_KEYS[body.key][3]}

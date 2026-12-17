@@ -4,7 +4,7 @@ import WebKit
 
 /// One page from Hoopoe's server (a Settings pane, Feedback, a voice, a context) inside a window of the app.
 /// The page talks to the app in short messages: "close" (Esc with nothing open, or nothing left to show),
-/// "typing"/"idle" (a text field has the keyboard), "settings:<pane>", "nav:<voice|context|conversation>:<id>",
+/// "typing"/"idle" (a text field has the keyboard), "nav:<voice|context|conversation>:<id>",
 /// "usevoice:<id>"; anything else means it changed something, so the app's lists refresh.
 struct WebPane: NSViewRepresentable {
     let url: URL
@@ -107,10 +107,8 @@ struct WebPane: NSViewRepresentable {
                 case "close": onClose()
                 case "typing": model.webTyping = true
                 case "idle": model.webTyping = false
-                case let s where s.hasPrefix("settings:"): model.showSettings(String(s.dropFirst(9)))
                 case let s where s.hasPrefix("usevoice:"): model.talk(withVoice: String(s.dropFirst(9)))
                 case let s where s.hasPrefix("contextSaved:"): model.contextSaved(String(s.dropFirst(13)))
-                case let s where s.hasPrefix("corpus:"): model.go(.corpus(String(s.dropFirst(7))))
                 case let s where s.hasPrefix("useskill:"): model.add(Attachment(type: "prompt", id: String(s.dropFirst(9))))
                 case let s where s.hasPrefix("ctxnewconv:"): model.newConversation(inProject: String(s.dropFirst(11)))
                 case let s where s.hasPrefix("ctxdelete:"):   // a context deleted from its card: the page again, without it

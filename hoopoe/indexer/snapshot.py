@@ -207,7 +207,7 @@ def export(dest: str) -> int:
     if not vid:
         print("The index's last complete version has no version number; run an update first.")
         return 1
-    out = folder / f"hoopoe-index-{vid}.hoopoesnap"   # (.hodhodsnap until 0.32, .ibidsnap until 0.27, .cqsnap before 0.19.8: all still imported)
+    out = folder / f"hoopoe-index-{vid}.hoopoesnap"
     if out.exists():
         print(f"{pretty(out)} already exists (same version).")
         ev("export", "done", "Already exported", file=str(out))
