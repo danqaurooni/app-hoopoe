@@ -553,6 +553,10 @@ for (const [id, key] of [["prefQFont", "question_font"], ["prefEliFont", "eli_fo
   });
 $("prefSize").addEventListener("change", e => setFont({font_size: e.target.value}));
 $("prefMargins").addEventListener("change", e => setFont({margins: e.target.value}));
+// Between the conversation's lines (the Mac app draws them): compact, medium, airy (0.44.16).
+$("prefSpacing").addEventListener("change", async e => {
+  try { await api("/api/appearance", {method: "POST", body: JSON.stringify({line_spacing: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
+});
 /* the app icon: the hoopoe's head (the default) or its crest alone (the Mac app sets its Dock icon from this) */
 const ICON_STYLES = [["head", "Head"], ["crest", "Crest"]];
 function renderIconChoices() {
@@ -1693,7 +1697,7 @@ async function deleteFeedback() {
   try { S.prefs = await api("/api/ui", {quiet: true}); } catch (e) { S.prefs = {}; }
   try {
     const a = await api("/api/appearance", {quiet: true});
-    applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.margins); applyTheme(a.theme); applyCiteColor(a.cite_color);
+    applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.margins); $("prefSpacing").value = a.line_spacing || "airy"; applyTheme(a.theme); applyCiteColor(a.cite_color);
     $("prefEliFont").value = a.eli_font || "helvetica";
     if (document.activeElement !== $("cmWords")) { $("cmWords").value = a.comment_words || 200; if ($("cmWords")._check) $("cmWords")._check(); }
     if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";

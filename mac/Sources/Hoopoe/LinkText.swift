@@ -10,6 +10,7 @@ struct LinkText: NSViewRepresentable {
     let design: Font.Design
     let linkColor: Color
     var question = false             // a question: italic, in the secondary color; its @ names marked
+    var spacing: CGFloat = 0.2       // room between lines, as a share of the size (Settings → Appearance → Line spacing)
     var circles = false              // links in their circle's color: notes, library, web (citations as dots)
     var textColor: Color? = nil      // nil: the label color
     var index = -1                   // the message's place, so ⌃⌥↑ ⌃⌥↓ can find it
@@ -120,7 +121,8 @@ struct LinkText: NSViewRepresentable {
             ?? base.fontDescriptor.withDesign(systemDesign).flatMap { NSFont(descriptor: $0, size: size) } ?? base
         if question { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
         let para = NSMutableParagraphStyle()
-        para.lineSpacing = 3
+        para.lineSpacing = (size * spacing).rounded()
+        para.paragraphSpacing = (size * spacing * 0.6).rounded()
         let out = NSMutableAttributedString()
         for run in text.runs {
             var f = font

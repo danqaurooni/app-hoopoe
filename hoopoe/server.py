@@ -178,6 +178,7 @@ class Appearance(BaseModel):
     usage_from: int | None = None      # Claude usage shows around Send from this share used (101: never)
     cite_style: str | None = None      # sidenotes (a number, the source in the margin; "dots" until 0.44.7) or text (Author Year, p. N)
     margins: str | None = None         # around the conversation's text: wide, medium, narrow (Settings → Appearance)
+    line_spacing: str | None = None    # between the conversation's lines: compact, medium, airy
     icon_font: str | None = None
     voice_searches: int | None = None
     notice_position: str | None = None   # where the app shows notifications: top-right, top-left, bottom-right, bottom-left
@@ -252,7 +253,7 @@ APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_car
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color", "cite_style", "usage_from",
     "principles",
-    "margins", "icon_style", "split_tips", "palette", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
+    "margins", "line_spacing", "icon_style", "split_tips", "palette", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
 }
@@ -1866,7 +1867,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "margins": settings.get("margins") or ("narrow" if settings.get("transcript_width") == "wide" else "medium"), "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "line_spacing": settings.get("line_spacing") or "airy", "margins": settings.get("margins") or ("narrow" if settings.get("transcript_width") == "wide" else "medium"), "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1913,6 +1914,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.margins not in ("wide", "medium", "narrow"):
                 raise HTTPException(400, "Margins are wide, medium or narrow.")
             settings.save(margins=body.margins)
+        if body.line_spacing is not None:
+            if body.line_spacing not in ("compact", "medium", "airy"):
+                raise HTTPException(400, "Line spacing is compact, medium or airy.")
+            settings.save(line_spacing=body.line_spacing)
         if body.icon_style is not None:
             if body.icon_style not in ("head", "crest"):
                 raise HTTPException(400, "The app icon is head or crest.")

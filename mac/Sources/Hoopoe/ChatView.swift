@@ -456,7 +456,7 @@ struct MessageRow: View {
         // accent dash hangs in the margin before the question: it marks where a turn begins.
         if message.role == "user" {
             let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
-            LinkText(text: Self.render(message.content), size: qf.size, design: qf.design, linkColor: model.accent, question: true,
+            LinkText(text: Self.render(message.content), size: qf.size, design: qf.design, linkColor: model.accent, question: true, spacing: model.lineSpacing,
                      index: index, family: qf.family) { url in
                 if url.scheme != "hoopoe" { NSWorkspace.shared.open(url) }
             }
@@ -477,7 +477,7 @@ struct MessageRow: View {
                 // margin beside it, each card level with its passage.
                 let af = ConversationFont.resolve(model.answerFont, size: model.respSize)
                 let text = LinkText(text: model.rendered(message), size: af.size, design: af.design,
-                                    linkColor: model.citeColor ?? model.accent, circles: model.citeDots, index: index, family: af.family,
+                                    linkColor: model.citeColor ?? model.accent, spacing: model.lineSpacing, circles: model.citeDots, index: index, family: af.family,
                                     messageID: message.id, highlights: model.highlights(on: message.id),
                                     onHighlight: { model.focusedComment = $0 },
                                     onMarks: model.citeDots ? { marks = $0 } : nil) { url in

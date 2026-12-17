@@ -217,6 +217,7 @@ final class AppModel {
     var answerFont = "newyork"           // Settings → Appearance (Fonts.swift)
     var questionFont = "newyork"
     var respSize: CGFloat = 15         // Transcript text size
+    var lineSpacing: CGFloat = 0.75    // room between the conversation's lines, as a share of the text size (Settings → Appearance)
     var eliFont = "helvetica"          // the comments in the margin (named for the ELI pane it was the font of)
     var vaultReady = false             // Obsidian's command line answers and knows a vault
     /// Which part of the window has the keyboard: ⌃⌥ and an arrow move between them.
@@ -1593,6 +1594,7 @@ final class AppModel {
         usageFrom = a["usage_from"] as? Int ?? 75
         // Margins (Settings → Appearance): the column, names' margin included; wider margins, a narrower column.
         transcriptWidth = ["wide": 560, "narrow": 820][a["margins"] as? String ?? ""] ?? 660
+        lineSpacing = ["compact": 0.2, "medium": 0.45][a["line_spacing"] as? String ?? ""] ?? 0.75
         iconStyle = a["icon_style"] as? String ?? "head"
         splitTips = a["split_tips"] as? Bool ?? true
         applyToApp()
