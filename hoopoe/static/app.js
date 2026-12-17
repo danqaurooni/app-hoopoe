@@ -1845,10 +1845,10 @@ function cfgDraw(openId) {
   if (!list.length) { $("cfgCards").innerHTML = `<p class="muted cfgempty">${CFG[s].empty}</p>`; return; }
   $("cfgCards").innerHTML = list.map((x, i) => {
     const open = x.id === S.cfg.open;
-    const lead = s === "principles" ? `<span class="cfggrip" draggable="true" title="Drag to change its rank">${GRIP}</span><span class="cfgrk">${i + 1}</span>` : `<span class="cfgsp"></span>`;
+    const lead = s === "principles" ? `<span class="cfggrip" draggable="true" title="Drag to change its rank">${GRIP}</span><span class="cfgrk">${i + 1}</span>` : "";
     const name = open ? `<input class="cfgname" id="cfgName" value="${esc(cfgName(x))}" spellcheck="false" placeholder="Name it">`
                       : `<span class="cfgnm">${esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span><span class="cfgln">${cfgLine(x)}</span>`;
-    return `<div class="cfgcard${open ? " open" : ""}" data-id="${esc(x.id)}"><div class="cfghd">${lead}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span>${name}</div>${open ? `<div class="cfgbd" id="cfgBody"></div>` : ""}</div>`;
+    return `<div class="cfgcard${open ? " open" : ""}" data-id="${esc(x.id)}"><div class="cfghd">${lead}${name}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span></div>${open ? `<div class="cfgbd" id="cfgBody"></div>` : ""}</div>`;
   }).join("");
   document.querySelectorAll(".cfgcard .cfghd").forEach(h => h.addEventListener("click", e => {
     if (e.target.closest(".cfggrip") || e.target.matches("input")) return;

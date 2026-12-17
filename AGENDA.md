@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.24, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.25, 2026-12-17.)
 
 ## To do
 
@@ -284,6 +284,8 @@ What's still open, newest state on top of each section. Updated with every chang
 211. The Corpus's buttons fill the state's card (0.44.22; at the researcher's request). The card is a grid: the state (its version, any notice) and what it holds on the left, the stacked buttons on the right over both lines, spread evenly from the first line's top to the last's foot; a running task's bar, a stopped update and Repeat's card under both.
 212. Update first (0.44.23; at the researcher's request). The Corpus's buttons, top to bottom: Update (Pause and Cancel under it while a task runs), Compact, Repeat.
 213. The Corpus's state as a card with a player's controls (0.44.24; at the researcher's request). A card: the version (its dot green, the accent and pulsing while an update runs, amber while one is paused); under it what the Corpus holds, or how far the update has got ("34% · about 39 min left"), or where it stopped ("Paused at 34% · Dec 17, 9:41 AM"), in the text's color, no step text (that is the Log's); at its right stop, start over and a big round play-or-pause in the accent; the bar under them, its place kept when idle; at its foot the last update, the schedule (Repeat's card, as before) and ⋯ with Compact. Every control is always there, dimmed when it does nothing now (before the first answer, all dimmed), so the card never changes size or jumps: play updates, pauses a running update, continues a paused one; stop cancels a task or drops a paused update; start over only for a paused one. Notices (the read copy behind, no version) are rows under the card. The paused update's own box with Continue, Start Over and Cancel is gone, as are Pause, Cancel and Compact as buttons. The Log no longer repeats the run's percentage and bar: its steps and log only.
+
+214. **Configure's items as cards (0.44.25).** Each principle, skill, context and voice is a card of its own: a fill, a hairline, a slight lift under the pointer, and a › at its right that turns down when it's open and closes it. Chosen from three prototypes (cards, one group of rows, tiles).
 
 ## Known limits
 
