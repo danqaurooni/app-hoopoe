@@ -294,6 +294,7 @@ final class AppModel {
     var signedInAt: Date? = nil
     var commentFolded: [String: Bool] = [:]        // folded or unfolded by hand (otherwise: folded when not in front, if several)
     var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
+    var questionTops: [String: CGFloat] = [:]      // where each question starts (the turns' rail)
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
     var vaultProblem = "Tick a vault first: the Corpus → Sources."
@@ -312,7 +313,7 @@ final class AppModel {
     /// together have it (keeping 16 points on the left); none in a narrower window.
     var sidenotes: (width: CGFloat, shift: CGFloat) {
         guard citeDots, messages.contains(where: { !($0.run?.sources.isEmpty ?? true) }) else { return (0, 0) }
-        let side = (pageWidth - columnWidth) / 2, gap: CGFloat = 28, edge: CGFloat = 16, least: CGFloat = 150
+        let side = (pageWidth - columnWidth) / 2, gap: CGFloat = 28, edge: CGFloat = 34, least: CGFloat = 150   // edge: the turns' rail
         if side >= gap + least + edge { return (min(210, side - gap - edge), 0) }
         let need = gap + least + edge - side
         if side - need >= edge { return (least, -need) }

@@ -87,6 +87,7 @@ struct ChatView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
                     if abs(w - model.pageWidth) > 1 { model.pageWidth = w }
                 }
+                .overlay(alignment: .trailing) { TurnRail(proxy: proxy).padding(.trailing, 8) }
                 .defaultScrollAnchor(.bottom)
                 .id(model.currentID ?? "new")   // each conversation its own scroll view, laid out afresh
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
@@ -130,6 +131,64 @@ struct ChatView: View {
             return true
         }
     }
+}
+
+/// The turns, at the right edge of the conversation, as in Gemini: a short line for each question, the one in view
+/// longer and brighter. The pointer over it opens the list of questions; a click goes to that turn.
+struct TurnRail: View {
+    @Environment(AppModel.self) private var model
+    let proxy: ScrollViewProxy
+    @Local private var open = false
+
+    var body: some View {
+        let qs = model.messages.filter { $0.role == "user" }
+        if qs.count >= 2 {
+            let top = model.transcriptScroll.offset + 80
+            let now = qs.lastIndex { (model.questionTops[$0.id] ?? .infinity) <= top } ?? 0
+            HStack(alignment: .center, spacing: 6) {
+                if open {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 1) {
+                            ForEach(Array(qs.enumerated()), id: \.element.id) { i, q in
+                                Button { go(q.id) } label: {
+                                    Text(q.content.replacingOccurrences(of: "\n", with: " "))
+                                        .font(.system(size: 12.5))
+                                        .lineLimit(3)
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 10).padding(.vertical, 6)
+                                        .background(i == now ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 7))
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(5)
+                    }
+                    .frame(width: 290)
+                    .frame(maxHeight: 380)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.primary.opacity(0.1)))
+                    .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .trailing)))
+                }
+                VStack(alignment: .trailing, spacing: 5) {
+                    ForEach(Array(qs.enumerated()), id: \.element.id) { i, q in
+                        Capsule().fill(i == now ? Color.primary.opacity(0.75) : Color.secondary.opacity(0.35))
+                            .frame(width: i == now ? 16 : 10, height: 2.5)
+                            .contentShape(Rectangle().inset(by: -3))
+                            .onTapGesture { go(q.id) }
+                    }
+                }
+                .padding(.vertical, 9).padding(.horizontal, 5)
+                .background(Capsule().fill(.regularMaterial).opacity(open ? 1 : 0))
+            }
+            .onHover { h in withAnimation(.easeOut(duration: 0.15)) { open = h } }
+            .animation(.snappy(duration: 0.2), value: now)
+        }
+    }
+
+    private func go(_ id: String) { withAnimation(.snappy) { proxy.scrollTo(id, anchor: .top) } }
 }
 
 /// ⌘F: a bar over the conversation, as in Safari: what to find, which hit of how many, previous and next, Done.
@@ -296,6 +355,7 @@ struct Sidenotes: View {
     let notes: [Sidenote]
     let lines: [Int: CGFloat]
     let open: (URL) -> Void
+    @Local private var heights: [Int: CGFloat] = [:]   // each note as laid out: in full, wrapped
 
     var body: some View {
         let af = ConversationFont.resolve(model.answerFont, size: max(11, model.respSize - 3.5))
@@ -303,18 +363,18 @@ struct Sidenotes: View {
             ?? NSFont.systemFont(ofSize: af.size).fontDescriptor.withDesign(af.design == .serif ? .serif : .default)
                 .flatMap { NSFont(descriptor: $0, size: af.size) } ?? NSFont.systemFont(ofSize: af.size)
         let font = Font(LinkText.oldStyle(base))
-        let step = ceil(af.size * 1.3) * 2 + 6   // two lines and a little room
+        let step = ceil(af.size * 1.3) * 2   // until measured: two lines
         var floor: CGFloat = 0
         var tops: [Int: CGFloat] = [:]
-        for s in notes { let y = max(lines[s.n] ?? floor, floor); tops[s.n] = y; floor = y + step }
+        for s in notes { let y = max(lines[s.n] ?? floor, floor); tops[s.n] = y; floor = y + (heights[s.n] ?? step) + 8 }
         return ZStack(alignment: .topLeading) {
             ForEach(notes) { s in
                 Button { open(s.url) } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         (Text("\(s.n)").foregroundColor(Color(nsColor: s.unread ? Circles.library.withAlphaComponent(0.55) : Circles.library))
                          + Text("  " + s.label + (s.unread ? " · record only" : "")))
-                            .lineLimit(1)
-                        if !s.title.isEmpty { Text(s.title).foregroundStyle(.tertiary).lineLimit(1) }
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !s.title.isEmpty { Text(s.title).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true) }
                     }
                     .font(font)
                     .foregroundStyle(.secondary)
@@ -322,6 +382,7 @@ struct Sidenotes: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[s.n] = $0 }
                 .help(s.unread ? "Hoopoe saw only this source's record. Click to open it." : "Open the source")
                 .offset(y: tops[s.n] ?? 0)
                 .opacity(lines[s.n] == nil ? 0 : 1)
@@ -339,18 +400,20 @@ struct MessageRow: View {
 
     var body: some View {
         // One page (0.44.3): no bubbles, no names in a margin. The question in a lower voice (0.44.6, qa.html's E):
-        // italic, in the secondary color, after a short accent dash; the answer under it in full ink.
+        // italic, in the secondary color; the answer under it in full ink, both on the same left edge. The short
+        // accent dash hangs in the margin before the question: it marks where a turn begins.
         if message.role == "user" {
             let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
-            HStack(alignment: .top, spacing: 9) {
-                Capsule().fill(model.accent).frame(width: 14, height: 1.5).padding(.top, qf.size * 0.72)
-                LinkText(text: Self.render(message.content), size: qf.size, design: qf.design, linkColor: model.accent, question: true,
-                         index: index, family: qf.family) { url in
-                    if url.scheme != "hoopoe" { NSWorkspace.shared.open(url) }
-                }
-                .fixedSize(horizontal: false, vertical: true)
+            LinkText(text: Self.render(message.content), size: qf.size, design: qf.design, linkColor: model.accent, question: true,
+                     index: index, family: qf.family) { url in
+                if url.scheme != "hoopoe" { NSWorkspace.shared.open(url) }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .topLeading) {
+                Capsule().fill(model.accent).frame(width: 14, height: 1.5).offset(x: -23, y: qf.size * 0.72)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.questionTops[message.id] = $0 }
             .padding(.top, 16)
         } else {
             // What surrounds an answer (how long it took and its steps; its sources, Copy, when) shows on the last
