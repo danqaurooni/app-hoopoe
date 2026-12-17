@@ -293,10 +293,10 @@ struct MainView: View {
                 VStack(spacing: 0) {
                     ZStack {
                         content
-                            .id(String(describing: model.screen))
+                            .id(pageKey)
                             .transition(.opacity)
                     }
-                    .animation(.easeInOut(duration: 0.15), value: String(describing: model.screen))
+                    .animation(.easeInOut(duration: 0.15), value: pageKey)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
@@ -317,6 +317,12 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { model.signIn != nil }, set: { if !$0 { model.cancelSignIn() } })) {
             SignInSheet().environment(model).tint(model.accent)
         }
+    }
+
+    /// Which page is shown, for the crossfade: the Corpus's parts are one page (its card stays put; WebPane shows the part).
+    private var pageKey: String {
+        if case .corpus = model.screen { return "corpus" }
+        return String(describing: model.screen)
     }
 
     @ViewBuilder private var content: some View {
