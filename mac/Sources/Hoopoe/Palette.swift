@@ -235,7 +235,7 @@ struct PalRow: View {
             }
             Symbol(item.symbol).frame(width: 20).foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).lineLimit(1)
+                Text(item.title).fixedSize(horizontal: false, vertical: true)   // in full, wrapped, as in the sidebar
                 if !item.sub.isEmpty { Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle).help(item.sub) }
             }
             Spacer(minLength: 8)
@@ -493,7 +493,7 @@ extension AppModel {
             } else if !attached {
                 acts.append(PalAction(label: "Add to this conversation", symbol: "plus") { await self.addSources([s.key]); return .keep })
             }
-            let pages = s.pages.isEmpty ? "" : "p. " + s.pages.joined(separator: ", ")
+            let pages = s.pages.isEmpty ? "" : "p. " + Source.inOrder(s.pages).joined(separator: ", ")
             return PalItem(id: section + "|" + s.key, section: section, symbol: "book.closed", title: s.line,
                            sub: [s.via == "tag" ? "via a Zotero tag" : "", pages].filter { !$0.isEmpty }.joined(separator: " · "),
                            checked: attached, selKey: s.key, actions: acts)

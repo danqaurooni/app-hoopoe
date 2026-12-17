@@ -50,7 +50,7 @@ extension AppModel {
         let key = "\(m.id)|\(citeDots)|\(m.content.count)"
         if let r = renderCache[key] { return r }
         let read = m.run.map { Set($0.sources.filter { !$0.pages.isEmpty }.map(\.key)) }
-        let r = MessageRow.render(m.content, dots: citeDots, read: read)
+        let r = MessageRow.render(m.content, dots: citeDots, read: read, sources: m.run?.sources ?? [])
         renderCache[key] = r
         return r
     }

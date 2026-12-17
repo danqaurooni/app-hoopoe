@@ -779,10 +779,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if not re.fullmatch(r"[A-Z0-9]{8}", key) or page < 0:
             _404()
         try:
+            if not await asyncio.to_thread(library.attachment, key):
+                raise HTTPException(404, "No PDF or EPUB is attached to this item in Zotero.")
             got = await asyncio.to_thread(library.epub_passage, key, page or 1, quote)
             if got is not None:
                 return got
             return {"text": await asyncio.to_thread(library.read_pages, key, max(page, 1), max(page, 1)), "loc": max(page, 1), "of": 0}
+        except HTTPException:
+            raise
         except (LibraryError, Exception) as e:
             raise HTTPException(404, str(e))
 

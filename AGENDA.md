@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.7, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.8, 2026-12-17.)
 
 ## To do
 
@@ -267,6 +267,7 @@ What's still open, newest state on top of each section. Updated with every chang
 194. The @ list fits its content; ⌃⌥ arrows between panes (0.44.5; at the researcher's request). The list is as wide as the question box (was 520 points); the authors take what they need up to two fifths of it (was 150 points) and the title wraps first; up to 60 items (was 12), 420 points tall; ↑↓ repeat when held. Moving between the parts of the window is ⌃⌥ + arrow by default (was ⌃⌘; Settings → Hotkeys still changes it; a key changed there before stays as set).
 195. Questions in a lower voice; answers' surroundings on hover (0.44.6; at the researcher's request). A question is italic in the question font, in the secondary color, after a 14-point accent dash; its @ names still marked. An answer's steps line, sources, Copy, Regenerate and time show on the last answer always, on the others while the pointer is over the answer (fading in quickly, out slowly); they keep their place, so nothing moves.
 196. Citations as sidenotes (0.44.7; at the researcher's request). A Zotero citation is a number right after the words it supports: on the line, not raised, an old-style figure of the answer's font in the library color, a hair apart from the word, lighter when only the record was seen; one number per source per answer, in the order they first come. Each source sits in the margin right of the column, level with its number's line and pushed down only as far as the one above needs: the number, the citation as the answer gave it, the item's title, in the answer's serif a size smaller; a click opens it as the citation does. The column is centered when both sides have room for 150–210 points of notes, moved left when only both together do, and otherwise the numbers stand alone (the source on hover). The setting's "dots" is now "sidenotes" (an old "dots" reads as sidenotes). Notes and web links stay colored links in the text.
+197. A citation opens the source it names; pages in order; titles in full (0.44.8; at the researcher's request). A citation went to the first key after it, whatever it named: in "(Qi 2011; Jacobsen et al. 2022) [K1] [K2]" both parts were one link to K1, and a key the answer put in the wrong place opened the wrong item. Now each part of a citation is its own number, going to the key whose authors (and year) it names, among its keys, then among the answer's sources, else the key in its place; a bare key after a name ("Qi 2011 [KEY]") likewise. The preview of an item with no file says "No PDF or EPUB is attached to this item in Zotero." (the server's reason, not a guess about books). Pages are sorted as numbers everywhere they are listed (the sources list, the citations palette, a context's items). The palette's titles wrap in full, as the sidebar's and the @ list's do (0.42.9 fixed only the @ list).
 
 ## Known limits
 

@@ -1361,7 +1361,7 @@ final class AppModel {
         var seen: [String: Source] = [:], order: [String] = []
         for m in messages where m.role == "assistant" {
             for s in m.run?.sources ?? [] {
-                if var e = seen[s.key] { e.pages = Array(Set(e.pages + s.pages)).sorted(); seen[s.key] = e }
+                if var e = seen[s.key] { e.pages = Source.inOrder(Set(e.pages + s.pages)); seen[s.key] = e }
                 else { seen[s.key] = s; order.append(s.key) }
             }
         }

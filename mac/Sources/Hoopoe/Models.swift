@@ -213,6 +213,17 @@ struct Source: Decodable, Identifiable, Hashable {
     var via: String?
     var id: String { key }
     enum CodingKeys: String, CodingKey { case key, authors, year, title, pages, via }
+    /// Pages as numbers go, not as text ("57, 109, 230", not "109, 230, 57"); a page that isn't a number ("xii") first.
+    static func inOrder<S: Sequence>(_ pages: S) -> [String] where S.Element == String {
+        Array(Set(pages)).sorted { a, b in
+            switch (Int(a), Int(b)) {
+            case let (x?, y?): x < y
+            case (nil, _?): true
+            case (_?, nil): false
+            default: a.localizedStandardCompare(b) == .orderedAscending
+            }
+        }
+    }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         key = try c.decode(String.self, forKey: .key)

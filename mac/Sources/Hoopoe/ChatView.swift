@@ -445,8 +445,23 @@ struct MessageRow: View {
     /// supports, one per source in the order they first come (a source cited again keeps its number); the margin
     /// names each source (Sidenotes). "&n=": the number; "&r=0": Hoopoe saw only the source's record or abstract,
     /// not its text (`read`: the keys it read; nil: unknown, taken as read).
-    static func render(_ text: String, dots: Bool = false, read: Set<String>? = nil) -> AttributedString {
+    static func render(_ text: String, dots: Bool = false, read: Set<String>? = nil, sources: [Source] = []) -> AttributedString {
         var numbers: [String: Int] = [:]
+        // Which key a citation means. A parenthesis can cite several sources ("Qi 2011; Jacobsen et al. 2022") with
+        // their keys after it, and the keys aren't always in the same order, or the right ones: each part goes to
+        // the key whose authors it names (among its keys, then among the sources the answer used), else to the key
+        // in its place.
+        func surnames(_ authors: String) -> [String] {
+            authors.components(separatedBy: CharacterSet(charactersIn: " ,;&")).filter { $0.count >= 2 && $0 != "et" && $0 != "al." && $0 != "and" }.map { $0.lowercased() }
+        }
+        func names(_ part: String, _ key: String) -> Bool {
+            guard let s = sources.first(where: { $0.key == key }) else { return false }
+            let p = part.lowercased()
+            return surnames(s.authors).contains { p.contains($0) } && (s.year.isEmpty || !p.contains(where: \.isNumber) || p.contains(s.year))
+        }
+        func keyFor(_ part: String, among keys: [String], at i: Int) -> String {
+            keys.first { names(part, $0) } ?? sources.map(\.key).first { names(part, $0) } ?? (i < keys.count ? keys[i] : keys.first ?? "")
+        }
         func mark(_ key: String, _ link: String, _ tip: String) -> String {
             let n = numbers[key] ?? { let n = numbers.count + 1; numbers[key] = n; return n }()
             let unread = read != nil && !read!.contains(key)
@@ -474,16 +489,24 @@ struct MessageRow: View {
             for m in rx.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
                 out += ns.substring(with: NSRange(location: last, length: m.range.location - last))
                 let cite = ns.substring(with: m.range(at: 1))
-                let keys = ns.substring(with: m.range(at: 2)) as NSString
-                let key = keyRx.firstMatch(in: keys as String, range: NSRange(location: 0, length: keys.length)).map { keys.substring(with: $0.range) } ?? ""
-                let cns = cite as NSString
-                _ = (pageRx, cns)
-                let page = citedPage(cite)
-                let link = "hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
-                if dots {   // the dot keeps to its claim: a no-break space, never a line of its own
+                let ks = ns.substring(with: m.range(at: 2)) as NSString
+                let keys = keyRx.matches(in: ks as String, range: NSRange(location: 0, length: ks.length)).map { ks.substring(with: $0.range) }
+                _ = pageRx
+                let quote = quoteParam(QuoteMatch.before(m.range.location, in: ns))
+                if dots {   // the number keeps to its claim, never a line of its own; one per source cited
                     while out.last?.isWhitespace == true { out.removeLast() }
-                    out += mark(key, link, cite)
-                } else { out += "[(\(cite))](\(link))" }
+                    let parts = cite.components(separatedBy: ";").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                    var done = Set<String>()
+                    let marks = parts.enumerated().compactMap { i, part -> String? in
+                        let key = keyFor(part, among: keys, at: i)
+                        guard !key.isEmpty, done.insert(key).inserted else { return nil }
+                        return mark(key, "hoopoe://cite/\(key)?page=\(citedPage(part))\(quote)", part)
+                    }
+                    out += marks.joined(separator: ",")
+                } else {
+                    let key = keyFor(cite.components(separatedBy: ";").first ?? cite, among: keys, at: 0)
+                    out += "[(\(cite))](hoopoe://cite/\(key)?page=\(citedPage(cite))\(quote))"
+                }
                 last = m.range.location + m.range.length
             }
             s = out + ns.substring(from: last)
@@ -511,8 +534,9 @@ struct MessageRow: View {
                 if dots {   // the words naming the source stay prose; the dot follows them
                     let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole)
                     let tip = n.map { sns.substring(with: $0.range(at: 1)) } ?? key
+                    let k = n == nil ? key : keyFor(tip, among: [key], at: 0)   // the source the words name
                     while seg.last?.isWhitespace == true { seg.removeLast() }
-                    out += seg + mark(key, link, tip)
+                    out += seg + mark(k, k == key ? link : link.replacingOccurrences(of: "cite/\(key)?", with: "cite/\(k)?"), tip)
                 } else if let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole) {
                     let label = sns.substring(with: n.range(at: 1))
                     seg = sns.substring(to: n.range(at: 1).location) + "[\(label)](\(link))"
@@ -1394,9 +1418,12 @@ struct CitePreviewView: View {
     private func loadPassage(seek: Bool = false) async {
         passage = nil
         let q = seek && !cite.quote.isEmpty ? "?quote=\(cite.quote.urlQuery)" : ""
-        guard let api = model.api,
-              let d = try? await api.json("/api/items/\(cite.key)/passage/\(passagePage)\(q)") as? [String: Any] else {
-            passage = "This book's text couldn't be read here."
+        guard let api = model.api else { return }
+        let d: [String: Any]
+        do {
+            d = (try await api.json("/api/items/\(cite.key)/passage/\(passagePage)\(q)") as? [String: Any]) ?? [:]
+        } catch {
+            passage = error.localizedDescription   // the server says why: no file attached, a file it can't read…
             return
         }
         if let loc = d["loc"] as? Int { passagePage = loc }

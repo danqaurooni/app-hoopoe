@@ -295,7 +295,7 @@ extension AppModel {
                         if let src = m.run?.sources, !src.isEmpty {
                             md += "**Sources**\n\n" + src.map { s in
                                 let who = [s.authors, s.year].filter { !$0.isEmpty }.joined(separator: " ")
-                                let pages = s.pages.isEmpty ? "" : ", p. " + s.pages.joined(separator: ", ")
+                                let pages = s.pages.isEmpty ? "" : ", p. " + Source.inOrder(s.pages).joined(separator: ", ")
                                 return "- " + (who.isEmpty ? "" : who + ", ") + "*\(s.title)*" + pages
                             }.joined(separator: "\n") + "\n\n"
                         }
