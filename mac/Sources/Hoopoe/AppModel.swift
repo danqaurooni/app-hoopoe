@@ -85,6 +85,7 @@ final class AppModel {
     }
     /// ⌘F: finding in the conversation open (0.42.1). The hits are in the text views (Transcript), marked there.
     var findOpen = false
+    var keyFind = ""          // the words typed in an answer to find them (Transcript's type to find)
     var findTerm = "" { didSet { if findTerm != oldValue { findAt = 0; runFind() } } }
     var findCount = 0
     var findAt = 0

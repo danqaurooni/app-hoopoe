@@ -91,6 +91,22 @@ struct ChatView: View {
                     if abs(w - model.pageWidth) > 1 { model.pageWidth = w }
                 }
                 .overlay(alignment: .trailing) { TurnRail(proxy: proxy).padding(.trailing, 8) }
+                // The words being typed to find them in the answers.
+                .overlay(alignment: .top) {
+                    if !model.keyFind.isEmpty {
+                        HStack(spacing: 8) {
+                            Image(systemName: "text.magnifyingglass").foregroundStyle(.secondary)
+                            Text(model.keyFind).fontWeight(.medium)
+                            Text("⇥ next · ⇧→ take more · esc").foregroundStyle(.tertiary)
+                        }
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+                        .padding(.top, 10)
+                        .transition(.opacity)
+                    }
+                }
                 .defaultScrollAnchor(.bottom)
                 .id(model.currentID ?? "new")   // each conversation its own scroll view, laid out afresh
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }

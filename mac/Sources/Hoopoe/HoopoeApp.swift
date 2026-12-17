@@ -223,6 +223,7 @@ struct RootView: View {
                     let fr = w.firstResponder
                     if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK") { return e }
                     if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
+                    if !model.keyFind.isEmpty, fr is TranscriptTextView { return e }      // then the words being found
                     // View all's filter: Esc clears what's typed first.
                     if model.screen == .allConversations, let tv = fr as? NSTextView, tv.isFieldEditor, !tv.string.isEmpty { return e }
                     // The @ or / list over the question box closes itself; then the find bar closes, before anything else.

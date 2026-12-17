@@ -26,9 +26,10 @@ struct LinkText: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSTextView {
         let tv = TranscriptTextView()
-        // Editable so AppKit draws and blinks the caret (it never does in read-only text);
-        // TranscriptTextView refuses every change, so the text can't actually be edited.
-        tv.isEditable = true
+        // Not editable, so there is no caret (0.44.13): the keyboard's place in an answer is a word, underlined
+        // (TranscriptTextView's word cursor). Selectable, by the mouse and by ⇧ and the arrows.
+        tv.isEditable = false
+        tv.selectedTextAttributes = [.backgroundColor: NSColor.clear]   // a selection is a pencil line under it, not a tint
         tv.isSelectable = true
         tv.allowsUndo = false
         tv.isContinuousSpellCheckingEnabled = false
@@ -269,7 +270,7 @@ struct LinkText: NSViewRepresentable {
 
     /// Back into the conversation: where you were, or the end of the last message.
     func enter(_ window: NSWindow?) -> Bool {
-        if let l = last, let tv = views[l.index]?.view, tv.window == window {
+        if let l = last, let tv = views[l.index]?.view as? TranscriptTextView, tv.messageID != nil, tv.window == window {
             window?.makeFirstResponder(tv)
             let len = (tv.string as NSString).length
             let r = NSRange(location: min(l.range.location, len), length: min(l.range.length, max(0, len - min(l.range.location, len))))
@@ -280,9 +281,10 @@ struct LinkText: NSViewRepresentable {
         return move(-1, in: window)
     }
 
-    /// The message to move to from the one with the keyboard (or from the question box: the last one).
+    /// The message to move to from the one with the keyboard (or from the question box: the last one). Answers only:
+    /// the keyboard passes over the questions.
     func move(_ d: Int, in window: NSWindow?) -> Bool {
-        let live = views.filter { $0.value.view?.window != nil && $0.value.view?.window == window }.keys.sorted()
+        let live = answers(in: window)
         guard !live.isEmpty else { return false }
         let current = live.first { views[$0]?.view === window?.firstResponder }
         let target: Int?
@@ -292,18 +294,81 @@ struct LinkText: NSViewRepresentable {
         } else {
             target = d < 0 ? live.last : nil
         }
-        guard let t = target, let tv = views[t]?.view else { return false }
+        guard let t = target, let tv = views[t]?.view as? TranscriptTextView else { return false }
         window?.makeFirstResponder(tv)
-        // The caret goes to the end of an earlier message, the start of a later one; shift-arrows then select.
-        let at = d < 0 ? (tv.string as NSString).length : 0
-        tv.setSelectedRange(NSRange(location: at, length: 0))
-        tv.scrollRangeToVisible(NSRange(location: at, length: 0))
+        // The word cursor goes to the last word of an earlier answer, the first of a later one.
+        tv.place(atEnd: d < 0)
         return true
+    }
+
+    /// The answers' text views in this window, in the conversation's order (their places).
+    func answers(in window: NSWindow?) -> [Int] {
+        views.filter { ($0.value.view as? TranscriptTextView)?.messageID != nil && $0.value.view?.window != nil && $0.value.view?.window == window }
+            .keys.sorted()
+    }
+    func place(of tv: NSTextView) -> Int? { views.first { $0.value.view === tv }?.key }
+
+    /// The next or previous answer from this one, with the keyboard put on its first or last word. False at the ends.
+    func step(from tv: TranscriptTextView, _ d: Int, lineX: CGFloat? = nil) -> Bool {
+        let live = answers(in: tv.window)
+        guard let c = place(of: tv), let i = live.firstIndex(of: c), live.indices.contains(i + d),
+              let next = views[live[i + d]]?.view as? TranscriptTextView else { return false }
+        tv.window?.makeFirstResponder(next)
+        next.place(atEnd: d < 0, lineX: lineX)
+        return true
+    }
+
+    // Type to find (0.44.13): letters typed in an answer look for those words, in the answers, from where the keyboard
+    // is; the words found become the word cursor. Tab goes to the next place; ⌫ takes a letter back; Esc ends it.
+    private(set) var query = ""
+    private var origin: (index: Int, location: Int)?
+    func typed(_ s: String, in tv: TranscriptTextView) {
+        if query.isEmpty, let i = place(of: tv) { origin = (i, tv.word?.location ?? 0) }
+        query += s
+        seek(next: false)
+    }
+    func backspace(in tv: TranscriptTextView) {
+        guard !query.isEmpty else { return }
+        query.removeLast()
+        if query.isEmpty { endQuery(); return }
+        seek(next: false)
+    }
+    func nextFound() { if !query.isEmpty { seek(next: true) } }
+    func endQuery() { query = ""; origin = nil; SelectionMenu.shared.model?.keyFind = "" }
+
+    private func seek(next: Bool) {
+        SelectionMenu.shared.model?.keyFind = query
+        guard let o = origin, let win = (views[o.index]?.view)?.window else { return }
+        let live = answers(in: win)
+        guard !live.isEmpty else { return }
+        // From the origin (or, for Tab, just after the words in front), through the answers, round to the start.
+        var startIndex = o.index, startLoc = o.location
+        if next, let fr = win.firstResponder as? TranscriptTextView, let i = place(of: fr), let w = fr.word {
+            startIndex = i; startLoc = NSMaxRange(w)
+        }
+        let first = live.firstIndex(of: startIndex) ?? 0
+        let order = Array(live[first...]) + Array(live[..<first]) + [live[first]]
+        for (k, i) in order.enumerated() {
+            guard let tv = views[i]?.view as? TranscriptTextView else { continue }
+            let s = tv.string as NSString
+            let from = k == 0 ? min(startLoc, s.length) : 0
+            let to = k == order.count - 1 ? min(startLoc, s.length) : s.length
+            guard to > from || (k == 0 && k != order.count - 1) else { continue }
+            let r = s.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: from, length: max(0, (k == 0 ? s.length : to) - from)))
+            if r.location != NSNotFound {
+                if win.firstResponder !== tv { win.makeFirstResponder(tv) }
+                tv.showFound(r)
+                return
+            }
+        }
+        NSSound.beep()   // nowhere in the answers
     }
 }
 
-/// A transcript text view that shows a blinking caret while it has the keyboard, but can't be changed:
-/// typing, pasting, cutting and dropping are all refused.
+/// A transcript text view: selectable, never changed (typing, pasting, cutting and dropping are refused), with no
+/// caret. In an answer the keyboard is on a word, underlined in the accent (0.44.13): ← → a word, ↑ ↓ a line, past
+/// either end into the next answer (questions are passed over); with ⇧ they select. Letters typed look for those words
+/// (Transcript's type to find).
 final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     var messageID: String?   // set on an answer's text: it takes comments
     var remark: (() -> Void)?   // draws its tints again (comments, then what ⌘F found)
@@ -354,10 +419,174 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
         tips[tag] ?? ""
     }
-    /// The pop-up over a selection takes Tab, the arrows, Return and Esc while it's open.
+    // MARK: the word cursor
+
+    /// Where the keyboard is: a word (or the words found), underlined while this view has the keyboard.
+    var word: NSRange? { didSet { drawWord() } }
+    private var anchor: NSRange?   // where a ⇧-selection began
+
+    private var hasKeyboard: Bool { window?.firstResponder === self }
+
+    private func drawWord() { needsDisplay = true }
+
+    /// The pencil line (underline.html's Pencil, 0.44.13): under what is selected, or, with nothing selected, under the
+    /// word the keyboard is on (while this text has the keyboard). One line per line of text, from the first word's
+    /// start to the last's end, over the gaps; drawn by hand: it wavers a little and thins at its ends. Each stretch
+    /// keeps its own wobble as it grows (its noise is seeded by where it is), so a longer selection only lengthens it.
+    override func drawBackground(in rect: NSRect) {
+        super.drawBackground(in: rect)
+        let sel = selectedRange()
+        let r: NSRange? = sel.length > 0 ? sel : (hasKeyboard ? word : nil)
+        guard let r, r.length > 0, let lm = layoutManager, let tc = textContainer, NSMaxRange(r) <= (string as NSString).length else { return }
+        let o = textContainerOrigin
+        let accent = SelectionMenu.shared.model.map { NSColor($0.accent) } ?? .controlAccentColor
+        accent.withAlphaComponent(0.9).setFill()
+        let g = lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
+        var k = 0
+        lm.enumerateEnclosingRects(forGlyphRange: g, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc) { box, _ in
+            guard box.width > 0.5 else { return }
+            let gi = lm.glyphIndex(for: NSPoint(x: box.minX + 1, y: box.midY), in: tc)
+            let line = lm.lineFragmentRect(forGlyphAt: gi, effectiveRange: nil)
+            let y = line.minY + lm.location(forGlyphAt: gi).y + 2.5 + o.y
+            Self.pencil(from: box.minX + o.x - 1.5, to: box.maxX + o.x + 1.5, y: y, seed: Double(r.location * 31 + k * 97) + y.rounded()).fill()
+            k += 1
+        }
+    }
+
+    /// A pencil stroke as a filled shape: points every 6 along it, each a little off the line, the stroke 1.7 wide at
+    /// its start and 1.3 at its end, tapering at both tips, its edges a little uneven.
+    static func pencil(from x0: CGFloat, to x1: CGFloat, y: CGFloat, seed: Double) -> NSBezierPath {
+        func rnd(_ s: Double) -> CGFloat { let x = sin(s * 12.9898) * 43758.5453; return CGFloat(x - floor(x)) }
+        var xs: [CGFloat] = Array(stride(from: x0, through: x1, by: 6))
+        if (xs.last ?? x0) < x1 - 0.5 { xs.append(x1) }
+        if xs.count < 2 { xs = [x0, x1] }
+        let n = xs.count
+        var top: [NSPoint] = [], bottom: [NSPoint] = []
+        for (i, x) in xs.enumerated() {
+            let t = CGFloat(i) / CGFloat(n - 1)
+            let mid = y + (rnd(seed + Double(x.rounded())) - 0.5) * 1.1
+            let taper = min(1, t * 6, (1 - t) * 6 + 0.15)
+            let w = (1.7 + (1.3 - 1.7) * t) * (0.55 + 0.45 * taper) + (rnd(Double(x) * 3.1) - 0.5) * 0.35
+            top.append(NSPoint(x: x, y: mid - w / 2)); bottom.append(NSPoint(x: x, y: mid + w / 2))
+        }
+        let p = NSBezierPath()
+        p.move(to: top[0]); top.dropFirst().forEach { p.line(to: $0) }
+        bottom.reversed().forEach { p.line(to: $0) }
+        p.close()
+        return p
+    }
+
+    override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        needsDisplay = true   // the line follows the selection as it is made
+    }
+
+    /// The word at or after `i` (letters or figures; punctuation and spaces are passed over), or before it.
+    private func wordRange(at i: Int, forward: Bool = true) -> NSRange? {
+        guard let ts = textStorage, ts.length > 0 else { return nil }
+        let s = ts.string as NSString
+        let wordy = CharacterSet.alphanumerics
+        var j = max(0, min(i, s.length - 1))
+        while j >= 0, j < s.length, let u = UnicodeScalar(s.character(at: j)), !wordy.contains(u) { j += forward ? 1 : -1 }
+        guard j >= 0, j < s.length else { return nil }
+        return ts.doubleClick(at: j)
+    }
+    /// The keyboard to the first or last word (or, from a line above or below, the word nearest `lineX` on its
+    /// first or last line).
+    func place(atEnd: Bool, lineX: CGFloat? = nil) {
+        anchor = nil
+        let len = (string as NSString).length
+        if let x = lineX, let lm = layoutManager, let tc = textContainer, len > 0 {
+            let used = lm.usedRect(for: tc)
+            let y = atEnd ? used.maxY - 4 : used.minY + 4
+            let i = lm.characterIndex(for: NSPoint(x: x, y: y), in: tc, fractionOfDistanceBetweenInsertionPoints: nil)
+            word = wordRange(at: i) ?? wordRange(at: i, forward: false)
+        } else {
+            word = atEnd ? wordRange(at: len - 1, forward: false) : wordRange(at: 0)
+        }
+        setSelectedRange(NSRange(location: word?.location ?? 0, length: 0))
+        if let w = word { scrollRangeToVisible(w) }
+    }
+    /// Words found by typing: the cursor on the whole words they are in.
+    func showFound(_ r: NSRange) {
+        anchor = nil
+        let a = wordRange(at: r.location) ?? r, b = wordRange(at: max(r.location, NSMaxRange(r) - 1), forward: false) ?? r
+        word = NSUnionRange(a, b)
+        if selectedRange().length > 0 { setSelectedRange(NSRange(location: r.location, length: 0)) }
+        scrollRangeToVisible(word!)
+        if let lm = layoutManager, let tc = textContainer {
+            let g = lm.glyphRange(forCharacterRange: word!, actualCharacterRange: nil)
+            scrollToVisible(lm.boundingRect(forGlyphRange: g, in: tc).insetBy(dx: 0, dy: -80))
+        }
+    }
+
+    /// The pop-up over a selection takes Tab, the arrows, Return and Esc while it's open. Then: in an answer, the word
+    /// cursor and type to find.
     override func keyDown(with event: NSEvent) {
         if MainActor.assumeIsolated({ SelectionMenu.shared.handle(event) }) { return }
+        guard messageID != nil else { super.keyDown(with: event); return }
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        let shift = mods == .shift, plain = mods.isEmpty
+        let t = MainActor.assumeIsolated { Transcript.shared }
+        switch event.keyCode {
+        case 123, 124, 125, 126 where plain || shift:   // ← → ↓ ↑
+            MainActor.assumeIsolated { t.endQuery() }
+            moveWord(event.keyCode, select: shift)
+            return
+        case 48 where plain && !t.query.isEmpty:        // Tab: the next place the words are
+            MainActor.assumeIsolated { t.nextFound() }
+            return
+        case 51 where plain && !t.query.isEmpty:        // ⌫: a letter back
+            MainActor.assumeIsolated { t.backspace(in: self) }
+            return
+        case 53 where !t.query.isEmpty:                 // Esc: the finding ends; the cursor stays where it is
+            MainActor.assumeIsolated { t.endQuery() }
+            return
+        default: break
+        }
+        // Letters, figures and spaces (and ⇧ for capitals): looked for.
+        if plain || shift, let c = event.characters, !c.isEmpty, c.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && $0.value < 0xF700 }),
+           !(c == " " && t.query.isEmpty) {
+            MainActor.assumeIsolated { t.typed(c, in: self) }
+            return
+        }
         super.keyDown(with: event)
+    }
+
+    private func moveWord(_ key: UInt16, select: Bool) {
+        let len = (string as NSString).length
+        guard len > 0 else { return }
+        let w = word ?? wordRange(at: selectedRange().location) ?? NSRange(location: 0, length: 0)
+        if select, anchor == nil { anchor = selectedRange().length > 0 ? selectedRange() : w }
+        if !select { anchor = nil }
+        var next: NSRange?
+        switch key {
+        case 124: next = NSMaxRange(w) < len ? wordRange(at: NSMaxRange(w)) : nil
+        case 123: next = w.location > 0 ? wordRange(at: w.location - 1, forward: false) : nil
+        default:   // a line up or down, at the same place along it
+            guard let lm = layoutManager, let tc = textContainer else { return }
+            let g = lm.glyphRange(forCharacterRange: w, actualCharacterRange: nil)
+            let box = lm.boundingRect(forGlyphRange: g, in: tc), line = lm.lineFragmentRect(forGlyphAt: g.location, effectiveRange: nil)
+            let y = key == 126 ? line.minY - 2 : line.maxY + 2
+            if y >= 0, y <= lm.usedRect(for: tc).maxY {
+                let i = lm.characterIndex(for: NSPoint(x: box.midX, y: y), in: tc, fractionOfDistanceBetweenInsertionPoints: nil)
+                next = wordRange(at: i) ?? wordRange(at: i, forward: false)
+                if let n = next, n == w { next = nil }
+            }
+            if next == nil, !select {
+                if MainActor.assumeIsolated({ Transcript.shared.step(from: self, key == 126 ? -1 : 1, lineX: box.midX) }) { return }
+                NSSound.beep(); return
+            }
+        }
+        guard let n = next else {
+            // Past the first or last word: into the answer before or after (a selection stays within its answer).
+            if !select, MainActor.assumeIsolated({ Transcript.shared.step(from: self, key == 123 || key == 126 ? -1 : 1) }) { return }
+            NSSound.beep(); return
+        }
+        word = n
+        if let a = anchor { setSelectedRange(NSUnionRange(a, n)) }
+        else if selectedRange().length > 0 { setSelectedRange(NSRange(location: n.location, length: 0)) }
+        scrollRangeToVisible(n)
     }
     /// A click in the conversation takes the comment column out of focus (its Show Resolved goes), as in Google Docs.
     override func mouseDown(with event: NSEvent) {
@@ -370,7 +599,10 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
                 && (textStorage?.attribute(.link, at: i, effectiveRange: nil) as? URL) != pad.url
             if !onOtherLink, let d = delegate, d.textView?(self, clickedOnLink: pad.url, at: pad.at) == true { return }
         }
+        MainActor.assumeIsolated { Transcript.shared.endQuery() }
         super.mouseDown(with: event)
+        // A click puts the keyboard on the word clicked (a drag leaves the selection it made).
+        if messageID != nil, selectedRange().length == 0 { anchor = nil; word = wordRange(at: selectedRange().location) }
     }
     override func resetCursorRects() {
         super.resetCursorRects()
@@ -392,10 +624,17 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     override func insertNewline(_ sender: Any?) {}
     override func insertTab(_ sender: Any?) { window?.selectNextKeyView(self) }
     override func insertBacktab(_ sender: Any?) { window?.selectPreviousKeyView(self) }
-    override func becomeFirstResponder() -> Bool { let ok = super.becomeFirstResponder(); needsDisplay = true; return ok }
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if messageID != nil, word == nil { word = wordRange(at: selectedRange().location) }
+        DispatchQueue.main.async { [weak self] in self?.drawWord() }
+        needsDisplay = true; return ok
+    }
     override func resignFirstResponder() -> Bool {
         MainActor.assumeIsolated { Transcript.shared.remember(self) }
-        return super.resignFirstResponder()
+        let ok = super.resignFirstResponder()
+        DispatchQueue.main.async { [weak self] in self?.drawWord() }   // the underline goes with the keyboard
+        return ok
     }
 }
 
@@ -473,6 +712,7 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
         guard let h = state.highlighted else {
             switch e.keyCode {
             case 48 where mods.isEmpty: state.highlighted = 0; return true      // Tab: into the pop-up
+            case 36, 76: state.highlighted = 0; return true                     // Return: into it too
             case 53: close(); return true                                       // Esc: close it, keep the selection
             default: return false
             }
