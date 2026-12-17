@@ -176,7 +176,7 @@ class Appearance(BaseModel):
     comment_guide: str | None = None   # what the researcher wants from those answers, like a skill
     cite_color: str | None = None
     usage_from: int | None = None      # Claude usage shows around Send from this share used (101: never)
-    cite_style: str | None = None      # dots (a colored dot per source) or text (Author Year, p. N)
+    cite_style: str | None = None      # sidenotes (a number, the source in the margin; "dots" until 0.44.7) or text (Author Year, p. N)
     margins: str | None = None         # around the conversation's text: wide, medium, narrow (Settings → Appearance)
     icon_font: str | None = None
     voice_searches: int | None = None
@@ -1862,7 +1862,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": settings.get("cite_style") or "dots", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "margins": settings.get("margins") or ("narrow" if settings.get("transcript_width") == "wide" else "medium"), "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "margins": settings.get("margins") or ("narrow" if settings.get("transcript_width") == "wide" else "medium"), "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1924,8 +1924,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 raise HTTPException(400, "Usage shows from a share between 0 and 100 (101: never).")
             settings.save(usage_from=body.usage_from)
         if body.cite_style is not None:
-            if body.cite_style not in ("dots", "text"):
-                raise HTTPException(400, "Citations are dots or text.")
+            if body.cite_style not in ("sidenotes", "text"):
+                raise HTTPException(400, "Citations are sidenotes or text.")
             settings.save(cite_style=body.cite_style)
         if body.icon_color is not None:
             if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):

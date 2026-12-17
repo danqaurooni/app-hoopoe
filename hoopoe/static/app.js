@@ -1700,7 +1700,7 @@ async function deleteFeedback() {
     S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "newyork";
     S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
     $("prefSplit").checked = S.splitTips;
-    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefCiteStyle").value = a.cite_style || "dots"; $("prefUsageFrom").value = String(a.usage_from ?? 75);
+    applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefCiteStyle").value = a.cite_style || "sidenotes"; $("prefUsageFrom").value = String(a.usage_from ?? 75);
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);

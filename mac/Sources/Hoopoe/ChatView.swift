@@ -76,6 +76,7 @@ struct ChatView: View {
                             if abs(w - model.columnWidth) > 1 { model.columnWidth = w }
                         }
                         .coordinateSpace(name: "transcript")
+                        .offset(x: model.sidenotes.shift)   // room on the right for the sidenotes
                         .padding(.horizontal, 28)
                         .padding(.vertical, ChatView.inset)
                         .frame(maxWidth: .infinity)
@@ -83,6 +84,9 @@ struct ChatView: View {
                 .onScrollGeometryChange(for: TranscriptScroll.self) {
                     TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
                 } action: { _, new in model.transcriptScroll = new }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                    if abs(w - model.pageWidth) > 1 { model.pageWidth = w }
+                }
                 .defaultScrollAnchor(.bottom)
                 .id(model.currentID ?? "new")   // each conversation its own scroll view, laid out afresh
                 .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
@@ -100,6 +104,7 @@ struct ChatView: View {
                 }
             }
             Composer()
+                .offset(x: model.sidenotes.shift)   // under the column, wherever it is
                 .padding(.horizontal, 20)
                 .padding(.bottom, 14)
                 .frame(maxWidth: model.transcriptWidth + 40)
@@ -260,11 +265,77 @@ struct ConversationHead: View {
     }
 }
 
+/// A source in the margin: its number, the citation as the answer gave it, and the item's title.
+struct Sidenote: Identifiable {
+    let n: Int
+    let url: URL
+    let label: String
+    let title: String
+    let unread: Bool
+    var id: Int { n }
+
+    /// The numbered citations of an answer as drawn, each source once, in order.
+    static func of(_ text: AttributedString, sources: [Source]) -> [Sidenote] {
+        var out: [Sidenote] = [], seen = Set<Int>()
+        for run in text.runs {
+            guard let url = run.link, let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                  let n = q.first(where: { $0.name == "n" })?.value.flatMap(Int.init), seen.insert(n).inserted else { continue }
+            let key = url.pathComponents.filter { $0 != "/" }.first ?? ""
+            let s = sources.first { $0.key == key }
+            out.append(Sidenote(n: n, url: url, label: q.first { $0.name == "t" }?.value ?? key,
+                                title: s?.title ?? "", unread: q.contains { $0.name == "r" && $0.value == "0" }))
+        }
+        return out.sorted { $0.n < $1.n }
+    }
+}
+
+/// An answer's sidenotes: each level with its number's line, pushed down only as far as the one above needs; serif,
+/// in the answer's font, a size smaller; the number old-style in the source's color. A click opens the source.
+struct Sidenotes: View {
+    @Environment(AppModel.self) private var model
+    let notes: [Sidenote]
+    let lines: [Int: CGFloat]
+    let open: (URL) -> Void
+
+    var body: some View {
+        let af = ConversationFont.resolve(model.answerFont, size: max(11, model.respSize - 3.5))
+        let base = af.family.flatMap { ConversationFont.nsFont(named: $0, size: af.size) }
+            ?? NSFont.systemFont(ofSize: af.size).fontDescriptor.withDesign(af.design == .serif ? .serif : .default)
+                .flatMap { NSFont(descriptor: $0, size: af.size) } ?? NSFont.systemFont(ofSize: af.size)
+        let font = Font(LinkText.oldStyle(base))
+        let step = ceil(af.size * 1.3) * 2 + 6   // two lines and a little room
+        var floor: CGFloat = 0
+        var tops: [Int: CGFloat] = [:]
+        for s in notes { let y = max(lines[s.n] ?? floor, floor); tops[s.n] = y; floor = y + step }
+        return ZStack(alignment: .topLeading) {
+            ForEach(notes) { s in
+                Button { open(s.url) } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        (Text("\(s.n)").foregroundColor(Color(nsColor: s.unread ? Circles.library.withAlphaComponent(0.55) : Circles.library))
+                         + Text("  " + s.label + (s.unread ? " · record only" : "")))
+                            .lineLimit(1)
+                        if !s.title.isEmpty { Text(s.title).foregroundStyle(.tertiary).lineLimit(1) }
+                    }
+                    .font(font)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(s.unread ? "Hoopoe saw only this source's record. Click to open it." : "Open the source")
+                .offset(y: tops[s.n] ?? 0)
+                .opacity(lines[s.n] == nil ? 0 : 1)
+            }
+        }
+    }
+}
+
 struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: ChatMessage
     var index = 0   // its place in the conversation: ⌃⌥↑ ⌃⌥↓ move through messages by it
     @Local private var hover = false
+    @Local private var marks: [Int: CGFloat] = [:]   // each citation number's line, in the text
 
     var body: some View {
         // One page (0.44.3): no bubbles, no names in a margin. The question in a lower voice (0.44.6, qa.html's E):
@@ -293,10 +364,23 @@ struct MessageRow: View {
                 let text = LinkText(text: model.rendered(message), size: af.size, design: af.design,
                                     linkColor: model.citeColor ?? model.accent, circles: model.citeDots, index: index, family: af.family,
                                     messageID: message.id, highlights: model.highlights(on: message.id),
-                                    onHighlight: { model.focusedComment = $0 }) { url in
+                                    onHighlight: { model.focusedComment = $0 },
+                                    onMarks: model.citeDots ? { marks = $0 } : nil) { url in
                     if !handle(url) { NSWorkspace.shared.open(url) }
                 }
+                let room = model.sidenotes.width
                 text
+                    // The sources in the margin, each level with the line its number is on (Tufte's sidenotes).
+                    .overlay(alignment: .topLeading) {
+                        if room > 0 {
+                            GeometryReader { g in
+                                Sidenotes(notes: Sidenote.of(model.rendered(message), sources: message.run?.sources ?? []),
+                                          lines: marks, open: { if !handle($0) { NSWorkspace.shared.open($0) } })
+                                    .frame(width: room, alignment: .leading)
+                                    .offset(x: g.size.width + 28)
+                            }
+                        }
+                    }
                     // Where this answer's text starts in the conversation: its comments' cards line up with it.
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.textTops[message.id] = $0 }
                 Group {
@@ -357,10 +441,17 @@ struct MessageRow: View {
         return "&t=" + (String(t.prefix(300)).addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
     }
 
-    /// With `dots`, a citation is a dot in its circle's color, filled when Hoopoe read the source's text, hollow when
-    /// it saw only its record or abstract (`read`: the keys it read; nil: unknown, drawn filled).
+    /// With `dots` (Settings → Appearance: sidenotes, 0.44.7), a Zotero citation is a number right after the words it
+    /// supports, one per source in the order they first come (a source cited again keeps its number); the margin
+    /// names each source (Sidenotes). "&n=": the number; "&r=0": Hoopoe saw only the source's record or abstract,
+    /// not its text (`read`: the keys it read; nil: unknown, taken as read).
     static func render(_ text: String, dots: Bool = false, read: Set<String>? = nil) -> AttributedString {
-        func dot(_ key: String) -> String { read == nil || read!.contains(key) ? "●" : "○" }
+        var numbers: [String: Int] = [:]
+        func mark(_ key: String, _ link: String, _ tip: String) -> String {
+            let n = numbers[key] ?? { let n = numbers.count + 1; numbers[key] = n; return n }()
+            let unread = read != nil && !read!.contains(key)
+            return "[\(n)](\(link)\(tipParam(tip))&n=\(n)\(unread ? "&r=0" : ""))"
+        }
         var s = text
         if let rx = try? NSRegularExpression(pattern: #"\[\[([^\]|#]+)(?:#[^\]|]+)?\]\]"#) {
             let ns = s as NSString
@@ -391,7 +482,7 @@ struct MessageRow: View {
                 let link = "hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
                 if dots {   // the dot keeps to its claim: a no-break space, never a line of its own
                     while out.last?.isWhitespace == true { out.removeLast() }
-                    out += "\u{00A0}[\(dot(key))](\(link)\(tipParam(cite)))"
+                    out += mark(key, link, cite)
                 } else { out += "[(\(cite))](\(link))" }
                 last = m.range.location + m.range.length
             }
@@ -421,7 +512,7 @@ struct MessageRow: View {
                     let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole)
                     let tip = n.map { sns.substring(with: $0.range(at: 1)) } ?? key
                     while seg.last?.isWhitespace == true { seg.removeLast() }
-                    out += seg + "\u{00A0}[\(dot(key))](\(link)\(tipParam(tip)))"
+                    out += seg + mark(key, link, tip)
                 } else if let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole) {
                     let label = sns.substring(with: n.range(at: 1))
                     seg = sns.substring(to: n.range(at: 1).location) + "[\(label)](\(link))"

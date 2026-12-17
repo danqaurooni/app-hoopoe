@@ -299,12 +299,25 @@ final class AppModel {
     var vaultProblem = "Tick a vault first: the Corpus → Sources."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
-    var citeDots = true                // citations as dots colored by circle (Settings → Appearance), or as text
+    var citeDots = true                // citations as numbers with sidenotes (Settings → Appearance), or as text
     var transcriptWidth: CGFloat = 660 // the column with its names' margin: wide margins 560, medium 660, narrow 820
     var iconStyle = "head"     // the app icon: "head" (the hoopoe's head) or "crest"
     var splitTips = true       // the crest's tips fork, wherever the hoopoe appears (Settings → Appearance)
     var themeName = "grey"     // the theme: "grey" (and blue), "patina" or "sand" (Settings → Appearance; `palette` is the command palette)
-    var columnWidth: CGFloat = 660      // the conversation's column as laid out now (narrow: the names go above the text)
+    var columnWidth: CGFloat = 660      // the conversation's column as laid out now
+    var pageWidth: CGFloat = 900        // the conversation's whole pane, margins included
+
+    /// Room for the sidenotes right of the column: their width (0: none, the numbers alone, the source on hover) and
+    /// how far the column moves left to make it. Centered when both sides have the room; moved left when only the two
+    /// together have it (keeping 16 points on the left); none in a narrower window.
+    var sidenotes: (width: CGFloat, shift: CGFloat) {
+        guard citeDots, messages.contains(where: { !($0.run?.sources.isEmpty ?? true) }) else { return (0, 0) }
+        let side = (pageWidth - columnWidth) / 2, gap: CGFloat = 28, edge: CGFloat = 16, least: CGFloat = 150
+        if side >= gap + least + edge { return (min(210, side - gap - edge), 0) }
+        let need = gap + least + edge - side
+        if side - need >= edge { return (least, -need) }
+        return (0, 0)
+    }
     /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
     /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
     let ribbon: CGFloat = 52
@@ -1572,7 +1585,7 @@ final class AppModel {
         commentWords = a["comment_words"] as? Int ?? 200
         noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
-        citeDots = (a["cite_style"] as? String ?? "dots") == "dots"
+        citeDots = (a["cite_style"] as? String ?? "sidenotes") != "text"
         usageFrom = a["usage_from"] as? Int ?? 75
         // Margins (Settings → Appearance): the column, names' margin included; wider margins, a narrower column.
         transcriptWidth = ["wide": 560, "narrow": 820][a["margins"] as? String ?? ""] ?? 660

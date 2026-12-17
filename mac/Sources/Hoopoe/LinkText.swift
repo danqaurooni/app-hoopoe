@@ -19,6 +19,7 @@ struct LinkText: NSViewRepresentable {
     var messageID: String? = nil     // an answer's id: its text can be commented on (questions can't)
     var highlights: [Highlight] = [] // passages with comments, marked
     var onHighlight: (String) -> Void = { _ in }   // a click in a marked passage: its comment comes to the front
+    var onMarks: (([Int: CGFloat]) -> Void)? = nil  // where each citation number first is (its line's top), for the sidenotes
     let onLink: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -50,6 +51,7 @@ struct LinkText: NSViewRepresentable {
         context.coordinator.highlights = highlights
         Transcript.shared.register(tv, at: index)
         (tv as? TranscriptTextView)?.messageID = messageID
+        (tv as? TranscriptTextView)?.onMarks = onMarks
         // With circles, each link carries its own color (see build); otherwise all take the citation color.
         tv.linkTextAttributes = circles ? [.cursor: NSCursor.pointingHand] : [.foregroundColor: NSColor(linkColor), .cursor: NSCursor.pointingHand]
         let built = build()
@@ -132,10 +134,15 @@ struct LinkText: NSViewRepresentable {
                 if circles {
                     attrs[.foregroundColor] = Circles.color(of: link)
                     let q = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
-                    if let t = q.first(where: { $0.name == "t" })?.value {   // a dot: its source on hover, a little smaller
+                    if let t = q.first(where: { $0.name == "t" })?.value {   // a citation's number: its source on hover
                         attrs[.toolTip] = t
-                        attrs[.font] = NSFont.systemFont(ofSize: size * 0.72)
-                        attrs[.baselineOffset] = size * 0.12
+                        // On the line, not raised: an old-style figure of the text's own font, in its source's color
+                        // (lighter when only the record was seen), a hair apart from the word before it.
+                        attrs[.font] = Self.oldStyle(f)
+                        if q.contains(where: { $0.name == "r" && $0.value == "0" }) {
+                            attrs[.foregroundColor] = Circles.color(of: link).withAlphaComponent(0.55)
+                        }
+                        if out.length > 0 { out.addAttribute(.kern, value: size * 0.14, range: NSRange(location: out.length - 1, length: 1)) }
                     }
                 }
             }
@@ -149,6 +156,13 @@ struct LinkText: NSViewRepresentable {
             }
         }
         return out
+    }
+
+    /// The font with old-style (lowercase) figures, where it has them (New York does).
+    static func oldStyle(_ f: NSFont) -> NSFont {
+        let d = f.fontDescriptor.addingAttributes([.featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: 21,       // number case
+                                                                       NSFontDescriptor.FeatureKey.selectorIdentifier: 0]]]) // lowercase numbers
+        return NSFont(descriptor: d, size: f.pointSize) ?? f
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -298,11 +312,25 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     /// A citation dot's source on hover: a tooltip over each run that carries one. (NSTextView doesn't show the text's
     /// tooltip attribute itself in a view like this one, so the places are laid out by hand, again when the text or
     /// its width changes.)
+    var onMarks: (([Int: CGFloat]) -> Void)?
+    private var marks: [Int: CGFloat] = [:]
+
     func refreshTips() {
         removeAllToolTips(); tips = [:]
         guard let ts = textStorage, let lm = layoutManager, let tc = textContainer, ts.length > 0 else { return }
         lm.ensureLayout(for: tc)
         let o = textContainerOrigin
+        // Where each citation number first is: the top of its line, for its sidenote to sit level with it.
+        if let onMarks {
+            var found: [Int: CGFloat] = [:]
+            ts.enumerateAttribute(.link, in: NSRange(location: 0, length: ts.length)) { v, range, _ in
+                guard let url = v as? URL, let n = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                    .first(where: { $0.name == "n" })?.value.flatMap(Int.init), found[n] == nil else { return }
+                let g = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                found[n] = lm.lineFragmentRect(forGlyphAt: g.location, effectiveRange: nil).minY + o.y
+            }
+            if found != marks { marks = found; onMarks(found) }
+        }
         ts.enumerateAttribute(.toolTip, in: NSRange(location: 0, length: ts.length)) { v, range, _ in
             guard let t = v as? String else { return }
             let g = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
