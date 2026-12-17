@@ -26,6 +26,7 @@ struct LinkText: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSTextView {
         let tv = TranscriptTextView()
+        tv.textContainer?.replaceLayoutManager(PencilLayout())   // no tint for a selection, the text's window in front or not
         // Not editable, so there is no caret (0.44.13): the keyboard's place in an answer is a word, underlined
         // (TranscriptTextView's word cursor). Selectable, by the mouse and by ⇧ and the arrows.
         tv.isEditable = false
@@ -362,6 +363,18 @@ struct LinkText: NSViewRepresentable {
             }
         }
         NSSound.beep()   // nowhere in the answers
+    }
+}
+
+/// The conversation's layout: as AppKit's, except that a selection is never tinted (its pencil line is drawn by
+/// TranscriptTextView), not even the grey AppKit gives a selection once the keyboard has gone elsewhere (after Quote,
+/// say). Comments' and found words' tints, which are other colors, are drawn as before.
+final class PencilLayout: NSLayoutManager {
+    override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
+        let selection = color == .selectedTextBackgroundColor || color == .unemphasizedSelectedTextBackgroundColor
+            || (color.type == .catalog && color.colorNameComponent.hasSuffix("electedTextBackgroundColor"))
+        if selection || (color.type == .componentBased && color.alphaComponent == 0) { return }
+        super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: color)
     }
 }
 

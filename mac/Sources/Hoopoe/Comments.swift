@@ -51,7 +51,7 @@ extension AppModel {
         let key = "\(m.id)|\(citeDots)|\(m.content.count)"
         if let r = renderCache[key] { return r }
         let read = m.run.map { Set($0.sources.filter { !$0.pages.isEmpty }.map(\.key)) }
-        let r = MessageRow.render(m.content, dots: citeDots, read: read, sources: m.run?.sources ?? [])
+        let r = MessageRow.render(m.content, dots: citeDots, read: read, sources: m.run?.sources ?? [], curly: true)
         renderCache[key] = r
         return r
     }
@@ -64,7 +64,8 @@ extension AppModel {
         let text = String(rendered(m).characters) as NSString
         let at = NSRange(location: c.start, length: c.length)
         if NSMaxRange(at) <= text.length, text.substring(with: at) == c.quote { return at }
-        for q in [c.quote, c.quote.replacingOccurrences(of: #"[*_`]"#, with: "", options: .regularExpression)] {
+        // (a comment made before 0.44.14 quotes the straight marks the answer then showed)
+        for q in [c.quote, MessageRow.curl(c.quote), c.quote.replacingOccurrences(of: #"[*_`]"#, with: "", options: .regularExpression)] {
             var found: [NSRange] = [], from = 0
             while from < text.length {
                 let r = text.range(of: q, range: NSRange(location: from, length: text.length - from))

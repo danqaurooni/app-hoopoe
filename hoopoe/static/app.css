@@ -426,23 +426,30 @@ body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; pad
 #cfgView h1{margin:0 0 2px}
 .cfglead{color:var(--muted);margin:0 0 14px}
 .cfgempty{padding:30px 0;text-align:center}
-.cfgcard{background:var(--field);border:1px solid var(--line);border-radius:10px;margin-bottom:8px;transition:box-shadow .15s}
-.cfgcard.open{box-shadow:0 2px 10px rgba(0,0,0,.09)}
+/* Configure (0.44.14, calm.html): borderless rows, as a list in Things; the open one lifted into a card. */
+.cfgcard{background:transparent;border:0;border-radius:10px;margin:0 -12px 1px;transition:background .15s,box-shadow .2s,margin .2s}
+.cfgcard:hover:not(.open){background:var(--hover)}
+.cfgcard.open{background:var(--field);box-shadow:0 0 0 .5px rgba(0,0,0,.14),0 10px 30px rgba(0,0,0,.09);margin:10px -12px 14px}
 .cfgcard.dragging{opacity:.35}
 .cfghd{display:flex;align-items:center;gap:8px;padding:9px 12px 9px 6px;min-height:42px;cursor:pointer}
 .cfgcard.open .cfghd{cursor:default}
-.cfggrip{width:16px;height:22px;display:grid;place-items:center;color:var(--muted);opacity:.55;cursor:grab;border-radius:4px;flex:none}
+.cfggrip{width:16px;height:22px;display:grid;place-items:center;color:var(--muted);opacity:.55;cursor:grab;border-radius:4px;flex:none;visibility:hidden}
+.cfgcard:hover .cfggrip,.cfgcard.open .cfggrip{visibility:visible}
 .cfggrip svg{fill:currentColor}.cfggrip:hover{opacity:1;background:var(--hover)}.cfggrip:active{cursor:grabbing}
 .cfgsp{width:16px;flex:none}
-.cfgrk{width:16px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
-.cfgchev{width:12px;color:var(--muted);flex:none;text-align:center;transition:transform .15s;cursor:pointer;font-size:15px;line-height:1}
+.cfgrk{width:16px;text-align:right;color:var(--muted);opacity:.7;font-variant-numeric:tabular-nums;flex:none}
+.cfgchev{width:12px;color:var(--muted);flex:none;text-align:center;transition:transform .15s,opacity .15s;cursor:pointer;font-size:15px;line-height:1;opacity:0}
+.cfgcard:hover .cfgchev,.cfgcard.open .cfgchev{opacity:1}
 .cfgcard.open .cfgchev{transform:rotate(90deg)}
-.cfgnm{font-weight:600;white-space:nowrap}
+.cfgnm{font-weight:500;white-space:nowrap}
 .cfgln{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
 input.cfgname{font:inherit;font-weight:600;border:1px solid transparent;border-radius:6px;padding:4px 6px;margin:-4px 0 -4px -7px;background:transparent;color:var(--text);flex:1;min-width:0}
 input.cfgname:hover{border-color:var(--line)}input.cfgname:focus{outline:none;border-color:var(--accent);background:var(--bg)}
-.cfgbd{padding:0 16px 14px 58px}
-.cfgbd textarea.f{width:100%;resize:vertical}
+.cfgbd{padding:0 16px 14px 50px}   /* its text under the name: the lead (16), the chevron (12), their gaps and the row's padding */
+#cfgCards[data-s=principles] .cfgbd{padding-left:74px}   /* and the grip and the rank */
+.cfgbd textarea.f{width:100%;resize:none;border:0;background:transparent;box-shadow:none;outline:none;padding:2px 0;min-height:64px;font-size:14px;line-height:1.55}
+.cfgbd textarea.f:focus{border:0;box-shadow:none;outline:none}
+.cfgfoot .btn.danger{border-color:transparent;background:transparent}.cfgfoot .btn.danger:hover{background:var(--hover)}
 .cfgmono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;min-height:220px}
 .cfgsub{color:var(--muted);font-size:12px;margin:0 0 8px}
 .cfgslug{font-family:ui-monospace,Menlo,monospace;color:var(--accent);font-size:12px}

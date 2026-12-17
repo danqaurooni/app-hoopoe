@@ -561,7 +561,26 @@ struct MessageRow: View {
     /// supports, one per source in the order they first come (a source cited again keeps its number); the margin
     /// names each source (Sidenotes). "&n=": the number; "&r=0": Hoopoe saw only the source's record or abstract,
     /// not its text (`read`: the keys it read; nil: unknown, taken as read).
-    static func render(_ text: String, dots: Bool = false, read: Set<String>? = nil, sources: [Source] = []) -> AttributedString {
+    /// Straight quotation marks made curly (0.44.14): “ ” and ‘ ’, an apostrophe ’; not in `code`, a link's address or
+    /// a [[note's name]].
+    /// Opening after the start, a space or an opening bracket or dash; closing otherwise.
+    static func curl(_ t: String) -> String {
+        var out = "", code = false, address = false, wiki = false, prev: Character? = nil
+        for ch in t {
+            if ch == "`" { code.toggle() }
+            if !code, prev == "]", ch == "(" { address = true }
+            if address, ch == ")" { address = false }
+            if !code, prev == "[", ch == "[" { wiki = true }   // a note's name, [[as it is in the vault]]
+            if wiki, ch == "]" { wiki = false }
+            if code || address || wiki || (ch != "\"" && ch != "'") { out.append(ch); prev = ch; continue }
+            let opening = prev.map { $0.isWhitespace || "([{—–-/“‘".contains($0) } ?? true
+            out.append(ch == "\"" ? (opening ? "“" : "”") : (opening ? "‘" : "’"))
+            prev = out.last
+        }
+        return out
+    }
+
+    static func render(_ text: String, dots: Bool = false, read: Set<String>? = nil, sources: [Source] = [], curly: Bool = false) -> AttributedString {
         var numbers: [String: Int] = [:]
         // Which key a citation means. A parenthesis can cite several sources ("Qi 2011; Jacobsen et al. 2022") with
         // their keys after it, and the keys aren't always in the same order, or the right ones: each part goes to
@@ -583,7 +602,7 @@ struct MessageRow: View {
             let unread = read != nil && !read!.contains(key)
             return "[\(n)](\(link)\(tipParam(tip))&n=\(n)\(unread ? "&r=0" : ""))"
         }
-        var s = text
+        var s = curly ? curl(text) : text
         if let rx = try? NSRegularExpression(pattern: #"\[\[([^\]|#]+)(?:#[^\]|]+)?\]\]"#) {
             let ns = s as NSString
             var out = "", last = 0

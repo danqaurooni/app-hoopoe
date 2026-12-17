@@ -1789,6 +1789,7 @@ function cfgLine(x) {
 function cfgDraw(openId) {
   cfgPark();   // a voice's or a context's page, back where it lives before the cards are drawn again
   const s = S.cfg.section, list = S.cfg.list;
+  $("cfgCards").dataset.s = s;
   S.cfg.open = openId || null;
   if (S.cfg.open) tell(`cfgopen:${s}:${S.cfg.open}`);
   if (!list.length) { $("cfgCards").innerHTML = `<p class="muted cfgempty">${CFG[s].empty}</p>`; return; }
