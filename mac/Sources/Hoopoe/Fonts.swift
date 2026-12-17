@@ -9,6 +9,9 @@ enum ConversationFont {
     /// (font family or PostScript name, the system design when there's no name, points added to the text size).
     static let choices: [String: (name: String?, design: Font.Design, extra: CGFloat)] = [
         "newyork": (nil, .serif, 0),   // Apple's serif: one column, one face (0.36)
+        "iowan": ("IowanOldStyle-Roman", .default, 0),   // a book face (0.44.18): what a browser shows for the prototypes' serif
+        "charter": ("Charter-Roman", .default, 0),
+        "georgia": ("Georgia", .default, 0),
         "sfpro": (nil, .default, 0),
         "sfmono": (nil, .monospaced, -1),
         "rounded": (nil, .rounded, 0),

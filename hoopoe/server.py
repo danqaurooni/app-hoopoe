@@ -149,8 +149,8 @@ class FileIn(BaseModel):
 
 # The conversation's fonts, five each (Settings → Appearance). Questions: a person writing (The Artisan, installed in
 # Font Book, and Noteworthy) or plain sans; answers: machine type; comments: Helvetica Neue by default.
-QUESTION_FONTS = ("newyork", "sfpro", "artisan", "noteworthy", "helvetica", "sfmono")
-ANSWER_FONTS = ("newyork", "sfpro", "sfmono", "menlo", "monaco", "andale")
+QUESTION_FONTS = ("newyork", "iowan", "charter", "georgia", "sfpro", "artisan", "noteworthy", "helvetica", "sfmono")
+ANSWER_FONTS = ("newyork", "iowan", "charter", "georgia", "sfpro", "sfmono", "menlo", "monaco", "andale")
 ELI_FONTS = ("helvetica", "avenir", "rounded", "noteworthy", "chalkboard")
 
 

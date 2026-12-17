@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.17, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.18, 2026-12-17.)
 
 ## To do
 
@@ -277,6 +277,7 @@ What's still open, newest state on top of each section. Updated with every chang
 204. ⌥ and ⌘ with the arrows in an answer (0.44.15; at the researcher's request). They went to AppKit's own moves, which shifted an invisible insertion point and left the word cursor where it was. Now: ⌥← ⌥→ a sentence (to the first word of the next, or of this one and then the previous), ⌥↑ ⌥↓ a paragraph, ⌥ past the last into the next answer; ⌘← ⌘→ the first or last word of the line, ⌘↑ ⌘↓ of the answer; with ⇧, each takes the words passed, to the end (or start) of the sentence, paragraph, line or answer, then the next.
 205. Line spacing, in Settings → Appearance (0.44.16; at the researcher's request). Compact (a fifth of the text size between lines: the 3 points it always had, at 15), Medium (0.45), Airy (0.75: about 11 points at 15, the prototypes' 1.75 line height), the default; paragraphs a little more apart with it. Questions and answers both.
 206. The pencil line, line by line (0.44.17; at the researcher's request). The line was drawn per rect of AppKit's enclosingRects, which runs a selection's first line on to the right margin and joins all its middle lines into one block (drawn as a single line, at that block's middle). Now each line of text is taken by itself (its line fragment), from the first character taken to the last, trailing spaces and the line end left out; the line sits on that line's own baseline.
+207. Book faces for questions and answers (0.44.18; at the researcher's request). The prototypes ask a browser for "New York", which a web page can't have by that name, so it shows the next in the list, Iowan Old Style. Settings → Appearance now offers Iowan Old Style, Charter and Georgia (all on every Mac) for questions and answers, beside New York; nothing changes until one is chosen.
 
 ## Known limits
 
