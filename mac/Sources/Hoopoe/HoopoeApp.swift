@@ -331,7 +331,7 @@ struct MainView: View {
             ConfigureDetail(tab: tab)
         case .corpus(let part):   // the Corpus space: one part of the server's index page (0.40)
             if let url = model.webURL("settings&tab=index&part=\(part)") {
-                WebPane(url: url, model: model, onClose: { model.closePage() }).id(part)
+                WebPane(url: url, model: model, onClose: { model.closePage() })   // one page for every part (see WebPane)
             } else {
                 ProgressView()
             }

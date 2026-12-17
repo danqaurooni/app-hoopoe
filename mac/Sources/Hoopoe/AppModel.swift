@@ -29,10 +29,6 @@ final class AppModel {
     var voices: [Voice] = []
     var prompts: [Prompt] = []
     /// What's open in Configure → Skills (an id, "new" for one being made) and → Principles (an id).
-    var skillOpen: String?
-    var principleOpen: String?
-    var contextOpen: String?   // Configure → Contexts (0.39.1: no longer pages of their own)
-    var voiceOpen: String?     // Configure → Voices
     var tags: [TagInfo]?
     var colItems: [String: [Source]] = [:]
     var ctxItems: [String: ContextItems] = [:]
@@ -912,7 +908,6 @@ final class AppModel {
     }
     func editSkill(_ id: String) {
         guard prompts.contains(where: { $0.id == id }) else { return }
-        skillOpen = id
         askCard("skills", id)
     }
     func newSkill() { askCard("skills", "new") }
@@ -923,7 +918,7 @@ final class AppModel {
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
-        case "contexts", "voices", "skills", "principles", "comments": go(.configure(which))
+        case "contexts", "voices", "skills", "principles": go(.configure(which))
         default: goSpace(.conversations); focusSidebar += 1   // the list is in the Conversations space
         }
     }
@@ -936,11 +931,9 @@ final class AppModel {
         }
     }
     func openVoice(_ id: String) {
-        voiceOpen = id
         askCard("voices", id)
     }
     func openContext(_ id: String) {
-        contextOpen = id
         askCard("contexts", id)
     }
     /// New voice, New context: a form in a window of its own over the app, which blurs behind it. Cancel leaves you
@@ -1358,7 +1351,6 @@ final class AppModel {
             do { try await api?.call("/api/contexts/\(wid)", method: "DELETE") } catch { fail(error) }
             if env.contains(where: { $0.type == "context" && $0.id == wid }) { setEnv(env.filter { !($0.type == "context" && $0.id == wid) }) }
             await loadContexts()
-            if contextOpen == wid { contextOpen = contexts.first?.id }
         }
     }
 
@@ -1661,17 +1653,26 @@ final class AppModel {
                let small = NSImage(contentsOf: u) { small.representations.forEach { $0.size = NSSize(width: px, height: px); img.addRepresentation($0) } }
         }
         app.applicationIconImage = img
-        // The Dock shows the app's own icon while it launches, before any of this runs: give the app itself the
-        // chosen icon too (as Finder's Get Info → paste would), so the next launch starts with it.
-        // Only when it changed, or the app was replaced by an update.
-        let stamp = "hoopoe3|\(iconStyle)|\(splitTips)"   // re-applied once after the move to local.hoopoe.app
         let bundle = Bundle.main.bundlePath
         guard bundle.hasSuffix(".app") else { return }
-        // Kept as a file too, so `hoopoe update` can put it on the new copy of the app before it first opens.
         let saved = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Hoopoe", isDirectory: true)
         let png = saved.appendingPathComponent("AppIcon.png")
         let has = FileManager.default.fileExists(atPath: bundle + "/Icon\r")
+        // The default (the head, split tips) is the app's own icon: no icon of our own on the app, and none kept for
+        // `hoopoe update` to paste on the next copy (0.44.20: a pasted icon from an earlier version, kept because its
+        // setting hadn't changed, showed the old drawing at launch).
+        if iconStyle != "crest" && splitTips {
+            if has { NSWorkspace.shared.setIcon(nil, forFile: bundle, options: []); NSWorkspace.shared.noteFileSystemChanged(bundle) }
+            try? FileManager.default.removeItem(at: png)
+            UserDefaults.standard.removeObject(forKey: "bundleIcon")
+            return
+        }
+        // Another choice: the Dock shows the app's own icon while it launches, before any of this runs, so the app
+        // itself gets the chosen icon too (as Finder's Get Info → paste would), so the next launch starts with it;
+        // again whenever the choice or the app's version changes (each version may draw it anew).
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let stamp = "hoopoe4|\(iconStyle)|\(splitTips)|\(build)"
         if has, FileManager.default.fileExists(atPath: png.path), UserDefaults.standard.string(forKey: "bundleIcon") == stamp { return }
         try? FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: png)
@@ -1746,9 +1747,6 @@ final class AppModel {
     func askCard(_ tab: String, _ id: String) {
         configureAsk[tab] = id + "~" + String(UUID().uuidString.prefix(6))
         if screen != .configure(tab) { go(.configure(tab)) }
-    }
-    func configureOpen(_ tab: String) -> String? {
-        ["principles": principleOpen, "skills": skillOpen, "contexts": contextOpen, "voices": voiceOpen][tab] ?? nil
     }
 
     func moveWithArrows(_ d: Int) {

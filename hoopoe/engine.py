@@ -1072,7 +1072,7 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
     yield {"type": "done", "answer": answer, "run": rec}
 
 
-# A margin comment's answer: the fixed rules, then the researcher's own guidance (Configure → Comments), which
+# A margin comment's answer: the fixed rules, then the researcher's own guidance (the comments skill), which
 # starts as COMMENT_GUIDE.
 COMMENT = ("You answer a researcher's comment in the margin of an answer they are reading: a question about one "
            "passage of it. Write complete sentences, about {words} words; finish your thought rather than stopping at "
@@ -1080,6 +1080,9 @@ COMMENT = ("You answer a researcher's comment in the margin of an answer they ar
            "the author, the answer or the passage is doing (no \"The author explains…\", no \"This passage…\"). "
            "Plain prose: no headings, no preamble or closing remark. Stay faithful to the passage, including what it "
            "doesn't claim. When the thread goes on, answer the latest question in its light.")
+# The comments skill as first written (from the settings Configure → Comments had until 0.44.20).
+COMMENTS_SKILL = ("---\nname: comments\ndescription: How Hoopoe answers a comment in the margin of an answer\n---\n\n"
+                  "# Answers to comments\n\nAbout {words} words.\n\n{guide}\n")
 COMMENT_GUIDE = ("Help the passage click. Examples, contrasts with nearby ideas, how it relates to something else in "
                  "the conversation, and plain simplifications often do that, but use whatever answers the question best. "
                  "One idea made well beats several.")

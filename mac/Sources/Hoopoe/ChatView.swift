@@ -496,7 +496,7 @@ struct MessageRow: View {
                             .frame(width: room, alignment: .topLeading)
                     }
                 }
-                AnswerFoot(message: message).opacity(chrome ? 1 : 0)
+                AnswerFoot(message: message).frame(width: model.textWidth, alignment: .leading).opacity(chrome ? 1 : 0)   // under the text, not the margin
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -796,7 +796,8 @@ struct Composer: View {
             return match(all, q)
         }
         guard !d.contains(where: \.isWhitespace) else { return [] }
-        let all = model.prompts.map { SlashItem(key: $0.slug, label: "/" + $0.slug) } + [SlashItem(key: "voice", label: "/voice")]
+        let all = model.prompts.filter { $0.id != "skill-comments" }   // (that one answers comments, not questions)
+            .map { SlashItem(key: $0.slug, label: "/" + $0.slug) } + [SlashItem(key: "voice", label: "/voice")]
         return match(all, String(d.dropFirst()).lowercased())
     }
     private func choose(_ item: SlashItem) {

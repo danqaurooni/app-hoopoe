@@ -661,7 +661,7 @@ function cxDraw() {
     return `<div class="cxrow ${s.on ? "" : "off"}">
       <button class="cxtile ${s.on ? "on" : ""}" onclick="cxToggle('${k}')" aria-pressed="${s.on}" data-tip="${s.on ? "On: click to turn off" : "Off: click to turn on"}">${icon(ic, 22)}<b>${n}</b><small>${s.on ? (s.rules.length ? "curated" : "everything") : "off"}</small></button>
       <div class="cxright">${k === "folder" ? `<div class="cxpath"><code id="cxPath">${esc(s.path || "No folder chosen")}</code><button class="btn" ${s.on ? "" : "disabled"} onclick="cxPickFolder()">${icon("folder", 14)}Choose…</button></div>` : ""}
-        <div class="cxline" onclick="this.querySelector('input') && this.querySelector('input').focus()">${chips}<input data-k="${k}" ${s.on ? "" : "disabled"} spellcheck="false" placeholder="${s.rules.length ? "" : s.on ? `Everything. Type + or − and ${CX_HINT[k]}` : "Off"}"></div>
+        <div class="cxline${s.rules.length ? "" : " empty"}" onclick="this.querySelector('input') && this.querySelector('input').focus()">${chips}<input data-k="${k}" ${s.on ? "" : "disabled"} spellcheck="false" placeholder="${s.rules.length ? "" : s.on ? `Everything. Type + or − and ${CX_HINT[k]}` : "Off"}"></div>
         <div class="cxac" id="cxac-${k}" hidden></div></div></div>`;
   }).join("");
   document.querySelectorAll(".cxline input").forEach(inp => {
@@ -676,7 +676,11 @@ function cxDraw() {
     return `<b>${n}</b> ${esc([...(plus.length ? plus : [k === "folder" ? (d.sources.folder.path || "no folder yet") : "everything"]), ...minus].join(", "))}`;
   }).join(" · ") || "nothing: answers from Claude alone");
 }
-function cxToggle(k) { S.cx.sources[k].on = !S.cx.sources[k].on; cxDraw(); cxChanged(); if (k === "folder" && S.cx.sources.folder.on && !S.cx.sources.folder.path) cxPickFolder(); }
+function cxToggle(k) {
+  S.cx.sources[k].on = !S.cx.sources[k].on; cxDraw(); cxChanged();
+  if (k === "folder" && S.cx.sources.folder.on && !S.cx.sources.folder.path) cxPickFolder();
+  else if (S.cx.sources[k].on) cxFocus(k);   // its box, to narrow it; left with nothing typed, the box goes again
+}
 function cxDrop(k, i) { S.cx.sources[k].rules.splice(i, 1); cxDraw(); cxChanged(); }
 async function cxPickFolder() {
   try { const p = await pickPath("folder", "Folder (full path):"); if (p) { S.cx.sources.folder.path = p.replace(/\/$/, ""); S.cx.sources.folder.on = true; cxDraw(); cxChanged(); } }
@@ -1020,7 +1024,6 @@ const RULES = {
   "set-EMBED_MODEL-other": wholeBox(v => !v.trim() || /^[\w.\-\/]+(:[\w.\-]+)?$/.test(v.trim()) ? "" : "An Ollama model name, like bge-m3 or nomic-embed-text."),
   "set-RERANK_MODEL-other": wholeBox(v => !v.trim() || /^[\w.-]+\/[\w.-]+$/.test(v.trim()) ? "" : "A Hugging Face name, like BAAI/bge-reranker-v2-m3."),
   "set-MISREAD_BELOW": wholeBox(v => { const n = Number(v); return v !== "" && Number.isInteger(n) && n >= 50 && n <= 100 ? "" : "A whole number from 50 to 100."; }),
-  "cmWords": wholeBox(v => { const n = Number(v); return v !== "" && Number.isInteger(n) && n >= 50 && n <= 600 ? "" : "A whole number of words, from 50 to 600."; }),
 };
 const isBad = el => !!(el && el.dataset.bad);
 function attachChecks(root = document) {
@@ -1516,6 +1519,18 @@ async function loadRunLog(d) {
   } catch (e) { pre.textContent = e.message; d._loaded = false; }
 }
 /* Shows a part's settings (the part chosen in the app's sidebar). */
+/* The Mac app's Corpus: another part, in this same page (0.44.20: the page was loaded again for each, and the whole
+   pane went blank and came back). What was unfolded in the part left is folded again. */
+function setPart(p) {
+  const n = p[0].toUpperCase() + p.slice(1);
+  if (!document.querySelector(`#slist .ipanel[data-g="${n}"]`)) return;
+  S.part = p; document.body.dataset.part = p;
+  document.querySelectorAll("#slist details[open]").forEach(d => d.open = false);
+  const rp = $("repeatPop"); if (rp) rp.hidden = true;
+  document.querySelectorAll("#slist .open").forEach(e => e.classList.remove("open"));
+  openCard(n);
+  document.scrollingElement.scrollTop = 0;
+}
 function openCard(n) {
   S.openCard = n;
   document.querySelectorAll("#slist .ipanel").forEach(p => p.hidden = p.dataset.g !== n);
@@ -1699,9 +1714,7 @@ async function deleteFeedback() {
     const a = await api("/api/appearance", {quiet: true});
     applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.margins); $("prefSpacing").value = a.line_spacing || "airy"; applyTheme(a.theme); applyCiteColor(a.cite_color);
     $("prefEliFont").value = a.eli_font || "helvetica";
-    if (document.activeElement !== $("cmWords")) { $("cmWords").value = a.comment_words || 200; if ($("cmWords")._check) $("cmWords")._check(); }
-    if (document.activeElement !== $("cmGuide")) $("cmGuide").value = a.comment_guide || "";
-    S.cmDefault = a.comment_guide_default || ""; $("prefQFont").value = a.question_font || "newyork";
+    $("prefQFont").value = a.question_font || "newyork";
     S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
     $("prefSplit").checked = S.splitTips;
     applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefCiteStyle").value = a.cite_style || "sidenotes"; $("prefUsageFrom").value = String(a.usage_from ?? 75);
@@ -1795,7 +1808,6 @@ function cfgDraw(openId) {
   const s = S.cfg.section, list = S.cfg.list;
   $("cfgCards").dataset.s = s;
   S.cfg.open = openId || null;
-  if (S.cfg.open) tell(`cfgopen:${s}:${S.cfg.open}`);
   if (!list.length) { $("cfgCards").innerHTML = `<p class="muted cfgempty">${CFG[s].empty}</p>`; return; }
   $("cfgCards").innerHTML = list.map((x, i) => {
     const open = x.id === S.cfg.open;
@@ -2035,20 +2047,7 @@ function renderRepeatNext(next, r) {
   el.innerHTML = next && next.length ? `Next: <span class="muted">${next.map(fmt).join(", ")}${r.kind === "after" ? "" : ", …"}</span>` : "";
 }
 
-/* Settings → Commentary: the length and the guidance for Hoopoe's answers to comments, saved as you change them. */
-async function saveCommentary(change) {
-  try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); $("cmSaved").textContent = "Saved"; tell("appearance"); }
-  catch (e) { $("cmSaved").textContent = ""; errN(e.message); }
-}
-$("cmWords").addEventListener("change", e => {
-  if (isBad(e.target)) return;   // marked: kept unsaved until it's fixed (Esc puts the last good one back)
-  e.target.dataset.good = e.target.value;
-  saveCommentary({comment_words: Number(e.target.value)});
-});
 attachChecks(document);
-let cmTimer;
-$("cmGuide").addEventListener("input", e => { $("cmSaved").textContent = ""; clearTimeout(cmTimer); cmTimer = setTimeout(() => saveCommentary({comment_guide: e.target.value}), 700); });
-$("cmReset").addEventListener("click", () => { if (!S.cmDefault) return; $("cmGuide").value = S.cmDefault; saveCommentary({comment_guide: S.cmDefault}); });
 
 // Scroll bars only while scrolling (see app.css): whatever is scrolling gets .scrolling, gone a moment after it stops.
 document.addEventListener("scroll", e => {

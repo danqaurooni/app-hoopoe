@@ -471,7 +471,7 @@ enum Screen: Equatable {
     case chat
     case allConversations  // "View all": every conversation
     case project(String)   // one context: its conversations
-    case configure(String) // Principles, Skills, Contexts, Voices, Comments ("principles", "skills", "contexts", "voices", "comments")
+    case configure(String) // Principles, Skills, Contexts, Voices ("principles", "skills", "contexts", "voices"; comments are a skill since 0.44.20)
     case web(String)       // a page shown from Hoopoe's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
     case corpus(String)    // the Corpus space: a part of the index page: "sources", "model", "snapshots", "log" (0.44: no Overview)
 }

@@ -26,7 +26,7 @@ from pydantic import BaseModel
 
 from . import __version__, claude_auth, folder_source
 from .config import Settings
-from .engine import (_fake, COMMENT_GUIDE, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
+from .engine import (_fake, COMMENT_GUIDE, COMMENTS_SKILL, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
                      fallback_title, make_summary, make_title, run_turn, BUILTIN_SKILLS, note_relate, skill_slug)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
@@ -172,8 +172,6 @@ class Appearance(BaseModel):
     response_font: str | None = None
     question_font: str | None = None
     eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
-    comment_words: int | None = None   # about how many words Hoopoe's answer to a comment has (Configure → Comments)
-    comment_guide: str | None = None   # what the researcher wants from those answers, like a skill
     cite_color: str | None = None
     usage_from: int | None = None      # Claude usage shows around Send from this share used (101: never)
     cite_style: str | None = None      # sidenotes (a number, the source in the margin; "dots" until 0.44.7) or text (Author Year, p. N)
@@ -251,7 +249,7 @@ def slugify(name: str) -> str:
 # Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of the Corpus's tabs.
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order")
 SYNCED_PREFS = {
-    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "comment_words", "comment_guide", "cite_color", "cite_style", "usage_from",
+    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "cite_color", "cite_style", "usage_from",
     "principles",
     "margins", "line_spacing", "icon_style", "split_tips", "palette", "icon_color", "icon_font", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
@@ -310,6 +308,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     if old_nr and (old_nr.get("body") or "").startswith("Review the conversation so far and annotate it"):
         nr = next(sk for sk in BUILTIN_SKILLS if sk["id"] == "skill-note-relate")
         store.save_prompt("skill-note-relate", body=nr["body"], kind=nr["kind"])
+    # How Hoopoe answers a comment in an answer's margin: a skill (0.44.20), where Configure → Comments was: its length
+    # ("about N words") and its guidance, from those settings the first time.
+    if "skill-comments" not in seeded:
+        if not store.prompt("skill-comments"):
+            words = settings.get("comment_words") or 200
+            store.save_prompt(None, new_id="skill-comments", name="comments", kind="comments", builtin=True,
+                              body=COMMENTS_SKILL.format(words=words, guide=(settings.get("comment_guide") or COMMENT_GUIDE).strip()))
+        seeded.append("skill-comments")
     if seeded != list(settings.get("skills_seeded") or []):
         settings.save(skills_seeded=seeded)
     library = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
@@ -857,11 +863,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     # ---------- comments in an answer's margin (as in Google Docs): a passage, then a thread ----------
 
-    def comment_words() -> int:
-        try:
-            return max(50, min(600, int(settings.get("comment_words") or 200)))
-        except (TypeError, ValueError):
-            return 200
+    def comments_skill() -> tuple[int, str]:
+        """The comments skill: how long an answer to a comment is ("about N words" in it, else 200) and what it
+        should do (the skill's text, its front matter and length line left out; nothing: the built-in guidance)."""
+        sk = store.prompt("skill-comments")
+        body = (sk or {}).get("body") or ""
+        m = re.search(r"about\s+(\d+)\s+words", body, re.I)
+        words = max(50, min(600, int(m.group(1)))) if m else 200
+        guide = re.sub(r"(?s)^---.*?---\s*", "", body)
+        guide = "\n".join(ln for ln in guide.splitlines() if not re.search(r"about\s+\d+\s+words", ln, re.I) and not ln.startswith("# ")).strip()
+        return words, guide
 
     @app.get("/api/conversations/{cid}/comments")
     async def list_comments(cid: str):
@@ -884,8 +895,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/comments/{rid}/ask")
     async def ask_comment(rid: str, body: dict):
-        """The researcher's question on a comment, then Hoopoe's answer, streamed: about the length set in Configure →
-        Comments, written to the guidance there."""
+        """The researcher's question on a comment, then Hoopoe's answer, streamed: about the length the comments skill
+        sets, written to its guidance (Configure → Skills → comments)."""
         c = store.comment(rid)
         if not c:
             raise HTTPException(404, "That comment is gone.")
@@ -899,13 +910,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         answer = msgs[i]["content"] if i is not None else ""
         question = next((m["content"] for m in reversed(msgs[:i]) if m["role"] == "user"), "") if i else ""
         thread = (store.comment(rid) or c)["thread"]
-        words = comment_words()
+        words, comment_guide = comments_skill()
 
         async def gen():
             got = ""
             yield _sse({"type": "entry", "entry": mine})
             try:
-                guide = "\n\n".join(x for x in (principles_text(), settings.get("comment_guide") or "") if x)
+                guide = "\n\n".join(x for x in (principles_text(), comment_guide) if x)
                 async for piece in comment_stream(settings, c["quote"], answer, question, thread, words, guide):
                     got += piece
                     yield _sse({"type": "text", "text": piece})
@@ -1867,7 +1878,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "line_spacing": settings.get("line_spacing") or "airy", "margins": settings.get("margins") or ("narrow" if settings.get("transcript_width") == "wide" else "medium"), "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", "comment_words": comment_words(), "comment_guide": settings.get("comment_guide") or COMMENT_GUIDE, "comment_guide_default": COMMENT_GUIDE}
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork", {"mono": "sfmono"}), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "line_spacing": settings.get("line_spacing") or "airy", "margins": settings.get("margins") or ("narrow" if settings.get("transcript_width") == "wide" else "medium"), "icon_font": settings.get("icon_font") or "serif", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", }
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -1903,13 +1914,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if body.eli_font not in ELI_FONTS:
                 raise HTTPException(400, "The comments' font is one of: " + ", ".join(ELI_FONTS) + ".")
             settings.save(eli_font=body.eli_font)
-        if body.comment_words is not None:
-            if not 50 <= body.comment_words <= 600:
-                raise HTTPException(400, "An answer to a comment can be 50 to 600 words long.")
-            settings.save(comment_words=body.comment_words)
-        if body.comment_guide is not None:
-            g = body.comment_guide.strip()[:4000]
-            settings.save(comment_guide="" if g == COMMENT_GUIDE else g)   # the default is kept as nothing, so it can improve
         if body.margins is not None:
             if body.margins not in ("wide", "medium", "narrow"):
                 raise HTTPException(400, "Margins are wide, medium or narrow.")

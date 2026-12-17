@@ -86,11 +86,13 @@ struct ConfigureDetail: View {
     /// address (configureAsk: a card opened from elsewhere, or a new one), which loads the page again.
     var body: some View {
         Group {
-            if tab == "comments" {
-                if let url = model.webURL("settings&tab=commentary") { WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab) }
-                else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-            } else if let url = model.webURL("configure&section=\(tab)&open=\((model.configureAsk[tab] ?? model.configureOpen(tab) ?? "").urlQuery)") {
+            if tab == "comments" {   // a place from before 0.44.20 (a saved page, a link): the comments skill, in Skills
+                Color.clear.onAppear { model.replacePage(.configure("skills")) }
+            } else if let url = model.webURL("configure&section=\(tab)&open=\((model.configureAsk[tab] ?? "").urlQuery)") {
+                // Opened at a card only when asked (a new one, or one chosen elsewhere); come back to a section and
+                // its cards are all folded (0.44.20: the card open when you left opened again).
                 WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab)
+                    .onDisappear { model.configureAsk[tab] = nil }
             } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
     }
@@ -235,12 +237,12 @@ struct AllConversationsPage: View {
 // MARK: - the Configure space's list (0.40)
 
 /// The sidebar in the Configure space: Principles, Skills, Contexts, Voices and Comments, one section open at a time
-/// (its items under it, + beside it); the others a line each with their count. Comments is one page: no items.
+/// (its items under it, + beside it); the others a line each with their count.
 /// Principles are numbered by rank, and dragged to rerank.
 struct ConfigureList: View {
     @Environment(AppModel.self) private var model
     static let sections: [(id: String, title: String)] = [("principles", "Principles"), ("skills", "Skills"), ("contexts", "Contexts"),
-                                                         ("voices", "Voices"), ("comments", "Comments")]
+                                                         ("voices", "Voices")]
 
     /// The sections, as the Corpus lists its parts (0.44): the items are cards on the section's page, opened there.
     /// No counts; + at the right of a section while the pointer is over it.
@@ -248,7 +250,7 @@ struct ConfigureList: View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Self.sections, id: \.id) { sec in
                 SectionRow(title: sec.title, on: model.screen == .configure(sec.id),
-                           add: sec.id == "comments" ? nil : ["principles": "New principle", "skills": "New skill, or import a SKILL.md",
+                           add: ["principles": "New principle", "skills": "New skill, or import a SKILL.md",
                                                                "contexts": "New context", "voices": "New voice"][sec.id],
                            onAdd: { add(sec.id) }) { model.replacePage(.configure(sec.id)) }
             }

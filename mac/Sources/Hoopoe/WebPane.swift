@@ -64,10 +64,24 @@ struct WebPane: NSViewRepresentable {
     func updateNSView(_ holder: Holder, context: Context) {
         context.coordinator.onClose = onClose
         if context.coordinator.loaded != url {
+            // The Corpus's parts are one page: another part is shown in it, not loaded anew (0.44.20).
+            if let old = context.coordinator.loaded, Self.corpusPart(old) != nil, let part = Self.corpusPart(url),
+               old.absoluteString.replacingOccurrences(of: "part=" + (Self.corpusPart(old) ?? ""), with: "") ==
+               url.absoluteString.replacingOccurrences(of: "part=" + part, with: "") {
+                context.coordinator.loaded = url
+                holder.web.evaluateJavaScript("setPart('\(part)')")
+                return
+            }
             context.coordinator.loaded = url
             holder.loading()
             holder.web.load(URLRequest(url: url))
         }
+    }
+
+    /// The Corpus part an address shows ("…tab=index&part=model"), if it is one.
+    static func corpusPart(_ u: URL) -> String? {
+        guard u.absoluteString.contains("tab=index") else { return nil }
+        return URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "part" }?.value
     }
 
     static func dismantleNSView(_ holder: Holder, coordinator: Coordinator) {
@@ -97,17 +111,6 @@ struct WebPane: NSViewRepresentable {
                 case let s where s.hasPrefix("usevoice:"): model.talk(withVoice: String(s.dropFirst(9)))
                 case let s where s.hasPrefix("contextSaved:"): model.contextSaved(String(s.dropFirst(13)))
                 case let s where s.hasPrefix("corpus:"): model.go(.corpus(String(s.dropFirst(7))))
-                case let s where s.hasPrefix("cfgopen:"):   // "cfgopen:<section>:<id>": the card open on a Configure page
-                    let p = s.dropFirst(8).split(separator: ":", maxSplits: 1).map(String.init)
-                    if p.count == 2 {
-                        switch p[0] {
-                        case "principles": model.principleOpen = p[1]
-                        case "skills": model.skillOpen = p[1]
-                        case "contexts": model.contextOpen = p[1]
-                        case "voices": model.voiceOpen = p[1]
-                        default: break
-                        }
-                    }
                 case let s where s.hasPrefix("useskill:"): model.add(Attachment(type: "prompt", id: String(s.dropFirst(9))))
                 case let s where s.hasPrefix("ctxnewconv:"): model.newConversation(inProject: String(s.dropFirst(11)))
                 case let s where s.hasPrefix("ctxdelete:"):   // a context deleted from its card: the page again, without it
