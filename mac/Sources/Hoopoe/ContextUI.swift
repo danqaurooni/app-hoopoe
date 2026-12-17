@@ -104,33 +104,6 @@ struct StripTile<C: View>: View {
     }
 }
 
-/// The voice in the title bar: its icon and name; a menu of voices.
-struct VoiceButton: View {
-    @Environment(AppModel.self) private var model
-    let voice: String
-    let set: (String) -> Void
-    var body: some View {
-        Menu {
-            Picker("Voice", selection: Binding(get: { voice }, set: { set($0) })) {
-                Text("Neutral").tag("")
-                ForEach(model.voices) { v in Text(v.name).tag(v.id) }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "person.wave.2")
-                Text(model.voiceName(voice)).lineLimit(1).truncationMode(.tail).frame(maxWidth: 160, alignment: .leading).fixedSize()
-            }
-            .font(.system(size: 13.5))
-            .foregroundStyle(.primary.opacity(0.8))
-            .padding(.horizontal, 7).frame(height: 30)
-            .hoverHighlight()
-        }
-        .plainMenu()
-        .help("Voice: " + model.voiceName(voice))
-    }
-}
-
 /// A labeled step of the New conversation and New project sheets: "1 Name", then what it asks for.
 private struct SheetRow<C: View>: View {
     let n: Int

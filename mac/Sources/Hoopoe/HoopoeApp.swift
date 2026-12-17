@@ -198,7 +198,8 @@ struct RootView: View {
             }
             _ = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { e in
                 model.tintCaret()
-                if model.optionsFocused && !model.optionsHover { model.leaveOptions() }   // a click elsewhere
+                if model.optionsFocused { model.leaveOptions() }   // a click elsewhere
+                model.clicked(e)
                 return e
             }
             _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
@@ -373,22 +374,17 @@ struct PaneHeader: View {
                 Color.clear.frame(width: max(0, model.trafficRight - 2))
                 WindowControls()
             }
+            // A conversation's title is large at the top of its page (ConversationHead); here only once that has
+            // scrolled away, as in Things.
+            let chat = model.screen == .chat
             HStack(spacing: 5) {
                 Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
             }
             .font(.system(size: 15, weight: .semibold))
+            .opacity(!chat || model.transcriptScroll.offset > 70 ? 1 : 0)
+            .animation(.easeOut(duration: 0.15), value: model.transcriptScroll.offset > 70)
             Spacer(minLength: 8)
-            if model.screen == .chat && !model.idle {   // the conversation's voice and context, set for the whole conversation
-                VoiceButton(voice: model.controls.voice) { model.setControl("voice", $0) }
-                // The context it started in, named; fixed once the conversation has begun (chosen under the box before).
-                if !model.messages.isEmpty, let id = ContextChoice.context(model.env), let w = model.contexts.first(where: { $0.id == id }) {
-                    HStack(spacing: 5) { Symbol(KindIcon.context); Text(w.title).lineLimit(1) }
-                        .foregroundStyle(.secondary)
-                        .help("This conversation draws on the context “\(w.title)”")
-                }
-                if model.has("web") {
-                    Text("+ Web").foregroundStyle(.secondary).help("Hoopoe may search the web in this conversation")
-                }
+            if chat && !model.idle {
                 Button { withAnimation(.easeOut(duration: 0.2)) { model.rightOpen.toggle() } } label: {
                     Image(systemName: "sidebar.right").font(.system(size: 15))
                 }

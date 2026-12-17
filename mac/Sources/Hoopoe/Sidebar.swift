@@ -214,15 +214,15 @@ struct SidebarList: View {
                     }
                 }
                 Group {
-                    // Recents keep their order (latest activity first): dragging only starts a pin, and a pinned row
-                    // dropped on this heading is unpinned.
-                    HeadingRow { HStack { FoldTitle(title: "Recents", open: $model.recentsOpen); Spacer(); ViewMenu() } }
-                        .dropDestination(for: String.self) { ids, _ in
-                            ids.forEach { model.dropPinned($0, at: nil) }
-                            return !ids.isEmpty
-                        }
-                    if model.recentsOpen {
-                        ForEach(model.recents, id: \.self) { id in
+                    // Recents, under Today, Yesterday and Earlier (latest activity first): dragging only starts a pin,
+                    // and a pinned row dropped on a heading is unpinned.
+                    ForEach(model.recentGroups, id: \.0) { group, ids in
+                        HeadingRow { Text(group) }
+                            .dropDestination(for: String.self) { ids, _ in
+                                ids.forEach { model.dropPinned($0, at: nil) }
+                                return !ids.isEmpty
+                            }
+                        ForEach(ids, id: \.self) { id in
                             if let c = model.conversations.first(where: { $0.id == id }) {
                                 ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id).draggedAs(id)
                                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
@@ -230,6 +230,8 @@ struct SidebarList: View {
                                     }
                             }
                         }
+                    }
+                    Group {
                         if model.recents.isEmpty { Text("No conversations yet.").foregroundStyle(.secondary) }
                         if model.recentsOverflow { Button { model.go(.allConversations) } label: {
                             HStack(spacing: 6) { Text("View all"); Image(systemName: "chevron.right").font(.caption2) }
@@ -357,7 +359,7 @@ struct FoldTitle: View {
 }
 
 /// View all: newest or oldest first, one voice or all; and the way to the archive and the trash.
-/// The sliders over the conversations (Recents, View all): sort, filter and group, as in Claude Desktop.
+/// The sliders over View all: sort, filter and group, as in Claude Desktop (Recents are by date, not sorted).
 struct ViewMenu: View {
     @Environment(AppModel.self) private var model
     var grouping = false   // View all groups by date; the sidebar's Recents don't

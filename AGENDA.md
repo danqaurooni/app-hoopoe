@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.2, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.3, 2026-12-17.)
 
 ## To do
 
@@ -262,6 +262,7 @@ What's still open, newest state on top of each section. Updated with every chang
 
 - A way to compare search results with and without reranking on questions already asked.
 191. The review, first of four releases (0.44.2; at the researcher's request). Bugs: the maintenance folder no longer grows for ever (a task's raw output goes as it ends; only the last 60 tasks keep their record and log); a principle with no stance says "Kept once it has a stance", not "Saved"; @ names count only in the conversation where they were chosen ("This conversation only"); the engine's silent failures (outside-scope searches, the sources' titles) are logged; the web switch alone turns the web on or off, a context's sites applying while it is on ("The switch wins"). Legacy ("Yes, both on 0.44+"): the moves and copies from Research Companion, corpus-query, Ibid. and Hodhod are gone (folders, settings, keychain items, launchd jobs, server.json, the old token headers and commands, the Hodhod/Ibid disk images, the app's self-rename); old snapshot files still import, and stored comments keep their role. The index tool's variables are HOOPOE_* and its events "@@EV". APIs: /api/workspaces is /api/contexts (from-picks, sources, items, memory); /api/activity/reveal and /api/tags/preview, unused, are gone. Dead code removed: the native Configure editors' leftovers, TabPills, the Obsidian glyph, the dashed tile, the web page's New context sheet and its palette mode, unused CSS and imports. Naming ("Corpus everywhere"): Update and Compact; "index" stays in technical log lines. Keys: ⌃1–3 for the spaces; ⌥⌘2–4 gone (⌥⌘1 still focuses the conversation list).
+192. The conversation as a page, Recents by date (0.44.3; the review's second release, as in calm.html). The page: the title large at the top in the question font (double-click renames), and one quiet line under it: what it draws on (the context, or "Library and notes", "+ web" while the switch is on), "Started today/yesterday/Dec 3", and the voice as a menu. The window's header shows the title only once that has scrolled away; the voice button, context name and "+ Web" left it. No YOU / HOOPOE margin (Turn removed): questions semibold with room above, answers under them. The question box is one card: its options are inside it, open when you click or type in it (or a menu or the @ and / lists are open, or the keyboard is in them, or the conversation is new), closed when you click elsewhere or open another conversation. Recents: by last activity under Today, Yesterday and Earlier, each heading taking unpinned rows dropped on it; no sort or filter menu there (View all keeps it; the archive and trash stay in the command bar, the pull-down row, and View all's menu); the fold on Recents went with its heading.
 
 ## Known limits
 

@@ -13,6 +13,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var rows: some View {
+        if let c = model.current { ConversationHead(c: c) }
         // Never a blank page: a conversation that couldn't be read says so; one with no questions yet says that.
         if model.messages.isEmpty && model.loadingConversation == nil && !model.showsBusy, let id = model.currentID {
             if let f = model.openFailed, f.id == id {
@@ -40,7 +41,6 @@ struct ChatView: View {
         ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
         if model.showsBusy {
             // The steps so far, as they happen (as in Claude's desktop app); the last one still going.
-            Turn(name: model.controls.voice.isEmpty ? "Hoopoe" : model.voiceName(model.controls.voice), accent: true) {
             VStack(alignment: .leading, spacing: 6) {
                 if !model.liveSteps.isEmpty { StepList(steps: model.liveSteps) }
                 HStack(spacing: 8) {
@@ -51,7 +51,7 @@ struct ChatView: View {
                         .font(.callout.monospacedDigit()).foregroundStyle(.tertiary)
                 }
             }
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         Color.clear.frame(height: 1).id("bottom")
     }
@@ -108,6 +108,7 @@ struct ChatView: View {
         .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
             model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
         }
+        .onChange(of: model.currentID) { model.composerOpen = model.composerFocused }
         .overlay {
             if model.messages.isEmpty && !model.showsBusy {
                 if let id = model.loadingConversation, id == model.currentID {
@@ -188,30 +189,61 @@ struct OpeningChat: View {
     }
 }
 
-/// One turn: the speaker's name in the margin (in small capitals, the accent for Hoopoe or a voice), the words beside
-/// it; when the column is too narrow for a margin, the name above.
-struct Turn<Content: View>: View {
+/// The top of the conversation, as a page: its title, large (double-click to rename), and one quiet line of what it
+/// draws on, when it started, and its voice (a menu: the voice can change). It scrolls away with the page; the window's
+/// header takes the title then.
+struct ConversationHead: View {
     @Environment(AppModel.self) private var model
-    let name: String
-    let accent: Bool
-    @ViewBuilder let content: () -> Content
-    static var gutter: CGFloat { 72 }
+    let c: Conversation
 
     var body: some View {
-        let label = Text(name.uppercased()).font(.system(size: 10, weight: .semibold)).tracking(1)
-            .foregroundStyle(accent ? model.accent : Color.secondary)
-            .lineLimit(1)
-        if model.columnWidth >= 520 {
-            HStack(alignment: .top, spacing: 20) {
-                label.frame(width: Self.gutter, alignment: .trailing).padding(.top, 5)
-                content().frame(maxWidth: .infinity, alignment: .leading)
+        let qf = ConversationFont.resolve(model.questionFont, size: 27)
+        VStack(alignment: .leading, spacing: 8) {
+            Text(c.title.isEmpty ? "New conversation" : c.title)
+                .font(qf.family.map { Font.custom($0, size: qf.size).weight(.semibold) } ?? .system(size: qf.size, weight: .semibold, design: qf.design))
+                .fixedSize(horizontal: false, vertical: true)
+                .onTapGesture(count: 2) { model.rename(c.id) }
+                .help("Double-click to rename")
+            HStack(spacing: 7) {
+                Symbol(KindIcon.context).scaleEffect(0.8)
+                Text(drawsOn).lineLimit(1)
+                dot
+                Text(started)
+                dot
+                Menu {
+                    Picker("Voice", selection: Binding(get: { model.controls.voice }, set: { model.setControl("voice", $0) })) {
+                        Text("Neutral").tag("")
+                        ForEach(model.voices) { v in Text(v.name).tag(v.id) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Text(model.controls.voice.isEmpty ? "Neutral voice" : model.voiceName(model.controls.voice))
+                }
+                .plainMenu()
+                .fixedSize()
+                .help("The voice of this conversation's answers")
             }
-        } else {
-            VStack(alignment: .leading, spacing: 3) {
-                label
-                content().frame(maxWidth: .infinity, alignment: .leading)
-            }
+            .font(.system(size: 12.5))
+            .foregroundStyle(.secondary)
         }
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var dot: some View { Circle().fill(.tertiary).frame(width: 3, height: 3) }
+
+    /// "Scope A + web": the context it started in, or the library and notes; and the web while its switch is on.
+    private var drawsOn: String {
+        let ctx = ContextChoice.context(model.env).flatMap { id in model.contexts.first { $0.id == id }?.title }
+        return (ctx ?? "Library and notes") + (model.has("web") ? " + web" : "")
+    }
+    private var started: String {
+        let d = Date(timeIntervalSince1970: c.created), cal = Calendar.current
+        if cal.isDateInToday(d) { return "Started today" }
+        if cal.isDateInYesterday(d) { return "Started yesterday" }
+        return "Started " + (cal.isDate(d, equalTo: Date(), toGranularity: .year)
+                             ? d.formatted(.dateTime.month(.abbreviated).day()) : d.formatted(.dateTime.month(.abbreviated).day().year()))
     }
 }
 
@@ -221,10 +253,10 @@ struct MessageRow: View {
     var index = 0   // its place in the conversation: ⌃⌘↑ ⌃⌘↓ move through messages by it
 
     var body: some View {
-        // Two voices, one page (0.36): no bubbles; who speaks is named in the margin, or above the text when the column
-        // is narrow. The question in the same column, set semibold.
+        // One page (0.44.3): no bubbles, no names in a margin. The question set semibold, with room above it; the answer
+        // under it in the same column.
         if message.role == "user" {
-            Turn(name: "You", accent: false) {
+            Group {
                 let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
                 LinkText(text: Self.render(message.content), size: qf.size, design: qf.design, linkColor: model.accent, bold: true,
                          index: index, family: qf.family) { url in
@@ -232,9 +264,9 @@ struct MessageRow: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.top, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 16)
         } else {
-            Turn(name: message.run?.voice.flatMap { $0.isEmpty ? nil : model.voiceName($0) } ?? "Hoopoe", accent: true) {
             VStack(alignment: .leading, spacing: 6) {
                 if let run = message.run, !run.log.isEmpty { StepsDisclosure(run: run) }
                 // AppKit-drawn, so the pointer turns into a hand over citations and note links. Its comments sit in a
@@ -252,11 +284,9 @@ struct MessageRow: View {
                 if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
                 AnswerActions(message: message)
             }
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
-
-    static let marginWidth: CGFloat = 250
 
     /// Hoopoe's own links (citations, notes); false for any other, which the system opens.
     private func handle(_ url: URL) -> Bool {
@@ -568,19 +598,26 @@ struct Composer: View {
                     }
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .fieldBox(radius: 16)
-
-            // Under the box, always: attach and dictate on the left; the groups of options right-aligned, in the
-            // order chosen by dragging them.
-            VStack(spacing: 4) {
-                ComposerOptions()
-                if model.optionsFocused {
-                    Text(model.optionCaption).font(.caption).foregroundStyle(.secondary)
-                        .transition(.opacity)
+                // In the box, while it is open: attach and dictate on the left; the groups of options right-aligned,
+                // in the order chosen by dragging them.
+                if model.optionsShown {
+                    ComposerOptions()
+                        .padding(.horizontal, -8)
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .fieldBox(radius: 16)
+            .shadow(color: .black.opacity(model.optionsShown ? 0.07 : 0), radius: 12, y: 4)   // lifted while open
+
+            if model.optionsFocused {
+                Text(model.optionCaption).font(.caption).foregroundStyle(.secondary)
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.18), value: model.optionsShown)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.composerFrame = $0 }
+        .onChange(of: model.draft) { if !model.draft.isEmpty && model.composerFocused { model.composerOpen = true } }
         .animation(.easeOut(duration: 0.15), value: model.optionsFocused)
     }
 

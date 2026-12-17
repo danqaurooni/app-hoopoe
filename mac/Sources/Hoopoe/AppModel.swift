@@ -200,7 +200,6 @@ final class AppModel {
     var feedbackPage: String?         // the Feedback window is open on this page
     // The sidebar's two sections, open or folded (kept between launches).
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
-    var recentsOpen = UserDefaults.standard.object(forKey: "side.recents") as? Bool ?? true { didSet { UserDefaults.standard.set(recentsOpen, forKey: "side.recents") } }
     var history: [Nav] = [.conversation(nil)]
     var historyIndex = 0
     var pendingQuery = ""   // what the next palette opens with
@@ -222,18 +221,29 @@ final class AppModel {
     /// Which part of the window has the keyboard: ⌃⌘ and an arrow move between them.
     /// The five parts of the window the keyboard can be in (⌃⌘ + arrows move between them).
     enum Region { case sidebar, transcript, composer, options }
-    var composerFocused = false
+    var composerFocused = false { didSet { if composerFocused { composerOpen = true } } }
+    /// The question box opened into its card: its options show (as a to-do in Things opens). It opens when you click
+    /// in, and closes when you leave it for the page (a click on the conversation) or another conversation; a new
+    /// conversation, which has its context to choose, always shows them.
+    var composerOpen = false
+    @ObservationIgnored var composerFrame: CGRect = .zero   // in the window, top-left origin: a click outside closes it
+
+    /// A click in the main window: in the question box (or its lists) opens it; anywhere else closes it.
+    func clicked(_ e: NSEvent) {
+        guard let w = e.window, w === mainWindow, let cv = w.contentView, screen == .chat else { return }
+        let p = CGPoint(x: e.locationInWindow.x, y: cv.bounds.height - e.locationInWindow.y)
+        let inside = composerFrame.insetBy(dx: -4, dy: -4).contains(p)
+        if inside != composerOpen { composerOpen = inside }
+    }
+    var optionsShown: Bool { composerOpen || optionsFocused || messages.isEmpty || composerMenu }
     var sidebarFocused = false
 
-    // The options under the question box, always shown: attach and dictate on the left; on the right, groups in the
+    // The options in the question box, while it is open: attach and dictate on the left; on the right, groups in the
     // order chosen by dragging them (voice, depth, length, language, model, sources by default). ⌃⌘↓ from the
     // question box puts the keyboard in them.
-    var optionsAlways = true
-    var optionsFocused = false { didSet { if optionsFocused { optionsHover = false } } }
-    var optionsHover = false
+    var optionsFocused = false
     var optionIndex = 0
     var cheatSheetShown = false        // the ⓘ card, opened from the keyboard
-    var optionsShown: Bool { true }
     // Voice and sources moved to the title bar (0.24): the conversation's, not each answer's.
     static let optionGroups = ["depth", "length", "language", "model"]
     var optionOrder: [String] = AppModel.validOrder(UserDefaults.standard.stringArray(forKey: "optionOrder")) {
@@ -548,17 +558,31 @@ final class AppModel {
         return Array(sidebarOrder.prefix(9))
     }
 
-    /// The conversations opened last, newest first (their ids).
-    /// Recents: the conversations with the latest activity, newest first (pinned ones are under Pinned). Opening one
-    /// doesn't move it; a new question in it does. As many as fit the sidebar's height; View all when there are more.
+    /// Recents: the conversations with the latest activity, newest first (pinned ones are under Pinned), under Today,
+    /// Yesterday and Earlier. Opening one doesn't move it; a new question in it does. Not sorted or filtered (View all
+    /// is). As many as fit the sidebar's height; View all when there are more.
     var recentsAll: [String] {
-        // A conversation in a project is in Recents too, as in Claude Desktop (and in its project's folder).
-        view.arrange(conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }).map(\.id)
+        conversations.filter { !$0.isDeleted && !$0.archived && !$0.pinned }.sorted { $0.time > $1.time }.map(\.id)
+    }
+    /// The heading a conversation is under in Recents.
+    static func recentGroup(_ time: Double) -> String {
+        let d = Date(timeIntervalSince1970: time), cal = Calendar.current
+        return cal.isDateInToday(d) ? "Today" : cal.isDateInYesterday(d) ? "Yesterday" : "Earlier"
+    }
+    /// Recents in their groups, in order: (heading, ids).
+    var recentGroups: [(String, [String])] {
+        var out: [(String, [String])] = []
+        for id in recents {
+            let g = Self.recentGroup(conversations.first { $0.id == id }?.time ?? 0)
+            if out.last?.0 == g { out[out.count - 1].1.append(id) } else { out.append((g, [id])) }
+        }
+        return out
     }
     var recents: [String] {
         let all = recentsAll
         let pins = pinnedItems.count
-        let used = 1 + (pins > 0 ? 1 + (pinnedOpen ? pins : 0) : 0) + (archiveRowShown && archivedCount > 0 ? 1 : 0)
+        let headings = Set(all.prefix(40).map { Self.recentGroup(conversations.first { c in c.id == $0 }?.time ?? 0) }).count
+        let used = max(1, headings) + (pins > 0 ? 1 + (pinnedOpen ? pins : 0) : 0) + (archiveRowShown && archivedCount > 0 ? 1 : 0)
         let fit = max(3, Int((sidebarHeight - 16) / max(sidebarRowHeight, 20)) - used)
         return all.count <= fit ? all : Array(all.prefix(fit - 1))   // the last place goes to View all
     }
@@ -652,7 +676,7 @@ final class AppModel {
         if trashMode { return [] }
         var out: [String] = []
         if pinnedOpen { out += pinnedItems }
-        if recentsOpen { out += recents }
+        out += recents
         var seen = Set<String>()
         return out.filter { seen.insert($0).inserted }
     }
