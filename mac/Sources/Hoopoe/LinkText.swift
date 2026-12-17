@@ -9,7 +9,7 @@ struct LinkText: NSViewRepresentable {
     let size: CGFloat
     let design: Font.Design
     let linkColor: Color
-    var bold = false                 // a question: semibold
+    var question = false             // a question: italic, in the secondary color; its @ names marked
     var circles = false              // links in their circle's color: notes, library, web (citations as dots)
     var textColor: Color? = nil      // nil: the label color
     var index = -1                   // the message's place, so ⌃⌥↑ ⌃⌥↓ can find it
@@ -114,7 +114,7 @@ struct LinkText: NSViewRepresentable {
         let base = NSFont.systemFont(ofSize: size)
         var font = family.flatMap { ConversationFont.nsFont(named: $0, size: size) }
             ?? base.fontDescriptor.withDesign(systemDesign).flatMap { NSFont(descriptor: $0, size: size) } ?? base
-        if bold { font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask) }
+        if question { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
         let para = NSMutableParagraphStyle()
         para.lineSpacing = 3
         let out = NSMutableAttributedString()
@@ -125,7 +125,7 @@ struct LinkText: NSViewRepresentable {
                 if i.contains(.emphasized) { f = NSFontManager.shared.convert(f, toHaveTrait: .italicFontMask) }
                 if i.contains(.code) { f = NSFont.monospacedSystemFont(ofSize: size * 0.92, weight: .regular) }
             }
-            var attrs: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: textColor.map { NSColor($0) } ?? NSColor.labelColor, .paragraphStyle: para]
+            var attrs: [NSAttributedString.Key: Any] = [.font: f, .foregroundColor: textColor.map { NSColor($0) } ?? (question ? NSColor.secondaryLabelColor : NSColor.labelColor), .paragraphStyle: para]
             if let i = run.inlinePresentationIntent, i.contains(.strikethrough) { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             if let link = run.link {
                 attrs[.link] = link
@@ -142,7 +142,7 @@ struct LinkText: NSViewRepresentable {
             out.append(NSAttributedString(string: String(text[run.range].characters), attributes: attrs))
         }
         // A question's items named with @ ("@Winner 1993"), drawn as the question box draws them (0.42.5).
-        if bold, let rx = try? NSRegularExpression(pattern: #"@\p{Lu}[^\n@]{0,80}?(?:\b\d{4}[a-z]?|n\.d\.)(?:\s\[[A-Z0-9]{8}\])?"#) {
+        if question, let rx = try? NSRegularExpression(pattern: #"@\p{Lu}[^\n@]{0,80}?(?:\b\d{4}[a-z]?|n\.d\.)(?:\s\[[A-Z0-9]{8}\])?"#) {
             let accent = NSColor(linkColor)
             for m in rx.matches(in: out.string, range: NSRange(location: 0, length: out.length)) {
                 out.addAttributes([.foregroundColor: accent, .backgroundColor: accent.withAlphaComponent(0.15)], range: m.range)

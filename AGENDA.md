@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.5, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.6, 2026-12-17.)
 
 ## To do
 
@@ -265,6 +265,7 @@ What's still open, newest state on top of each section. Updated with every chang
 192. The conversation as a page, Recents by date (0.44.3; the review's second release, as in calm.html). The page: the title large at the top in the question font (double-click renames), and one quiet line under it: what it draws on (the context, or "Library and notes", "+ web" while the switch is on), "Started today/yesterday/Dec 3", and the voice as a menu. The window's header shows the title only once that has scrolled away; the voice button, context name and "+ Web" left it. No YOU / HOOPOE margin (Turn removed): questions semibold with room above, answers under them. The question box is one card: its options are inside it, open when you click or type in it (or a menu or the @ and / lists are open, or the keyboard is in them, or the conversation is new), closed when you click elsewhere or open another conversation. Recents: by last activity under Today, Yesterday and Earlier, each heading taking unpinned rows dropped on it; no sort or filter menu there (View all keeps it; the archive and trash stay in the command bar, the pull-down row, and View all's menu); the fold on Recents went with its heading.
 193. The title renamed in place; Recents under Today, This Week, Earlier, with the filter menu back (0.44.4; at the researcher's request). The title at the top of the page is a text field: click, type, Return or a click elsewhere keeps it, Esc puts it back, empty restores it; Rename (menu, hotkey, command bar) on the conversation on screen goes to it, other conversations still get the dialog. This Week is the calendar week as the Mac's region starts it. The filter menu sits on the first heading (or a Recents heading when the filter leaves nothing): last activity, voice, Archived, Trash; no sort, since Recents are always by last activity.
 194. The @ list fits its content; ⌃⌥ arrows between panes (0.44.5; at the researcher's request). The list is as wide as the question box (was 520 points); the authors take what they need up to two fifths of it (was 150 points) and the title wraps first; up to 60 items (was 12), 420 points tall; ↑↓ repeat when held. Moving between the parts of the window is ⌃⌥ + arrow by default (was ⌃⌘; Settings → Hotkeys still changes it; a key changed there before stays as set).
+195. Questions in a lower voice; answers' surroundings on hover (0.44.6; at the researcher's request). A question is italic in the question font, in the secondary color, after a 14-point accent dash; its @ names still marked. An answer's steps line, sources, Copy, Regenerate and time show on the last answer always, on the others while the pointer is over the answer (fading in quickly, out slowly); they keep their place, so nothing moves.
 
 ## Known limits
 

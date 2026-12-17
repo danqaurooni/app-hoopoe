@@ -264,14 +264,16 @@ struct MessageRow: View {
     @Environment(AppModel.self) private var model
     let message: ChatMessage
     var index = 0   // its place in the conversation: ⌃⌥↑ ⌃⌥↓ move through messages by it
+    @Local private var hover = false
 
     var body: some View {
-        // One page (0.44.3): no bubbles, no names in a margin. The question set semibold, with room above it; the answer
-        // under it in the same column.
+        // One page (0.44.3): no bubbles, no names in a margin. The question in a lower voice (0.44.6, qa.html's E):
+        // italic, in the secondary color, after a short accent dash; the answer under it in full ink.
         if message.role == "user" {
-            Group {
-                let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
-                LinkText(text: Self.render(message.content), size: qf.size, design: qf.design, linkColor: model.accent, bold: true,
+            let qf = ConversationFont.resolve(model.questionFont, size: model.respSize)
+            HStack(alignment: .top, spacing: 9) {
+                Capsule().fill(model.accent).frame(width: 14, height: 1.5).padding(.top, qf.size * 0.72)
+                LinkText(text: Self.render(message.content), size: qf.size, design: qf.design, linkColor: model.accent, question: true,
                          index: index, family: qf.family) { url in
                     if url.scheme != "hoopoe" { NSWorkspace.shared.open(url) }
                 }
@@ -280,8 +282,11 @@ struct MessageRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 16)
         } else {
+            // What surrounds an answer (how long it took and its steps; its sources, Copy, when) shows on the last
+            // answer, and on any other only while the pointer is over it.
+            let chrome = model.messages.last?.id == message.id || hover
             VStack(alignment: .leading, spacing: 6) {
-                if let run = message.run, !run.log.isEmpty { StepsDisclosure(run: run) }
+                if let run = message.run, !run.log.isEmpty { StepsDisclosure(run: run).opacity(chrome ? 1 : 0) }
                 // AppKit-drawn, so the pointer turns into a hand over citations and note links. Its comments sit in a
                 // margin beside it, each card level with its passage.
                 let af = ConversationFont.resolve(model.answerFont, size: model.respSize)
@@ -294,10 +299,15 @@ struct MessageRow: View {
                 text
                     // Where this answer's text starts in the conversation: its comments' cards line up with it.
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.textTops[message.id] = $0 }
-                if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
-                AnswerActions(message: message)
+                Group {
+                    if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
+                    AnswerActions(message: message)
+                }
+                .opacity(chrome ? 1 : 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onHover { h in withAnimation(.easeOut(duration: h ? 0.12 : 0.3)) { hover = h } }
         }
     }
 
