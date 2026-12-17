@@ -469,3 +469,38 @@ input.cfgname:hover{border-color:var(--line)}input.cfgname:focus{outline:none;bo
 .cfgbd .cxrow.off .cxright{display:none}
 .cfgbd .cxline{min-height:32px;font:12.5px/1.4 inherit;font-family:inherit}
 .cfgbd .cxline .p{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+
+/* ===== The Corpus, calm (0.44.19, calm.html; the review's fourth release) =====
+   One quiet line of state with text buttons across from it; notices as rows with a small dot, not red; each part's
+   settings as plain sections under a small heading and a hairline, not grey boxes; on and off as switches at the
+   right of their line, as in the Mac's own settings. */
+body[data-part] .idxcard .big{font-size:14px;font-weight:500}
+body[data-part] .idxcard .big .dot{font-size:9px;vertical-align:2px;margin-right:2px}
+body[data-part] .idxacts{gap:2px}
+body[data-part] .idxacts .btn{border:0;background:transparent;color:var(--accent);padding:4px 8px;border-radius:6px;box-shadow:none}
+body[data-part] .idxacts .btn:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 11%,transparent)}
+body[data-part] .idxacts .btn.primary{color:var(--accent);font-weight:600}
+body[data-part] .idxacts .btn.danger{color:var(--err,#c4302b)}
+body[data-part] .idxacts .btn:disabled{color:var(--muted);opacity:.6}
+/* notices: a row with a small amber dot, in the text's color */
+body[data-part] .idxcard .err,body[data-part] .scard .err,body[data-part] .srcstate:not(:empty){color:var(--text);font-size:12.5px;position:relative;padding-left:14px;margin-top:6px}
+body[data-part] .idxcard .err::before,body[data-part] .scard .err::before,body[data-part] .srcstate:not(:empty)::before{content:"";position:absolute;left:1px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--warn,#cf9440)}
+/* sections, not boxes */
+body[data-part] .scard{background:transparent;border-radius:0;padding:16px 0 8px;border-top:1px solid var(--line)}
+body[data-part] .scard:first-child{border-top:0;padding-top:4px}
+body[data-part] .scard > label:first-child:not(.check){font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+body[data-part] .scard > label:first-child:not(.check) .info{text-transform:none;letter-spacing:0}
+body[data-part] .flabel{color:var(--muted)}
+/* on and off: a switch at the end of its line */
+body[data-part] label.check,body[data-part] .check.tagrow{width:100%}
+body[data-part] label.check input[type=checkbox],body[data-part] .check.tagrow > input[type=checkbox]{order:9;margin-left:auto}
+body[data-part] input[type=checkbox]{appearance:none;-webkit-appearance:none;width:28px;height:16px;border-radius:9px;background:color-mix(in srgb,var(--text) 16%,transparent);position:relative;flex:none;cursor:pointer;transition:background .15s;margin:0}
+body[data-part] input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 .5px 1.5px rgba(0,0,0,.3);transition:transform .15s}
+body[data-part] input[type=checkbox]:checked{background:var(--accent)}
+body[data-part] input[type=checkbox]:checked::after{transform:translateX(12px)}
+body[data-part] input[type=checkbox]:disabled{opacity:.5;cursor:default}
+body[data-part] .under{margin-left:0}
+body[data-part] .idxcard .big{color:var(--text)}
+body[data-part] .scard > label.check:first-child b{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+body[data-part] #btnExport,body[data-part] #btnImport{border:0;background:transparent;color:var(--accent);padding:4px 8px;border-radius:6px;box-shadow:none}
+body[data-part] #btnExport:hover:not(:disabled),body[data-part] #btnImport:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 11%,transparent)}

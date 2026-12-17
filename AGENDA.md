@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.18, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.19, 2026-12-17.)
 
 ## To do
 
@@ -278,6 +278,7 @@ What's still open, newest state on top of each section. Updated with every chang
 205. Line spacing, in Settings → Appearance (0.44.16; at the researcher's request). Compact (a fifth of the text size between lines: the 3 points it always had, at 15), Medium (0.45), Airy (0.75: about 11 points at 15, the prototypes' 1.75 line height), the default; paragraphs a little more apart with it. Questions and answers both.
 206. The pencil line, line by line (0.44.17; at the researcher's request). The line was drawn per rect of AppKit's enclosingRects, which runs a selection's first line on to the right margin and joins all its middle lines into one block (drawn as a single line, at that block's middle). Now each line of text is taken by itself (its line fragment), from the first character taken to the last, trailing spaces and the line end left out; the line sits on that line's own baseline.
 207. Book faces for questions and answers (0.44.18; at the researcher's request). The prototypes ask a browser for "New York", which a web page can't have by that name, so it shows the next in the list, Iowan Old Style. Settings → Appearance now offers Iowan Old Style, Charter and Georgia (all on every Mac) for questions and answers, beside New York; nothing changes until one is chosen.
+208. The answer's apparatus at its foot; the Corpus, calm (0.44.19; at the researcher's request). AnswerFoot replaces the steps line above the answer, the sources line and the actions under it: one line, one size and color: "1 source ›", "7 steps ›", "16 seconds" (or "2 minutes 5 seconds"), then Copy, Regenerate (arrow.triangle.2.circlepath, the last answer's) and when; a › only on what opens, the sources or the steps opening under the line, one at a time (sources' pages in order). The Corpus (the review's fourth release, as in calm.html), by CSS on its pages: the state line in the text's color, its buttons (Compact, Update, Repeat; Export, Import) as text buttons in the accent; notices (the read copy behind, Zotero not running, Obsidian's command line off) as rows with a small amber dot in the text's color, not red; each part's settings as sections under a small uppercase heading and a hairline, not grey boxes; on and off as switches at the end of their line.
 
 ## Known limits
 

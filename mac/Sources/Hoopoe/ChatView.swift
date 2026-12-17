@@ -472,7 +472,6 @@ struct MessageRow: View {
             // answer, and on any other only while the pointer is over it.
             let chrome = model.messages.last?.id == message.id || hover
             VStack(alignment: .leading, spacing: 6) {
-                if let run = message.run, !run.log.isEmpty { StepsDisclosure(run: run).opacity(chrome ? 1 : 0) }
                 // AppKit-drawn, so the pointer turns into a hand over citations and note links. Its comments sit in a
                 // margin beside it, each card level with its passage.
                 let af = ConversationFont.resolve(model.answerFont, size: model.respSize)
@@ -497,11 +496,7 @@ struct MessageRow: View {
                             .frame(width: room, alignment: .topLeading)
                     }
                 }
-                Group {
-                    if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
-                    AnswerActions(message: message)
-                }
-                .opacity(chrome ? 1 : 0)
+                AnswerFoot(message: message).opacity(chrome ? 1 : 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -1356,86 +1351,7 @@ struct AnswerGlyph: View {
     }
 }
 
-/// Under each answer: Copy, Regenerate (the last answer only), and when it came, in words ("5 minutes ago"), with the
-/// date and time on hover.
-struct AnswerActions: View {
-    @Environment(AppModel.self) private var model
-    let message: ChatMessage
-    @Local private var copied = false
-
-    var body: some View {
-        let last = model.messages.last?.id == message.id
-        HStack(spacing: 2) {
-            IconButton(copied ? "checkmark" : "hoopoe.copy", help: "Copy the answer") {
-                copyText(message.content)
-                copied = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
-            }
-            if last && !model.busy {
-                IconButton("arrow.clockwise", help: "Regenerate") {
-                    model.regenerate(message.id)
-                }
-            }
-            TimelineView(.periodic(from: .now, by: 60)) { _ in
-                Text(Self.ago(message.created)).font(.caption).foregroundStyle(.tertiary)
-                    .padding(.leading, 6)
-                    .help(Date(timeIntervalSince1970: message.created).formatted(date: .complete, time: .shortened))
-            }
-        }
-        .foregroundStyle(.secondary)
-    }
-
-    static func ago(_ t: Double) -> String {
-        let s = Date().timeIntervalSince1970 - t
-        if s < 60 { return "just now" }
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .full
-        return f.localizedString(for: Date(timeIntervalSince1970: t), relativeTo: Date())
-    }
-}
-
 // MARK: - a cited page
-
-/// Under an answer: the sources it drew on, folded to one line; unfolded, each source with its pages.
-/// A source opens in the preview at its first page.
-struct SourcesList: View {
-    @Environment(AppModel.self) private var model
-    let sources: [Source]
-    @Local private var open = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button { withAnimation(.snappy(duration: 0.15)) { open.toggle() } } label: {
-                HStack(spacing: 4) {
-                    Text("Sources (\(sources.count))")
-                    Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(open ? "Hide the sources" : "The sources this answer drew on")
-            if open {
-                ForEach(sources) { s in
-                    Button {
-                        if let p = s.pages.first { model.citePreview = CitePreview(key: s.key, page: p) } else { model.showInZotero(s.key) }
-                    } label: {
-                        (Text(s.authors.isEmpty ? (s.title.isEmpty ? "Zotero item \(s.key)" : "—") : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
-                         + Text(s.title).italic() + Text(s.pages.isEmpty ? "" : ", p. " + s.pages.prefix(6).joined(separator: ", ")))
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .pointerStyle(.link)
-                    .help(s.pages.isEmpty ? "Show in Zotero" : "Open at page \(s.pages[0])")
-                }
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.top, 2)
-    }
-}
 
 /// A citation's source, opened where it was cited: a PDF at its page (scroll or ←→ through the whole document),
 /// an EPUB at the cited passage (←→ to the passages before and after). One button: open it in Zotero.
@@ -1615,30 +1531,97 @@ struct ZoteroMark: Shape {
 
 // MARK: - An answer's steps
 
-/// Above an answer: "Worked for 12 s · 7 steps", which opens to every step in order (as in Claude's desktop app).
-struct StepsDisclosure: View {
-    let run: RunInfo
-    @Local private var open = false
+/// Under an answer, its apparatus, in one line (apparatus.html's A, 0.44.19): what it read and how ("1 source ›",
+/// "7 steps ›", "16 seconds"), then Copy and Regenerate (the last answer's), then when. One size, one color, a › only
+/// on what opens; the sources or the steps open under the line, one at a time.
+struct AnswerFoot: View {
+    @Environment(AppModel.self) private var model
+    let message: ChatMessage
+    @Local private var open: String? = nil   // "sources" | "steps"
+    @Local private var copied = false
+
+    private func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+
     var body: some View {
+        let run = message.run
+        let sources = run?.sources ?? [], steps = (run?.log ?? []).filter { !$0.isThought }
+        let last = model.messages.last?.id == message.id
         VStack(alignment: .leading, spacing: 6) {
-            Button { withAnimation(.snappy(duration: 0.18)) { open.toggle() } } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0))
-                    Text(summary).font(.callout)
+            HStack(spacing: 4) {
+                if !sources.isEmpty { opener("sources", count(sources.count, "source", "sources")) }
+                if !sources.isEmpty && !steps.isEmpty { dot }
+                if !steps.isEmpty { opener("steps", count(steps.count, "step", "steps")) }
+                if let d = run?.duration, d >= 1 {
+                    dot
+                    Text(d < 60 ? count(Int(d.rounded()), "second", "seconds")
+                         : count(Int(d) / 60, "minute", "minutes") + (Int(d) % 60 > 0 ? " " + count(Int(d) % 60, "second", "seconds") : ""))
                 }
-                .foregroundStyle(.secondary)
-                .contentShape(Rectangle())
+                Spacer(minLength: 12)
+                IconButton(copied ? "checkmark" : "hoopoe.copy", help: "Copy the answer") {
+                    copyText(message.content)
+                    copied = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
+                }
+                if last && !model.busy {
+                    IconButton("arrow.triangle.2.circlepath", help: "Regenerate") { model.regenerate(message.id) }
+                }
+                TimelineView(.periodic(from: .now, by: 60)) { _ in
+                    Text(Self.ago(message.created))
+                        .padding(.leading, 4)
+                        .help(Date(timeIntervalSince1970: message.created).formatted(date: .complete, time: .shortened))
+                }
             }
-            .buttonStyle(.plain)
-            .help(open ? "Hide the steps" : "Show the steps")
-            if open { StepList(steps: run.log).transition(.opacity) }
+            if open == "sources" {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(sources) { s in
+                        Button {
+                            if let p = Source.inOrder(s.pages).first { model.citePreview = CitePreview(key: s.key, page: p) } else { model.showInZotero(s.key) }
+                        } label: {
+                            (Text(s.authors.isEmpty ? (s.title.isEmpty ? "Zotero item \(s.key)" : "—") : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
+                             + Text(s.title).italic() + Text(s.pages.isEmpty ? "" : ", p. " + Source.inOrder(s.pages).prefix(6).joined(separator: ", ")))
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .pointerStyle(.link)
+                        .help(s.pages.isEmpty ? "Show in Zotero" : "Open at page \(Source.inOrder(s.pages)[0])")
+                    }
+                }
+                .padding(.leading, 12)
+                .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1.5) }
+                .transition(.opacity)
+            }
+            if open == "steps", let run { StepList(steps: run.log).transition(.opacity) }
         }
+        .font(.system(size: 12.5))
+        .foregroundStyle(.secondary)
+        .padding(.top, 2)
     }
-    private var summary: String {
-        let n = run.log.filter { !$0.isThought }.count, steps = "\(n) step\(n == 1 ? "" : "s")"   // thoughts aren't steps
-        guard let d = run.duration, d >= 1 else { return steps }
-        let took = d < 60 ? "\(Int(d.rounded())) s" : "\(Int(d) / 60) min \(Int(d) % 60) s"
-        return "Worked for \(took) · \(steps)"
+
+    private var dot: some View { Text("·").foregroundStyle(.tertiary) }
+
+    /// An item that opens: its words, and a › that turns down while it is open.
+    private func opener(_ key: String, _ label: String) -> some View {
+        Button { withAnimation(.snappy(duration: 0.15)) { open = open == key ? nil : key } } label: {
+            HStack(spacing: 3) {
+                Text(label)
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).rotationEffect(.degrees(open == key ? 90 : 0))
+            }
+            .padding(.horizontal, 5).padding(.vertical, 2)
+            .contentShape(Rectangle())
+            .hoverHighlight()
+        }
+        .buttonStyle(.plain)
+        .help(open == key ? "Hide" : key == "sources" ? "The sources this answer drew on" : "What Hoopoe did to answer")
+    }
+
+    static func ago(_ t: Double) -> String {
+        let s = Date().timeIntervalSince1970 - t
+        if s < 60 { return "just now" }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        return f.localizedString(for: Date(timeIntervalSince1970: t), relativeTo: Date())
     }
 }
 
