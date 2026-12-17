@@ -511,3 +511,11 @@ body[data-part] input[type=checkbox]::after{content:"";position:absolute;left:2p
 body[data-part] input[type=checkbox]:checked{background:var(--accent)}
 body[data-part] input[type=checkbox]:checked::after{transform:translateX(12px)}
 body[data-part] input[type=checkbox]:disabled{opacity:.5;cursor:default}
+/* The state, two lines (its version, what it holds) beside its buttons, which fill that height, evenly spaced
+   (0.44.22); a running task's bar, a stopped update and Repeat's card come under both. */
+body[data-part] .idxcard{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:18px;row-gap:6px;align-items:start}
+body[data-part] .idxhead{display:contents}
+body[data-part] #snapInfo{grid-column:1;grid-row:1;min-width:0}
+body[data-part] #idxFacts{grid-column:1;grid-row:2;margin-top:0;align-self:end}
+body[data-part] .idxacts{grid-column:2;grid-row:1 / 3;align-self:stretch;justify-content:space-between;margin-left:0}
+body[data-part] #repeatPop,body[data-part] #stopped,body[data-part] #jobsBox{grid-column:1 / -1}
