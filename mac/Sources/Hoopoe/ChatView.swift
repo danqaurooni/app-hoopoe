@@ -13,7 +13,7 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if let c = model.current { ConversationHead(c: c) }
+        if let c = model.current { ConversationHead(c: c).frame(width: model.textWidth, alignment: .leading) }
         // Never a blank page: a conversation that couldn't be read says so; one with no questions yet says that.
         if model.messages.isEmpty && model.loadingConversation == nil && !model.showsBusy, let id = model.currentID {
             if let f = model.openFailed, f.id == id {
@@ -22,6 +22,7 @@ struct ChatView: View {
                     Text(f.why).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                     Button("Try Again") { model.open(id, record: false) }
                 }
+                .frame(width: model.textWidth, alignment: .leading)
                 .padding(.top, 40)
             } else if model.pendingDownloads > 0 || (model.current?.last != nil) {
                 // It has messages somewhere: iCloud hasn't brought them yet (from the other Mac), or they are on their way.
@@ -33,11 +34,13 @@ struct ChatView: View {
                         .font(.callout).foregroundStyle(.secondary)
                     Button("Look Again") { model.open(model.currentID ?? "", record: false) }
                 }
+                .frame(width: model.textWidth, alignment: .leading)
                 .padding(.top, 40)
             } else {
                 Text("No questions yet.").foregroundStyle(.secondary).padding(.top, 40)
             }
         }
+        // (the rows keep to the text's width; an answer's sidenotes go right of it)
         ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
         if model.showsBusy {
             // The steps so far, as they happen (as in Claude's desktop app); the last one still going.
@@ -51,7 +54,7 @@ struct ChatView: View {
                         .font(.callout.monospacedDigit()).foregroundStyle(.tertiary)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: model.textWidth, alignment: .leading)
         }
         Color.clear.frame(height: 1).id("bottom")
     }
@@ -70,13 +73,13 @@ struct ChatView: View {
             if model.findOpen { FindBar() }
             ScrollViewReader { proxy in
                 ScrollView {
+                    // The text's column, and right of it the sidenotes' margin, part of the page (so a click reaches a
+                    // note); placed so the text sits centered, or moved left to make the margin's room.
+                    let notes = model.sidenotes, extra = notes.width > 0 ? notes.width + 28 : 0
                     messages
-                        .frame(minWidth: 340, maxWidth: model.transcriptWidth)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
-                            if abs(w - model.columnWidth) > 1 { model.columnWidth = w }
-                        }
+                        .frame(width: model.textWidth + extra, alignment: .leading)
                         .coordinateSpace(name: "transcript")
-                        .offset(x: model.sidenotes.shift)   // room on the right for the sidenotes
+                        .offset(x: notes.shift + extra / 2)
                         .padding(.horizontal, 28)
                         .padding(.vertical, ChatView.inset)
                         .frame(maxWidth: .infinity)
@@ -417,7 +420,7 @@ struct Sidenotes: View {
                 .buttonStyle(.plain)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[s.n] = $0 }
                 .help(s.unread ? "Hoopoe saw only this source's record. Click to open it." : "Open the source")
-                .offset(y: tops[s.n] ?? 0)
+                .padding(.top, tops[s.n] ?? 0)   // placed, not offset: the margin is as tall as its notes, and takes clicks
                 .opacity(lines[s.n] == nil ? 0 : 1)
             }
         }
@@ -442,7 +445,7 @@ struct MessageRow: View {
                 if url.scheme != "hoopoe" { NSWorkspace.shared.open(url) }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: model.textWidth, alignment: .leading)
             .overlay(alignment: .topLeading) {
                 Capsule().fill(model.accent).frame(width: 14, height: 1.5).offset(x: -23, y: qf.size * 0.72)
             }
@@ -465,20 +468,19 @@ struct MessageRow: View {
                     if !handle(url) { NSWorkspace.shared.open(url) }
                 }
                 let room = model.sidenotes.width
+                // The text, and right of it the sources in the margin, each level with the line its number is on
+                // (Tufte's sidenotes): in the layout, not drawn over it, so a click reaches them.
+                HStack(alignment: .top, spacing: 28) {
                 text
-                    // The sources in the margin, each level with the line its number is on (Tufte's sidenotes).
-                    .overlay(alignment: .topLeading) {
-                        if room > 0 {
-                            GeometryReader { g in
-                                Sidenotes(notes: Sidenote.of(model.rendered(message), sources: message.run?.sources ?? []),
-                                          lines: marks, open: { if !handle($0) { NSWorkspace.shared.open($0) } })
-                                    .frame(width: room, alignment: .leading)
-                                    .offset(x: g.size.width + 28)
-                            }
-                        }
-                    }
+                    .frame(width: model.textWidth, alignment: .leading)
                     // Where this answer's text starts in the conversation: its comments' cards line up with it.
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.textTops[message.id] = $0 }
+                    if room > 0 {
+                        Sidenotes(notes: Sidenote.of(model.rendered(message), sources: message.run?.sources ?? []),
+                                  lines: marks, open: { if !handle($0) { NSWorkspace.shared.open($0) } })
+                            .frame(width: room, alignment: .topLeading)
+                    }
+                }
                 Group {
                     if let run = message.run, !run.sources.isEmpty { SourcesList(sources: run.sources) }
                     AnswerActions(message: message)

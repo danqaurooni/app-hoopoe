@@ -314,12 +314,23 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     /// its width changes.)
     var onMarks: (([Int: CGFloat]) -> Void)?
     private var marks: [Int: CGFloat] = [:]
+    /// Each citation number's link with room around it: a number is one small figure, so a click a little beside it
+    /// counts (6 points either side, 4 above and below).
+    private var pads: [(rect: NSRect, url: URL, at: Int)] = []
 
     func refreshTips() {
         removeAllToolTips(); tips = [:]
         guard let ts = textStorage, let lm = layoutManager, let tc = textContainer, ts.length > 0 else { return }
         lm.ensureLayout(for: tc)
         let o = textContainerOrigin
+        pads = []
+        ts.enumerateAttribute(.link, in: NSRange(location: 0, length: ts.length)) { v, range, _ in
+            guard let url = v as? URL, URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(where: { $0.name == "n" }) == true else { return }
+            let g = lm.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let r = lm.boundingRect(forGlyphRange: g, in: tc).offsetBy(dx: o.x, dy: o.y).insetBy(dx: -6, dy: -4)
+            pads.append((r, url, range.location))
+        }
+        window?.invalidateCursorRects(for: self)
         // Where each citation number first is: the top of its line, for its sidenote to sit level with it.
         if let onMarks {
             var found: [Int: CGFloat] = [:]
@@ -351,7 +362,19 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     /// A click in the conversation takes the comment column out of focus (its Show Resolved goes), as in Google Docs.
     override func mouseDown(with event: NSEvent) {
         NotificationCenter.default.post(name: .transcriptClicked, object: self)
+        // A click near a citation number (not on other words' letters, and not a drag to select) opens it.
+        let p = convert(event.locationInWindow, from: nil)
+        if event.clickCount == 1, let pad = pads.first(where: { $0.rect.contains(p) }) {
+            let i = characterIndexForInsertion(at: p)
+            let onOtherLink = i < (textStorage?.length ?? 0) && textStorage?.attribute(.link, at: i, effectiveRange: nil) != nil
+                && (textStorage?.attribute(.link, at: i, effectiveRange: nil) as? URL) != pad.url
+            if !onOtherLink, let d = delegate, d.textView?(self, clickedOnLink: pad.url, at: pad.at) == true { return }
+        }
         super.mouseDown(with: event)
+    }
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        for p in pads { addCursorRect(p.rect, cursor: .pointingHand) }
     }
     /// The text wraps at the view's own width, whatever width it was last measured at.
     override func setFrameSize(_ newSize: NSSize) {

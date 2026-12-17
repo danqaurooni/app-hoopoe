@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.11, 2026-12-17.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.12, 2026-12-17.)
 
 ## To do
 
@@ -271,6 +271,7 @@ What's still open, newest state on top of each section. Updated with every chang
 198. Sidenotes in full; questions and answers on one edge; the turns' rail (0.44.9; at the researcher's request). Sidenotes wrap in full; each is measured, and the next starts below it. The question's text starts where the answer's does; its dash hangs in the margin, 23 points left. TurnRail: at the right edge of the conversation, a short line per question, the one in view (the last whose top is above the view's top) longer and brighter; the pointer over it opens a list of the questions (three lines each at most) with the one in view marked; a click on a line or a question scrolls that turn to the top. Shown from two questions. The sidenotes keep 34 points from the edge for it.
 199. The rail scrolls; the comment being written can be closed (0.44.10; at the researcher's request). Rail: the list of questions is as tall as it needs up to 380 points and scrolls past that (fixedSize had kept it from scrolling); scrolling over the lines steps from turn to turn (a notch, or 40 points of a trackpad's glide, momentum ignored); at the end of the conversation the last turn is the one in view, since its question may never reach the top. Comment draft: the card shows the passage (three lines), the question box, ✕, Cancel and Ask (Ask only with words); Return asks, Esc, ✕ or Cancel drops it; a click elsewhere in the conversation drops it while nothing is written (with words, it stays); the question is kept in the model, so it survives the card being redrawn; dropping it puts the sidebar back as it was (closed, or on its other tab) if the draft had opened it; choosing another passage focuses the box again.
 200. A citation always opens its source (0.44.11; at the researcher's request). A citation that named no page and carried no quotation (a sidenote for "Qi 2011, abstract", say) opened the list of the conversation's sources; now it opens the source's preview, at the page cited, else the first page Hoopoe read in it, else page 1. The same for a number in the text and a sidenote.
+201. Sidenotes take clicks; a citation number takes a click beside it (0.44.12; at the researcher's request). The sidenotes were drawn over the page, outside the answer's frame (an overlay, offset), where clicks never reach in SwiftUI. Now they are part of the layout: the page's column is the text's width plus the margin, set so the text stays centered (or moved left, as before); an answer is its text and, beside it, its notes, each placed (padding, not offset) so the margin is as tall as its notes. model.textWidth replaces the measured columnWidth. A click within 6 points left or right, 4 above or below, of a citation number opens it (unless it lands on another link), and the pointer is a hand there.
 
 ## Known limits
 

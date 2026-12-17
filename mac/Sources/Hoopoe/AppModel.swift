@@ -306,15 +306,16 @@ final class AppModel {
     var iconStyle = "head"     // the app icon: "head" (the hoopoe's head) or "crest"
     var splitTips = true       // the crest's tips fork, wherever the hoopoe appears (Settings → Appearance)
     var themeName = "grey"     // the theme: "grey" (and blue), "patina" or "sand" (Settings → Appearance; `palette` is the command palette)
-    var columnWidth: CGFloat = 660      // the conversation's column as laid out now
     var pageWidth: CGFloat = 900        // the conversation's whole pane, margins included
+    /// The text's width: the column the margins setting gives, or less in a narrow window (28 points either side).
+    var textWidth: CGFloat { min(transcriptWidth, max(340, pageWidth - 56)) }
 
     /// Room for the sidenotes right of the column: their width (0: none, the numbers alone, the source on hover) and
     /// how far the column moves left to make it. Centered when both sides have the room; moved left when only the two
     /// together have it (keeping 16 points on the left); none in a narrower window.
     var sidenotes: (width: CGFloat, shift: CGFloat) {
         guard citeDots, messages.contains(where: { !($0.run?.sources.isEmpty ?? true) }) else { return (0, 0) }
-        let side = (pageWidth - columnWidth) / 2, gap: CGFloat = 28, edge: CGFloat = 34, least: CGFloat = 150   // edge: the turns' rail
+        let side = (pageWidth - textWidth) / 2, gap: CGFloat = 28, edge: CGFloat = 34, least: CGFloat = 150   // edge: the turns' rail
         if side >= gap + least + edge { return (min(210, side - gap - edge), 0) }
         let need = gap + least + edge - side
         if side - need >= edge { return (least, -need) }
