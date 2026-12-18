@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.31, 2026-12-18.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.32, 2026-12-18.)
 
 ## To do
 
@@ -298,6 +298,8 @@ What's still open, newest state on top of each section. Updated with every chang
 219. **The status line's glyphs (0.44.30).** Centered under the sidebar, and in the app's own symbols for what each serves: the library's columns (as Library and the Corpus) for Zotero, a tag for the Debug Bridge (Zotero's tags), a note (as Vault) for Obsidian, Search's magnifying glass for Ollama, a conversation for Claude (answers), a page being read for OCR.
 
 220. **The status line in the apps' own icons (0.44.31).** Each glyph is its app's icon, as Finder shows it from the copy on this Mac (by bundle identifier, else /Applications/<name>.app): Zotero; Zotero with a tag badge for the Debug Bridge; Obsidian; Ollama; Claude (the desktop app's, if installed; else a terminal symbol, Claude Code having no app). OCR has no app: a page being read. Grey and faint while fine, fainter when not in use, in its own colors with an amber dot when it needs you. 0.44.30's symbols (Library's columns for Zotero, Search's magnifying glass for Ollama) named what each serves, not which app it is: wrong for a line whose job is to say which app needs you.
+
+221. **The status line's marks (0.44.32).** Each app reduced to one thing, drawn by Hoopoe as a solid mark (not the apps' logos): a Z for Zotero, a key for the Debug Bridge, a faceted rock for Obsidian, a llama's head for Ollama, a spark for Claude, a scanned page for OCR (NeedMark, a Canvas on a 16-point grid). Grey while fine, fainter when not in use, amber with a dot when one needs you. The apps' own icons (0.44.31) were too detailed at 15 points; /api/needs no longer sends each app's bundle identifier for them. Chosen from statusess.html's 2.
 
 ## Known limits
 
