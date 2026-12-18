@@ -11,14 +11,12 @@ struct NeedItem: Decodable, Identifiable, Equatable {
     let state: String
     let says: String
     let fix: Fix?
+    let app: String?   // its app's bundle identifier: the status line shows that app's own icon
 
-    /// The app's own symbol for what each serves (not the apps' logos): the library's columns (as Library and the
-    /// Corpus), a tag (Zotero's tags), a note (as Vault), Search's magnifying glass, a conversation (answers), and a
-    /// page being read (OCR).
-    var symbol: String {
-        ["zotero": "building.columns", "bridge": "tag", "obsidian": "note.text", "ollama": "magnifyingglass",
-         "claude": KindIcon.conversation, "ocr": "doc.text.viewfinder"][id] ?? "circle"
-    }
+    /// For what has no app of its own (OCR), or an app not installed: a symbol.
+    var symbol: String { ["ocr": "doc.text.viewfinder", "claude": "terminal"][id] ?? "app.dashed" }
+    /// Where its app usually is, when Launch Services doesn't know the identifier.
+    var appName: String { ["zotero": "Zotero", "bridge": "Zotero", "obsidian": "Obsidian", "ollama": "Ollama", "claude": "Claude"][id] ?? name }
 }
 
 extension AppModel {
@@ -85,18 +83,46 @@ struct StatusLine: View {
     }
 }
 
-/// A glyph of the status line or the checklist: faint when fine, fainter when off, amber with a dot when it needs you.
+/// The icon of what is checked: its own app's icon, as Finder shows it (the Bridge: Zotero's, with a tag badge), else
+/// a symbol. Grey and faint while fine, fainter when not in use; in its colors, with an amber dot, when it needs you.
 struct Glyph: View {
     let item: NeedItem
-    var size: CGFloat = 12.5
+    var size: CGFloat = 16
+
+    @MainActor private static var icons: [String: NSImage] = [:]
+    @MainActor private static func icon(_ bundle: String, _ name: String) -> NSImage? {
+        if let i = icons[bundle] { return i }
+        let fallback = URL(fileURLWithPath: "/Applications/\(name).app")
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
+                ?? (FileManager.default.fileExists(atPath: fallback.path) ? fallback : nil) else { return nil }
+        let i = NSWorkspace.shared.icon(forFile: url.path)
+        icons[bundle] = i
+        return i
+    }
 
     var body: some View {
-        Symbol(item.symbol).font(.system(size: size))
-            .foregroundStyle(item.state == "warn" ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.secondary.opacity(item.state == "off" ? 0.35 : 0.6)))
-            .frame(width: size + 6, height: size + 6)
-            .overlay(alignment: .topTrailing) {
-                if item.state == "warn" { Circle().fill(Color.orange).frame(width: 5, height: 5).offset(x: 2, y: -1) }
+        let warn = item.state == "warn"
+        Group {
+            if let b = item.app, let img = Self.icon(b, item.appName) {
+                Image(nsImage: img).resizable().interpolation(.high).frame(width: size, height: size)
+                    .saturation(warn ? 1 : 0)
+                    .opacity(warn ? 1 : item.state == "off" ? 0.3 : 0.6)
+            } else {
+                Symbol(item.symbol).font(.system(size: size - 3))
+                    .foregroundStyle(warn ? AnyShapeStyle(Color.orange) : AnyShapeStyle(Color.secondary.opacity(item.state == "off" ? 0.35 : 0.7)))
+                    .frame(width: size, height: size)
             }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if item.id == "bridge" {   // Zotero's icon, told apart by a tag
+                Image(systemName: "tag.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
+                    .padding(1.5).background(Circle().fill(warn ? Color.orange : Color.secondary)).offset(x: 3, y: 2)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if warn { Circle().fill(Color.orange).frame(width: 6, height: 6).overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.2)).offset(x: 3, y: -2) }
+        }
+        .frame(width: size + 4, height: size + 4)
     }
 }
 
@@ -120,7 +146,7 @@ struct NeedsList: View {
             ForEach(Array(model.needs.enumerated()), id: \.element.id) { i, n in
                 if i > 0 { Divider() }
                 HStack(alignment: .top, spacing: 10) {
-                    Glyph(item: n, size: 13).padding(.top, 1)
+                    Glyph(item: n, size: 18).padding(.top, 1)
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 6) {
                             Text(n.name).font(.system(size: 12.5, weight: .medium))

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.30, 2026-12-18.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.31, 2026-12-18.)
 
 ## To do
 
@@ -296,6 +296,8 @@ What's still open, newest state on top of each section. Updated with every chang
 218. **What Hoopoe needs, and a context in rows (0.44.29).** At the foot of the sidebar, in every space, six glyphs for the six things outside Hoopoe it needs, always in this order: Zotero (your library), its Debug Bridge (Zotero's tags), Obsidian (your notes), Ollama (search), Claude (answers), OCR (scanned PDFs). Faint while fine, fainter when not in use, amber with a dot when one needs you; pointing names it; a click opens the checklist (GET /api/needs, checked every minute and when opened): each line what it says and its one fix (Open Zotero, Open Obsidian, Open Ollama, Add Token…, Sign In…, Settings…), then checked again as the app starts. Chosen from statusviz.html's 1 at needs.html's 3. The command bar has "What Hoopoe needs" and "Corpus settings"; its "Snapshots" goes to the Corpus's Snapshots. The sidebar's statusText (computed, never shown) is gone. The New Context sheet and a context's card: a row per source (Library, Vault, Web, Folder) with Everything / Some of it / Off (a folder: Off or the folder); "Some of it" adds tags, collections, items, folders or sites from a list, shown as you click in the field; each chip's sign (+ take in only, − leave out) flips with a click, and typing − first adds one left out; the line under them says what is taken in, with the library's part counted (POST /api/contexts/size). A pick from the list no longer drops the field's focus. Chosen from bctx.html's 1.
 
 219. **The status line's glyphs (0.44.30).** Centered under the sidebar, and in the app's own symbols for what each serves: the library's columns (as Library and the Corpus) for Zotero, a tag for the Debug Bridge (Zotero's tags), a note (as Vault) for Obsidian, Search's magnifying glass for Ollama, a conversation for Claude (answers), a page being read for OCR.
+
+220. **The status line in the apps' own icons (0.44.31).** Each glyph is its app's icon, as Finder shows it from the copy on this Mac (by bundle identifier, else /Applications/<name>.app): Zotero; Zotero with a tag badge for the Debug Bridge; Obsidian; Ollama; Claude (the desktop app's, if installed; else a terminal symbol, Claude Code having no app). OCR has no app: a page being read. Grey and faint while fine, fainter when not in use, in its own colors with an amber dot when it needs you. 0.44.30's symbols (Library's columns for Zotero, Search's magnifying glass for Ollama) named what each serves, not which app it is: wrong for a line whose job is to say which app needs you.
 
 ## Known limits
 

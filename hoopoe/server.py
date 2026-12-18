@@ -1044,8 +1044,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         conf = paths.index_conf_dir() / "index.conf"
         c = await asyncio.to_thread(_read_shell_conf, conf, ["OCR_ENABLED", "OCR_ENGINE", "EMBED_MODEL"]) if conf.exists() else {}
 
+        # Each one's own app, whose icon the status line shows (the Bridge: Zotero's, with a tag on it; OCR has no app)
+        APPS = {"zotero": "org.zotero.zotero", "bridge": "org.zotero.zotero", "obsidian": "md.obsidian",
+                "ollama": "com.electron.ollama", "claude": "com.anthropic.claudefordesktop"}
+
         def item(id_, name, serves, state, says, label="", action=""):
-            return {"id": id_, "name": name, "serves": serves, "state": state, "says": says,
+            return {"id": id_, "name": name, "serves": serves, "state": state, "says": says, "app": APPS.get(id_),
                     "fix": {"label": label, "action": action} if label else None}
 
         def zotero():
