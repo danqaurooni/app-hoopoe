@@ -85,6 +85,20 @@ def main(argv: list[str] | None = None) -> int:
                 mid = len(t) // 2
                 print("  sample:\n" + "\n".join("    " + ln for ln in t[mid:mid + 900].splitlines()))
             return 0
+        if sub == "misread-why":   # why an item scores as it does: each passage scored, and the words not known
+            from . import compact, pdf_text
+            db = compact.index_dir() / "chroma.sqlite3"
+            key = args[0] if args else ""
+            if not key:
+                print("  usage: hoopoe index misread-why ITEMKEY", file=sys.stderr)
+                return 2
+            rows = pdf_text.why(str(db), key)
+            if not rows:
+                print(f"  {key}: no passages in the Corpus.")
+            for r in rows:
+                sc = "—" if r["score"] is None else f"{r['score']:.0%}"
+                print(f"  passage {r['passage'] + 1} of {r['of']}: {sc}   " + ", ".join(f"{w} ({n})" for w, n in r["unknown"]))
+            return 0
         if sub == "misread-keys":   # items whose text scores below MISREAD_BELOW: tagged hoopoe_misread (0.44.27)
             try:
                 from . import compact, conf as iconf, pdf_text

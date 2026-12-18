@@ -22,11 +22,26 @@ _WORD = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]+(?:['’][A-Za-z]+)?")
 MARGIN = 0.03   # pdfium's reading has to be this much better
 
 
+_URL = re.compile(r"\[([^\]]*)\]\([^)]*\)|https?://\S+|www\.\S+|\S+@\S+\.\w+|\b10\.\d{4,}/\S+")
+_HEADING = re.compile(r"^\s*#{1,6} .*$", re.M)
+_INLINE_HYPHEN = re.compile(r"([a-zà-ÿ])- ([a-zà-ÿ])")
+
+
+def _prose(text: str) -> str:
+    """Only what a word list can judge (0.44.33): ligatures spelled out and broken words joined (ocr_quality._clean),
+    "interven- tions" joined too (a line end the reader already removed), and no headings (display type is often
+    letter-spaced: "Con ten ts"), web or mail addresses or DOIs."""
+    from .ocr_quality import _clean
+    text = _HEADING.sub("", _clean(text))
+    text = _URL.sub(lambda m: m.group(1) or " ", text)
+    return _INLINE_HYPHEN.sub(r"\1\2", text)
+
+
 def _share(text: str) -> float | None:
     """The share of words that are words (names inside a sentence count); None if it can't be judged."""
     from .ocr_quality import _known, _words
     words = _words()
-    toks = [t for t in _WORD.findall(text) if len(t) >= 2]
+    toks = [t for t in _WORD.findall(_prose(text)) if len(t) >= 2]
     if not words or len(toks) < 15:
         return None
     ok = sum(1 for i, t in enumerate(toks) if _known(t, words) or (i > 0 and t[0].isupper() and t[1:].islower()))
@@ -114,15 +129,25 @@ def patch() -> bool:
 
 
 def item_quality(db: str, sample: int = 6) -> dict[str, float]:
-    """Each item's text quality in the index: its first passages scored (page_quality), averaged. Read-only."""
+    """Each item's text quality in the index: `sample` passages from its body scored (page_quality), their median.
+    Read-only. Until 0.44.33 these were its first passages: in a book, the title page, the copyright page, the
+    contents and a preface full of titles, which no word list can judge, so whole digital books scored as misread.
+    Now they are spread over the middle of the item (from a quarter to three quarters of the way in), and the median
+    keeps one odd passage (a table, a page of notes) from pulling the rest down."""
     import sqlite3
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=30)
     try:
+        last = con.execute(
+            """SELECT p.string_value, MAX(c.int_value) FROM embedding_metadata p
+               JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index'
+               WHERE p.key = 'parent_item_key' GROUP BY p.string_value""").fetchall()
+        con.execute("CREATE TEMP TABLE want (item TEXT, idx INTEGER)")
+        con.executemany("INSERT INTO want VALUES (?, ?)", [(item, i) for item, n in last for i in body_passages(n, sample)])
         rows = con.execute(
-            """SELECT p.string_value, d.string_value FROM embedding_metadata p
-               JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index' AND c.int_value < ?
-               JOIN embedding_metadata d ON d.id = p.id AND d.key = 'chroma:document'
-               WHERE p.key = 'parent_item_key'""", (sample,))
+            """SELECT w.item, d.string_value FROM want w
+               JOIN embedding_metadata p ON p.key = 'parent_item_key' AND p.string_value = w.item
+               JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index' AND c.int_value = w.idx
+               JOIN embedding_metadata d ON d.id = p.id AND d.key = 'chroma:document'""")
         per: dict[str, list[float]] = {}
         for item, doc in rows:
             q = page_quality(doc or "")
@@ -130,7 +155,49 @@ def item_quality(db: str, sample: int = 6) -> dict[str, float]:
                 per.setdefault(item, []).append(q)
     finally:
         con.close()
-    return {k: sum(qs) / len(qs) for k, qs in per.items()}
+    return {k: _median(qs) for k, qs in per.items()}
+
+
+def body_passages(last: int, sample: int = 6) -> list[int]:
+    """Which of an item's passages (0…last) to score: `sample` of them, spread from a quarter to three quarters of the
+    way in; all of a short item's but its first (a title, an abstract's heading)."""
+    n = last + 1
+    if n <= sample + 1:
+        return list(range(1 if n > 1 else 0, n))
+    lo, hi = n * 0.25, n * 0.75
+    return sorted({int(lo + (hi - lo) * i / (sample - 1)) for i in range(sample)})
+
+
+def _median(xs: list[float]) -> float:
+    xs = sorted(xs)
+    m = len(xs) // 2
+    return xs[m] if len(xs) % 2 else (xs[m - 1] + xs[m]) / 2
+
+
+def why(db: str, item: str, sample: int = 6) -> list[dict]:
+    """An item's scored passages, for `hoopoe index misread-why KEY`: each passage's number, score and the words the
+    list didn't know (what pulled it down)."""
+    import sqlite3
+    from .ocr_quality import unknown
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=30)
+    try:
+        (last,) = con.execute(
+            """SELECT MAX(c.int_value) FROM embedding_metadata p JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index'
+               WHERE p.key = 'parent_item_key' AND p.string_value = ?""", (item,)).fetchone()
+        if last is None:
+            return []
+        out = []
+        for i in body_passages(last, sample):
+            r = con.execute(
+                """SELECT d.string_value FROM embedding_metadata p
+                   JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index' AND c.int_value = ?
+                   JOIN embedding_metadata d ON d.id = p.id AND d.key = 'chroma:document'
+                   WHERE p.key = 'parent_item_key' AND p.string_value = ?""", (i, item)).fetchone()
+            doc = (r or [""])[0] or ""
+            out.append({"passage": i, "of": last + 1, "score": page_quality(doc), "unknown": unknown(_prose(doc), 12)})
+        return out
+    finally:
+        con.close()
 
 
 def misread_items(db: str, sample: int = 6, below: float = 0.92) -> dict[str, float]:

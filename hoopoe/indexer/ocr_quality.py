@@ -39,6 +39,11 @@ def _known(w: str, words: frozenset[str]) -> bool:
         return True
     if "'" in lw:   # don't, Goffman's
         return _known(lw.split("'")[0], words)
+    for br, us in (("our", "or"), ("ours", "ors"), ("ise", "ize"), ("ised", "ized"), ("ising", "izing"), ("isation", "ization"),
+                   ("yse", "yze"), ("ysed", "yzed"), ("tre", "ter"), ("tres", "ters"), ("ence", "ense"), ("ogue", "og"),
+                   ("ourer", "orer"), ("ourers", "orers"), ("ourite", "orite"), ("lled", "led"), ("lling", "ling")):
+        if lw.endswith(br) and len(lw) > len(br) + 2 and (lw[: -len(br)] + us) in words:   # British spelling (0.44.33)
+            return True
     for suf, add in (("ies", "y"), ("es", ""), ("s", ""), ("ed", ""), ("ed", "e"), ("ing", ""), ("ing", "e"),
                      ("ly", ""), ("er", ""), ("est", ""), ("ness", ""), ("ment", ""), ("ity", ""), ("al", ""), ("ion", "e")):
         if lw.endswith(suf) and len(lw) - len(suf) >= 3 and (lw[: -len(suf)] + add) in words:

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.32, 2026-12-18.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.33, 2026-12-19.)
 
 ## To do
 
@@ -300,6 +300,8 @@ What's still open, newest state on top of each section. Updated with every chang
 220. **The status line in the apps' own icons (0.44.31).** Each glyph is its app's icon, as Finder shows it from the copy on this Mac (by bundle identifier, else /Applications/<name>.app): Zotero; Zotero with a tag badge for the Debug Bridge; Obsidian; Ollama; Claude (the desktop app's, if installed; else a terminal symbol, Claude Code having no app). OCR has no app: a page being read. Grey and faint while fine, fainter when not in use, in its own colors with an amber dot when it needs you. 0.44.30's symbols (Library's columns for Zotero, Search's magnifying glass for Ollama) named what each serves, not which app it is: wrong for a line whose job is to say which app needs you.
 
 221. **The status line's marks (0.44.32).** Each app reduced to one thing, drawn by Hoopoe as a solid mark (not the apps' logos): a Z for Zotero, a key for the Debug Bridge, a faceted rock for Obsidian, a llama's head for Ollama, a spark for Claude, a scanned page for OCR (NeedMark, a Canvas on a 16-point grid). Grey while fine, fainter when not in use, amber with a dot when one needs you. The apps' own icons (0.44.31) were too detailed at 15 points; /api/needs no longer sends each app's bundle identifier for them. Chosen from statusess.html's 2.
+
+222. **Poor text measured on the text, not the front matter (0.44.33).** `hoopoe_misread` tagged whole digital books (Tarde's *Monadology and Sociology*, Tonkonoff's *From Tarde to Deleuze and Foucault*): an item's text quality was the mean of its first six passages, which in a book are the title page, the series blurb, the copyright page with its catalogue data and web addresses, the contents and a preface full of French and German titles, none of it prose a word list can judge. Now: six passages spread from a quarter to three quarters of the way into the item (all but the first of a short one), their median; each passage cleaned before it is scored as the OCR score already was (ligatures spelled out, words broken across a line joined, "interven- tions" joined too), without headings (display type is often letter-spaced: "Con ten ts"), web and mail addresses or DOIs; British spellings count as words (labour, organised, centre, analyse, travelled). On a test index of that book's own text: its front matter scores 88–95%, its body 97–99%; the old score took only the first. The tags move at the next update (the tag is kept in step: off the items that now score above the threshold). New: `hoopoe index misread-why ITEMKEY` prints each scored passage, its score and the words the list didn't know.
 
 ## Known limits
 
