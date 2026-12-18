@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.33, 2026-12-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.34, 2026-12-19.)
 
 ## To do
 
@@ -302,6 +302,8 @@ What's still open, newest state on top of each section. Updated with every chang
 221. **The status line's marks (0.44.32).** Each app reduced to one thing, drawn by Hoopoe as a solid mark (not the apps' logos): a Z for Zotero, a key for the Debug Bridge, a faceted rock for Obsidian, a llama's head for Ollama, a spark for Claude, a scanned page for OCR (NeedMark, a Canvas on a 16-point grid). Grey while fine, fainter when not in use, amber with a dot when one needs you. The apps' own icons (0.44.31) were too detailed at 15 points; /api/needs no longer sends each app's bundle identifier for them. Chosen from statusess.html's 2.
 
 222. **Poor text measured on the text, not the front matter (0.44.33).** `hoopoe_misread` tagged whole digital books (Tarde's *Monadology and Sociology*, Tonkonoff's *From Tarde to Deleuze and Foucault*): an item's text quality was the mean of its first six passages, which in a book are the title page, the series blurb, the copyright page with its catalogue data and web addresses, the contents and a preface full of French and German titles, none of it prose a word list can judge. Now: six passages spread from a quarter to three quarters of the way into the item (all but the first of a short one), their median; each passage cleaned before it is scored as the OCR score already was (ligatures spelled out, words broken across a line joined, "interven- tions" joined too), without headings (display type is often letter-spaced: "Con ten ts"), web and mail addresses or DOIs; British spellings count as words (labour, organised, centre, analyse, travelled). On a test index of that book's own text: its front matter scores 88–95%, its body 97–99%; the old score took only the first. The tags move at the next update (the tag is kept in step: off the items that now score above the threshold). New: `hoopoe index misread-why ITEMKEY` prints each scored passage, its score and the words the list didn't know.
+
+223. **The repository's new name (0.44.34).** The repository is danqaurooni/app-hoopoe now: the update check (updates.REPO) and the README's install line say so (GitHub redirected the old name meanwhile).
 
 ## Known limits
 

@@ -23,7 +23,7 @@ from pathlib import Path
 
 from . import __version__
 
-REPO = "danqaurooni/app-ibid"
+REPO = "danqaurooni/app-hoopoe"
 MODES = ("ask", "download", "auto")
 CACHE = Path.home() / "Library" / "Caches" / "Hoopoe" / "update"
 SRC = Path.home() / ".local" / "share" / "hoopoe" / "src"

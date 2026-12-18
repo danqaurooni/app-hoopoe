@@ -20,7 +20,7 @@ The first time on a Mac:
 
 ```
 brew install gh && gh auth login
-gh repo clone danqaurooni/app-ibid ~/.local/share/hoopoe/src
+gh repo clone danqaurooni/app-hoopoe ~/.local/share/hoopoe/src
 bash ~/.local/share/hoopoe/src/install.sh
 hoopoe update --app-only
 ```
