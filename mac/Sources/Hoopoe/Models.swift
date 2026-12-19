@@ -246,8 +246,26 @@ struct RunInfo: Decodable, Hashable {
     var notes: [NoteRef] = []
     var voice: String?
     var log: [Step] = []          // what Hoopoe did to answer, in order (shown above the answer)
-    var duration: Double?         // how long it took, in seconds
-    enum CodingKeys: String, CodingKey { case sources, notes, voice, log, duration = "duration_s" }
+    var duration: Double?         // how long it took, in seconds (Hoopoe's preparing included, since 0.44.35)
+    var timing: Timing?           // where that time went (the foot's breakdown)
+    enum CodingKeys: String, CodingKey { case sources, notes, voice, log, timing, duration = "duration_s" }
+
+    /// Where an answer's time went, in seconds: Hoopoe preparing, Claude Code starting, searching and reading (Hoopoe's
+    /// tools), and Claude thinking and writing (the rest), with its turns and the tools' calls.
+    struct Timing: Decodable, Hashable {
+        var prepare: Double? = nil
+        var start: Double? = nil
+        var search: Double? = nil
+        var searches: Int? = nil
+        var read: Double? = nil
+        var reads: Int? = nil
+        var claude: Double? = nil
+        var turns: Int? = nil
+        enum CodingKeys: String, CodingKey {
+            case searches, reads, turns
+            case prepare = "prepare_s", start = "start_s", search = "search_s", read = "read_s", claude = "claude_s"
+        }
+    }
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -256,6 +274,7 @@ struct RunInfo: Decodable, Hashable {
         voice = try? c.decode(String.self, forKey: .voice)
         log = (try? c.decode([Step].self, forKey: .log)) ?? []
         duration = try? c.decode(Double.self, forKey: .duration)
+        timing = try? c.decode(Timing.self, forKey: .timing)
     }
 }
 

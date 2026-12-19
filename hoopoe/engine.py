@@ -619,6 +619,22 @@ VOICE_TOOL = ("search_my_works", "Search by meaning in YOUR OWN works (the voice
               "search_library. Use it for every claim about your own positions.", {"query": str})
 
 
+def timing_of(total: float, ready: float, first: float, tool_time: dict, turns: int | None) -> dict:
+    """Where an answer's time went (0.44.35), for its foot's breakdown: Claude Code starting (until its first message),
+    searching (the search tools: the Corpus, notes, sites, an item's text), reading (pages, notes, files, conversations
+    read in full), and Claude itself (thinking and writing: the rest, its web searches included), with its turns."""
+    def part(pred):
+        calls = [c for k, c in tool_time.items() if pred(k)]
+        return sum(c[0] for c in calls), sum(c[1] for c in calls)
+    reads, read_s = part(lambda k: k.startswith("read_"))
+    searches, search_s = part(lambda k: not k.startswith("read_") and k != "propose_memory")
+    tools_s = sum(c[1] for c in tool_time.values())
+    return {"start_s": round(ready, 1), "first_s": round(first, 1), "search_s": round(search_s, 1), "searches": searches,
+            "read_s": round(read_s, 1), "reads": reads, "tools_s": round(tools_s, 1),
+            "claude_s": round(max(0.0, total - ready - tools_s), 1), "turns": turns,
+            "tools": {k: [c[0], round(c[1], 1)] for k, c in tool_time.items()}}
+
+
 def build_tools(run: ResearchRun):
     from claude_agent_sdk import tool, create_sdk_mcp_server
     tools = []
@@ -736,6 +752,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     )
     started = time.time()
     first_msg: float | None = None     # Claude Code starting and the first reply arriving
+    ready: float | None = None         # Claude Code started: its first message of any kind (its session's start)
     text_parts: list[str] = []
     result = None
     auth_failed = False
@@ -771,6 +788,8 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                     yield {"type": "error", "text": f"Engine error: {payload}"}
                 continue
             msg = payload
+            if ready is None:
+                ready = time.time() - started
             if first_msg is None and isinstance(msg, AssistantMessage):
                 first_msg = time.time() - started
             if isinstance(msg, AssistantMessage):
@@ -802,14 +821,12 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     if voice:
         rec["voice"] = {"id": voice["id"], "name": voice["name"], "works": len(run.voice_keys)}
     total = time.time() - started
-    tools_s = sum(c[1] for c in run.tool_time.values())
     rec.update({"depth": depth, "language": language, "scope": scope, "length": length, "model": model, "effort": effort,
                 "duration_s": round(total, 1),
                 # Where the time went: Claude Code's start, Hoopoe's tools (searches, page reads…), and Claude itself.
                 # first_s: until Claude's first reply (Claude Code starting, and its first turn); claude_s: all but tools.
-                "timing": {"first_s": round(first_msg or 0, 1), "tools_s": round(tools_s, 1),
-                           "claude_s": round(max(0.0, total - tools_s), 1),
-                           "tools": {k: [c[0], round(c[1], 1)] for k, c in run.tool_time.items()}}})
+                "timing": timing_of(total, ready or 0.0, first_msg or 0.0, run.tool_time,
+                                    result.num_turns if result is not None else None)})
     if result is not None:
         rec.update({"num_turns": result.num_turns, "usage": result.usage, "is_error": result.is_error,
                     "stop": result.subtype})

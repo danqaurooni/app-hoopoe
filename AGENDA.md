@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.34, 2026-12-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.35, 2026-12-19.)
 
 ## To do
 
@@ -304,6 +304,8 @@ What's still open, newest state on top of each section. Updated with every chang
 222. **Poor text measured on the text, not the front matter (0.44.33).** `hoopoe_misread` tagged whole digital books (Tarde's *Monadology and Sociology*, Tonkonoff's *From Tarde to Deleuze and Foucault*): an item's text quality was the mean of its first six passages, which in a book are the title page, the series blurb, the copyright page with its catalogue data and web addresses, the contents and a preface full of French and German titles, none of it prose a word list can judge. Now: six passages spread from a quarter to three quarters of the way into the item (all but the first of a short one), their median; each passage cleaned before it is scored as the OCR score already was (ligatures spelled out, words broken across a line joined, "interven- tions" joined too), without headings (display type is often letter-spaced: "Con ten ts"), web and mail addresses or DOIs; British spellings count as words (labour, organised, centre, analyse, travelled). On a test index of that book's own text: its front matter scores 88–95%, its body 97–99%; the old score took only the first. The tags move at the next update (the tag is kept in step: off the items that now score above the threshold). New: `hoopoe index misread-why ITEMKEY` prints each scored passage, its score and the words the list didn't know.
 
 223. **The repository's new name (0.44.34).** The repository is danqaurooni/app-hoopoe now: the update check (updates.REPO) and the README's install line say so (GitHub redirected the old name meanwhile).
+
+224. **Where an answer's time went (0.44.35).** The time under an answer ("16 seconds ›") opens like its steps, into a breakdown, largest first, each with its seconds and a bar to scale: Claude (thinking and writing, over N turns; its web searches included), Searching (N searches in your library and notes), Reading (N readings of pages and notes), Starting (Claude Code getting ready: until its first message, now measured apart from Claude's first turn), Preparing (Hoopoe gathering the context and the conversation so far: until now left out of the answer's time, which now includes it). engine.timing_of; the Activity line names Claude Code's start too. Answers from before keep their old figures (Claude's then included its start).
 
 ## Known limits
 

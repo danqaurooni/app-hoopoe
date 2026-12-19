@@ -1538,7 +1538,7 @@ struct ZoteroMark: Shape {
 struct AnswerFoot: View {
     @Environment(AppModel.self) private var model
     let message: ChatMessage
-    @Local private var open: String? = nil   // "sources" | "steps"
+    @Local private var open: String? = nil   // "sources" | "steps" | "time"
     @Local private var copied = false
 
     private func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
@@ -1554,8 +1554,9 @@ struct AnswerFoot: View {
                 if !steps.isEmpty { opener("steps", count(steps.count, "step", "steps")) }
                 if let d = run?.duration, d >= 1 {
                     dot
-                    Text(d < 60 ? count(Int(d.rounded()), "second", "seconds")
-                         : count(Int(d) / 60, "minute", "minutes") + (Int(d) % 60 > 0 ? " " + count(Int(d) % 60, "second", "seconds") : ""))
+                    let said = d < 60 ? count(Int(d.rounded()), "second", "seconds")
+                        : count(Int(d) / 60, "minute", "minutes") + (Int(d) % 60 > 0 ? " " + count(Int(d) % 60, "second", "seconds") : "")
+                    if run?.timing?.claude != nil { opener("time", said) } else { Text(said) }
                 }
                 Spacer(minLength: 12)
                 IconButton(copied ? "checkmark" : "hoopoe.copy", help: "Copy the answer") {
@@ -1594,6 +1595,7 @@ struct AnswerFoot: View {
                 .transition(.opacity)
             }
             if open == "steps", let run { StepList(steps: run.log).transition(.opacity) }
+            if open == "time", let t = run?.timing, let d = run?.duration { TimeBreakdown(t: t, total: d).transition(.opacity) }
         }
         .font(.system(size: 12.5))
         .foregroundStyle(.secondary)
@@ -1614,7 +1616,7 @@ struct AnswerFoot: View {
             .hoverHighlight()
         }
         .buttonStyle(.plain)
-        .help(open == key ? "Hide" : key == "sources" ? "The sources this answer drew on" : "What Hoopoe did to answer")
+        .help(open == key ? "Hide" : key == "sources" ? "The sources this answer drew on" : key == "time" ? "Where the time went" : "What Hoopoe did to answer")
     }
 
     static func ago(_ t: Double) -> String {
@@ -1623,6 +1625,39 @@ struct AnswerFoot: View {
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .full
         return f.localizedString(for: Date(timeIntervalSince1970: t), relativeTo: Date())
+    }
+}
+
+/// Where an answer's time went (0.44.35), one part a line, largest first: its seconds, a bar to scale, and what it was.
+struct TimeBreakdown: View {
+    let t: RunInfo.Timing
+    let total: Double
+
+    private func n(_ k: Int?, _ one: String, _ many: String) -> String { k.map { "\($0) \($0 == 1 ? one : many)" } ?? "" }
+
+    var body: some View {
+        let rows: [(String, Double, String)] = [
+            ("Claude", t.claude ?? 0, "thinking and writing" + (t.turns.map { ", over \($0) turn\($0 == 1 ? "" : "s")" } ?? "")),
+            ("Searching", t.search ?? 0, (t.searches ?? 0) > 0 ? n(t.searches, "search", "searches") + " in your library and notes" : "no searches"),
+            ("Reading", t.read ?? 0, (t.reads ?? 0) > 0 ? n(t.reads, "reading", "readings") + " of pages and notes" : "nothing read in full"),
+            ("Starting", t.start ?? 0, "Claude Code getting ready"),
+            ("Preparing", t.prepare ?? 0, "Hoopoe gathering the context and the conversation so far"),
+        ].filter { $0.1 >= 0.05 || $0.0 == "Claude" }.sorted { $0.1 > $1.1 }
+        let top = max(rows.map(\.1).max() ?? 1, 0.1)
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(rows, id: \.0) { r in
+                HStack(spacing: 8) {
+                    Text(r.0).frame(width: 70, alignment: .leading).foregroundStyle(Color.primary.opacity(0.8))
+                    Text(r.1 < 10 ? String(format: "%.1f s", r.1) : "\(Int(r.1.rounded())) s")
+                        .monospacedDigit().frame(width: 42, alignment: .trailing)
+                    Capsule().fill(Color.accentColor.opacity(0.45))
+                        .frame(width: max(2, 90 * r.1 / top), height: 4).frame(width: 90, alignment: .leading)
+                    Text(r.2).foregroundStyle(.tertiary).lineLimit(1)
+                }
+            }
+        }
+        .padding(.leading, 12)
+        .overlay(alignment: .leading) { Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1.5) }
     }
 }
 

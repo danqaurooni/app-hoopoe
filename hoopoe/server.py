@@ -1679,13 +1679,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                          model=controls["model"], effort=controls["effort"]):
                     if ev["type"] == "done":
                         usage_cache["t"] = min(usage_cache["t"], time.time() - 480)   # an answer: due again in 2 minutes
-                        tm = ev["run"].get("timing") or {}
+                        tm = ev["run"].setdefault("timing", {})
+                        # Hoopoe's own preparing (the context, the history, the sources) before Claude starts: part of
+                        # the wait, so of the answer's time too (0.44.35)
+                        tm["prepare_s"] = round(ctx_s, 1)
+                        ev["run"]["duration_s"] = round((ev["run"].get("duration_s") or 0) + ctx_s, 1)
                         names = {"search_library": "searches", "search_exact": "exact searches", "find_in_item": "finds",
                                  "read_pages": "page reads", "search_notes": "note searches", "read_note": "note reads",
                                  "search_sites": "site searches", "read_conversation": "conversation reads",
                                  "read_file": "file reads", "search_folder": "folder searches", "read_folder_file": "folder reads",
                                  "search_my_works": "voice searches", "item_metadata": "records", "list_scope": "scope lists"}
-                        parts = [f"context {ctx_s} s", f"Claude {tm.get('claude_s', 0)} s over {ev['run'].get('num_turns') or '?'} turns "
+                        parts = [f"context {ctx_s} s", f"Claude Code starting {tm.get('start_s', 0)} s",
+                                 f"Claude {tm.get('claude_s', 0)} s over {ev['run'].get('num_turns') or '?'} turns "
                                  f"(first reply after {tm.get('first_s', 0)} s)"]
                         parts += [f"{names.get(k, k)} {v[1]} s ×{v[0]}" for k, v in sorted((tm.get("tools") or {}).items(), key=lambda kv: -kv[1][1])
                                   if k != "propose_memory"]
