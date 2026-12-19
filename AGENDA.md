@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.40, 2026-12-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.41, 2026-12-19.)
 
 ## To do
 
@@ -316,6 +316,8 @@ What's still open, newest state on top of each section. Updated with every chang
 228. **0.44.39 — A scan Apple's OCR can't improve is tried once** (2026-12-19). Each update read the same scans again with Apple's OCR: a PDF counted as tried only if its new reading scored above 0% and the OCR hadn't failed (0.0 and None read as false). So Persian scans (Apple's engine doesn't read Persian; their only Latin text is a download line, which scores 0%) and files whose OCR failed came back every time, up to the 30-minute budget, even with nothing changed. Now a try is a try, whatever it scored or if it failed (marked failed in ocr-quality.json).
 
 229. **0.44.40 — Poor-text tagging reads Hoopoe's copy** (2026-12-19). The step stopped with "database is locked": it read the live index, and something held it for the 30 seconds it waited. It now reads Hoopoe's read copy, a clone nothing writes to, without taking any lock (the live index only when there is no copy); `misread-why` likewise.
+
+230. **0.44.41 — The board's round: one look across the pages** (2026-12-19). From the board of every page, decided one by one: Skills cards show /name and the description, not the name twice; Sources drops the "Zotero isn't running" notice (the status line says it); a notice that only informs has a grey dot, amber is for what needs you; a note count not known is left out ("? notes"); a snapshot file's actions are one ⋯ menu (Inspect…, Install…, Show in Finder) and the repeated "Snapshots" heading is gone; every menu is plain words with a chevron; the tag fields fit hoopoe_noattachment; the OCR line says only what OCR did; buttons in rows and over lists are small and text only; Activity and Feedback Reports are rows, then their list; New Context's Folder is Off | On, the folder then shown with Change…, and its summary is one sentence; New Voice is a page like New Context (authors, all or some of their works, a sentence with its /voice command), and both say Create; every page is 640 px wide, in the middle.
 
 ## Known limits
 

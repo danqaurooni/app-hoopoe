@@ -76,8 +76,8 @@
     <div class="pane" id="pane-updates">
       <div class="srows">
         <div class="srow"><div class="sl" id="updState">…</div><div class="sc">
-          <button class="btn" id="btnUpdCheck" onclick="checkUpdate(true)"><i data-i="refresh"></i>Check Now</button>
-          <button class="btn primary" id="btnUpdInstall" onclick="installUpdate()" hidden><i data-i="download"></i>Update Now</button></div></div>
+          <button class="btn" id="btnUpdCheck" onclick="checkUpdate(true)">Check Now</button>
+          <button class="btn primary" id="btnUpdInstall" onclick="installUpdate()" hidden>Update Now</button></div></div>
       </div>
       <details id="updNotesBox" hidden style="margin-top:8px"><summary class="lnk">What's new</summary><pre id="updNotes" class="log" style="height:auto;max-height:220px;overflow:auto"></pre></details>
       <h3 class="sh">New versions</h3>
@@ -87,19 +87,24 @@
         <div class="srow"><div class="sl"><label for="updDaily">Check when Hoopoe opens and once a day</label><small>Through your signed-in <code>gh</code>, as <code>hoopoe update</code> does. Hoopoe → Check for Updates… asks at any time.</small></div><div class="sc"><input type="checkbox" id="updDaily"></div></div>
       </div>
     </div>
+    <!-- Activity and Feedback Reports: rows on top, then the list (0.44.41: a toolbar of buttons and boxes) -->
     <div class="pane" id="pane-activity">
-      <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><button class="btn" onclick="loadActivity()"><i data-i="refresh"></i>Refresh</button>
-        <label class="chk"><input type="checkbox" id="actTech"> Show technical events</label>
-        <button class="btn" onclick="api('/api/activity/reveal',{method:'POST'})"><i data-i="folder"></i>Show in Finder</button></div>
+      <div class="srows">
+        <div class="srow"><div class="sl"><label for="actTech">Show technical events</label><small>Hoopoe's own steps too, with their details.</small></div><div class="sc"><input type="checkbox" id="actTech"></div></div>
+        <div class="srow"><div class="sl"><b>Activity file</b><small>Where Hoopoe keeps it.</small></div><div class="sc"><button class="btn" onclick="api('/api/activity/reveal',{method:'POST'})">Show in Finder</button></div></div>
+      </div>
+      <div class="lhead"><h3 class="sh">Events</h3><button class="btn" onclick="loadActivity()">Refresh</button></div>
       <div id="actlist"></div>
     </div>
     <div class="pane" id="pane-feedback">
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
-        <button class="btn" data-cmd="feedback.new"><i data-i="plus"></i>New Report</button>
-        <label class="chk"><input type="checkbox" id="fbAll"> Select all</label>
-        <label class="chk"><input type="checkbox" id="fbLogs" checked> Include logs</label>
-        <button class="btn primary" id="fbExport" onclick="exportFeedback()" disabled><i data-i="export"></i>Export Selected</button>
-        <button class="btn danger" id="fbDelete" onclick="deleteFeedback()" disabled><i data-i="trash"></i>Delete Selected…</button></div>
+      <div class="srows">
+        <div class="srow"><div class="sl"><b>New report</b><small>What went wrong, in your words; the logs are added for you.</small></div><div class="sc"><button class="btn" data-cmd="feedback.new">New Report…</button></div></div>
+        <div class="srow"><div class="sl"><label for="fbLogs">Include logs when exporting</label><small>The app's recent logs, timings and errors.</small></div><div class="sc"><input type="checkbox" id="fbLogs" checked></div></div>
+      </div>
+      <div class="lhead"><h3 class="sh">Reports</h3>
+        <button class="btn" id="fbExport" onclick="exportFeedback()" disabled>Export Selected</button>
+        <button class="btn danger" id="fbDelete" onclick="deleteFeedback()" disabled>Delete Selected…</button></div>
+      <label class="fbr fball"><input type="checkbox" id="fbAll"><span class="muted">Select all</span></label>
       <div id="fblist"></div>
     </div>
   </section>
@@ -115,6 +120,17 @@
   <section class="view" id="ctxView">
     <h1 id="cxTitle">Context</h1>
     <div id="cxBody"></div>
+  </section>
+
+  <!-- New voice: a page like New context (0.44.41: a floating dialog) -->
+  <section class="view" id="nvView">
+    <input class="cxname" id="nvName" placeholder="Name the voice" spellcheck="false">
+    <div class="cxrow"><span class="cxk"><i data-i="user"></i>Authors</span><div class="cxv"><div class="ac" id="nvAuthorsAC"></div></div></div>
+    <div class="cxrow"><span class="cxk"><i data-i="books"></i>Works</span><div class="cxv">
+      <button class="cxpill on" id="nvAll" onclick="nvMode(false)">All of them</button><button class="cxpill" id="nvSome" onclick="nvMode(true)">Some of them</button></div>
+      <span id="nvWorksGap" hidden></span><div class="works" id="nvWorks" hidden></div></div>
+    <div class="cxsum"><span class="tx" id="nvSum">Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like.</span></div>
+    <div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="nvCreate" onclick="createVoice()" disabled>Create</button></div>
   </section>
 
   <section class="view" id="voiceView">
@@ -145,14 +161,6 @@
   <div class="actions" id="palActs"></div>
 </div></div>
 
-<div class="overlay" id="voiceSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="vsH">
-  <h3 id="vsH"><i data-i="voice"></i>New voice</h3>
-  <div class="ac" id="nvAuthorsAC"></div>
-  <input class="f" id="nvName" placeholder="Name (defaults to the first author)">
-  <div id="nvWorksHead" class="muted" style="font-size:12px">Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like.</div>
-  <div class="works" id="nvWorks" style="display:none"></div>
-  <div class="foot"><span class="hint">Untick works to leave them out</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="nvCreate" onclick="createVoice()" disabled>Create</button></div>
-</div></div>
 
 <div class="overlay" id="fbSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fbH">
   <h3 id="fbH"><i data-i="flag"></i>Report a problem</h3>

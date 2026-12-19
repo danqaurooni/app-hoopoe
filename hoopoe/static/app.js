@@ -647,7 +647,7 @@ async function openCtxView(wid) {
   }
   const back = new URLSearchParams(location.search).get("return");
   $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the context" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
-    ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Save and Use" : "Save"}</button></div>` : ""}
+    ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Create and Use" : "Create"}</button></div>` : ""}
     ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">None yet.</p>`}
     <h2>Memory (${mems.filter(m => m.state !== "archived").length}) ${info("Approve, edit or delete entries in the Memory tab of a conversation that uses this context.")}</h2>${mems.filter(m => m.state !== "archived").map(m => `<div class="mem"><div class="tx" dir="auto">${esc(m.text)}</div></div>`).join("") || `<p class="muted">Nothing yet.</p>`}`}`;
   $("cxName").addEventListener("input", () => cxChanged());
@@ -659,13 +659,15 @@ function cxDraw() {
   const d = S.cx;
   $("cxSrcs").innerHTML = CX_SRC.map(([k, n, ic]) => {
     const s = d.sources[k], mode = cxMode(k);
-    const modes = k === "folder" ? [["off", "Off"], ["some", s.path ? "This folder" : "Choose…"]]
+    // Folder: Off | On like the other rows; On asks for the folder, which then shows with Change… (0.44.41: "Choose…"
+    // sat among the choices and opened a picker)
+    const modes = k === "folder" ? [["off", "Off"], ["some", "On"]]
       : [["all", k === "web" ? "Any site" : "Everything"], ["some", "Some of it"], ["off", "Off"]];
     const pills = modes.map(([m, t]) => `<button class="cxpill ${mode === m || (k === "folder" && m === "some" && s.on) ? "on" : ""}" onclick="cxMode_('${k}','${m}')">${t}</button>`).join("");
     const chips = s.rules.map((r, i) => `<span class="cxchip ${r[0] === "+" ? "" : "out"}" title="${esc(r[4] || r[3] || r[2])}"><button class="sg" onclick="cxFlip('${k}',${i})" title="${r[0] === "+" ? "Taken in only: click to leave it out instead" : "Left out: click to take it in only instead"}">${r[0] === "+" ? "+" : "−"}</button><span class="kd">${esc(r[1])}</span>${esc(r[3] || r[2])}<button class="x" onclick="cxDrop('${k}',${i})" title="Remove">✕</button></span>`).join("");
     const open = mode === "some" || (k === "folder" && s.on);
     return `<div class="cxrow" data-k="${k}"><span class="cxk">${icon(ic, 15)}${n}</span><div class="cxv">${pills}</div>
-      ${open ? `<span></span><div class="cxv">${k === "folder" && s.path ? `<span class="cxchip path"><span class="kd">folder</span>${esc(s.path)}<button class="x" onclick="cxPickFolder()" title="Choose another">…</button></span>` : ""}${chips}
+      ${open ? `<span></span><div class="cxv">${k === "folder" && s.path ? `<span class="cxpath"><code>${esc(s.path)}</code><button class="btn" onclick="cxPickFolder()">Change…</button></span>` : ""}${chips}
         <span class="cxadd"><input data-k="${k}" spellcheck="false" placeholder="${CX_HINT[k]}"><span class="cxac" id="cxac-${k}" hidden></span></span></div>` : ""}</div>`;
   }).join("");
   document.querySelectorAll(".cxadd input").forEach(inp => {
@@ -680,19 +682,30 @@ function cxDraw() {
 /* What a conversation in this context searches, in words; the library's part counted (POST /api/contexts/size). */
 let cxSizeT;
 function cxSum() {
-  const d = S.cx, on = CX_SRC.filter(([k]) => d.sources[k].on);
-  const word = ([k, n]) => {
-    const r = d.sources[k].rules, plus = r.filter(x => x[0] === "+").map(x => x[3] || x[2]), minus = r.filter(x => x[0] !== "+").map(x => x[3] || x[2]);
-    const base = k === "folder" ? (d.sources.folder.path || "no folder yet").split("/").pop() : plus.length ? plus.join(", ") : k === "web" ? "any site" : "everything";
-    return `<b>${n}</b> ${esc(base)}${minus.length ? ", not " + esc(minus.join(", ")) : ""}`;
+  // One plain sentence (0.44.41: "Library everything" on the left, "all your library" on the right)
+  const d = S.cx, z = S.cxSize;
+  const part = k => {
+    const src = d.sources[k]; if (!src.on) return "";
+    const r = src.rules, plus = r.filter(x => x[0] === "+").map(x => esc(x[3] || x[2])), minus = r.filter(x => x[0] !== "+").map(x => esc(x[3] || x[2]));
+    const not = minus.length ? ` but not ${minus.join(", ")}` : "";
+    if (k === "library") {
+      const size = z && z.key === JSON.stringify(d.sources) ? (z.whole ? "" : ` (${num(z.items)} item${z.items === 1 ? "" : "s"})`) : "";
+      return (plus.length ? `${plus.join(", ")} in your library` : "all your library") + not + size;
+    }
+    if (k === "vault") return (plus.length ? `your notes in ${plus.join(", ")}` : "all your notes") + not;
+    if (k === "web") return (plus.length ? plus.join(", ") : "any web site") + not;
+    return src.path ? `the folder ${esc(src.path.split("/").pop())}${plus.length ? ` (${plus.join(", ")})` : ""}${not}` : "a folder, once you choose it";
   };
-  $("cxSum").innerHTML = `<span class="tx">${on.map(word).join(" · ") || "Nothing: answers from Claude alone"}</span><span class="n" id="cxSize"></span>`;
+  const parts = CX_SRC.map(([k]) => part(k)).filter(Boolean);
+  const and = parts.length > 1 ? parts.slice(0, -1).join("; ") + " and " + parts[parts.length - 1] : parts[0];
+  $("cxSum").innerHTML = `<span class="tx">${parts.length ? `Draws on ${and}.` : "Draws on nothing: answers come from Claude alone."}</span>`;
   clearTimeout(cxSizeT);
-  if (!d.sources.library.on) return;
+  const key = JSON.stringify(d.sources);
+  if (!d.sources.library.on || (z && z.key === key)) return;
   cxSizeT = setTimeout(async () => {
     try {
-      const z = await api("/api/contexts/size", {method: "POST", body: JSON.stringify({sources: d.sources}), quiet: true});
-      if ($("cxSize")) $("cxSize").textContent = z.whole ? (z.out ? `all your library but ${num(z.out)} item${z.out === 1 ? "" : "s"}` : "all your library") : `${num(z.items)} item${z.items === 1 ? "" : "s"} from your library`;
+      const r = await api("/api/contexts/size", {method: "POST", body: JSON.stringify({sources: d.sources}), quiet: true});
+      S.cxSize = {...r, key}; if (S.cx === d) cxSum();
     } catch (e) {}
   }, 300);
 }
@@ -818,38 +831,58 @@ async function loadVoices() { try { S.voices = await api("/api/voices", {quiet: 
 let NV = {authors: [], exclude: new Set(), works: []};
 const creatorFetch = async q => { try { return (await api(`/api/creators?q=${encodeURIComponent(q)}`)).map(c => ({value: c.name, label: c.name, sub: `${c.count} item${c.count === 1 ? "" : "s"}${c.roles.includes("author") ? "" : " · " + c.roles.join(", ")}`})); } catch (e) { return []; } };
 function openVoiceSheet() {
-  NV = {authors: [], exclude: new Set(), works: []};
-  $("nvName").value = ""; $("nvWorks").style.display = "none"; $("nvCreate").disabled = true;
-  $("nvWorksHead").textContent = "Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like.";
-  makeAC($("nvAuthorsAC"), {placeholder: "Author, e.g. Deleuze", chipIcon: "user", chips: () => NV.authors, debounce: 200, fetch: creatorFetch,
+  NV = {authors: [], exclude: new Set(), works: [], some: false};
+  showView("nvView");
+  $("nvName").value = ""; nvMode(false); $("nvCreate").disabled = true;
+  makeAC($("nvAuthorsAC"), {placeholder: "Type an author's name", chipIcon: "user", chips: () => NV.authors, debounce: 200, fetch: creatorFetch,
     add: v => { if (!NV.authors.includes(v)) NV.authors.push(v); nvPreview(); }, remove: i => { NV.authors.splice(i, 1); nvPreview(); }, free: v => v});
-  openModal("voiceSheet");
+  iconize($("nvView"));
+  const inp = $("nvAuthorsAC").querySelector("input"); if (inp) inp.focus();
 }
+/* All of an author's works, or some: the list to untick shows only for some. */
+function nvMode(some) {
+  NV.some = some; if (!some) NV.exclude.clear();
+  $("nvAll").classList.toggle("on", !some); $("nvSome").classList.toggle("on", some);
+  $("nvWorks").hidden = $("nvWorksGap").hidden = !some || !NV.works.length;
+  nvDrawWorks(); nvSay();
+}
+function nvDrawWorks() {
+  $("nvWorks").innerHTML = NV.works.map(w => `<label class="${NV.exclude.has(w.key) ? "out" : ""}"><input type="checkbox" data-k="${w.key}" ${NV.exclude.has(w.key) ? "" : "checked"}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}</span></label>`).join("");
+}
+/* The sentence under the rows: whose manner, from how many works, and the command. */
+function nvSay(msg) {
+  if (msg) { $("nvSum").innerHTML = msg; return; }
+  if (!NV.authors.length) { $("nvSum").textContent = "Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like."; return; }
+  const n = NV.works.length - NV.exclude.size, who = NV.authors.map(a => esc(a.includes(",") ? a.split(",").slice(1).join(",").trim() + " " + a.split(",")[0] : a)).join(" and ");   // "Deleuze, Gilles" → Gilles Deleuze
+  const name = $("nvName").value.trim() || NV.authors[0].split(",")[0];
+  $("nvSum").innerHTML = NV.works.length ? `Answers in the manner of ${who}, from ${NV.some ? n + " of the " + NV.works.length : "all " + NV.works.length} work${NV.works.length === 1 ? "" : "s"} in your library. Type <b>/voice ${esc(nvSlug(name))}</b> before a question.`
+    : `No works by ${who} in your library.`;
+}
+// The command the server will give it (server.slugify: letters of any script kept)
+const nvSlug = n => n.trim().toLowerCase().replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "") || "voice";
 let nvSeq = 0;
 async function nvPreview() {
   $("nvCreate").disabled = !NV.authors.length;
   const seq = ++nvSeq;   // only the latest answer is shown (adding and removing authors quickly)
-  if (!NV.authors.length) { $("nvWorks").style.display = "none"; return; }
-  $("nvWorksHead").textContent = "Finding works…";
+  if (!NV.authors.length) { NV.works = []; nvMode(NV.some); return; }
+  nvSay("Finding works…");
   try {
     const p = await api("/api/voices/preview", {method: "POST", body: JSON.stringify({authors: NV.authors})});
     if (seq !== nvSeq) return;
-    NV.works = p.works;
-    $("nvWorksHead").innerHTML = `<b style="color:var(--text)">${p.n_works} work${p.n_works === 1 ? "" : "s"}</b> by ${esc(NV.authors.join("; "))}. Untick any to leave out.`;
-    $("nvWorks").style.display = p.n_works ? "" : "none";
-    $("nvWorks").innerHTML = p.works.map(w => `<label class="${NV.exclude.has(w.key) ? "out" : ""}"><input type="checkbox" data-k="${w.key}" ${NV.exclude.has(w.key) ? "" : "checked"}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}</span></label>`).join("");
-  } catch (e) { if (seq === nvSeq) $("nvWorksHead").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+    NV.works = p.works; nvMode(NV.some);
+  } catch (e) { if (seq === nvSeq) nvSay(`<span class="err">${esc(e.message)}</span>`); }
 }
-$("nvWorks").addEventListener("change", e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? NV.exclude.delete(k) : NV.exclude.add(k); e.target.closest("label").classList.toggle("out", !e.target.checked); });
+$("nvWorks").addEventListener("change", e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? NV.exclude.delete(k) : NV.exclude.add(k); e.target.closest("label").classList.toggle("out", !e.target.checked); nvSay(); });
+$("nvName").addEventListener("input", () => nvSay());
 function createVoice() { return once("createVoice", "nvCreate", createVoiceNow); }
 async function createVoiceNow() {
   if (!NV.authors.length) return;
   const name = $("nvName").value.trim() || NV.authors[0].split(",")[0];
   try { const v = await api("/api/voices", {method: "POST", body: JSON.stringify({name, authors: NV.authors, exclude: [...NV.exclude]})});
     ok(`Voice “${v.name}” built from ${v.n_works} work${v.n_works === 1 ? "" : "s"}. Draft a profile from the texts, or write one.`, true);
-    S.screen = "leaving"; closeModal();
+    S.screen = "leaving";
     if (!tell("nav:voice:" + v.id)) openVoice(v.id); }
-  catch (e) { $("nvWorksHead").innerHTML = `<span class="err">${esc(e.message)}</span>`; if (/already/.test(e.message)) $("nvName").focus(); }
+  catch (e) { nvSay(`<span class="err">${esc(e.message)}</span>`); if (/already/.test(e.message)) $("nvName").focus(); }
 }
 let vAC;
 async function openVoice(id) {
@@ -938,8 +971,8 @@ function useVoice() { tell("usevoice:" + S.voiceEdit.id); }
    ===================================================================== */
 function showView(id) {
   if (S.cfg && S.cfg.inCard && (id === "voiceView" || id === "ctxView")) return;   // shown in a Configure card instead
-  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : "none";
-  ["settings", "voiceView", "ctxView", "cfgView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
+  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : id === "nvView" ? "newvoice" : "none";
+  ["settings", "voiceView", "ctxView", "cfgView", "nvView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
 }
 /* Nothing left to show on this page (its voice was deleted): the Mac app goes back to where you were. */
 function showNothing() {
@@ -1127,37 +1160,36 @@ async function loadIndexSettings() {
     const under = (id, shown, rows) => `<div id="${id}" ${shown ? "" : "hidden"}>${rows}</div>`;
     const pathBox = (k, pick = true) => `<textarea class="f path" id="set-${k}" readonly rows="1" wrap="off" title="${esc(val(k))}">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">Choose…</button>` : ""}`;
     const field = (k, ph = "", size = 24, cls = "") => `<input class="f ${cls}" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" size="${size}" spellcheck="false">`;
-    const pick = (k, kind, ph) => `<select class="f" id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select><input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden size="26">`;
+    const pick = (k, kind, ph) => `<select id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select><input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden size="26">`;
     const tags = ["ZOTERO_TAGS", "MISREAD_TAGGING", "READ_TAGGING"].some(k => val(k) === "yes");
     // 0.44.27: what is read stays in the Corpus (Sources); how it is read is Settings → Corpus (the Settings part,
     // shown only in the Settings window); the snapshots have a part of their own.
     const TABS = {
-      Sources: `<div class="srcstate" id="zoteroState" hidden></div>
-        ${sec("References · Zotero",
+      Sources: `${sec("References · Zotero",
           row("PDF and EPUB folder", "Where Zotero keeps your files. Zotero must be running for Update to read your library.", pathBox("PDF_DIR"))
           + row("Read whole books", "Past Zotero's limit of about 200 pages.", sw("WHOLE_TEXT"))
           + `<div id="retryBox"></div>`)}
         ${sec("Notes · Obsidian", `<div id="vaultList" class="srcstate">Asking Obsidian…</div>`
           + `<div id="vaultMore" hidden>${row("Skip folders", "In any vault.", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
         ${sec("Websites", row("Sites", "Separated by semicolons; a path limits a site to that part of it.", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32)))}`,
-      Snapshots: `${sec("Snapshots",
+      Snapshots: `<div class="srows">${(
           row("Save the Corpus to a file", "All of it in one file: a backup, or the Corpus for another Mac.", `<button class="btn" id="btnExport" data-cmd="snapshot.export">Export…</button>`)
           + row("Install a snapshot", "From this Mac or another. This Mac's current Corpus is kept, to go back to.", `<button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
           + row("Look inside a snapshot", "What it holds, and whether it is newer than this Mac's, before you import it.", `<button class="btn" id="btnInspect" onclick="inspectSnap()">Inspect…</button>`)
           + `<div id="snapInspect"></div>`
-          + row("Snapshot folder", `<span id="snapFolder">The folder Export… last wrote to.</span>`, `<button class="btn" id="btnSnapFolder" onclick="revealSnapFolder()" disabled>Show in Finder</button>`))}
-        <div id="snapFiles" class="muted snapfiles">…</div>`,
+          + row("Snapshot folder", `<span id="snapFolder">The folder Export… last wrote to.</span>`, `<button class="btn" id="btnSnapFolder" onclick="revealSnapFolder()" disabled>Show in Finder</button>`))}</div>
+        <div id="snapFiles" class="snapfiles">…</div>`,
       Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
       Settings: `${sec("Zotero's tags",
-          row("Tag items with no attachment", "No PDF, EPUB or other document, no audio, no video. A web snapshot or a link doesn't count.", field("NOTEXT_TAG", "hoopoe_noattachment", 14, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
-          + row("Tag items with poor text", "Their document's text is below the lowest text quality (under Reading): worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 14, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
-          + row("Tag what your notes cite", "Items your notes link to; searches look in them first.", field("READ_TAG", "read", 14, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
+          row("Tag items with no attachment", "No PDF, EPUB or other document, no audio, no video. A web snapshot or a link doesn't count.", field("NOTEXT_TAG", "hoopoe_noattachment", 20, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
+          + row("Tag items with poor text", "Their document's text is below the lowest text quality (under Reading): worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 20, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
+          + row("Tag what your notes cite", "Items your notes link to; searches look in them first.", field("READ_TAG", "read", 20, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
           + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero's Debug Bridge plugin: Hoopoe writes the tags through it. <span id="bridgeState"></span>`, `<input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
         ${sec("Reading",
           row("Fix EPUBs Zotero can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
           + row("Read the text of scanned PDFs (OCR)", `<span id="ocrCounts">${esc(S.ocrCounts || "On one Mac only.")}</span>`, sw("OCR_ENABLED", "under-OCR_ENABLED"))
           + under("under-OCR_ENABLED", val("OCR_ENABLED") === "yes",
-              row("Engine", "Apple's reads Latin scripts best; Tesseract reads more languages.", `<select class="f" id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>`, "sub")
+              row("Engine", "Apple's reads Latin scripts best; Tesseract reads more languages.", `<select id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>`, "sub")
               + row("Languages", "Tesseract's codes, joined by +.", field("OCR_LANGS", "eng+fra+fas", 14, "mono"), "sub")
               + row("Keep each original before OCR", "", pathBox("BACKUP_DIR") + sw("BACKUP_ENABLED"), "sub"))
           + row("Lowest text quality", "An item whose text scores lower is read again at the next update (and tagged, if asked above).", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % of words`))}
@@ -1206,7 +1238,7 @@ async function loadIndexSettings() {
     };
     fitPaths($("slist"));
     document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
-    S.vaultSig = null; loadVaults(); zoteroState(); watchSources(); rerankState(); bridgeState();
+    S.vaultSig = null; loadVaults(); watchSources(); rerankState(); bridgeState();
     if (S.snapFiles) renderSnapFiles(S.snapFiles);
     setButtonsBusy();
   } catch (e) { $("slist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -1253,17 +1285,11 @@ async function loadVaults() {
     } catch (x) { errN(x.message); S.vaultSig = null; loadVaults(); }
   };
 }
-async function zoteroState() {
-  const el = $("zoteroState"); if (!el) return;
-  let s; try { s = (await api("/api/sources/status", {quiet: true})).library; } catch (e) { return; }
-  el.hidden = !!(s && s.ok);
-  el.textContent = s && !s.ok ? "Zotero isn't running. Open it so Update can read your library." : "";
-}
 function watchSources() {
   clearInterval(S.srcT);
   S.srcT = setInterval(() => {
     if (!$("vaultList") || document.hidden || !$("vaultList").offsetParent) return;   // the Sources card is closed
-    loadVaults(); zoteroState();
+    loadVaults();
   }, 3000);
 }
 /* Under the reranking checkbox: whether the model is downloading, ready, or why it couldn't load. */
@@ -1372,9 +1398,8 @@ async function loadMaintenance() {
       if (S.lastSnap) renderSnapInfo(S.lastSnap);
     }).catch(() => {});
   }
-  const oq = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.quality;
-  S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `So far: ${d.snapshot.ocr.done} PDFs read, ${d.snapshot.ocr.failed} failed.`
-    + (oq && oq.items ? ` Text quality, the whole Corpus: ${oq.median}% of words read (median of ${oq.items} items); ${oq.below} below ${oq.threshold}%.` : "") : "";
+  // Only what OCR did; the text quality is the card's (0.44.41)
+  S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `${num(d.snapshot.ocr.done)} PDFs read, ${num(d.snapshot.ocr.failed)} failed.` : "";
   if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
   S.exporting = !!(running && d.job.kind === "export");
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
@@ -1408,12 +1433,13 @@ function renderSnapInfo(s) {
   // The card's first line: the version (its dot: green, the accent while an update runs, amber while one is paused);
   // what to know about it is a notice under the card.
   setHTML("snapInfo", `<span class="ixdot"></span><span>${i.id ? `Corpus of ${verTag(i.id)}` : s.stamping ? "Giving the Corpus its version…" : "No version yet"}</span>`);
+  // A notice that only informs has a grey dot; amber is for what needs you (0.44.41)
   setHTML("ixNotes", [
-    i.id && rc && rc !== i.id ? `Hoopoe still searches the copy of ${verTag(rc)}: the newer one comes in when the running update finishes.` : "",
-    i.id && !rc ? "Hoopoe has no copy of its own yet: searches use the working copy." : "",
-    !i.id && s.stamping ? "It has none yet: it was built before versions, or its last update stopped early. This takes a minute." : "",
-    !i.id && !s.stamping ? "Hoopoe couldn't give the Corpus a version: see Settings → Activity. Update gives it one." : "",
-  ].filter(Boolean).map(t => `<div class="srcstate">${t}</div>`).join(""));   // (verTag's markup; the rest is ours)
+    i.id && rc && rc !== i.id ? [`Hoopoe still searches the copy of ${verTag(rc)}: the newer one comes in when the running update finishes.`, 1] : "",
+    i.id && !rc ? ["Hoopoe has no copy of its own yet: searches use the working copy.", 1] : "",
+    !i.id && s.stamping ? ["It has none yet: it was built before versions, or its last update stopped early. This takes a minute.", 1] : "",
+    !i.id && !s.stamping ? ["Hoopoe couldn't give the Corpus a version: see Settings → Activity. Update gives it one.", 0] : "",
+  ].filter(Boolean).map(([t, info]) => `<div class="srcstate${info ? " inform" : ""}">${t}</div>`).join(""));   // (verTag's markup; the rest is ours)
   renderCards();
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
 }
@@ -1437,14 +1463,16 @@ async function inspectSnap(file) {
 function renderSnapFiles(f) {
   const box = $("snapFiles"); if (!box) return; if (!f) { box.textContent = ""; return; }
   S.snapFiles = f;
-  const reveal = p => `<button class="btn ib" aria-label="Inspect" title="Inspect" onclick="inspectSnap(${esc(JSON.stringify(p))})">${icon("info", 13)}</button><button class="btn ib" aria-label="Show in Finder" title="Show in Finder" onclick="revealPath(${esc(JSON.stringify(p))})">${icon("search", 13)}</button>`;
+  // Each file: one ⋯ menu (0.44.41: two icon buttons repeated the rows' Inspect… and Show in Finder)
+  const more = (p, partial) => `<button class="more" aria-label="More" title="More" onclick='snapMenu(event, this, ${esc(JSON.stringify(p))}, ${partial ? 1 : 0})'>⋯</button>`;
   // The Show in Finder row: the folder Export… writes to (or the last snapshot's, before one was chosen).
   S.snapDir = f.folder && f.exists ? f.folder : f.last && f.last.file ? f.last.file : "";
   if ($("snapFolder")) $("snapFolder").textContent = f.folder ? (f.exists ? f.folder : f.folder + " (not found: on a drive that isn't connected?)") : S.snapDir ? "Where the last snapshot is." : "No snapshot yet: Export… asks where to put it.";
   if ($("btnSnapFolder")) $("btnSnapFolder").disabled = !S.snapDir;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
-  if (!f.folder) html = f.last && f.last.file ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:0">Last snapshot: <code class="path">${esc(f.last.file)}</code></span>${reveal(f.last.file)}</div>`
+  const fileRow = (name, small, ctl) => `<div class="srow"><div class="sl"><b title="${esc(name)}">${esc(snapName(name))}</b><small>${small}</small></div><div class="sc">${ctl}</div></div>`;
+  if (!f.folder) html = f.last && f.last.file ? `<h3 class="sh">Last snapshot</h3><div class="srows">${fileRow(f.last.file.split("/").pop(), esc(f.last.file), more(f.last.file))}</div>`
     : "";   // (the Snapshot folder row above says there is none yet)
   else {
     // The folder is on the Show in Finder row above; each file has Inspect and Show in Finder.
@@ -1452,17 +1480,38 @@ function renderSnapFiles(f) {
     // The newest .partial file while an export runs is the one being written; any other .partial is left from an
     // export that stopped.
     const writing = S.exporting && f.files[0] && f.files[0].partial ? f.files[0].path : null;
-    html += f.files.length ? f.files.map(x => `<div style="display:flex;gap:10px;align-items:center;margin-top:6px;color:var(--text)">
-        <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(x.name)}">${esc(snapName(x.name))}</span>
-        <span class="muted" style="white-space:nowrap">${x.path === writing ? `being exported · ${mb(x.bytes)} so far`
-          : `${x.partial ? '<span class="err">stopped before the end</span> · ' : ""}${mb(x.bytes)} · ${esc(fmtFull(x.modified))}`}</span>${x.path === writing ? "" : reveal(x.path)}</div>`).join("")
-      : `<div style="margin-top:6px">No snapshot file in this folder.</div>`;
+    html += `<h3 class="sh">In the folder</h3>` + (f.files.length ? `<div class="srows">${f.files.map(x => fileRow(x.name,
+          x.path === writing ? `being exported · ${mb(x.bytes)} so far`
+          : `${x.partial ? '<span class="err">stopped before the end</span> · ' : ""}${mb(x.bytes)} · saved ${esc(fmtFull(x.modified))}`,
+          x.path === writing ? "" : more(x.path, x.partial))).join("")}</div>`
+      : `<p class="muted">No snapshot file in this folder.</p>`);
   }
   if (f.last && f.last.result !== "ok") {
     const why = f.last.detail ? `: ${esc(f.last.detail)}` : "";
     html += `<div class="err" style="margin-top:8px">The last export ${f.last.result === "cancelled" ? "was cancelled" : "didn't finish"} (${esc(fmtFull(f.last.finished))})${why}.</div>`;
   }
   setHTML(box, html);
+}
+/* A small menu under a ⋯ button: items [label, fn], "-" a separator. Closes on a click elsewhere or Esc. */
+function popMenu(ev, btn, items) {
+  ev.stopPropagation();
+  const was = S.pop && S.pop.btn === btn; closePop(); if (was) return;
+  const m = document.createElement("div"); m.className = "pmenu"; m.setAttribute("role", "menu");
+  items.forEach(it => {
+    if (it === "-") { m.appendChild(document.createElement("hr")); return; }
+    const b = document.createElement("button"); b.setAttribute("role", "menuitem"); b.textContent = it[0]; b.disabled = !!it[2];
+    b.onclick = e => { e.stopPropagation(); closePop(); it[1](); }; m.appendChild(b);
+  });
+  document.body.appendChild(m); btn.classList.add("on");
+  const r = btn.getBoundingClientRect();
+  m.style.top = (r.bottom + scrollY + 4) + "px"; m.style.left = Math.max(8, r.right + scrollX - m.offsetWidth) + "px";
+  S.pop = {m, btn};
+}
+function closePop() { if (S.pop) { S.pop.m.remove(); S.pop.btn.classList.remove("on"); S.pop = null; } }
+document.addEventListener("click", e => { if (S.pop && !S.pop.m.contains(e.target)) closePop(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); });
+function snapMenu(ev, btn, p, partial) {
+  popMenu(ev, btn, [["Inspect…", () => inspectSnap(p), partial], ["Install…", () => importSnap(p), partial], "-", ["Show in Finder", () => revealPath(p)]]);
 }
 /* "hoopoe-index-20261116-163332-studio-mac.hoopoesnap" → "Corpus of Nov 16, 8:03 PM" */
 function snapName(n) { const m = /(\d{8}-\d{6}[^.]*)/.exec(n); return m ? "Corpus of " + shortVer(m[1]) : n.replace(/\.partial$/, ""); }
@@ -1617,7 +1666,7 @@ function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: 
   const gb = b => b == null ? "" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   const sites = (v.web || "").split(";").filter(x => x.trim()).length;
   const oq = s.ocr && s.ocr.quality;
-  const facts = [i.items != null ? `${num(i.items)} references` : "", i.notes ? `${num(i.notes.notes)} notes` : "no notes",
+  const facts = [i.items != null ? `${num(i.items)} references` : "", i.notes ? (i.notes.notes != null ? `${num(i.notes.notes)} notes` : "") : "no notes",   // a count not known: left out (0.44.41)
     i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "web pages at the next update" : "no web pages",
     s.size ? gb(s.size) : "", oq && oq.median != null ? `text quality ${oq.median}%` : ""].filter(Boolean).join(" · ");
   if (j || ($("ixCard") && $("ixCard").dataset.state === "pause")) return ixControls();   // the card's second line says how far
@@ -1893,7 +1942,7 @@ const cfgName = x => x.name || x.title || "";
 function cfgLine(x) {
   const s = S.cfg.section;
   if (s === "principles") return esc(x.text || "");
-  if (s === "skills") return `<span class="cfgslug">/${esc(x.slug || slugOf(x.name))}</span>${skillDesc(x.body) ? " · " + esc(skillDesc(x.body)) : ""}`;
+  if (s === "skills") return esc(skillDesc(x.body));   // its /name is the card's name (0.44.41: "compass /compass")
   if (s === "voices") return `<span class="cfgslug">/voice ${esc(x.slug || "")}</span>${(x.authors || []).length ? " · " + esc(x.authors.join("; ")) : ""}`;
   return esc(S.cfg.lines[x.id] || "");
 }
@@ -1907,7 +1956,7 @@ function cfgDraw(openId) {
     const open = x.id === S.cfg.open;
     const lead = s === "principles" ? `<span class="cfggrip" draggable="true" title="Drag to change its rank">${GRIP}</span><span class="cfgrk">${i + 1}</span>` : "";
     const name = open ? `<input class="cfgname" id="cfgName" value="${esc(cfgName(x))}" spellcheck="false" placeholder="Name it">`
-                      : `<span class="cfgnm">${esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span><span class="cfgln">${cfgLine(x)}</span>`;
+                      : `<span class="cfgnm">${s === "skills" ? "/" + esc(x.slug || slugOf(x.name)) : esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span><span class="cfgln">${cfgLine(x)}</span>`;
     return `<div class="cfgcard${open ? " open" : ""}" data-id="${esc(x.id)}"><div class="cfghd">${lead}${name}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span></div>${open ? `<div class="cfgbd" id="cfgBody"></div>` : ""}</div>`;
   }).join("");
   document.querySelectorAll(".cfgcard .cfghd").forEach(h => h.addEventListener("click", e => {

@@ -174,7 +174,7 @@ body.lagging.stuck #main{animation:stuck 1.6s ease-in-out infinite}
 .tab{border:0;background:none;padding:5px 10px;border-radius:7px;color:var(--muted);font-weight:600;display:inline-flex;gap:6px;align-items:center}
 .tab:hover{background:var(--hover)}
 .tab.on{background:var(--sel);color:var(--text)}
-.pane{display:none;max-width:860px}.pane.on{display:block}
+.pane{display:none;max-width:640px;margin:0 auto}.pane.on{display:block}
 .swatches{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .sw{width:24px;height:24px;border-radius:50%;border:0;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 .sw.on{outline:2px solid var(--text);outline-offset:2px}
@@ -369,10 +369,10 @@ body.inpanel #ctxView.view{padding-top:34px}
 body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; padding: 0 }
 
 /* Configure (0.44): a section's items as cards that open in place, one at a time. */
-#cfgView{max-width:860px}
+#cfgView{max-width:640px;margin:0 auto}
 #cfgView h1,#paneHead h1{margin:0 0 2px}
-#paneHead{max-width:860px}   /* over its pane, as wide and placed as it (0.44.38) */
-body[data-tab=appearance] #paneHead,body[data-tab=updates] #paneHead,body[data-part][data-tab=index] #paneHead{max-width:640px;margin:0 auto}
+/* Every page 640 px wide, in the middle (0.44.41: Configure, Activity and Feedback were 860 px, at the left) */
+#paneHead,#ctxView>*,#voiceView>*,#nvView>*{max-width:640px;margin-left:auto;margin-right:auto}
 .cfglead{color:var(--muted);margin:0 0 14px}
 .cfgempty{padding:30px 0;text-align:center}
 /* Configure (0.44.14, calm.html): borderless rows, as a list in Things; the open one lifted into a card. */
@@ -421,11 +421,13 @@ body[data-part] #pane-index{max-width:640px;margin:0 auto}
 body[data-part=settings] #ixCard,body[data-part=settings] #ixNotes,body[data-part=settings] #stopped,body[data-part=settings] #jobsBox,body[data-part=settings] #idxDirty{display:none}
 .snapinfo{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .snapinfo .sc .btn.ib{margin-left:-2px}
-body[data-part] #btnExport,body[data-part] #btnImport,body[data-part] .srow .btn{
+/* Buttons in rows and over lists: small, text only, everywhere (0.44.41; until then only the Corpus's) */
+.srow .btn,.lhead .btn,.cxv .btn{
   justify-content:center;font-size:12px;padding:3px 10px;border-radius:6px;border:0;color:var(--text);
   background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 20%,transparent),0 .5px 1px rgba(0,0,0,.18)}
-body[data-part] .srow .btn:hover:not(:disabled){background:color-mix(in srgb,var(--text) 13%,transparent)}
-body[data-part] .srow .btn:disabled{opacity:.5}
+.srow .btn:hover:not(:disabled),.lhead .btn:hover:not(:disabled),.cxv .btn:hover:not(:disabled){background:color-mix(in srgb,var(--text) 13%,transparent)}
+.srow .btn:disabled,.lhead .btn:disabled,.cxv .btn:disabled{opacity:.5}
+.srow .btn.primary,.lhead .btn.primary{background:var(--accent);color:var(--on-accent)}.srow .btn.danger,.lhead .btn.danger{color:var(--err)}
 /* notices: a row with a small amber dot, in the text's color */
 body[data-part] .srcstate:not(:empty){color:var(--text);font-size:12.5px;position:relative;padding-left:14px;margin:6px 0}
 body[data-part] .srcstate:not(:empty)::before{content:"";position:absolute;left:1px;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--warn,#cf9440)}
@@ -514,3 +516,23 @@ body[data-part] .idxcard{display:block;background:var(--field);border:0;border-r
 .cxac .hd{font-size:11px;color:var(--muted);padding:4px 8px}
 .cxsum{display:flex;gap:12px;align-items:baseline;background:color-mix(in srgb,var(--accent) 7%,transparent);border-radius:8px;padding:9px 12px;margin:10px 0 14px;font-size:12.5px}
 .cxsum .tx{flex:1;min-width:0}.cxsum .n{color:var(--muted);font-size:12px;white-space:nowrap}
+/* 0.44.41 (the board's round): a notice that only informs has a grey dot; amber is for what needs you */
+body[data-part] .srcstate.inform:not(:empty)::before{background:color-mix(in srgb,var(--text) 35%,transparent)}
+/* ⋯ and its small menu (a snapshot file's actions) */
+.more{border:0;background:transparent;width:26px;height:22px;border-radius:5px;font-size:16px;line-height:1;color:var(--muted);cursor:pointer}
+.more:hover,.more.on{background:color-mix(in srgb,var(--text) 9%,transparent);color:var(--text)}
+.pmenu{position:absolute;z-index:50;min-width:170px;background:var(--field);border-radius:8px;padding:5px;box-shadow:0 0 0 .5px rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.16);font-size:13px}
+.pmenu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:4px 10px;border-radius:5px;font:inherit;color:var(--text);cursor:pointer}
+.pmenu button:hover:not(:disabled){background:var(--accent);color:var(--on-accent)}
+.pmenu button:disabled{opacity:.4;cursor:default}
+.pmenu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.cxpath{display:inline-flex;gap:8px;align-items:center;font-size:12.5px;min-width:0}
+.cxpath code{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* A list's heading with the buttons that act on it (Activity, Feedback Reports) */
+.lhead{display:flex;align-items:center;gap:8px;margin-top:22px}.lhead .sh{margin:0;flex:1}
+.lhead+#actlist,.lhead+.fball{border-top:1px solid var(--line);margin-top:6px}
+.fbr.fball{grid-template-columns:22px 1fr;font-size:12.5px}
+body.inpanel #nvView.view{padding-top:34px}
+#nvView .cxv .ac{flex:1;min-width:200px}
+#nvView .works{margin-top:4px}
+#nvView>.cxname{display:block;width:100%}
