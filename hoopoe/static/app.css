@@ -182,7 +182,7 @@ body.lagging.stuck #main{animation:stuck 1.6s ease-in-out infinite}
 pre{white-space:pre-wrap;font-size:11.5px;background:var(--side);padding:10px;border-radius:8px;max-height:280px;overflow:auto}
 .card{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .big{font-size:16px;font-weight:600}
-.stage{display:grid;grid-template-columns:22px 180px 1fr;gap:8px;align-items:baseline;padding:4px 0;font-size:13px}
+.stage{display:grid;grid-template-columns:22px 180px minmax(0,1fr);gap:8px;align-items:baseline;padding:4px 0;font-size:13px}
 table.t{border-collapse:collapse;width:100%;font-size:12.5px}
 table.t td,table.t th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 table.t th{color:var(--muted);font-weight:600}
@@ -303,10 +303,10 @@ details.run[open]>summary::before{transform:rotate(90deg)}
 details.run .rt{flex:1;min-width:0}
 details.run .pill{font-size:11.5px;padding:1px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 8%,transparent);color:var(--muted)}
 details.run .pill.warn{color:var(--warn)}details.run .pill.err{color:var(--err)}
-.runbody{padding:6px 0 0 20px}.runbody pre.log{max-height:320px;overflow:auto;margin-top:6px}
+.runbody{padding:6px 0 0 20px;min-width:0}.stage>.muted{overflow-wrap:anywhere}.runbody pre.log{max-height:320px;overflow:auto;margin-top:6px}
 /* the Corpus: the version with its buttons across from it, then four cards; a card opens its panel below. */
 .ipanel{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.ipbody{display:grid;gap:10px}
+.ipbody{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}   /* minmax: a long line in the Log scrolls in its box instead of widening the page (0.44.38) */
 /* A scrollbar that appears (a section opens, the page grows) no longer narrows the page and shifts everything sideways:
    its room is kept whether it shows or not. */
 html,body,#main{scrollbar-gutter:stable}
@@ -370,7 +370,9 @@ body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; pad
 
 /* Configure (0.44): a section's items as cards that open in place, one at a time. */
 #cfgView{max-width:860px}
-#cfgView h1{margin:0 0 2px}
+#cfgView h1,#paneHead h1{margin:0 0 2px}
+#paneHead{max-width:860px}   /* over its pane, as wide and placed as it (0.44.38) */
+body[data-tab=appearance] #paneHead,body[data-tab=updates] #paneHead,body[data-part][data-tab=index] #paneHead{max-width:640px;margin:0 auto}
 .cfglead{color:var(--muted);margin:0 0 14px}
 .cfgempty{padding:30px 0;text-align:center}
 /* Configure (0.44.14, calm.html): borderless rows, as a list in Things; the open one lifted into a card. */

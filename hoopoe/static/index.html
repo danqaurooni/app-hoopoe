@@ -12,6 +12,8 @@
 
 <main id="main">
   <section class="view" id="settings">
+    <!-- Every page opens as Configure's do (0.44.38): its name, and a line on what it is for (paneHead). -->
+    <div id="paneHead"><h1 id="paneTitle"></h1><p class="cfglead" id="paneLead"></p></div>
     <div class="pane on" id="pane-appearance">
       <!-- Settings' panes share one look (0.44.28): small headings over rows, what a setting is on the left, its control
            on the right (as Settings → Corpus). -->
@@ -72,7 +74,7 @@
       <div id="slist"></div>
     </div>
     <div class="pane" id="pane-updates">
-      <div class="srows" style="margin-top:18px">
+      <div class="srows">
         <div class="srow"><div class="sl" id="updState">…</div><div class="sc">
           <button class="btn" id="btnUpdCheck" onclick="checkUpdate(true)"><i data-i="refresh"></i>Check Now</button>
           <button class="btn primary" id="btnUpdInstall" onclick="installUpdate()" hidden><i data-i="download"></i>Update Now</button></div></div>
@@ -86,14 +88,12 @@
       </div>
     </div>
     <div class="pane" id="pane-activity">
-      <p class="muted" style="margin:14px 0 8px">Everything Hoopoe has told you and done, newest first; kept for two weeks. Problem reports include it.</p>
       <div style="display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><button class="btn" onclick="loadActivity()"><i data-i="refresh"></i>Refresh</button>
         <label class="chk"><input type="checkbox" id="actTech"> Show technical events</label>
         <button class="btn" onclick="api('/api/activity/reveal',{method:'POST'})"><i data-i="folder"></i>Show in Finder</button></div>
       <div id="actlist"></div>
     </div>
     <div class="pane" id="pane-feedback">
-      <p class="muted" style="margin:14px 0 8px">Your problem reports, each with the app's logs. Tick the ones to send, then export them as one document and a zip.</p>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">
         <button class="btn" data-cmd="feedback.new"><i data-i="plus"></i>New Report</button>
         <label class="chk"><input type="checkbox" id="fbAll"> Select all</label>

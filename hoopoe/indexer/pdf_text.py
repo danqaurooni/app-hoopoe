@@ -143,12 +143,14 @@ def item_quality(db: str, sample: int = 6) -> dict[str, float]:
             f"""SELECT p.string_value, MAX(c.int_value) FROM embedding_metadata p
                JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index'
                JOIN embedding_metadata h ON h.id = p.id AND h.key = 'has_fulltext' AND {_TRUE(con)}
-               WHERE p.key = 'parent_item_key' GROUP BY p.string_value""").fetchall()
+               WHERE p.key = 'parent_item_key' AND p.string_value IS NOT NULL GROUP BY p.string_value""").fetchall()
         con.execute("CREATE TEMP TABLE want (item TEXT, idx INTEGER)")
         con.executemany("INSERT INTO want VALUES (?, ?)", [(item, i) for item, n in last for i in body_passages(n, sample)])
+        # CROSS JOIN keeps want first: left to itself SQLite scanned every item's passages once per wanted passage
+        # (0.44.38: the step ran past its 600-second limit on the researcher's library).
         rows = con.execute(
             """SELECT w.item, d.string_value FROM want w
-               JOIN embedding_metadata p ON p.key = 'parent_item_key' AND p.string_value = w.item
+               CROSS JOIN embedding_metadata p ON p.key = 'parent_item_key' AND p.string_value = w.item
                JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index' AND c.int_value = w.idx
                JOIN embedding_metadata d ON d.id = p.id AND d.key = 'chroma:document'""")
         per: dict[str, list[float]] = {}

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.37, 2026-12-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.38, 2026-12-19.)
 
 ## To do
 
@@ -310,6 +310,8 @@ What's still open, newest state on top of each section. Updated with every chang
 225. **Poor text: only items with a file (0.44.36).** `hoopoe_misread` also tagged items with no PDF or EPUB at all (web pages, blog posts, recordings, items tagged hoopoe_noattachment): the index holds their catalogue record and abstract, short and full of names and addresses, which scored as poor text though nothing was read from a file. Text quality is now measured only on passages whose item had its text from a file (has_fulltext true, whichever column this Chroma keeps it in). The tags follow at the next update, or at once by turning Tag items with poor text off and on (Settings → Corpus).
 
 226. **hoopoe_noattachment, from Zotero's own record (0.44.37).** The no-text tag is the no-attachment tag: hoopoe_noattachment by default (hoopoe_notext, and ibid_notext before it, come off as it goes on; a stored hoopoe_notext name becomes the new one). It marks the items with no content file: no PDF, EPUB or other document, no audio, no video; a web snapshot (an HTML page saved with the item) or a link doesn't count. It is read from Zotero's database through the Debug Bridge (zotero_tags.content_kinds: each regular item's attachments, by link mode and content type), not from the Corpus, so a video or a recording is no longer tagged for having no text. hoopoe_misread goes only on items with a document (a snapshot's text no longer counts). Gone: the indexer's notext-keys and zmcp.notext_keys. The update's step is "Tag items with no attachment". Both tags were cleared from the library by hand (356 misread, 467 noattachment) for a fresh start.
+
+227. **0.44.38 — Every page opens the same way; the tagging steps fixed** (2026-12-19). Every Settings pane and every part of the Corpus now opens as Configure's pages do: its name, and a line on what it is for (Activity's and Feedback's lines moved up into it). The no-attachment tag read Zotero's database through a query the Debug Bridge rejected (a 500 with a TypeError); it now asks Zotero's own item API for each item's files. Poor-text scoring ran past its 10-minute limit: SQLite scanned every passage once per passage it wanted; the query now goes through the wanted list first (on a 440,000-passage test Corpus, unfinished after two minutes before, 13 s now). A Bridge error shows its first line, not the script's stack; a step's long message wraps in the Log instead of pushing the page wider.
 
 ## Known limits
 

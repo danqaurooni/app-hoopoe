@@ -946,10 +946,27 @@ function showNothing() {
   if (S.cfg && S.cfg.inCard) { cfgPark(); cfgLoad().then(() => cfgDraw(null)); return; }   // deleted from its card: the list again
   showView(null); tell("close");
 }
+/* Each page's name and its line (0.44.38: only Configure's pages had them). The Corpus's parts by part; its settings
+   part is Settings → Corpus. */
+const PANE_HEAD = {
+  appearance: ["Appearance", "How Hoopoe looks: the window, conversations and the app's icon."],
+  updates: ["Updates", "The version you have, and what happens when a new one comes out."],
+  activity: ["Activity", "Everything Hoopoe has told you and done, newest first; kept for two weeks. Problem reports include it."],
+  feedback: ["Feedback Reports", "Your problem reports, each with the app's logs. Tick the ones to send, then export them as one document and a zip."],
+  sources: ["Sources", "What the Corpus holds: your Zotero library, your notes and web pages, and how up to date it is."],
+  snapshots: ["Snapshots", "The Corpus saved to a file: to keep a copy, or to move it to another Mac."],
+  log: ["Log", "Every update and task, newest first: open one for its steps and its log."],
+  settings: ["Corpus", "How the Corpus is read and kept: Zotero's tags, reading files, search and upkeep."],
+};
+function paneHead() {
+  const t = S.settingsTab, [title, lead] = PANE_HEAD[t === "index" ? (S.part || "sources") : t] || ["", ""];
+  $("paneTitle").textContent = title; $("paneLead").textContent = lead;
+}
 /* A pane of the Settings window (appearance, index, updates, activity), or the Feedback reports ("feedback"). */
 function showSettings(tab) {
   showView("settings"); renderSwatches();
   const t = S.settingsTab = tab || S.settingsTab || "appearance";
+  document.body.dataset.tab = t; paneHead();
   document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + t));
   if (t === "index") { S.askedFailed = false; S.failedCount = null; loadIndexSettings(); loadMaintenance(); loadRepeat(); }
   if (t === "feedback") loadFeedback();
@@ -1579,7 +1596,7 @@ async function loadRunLog(d) {
 function setPart(p) {
   const n = p[0].toUpperCase() + p.slice(1);
   if (!document.querySelector(`#slist .ipanel[data-g="${n}"]`)) return;
-  S.part = p; document.body.dataset.part = p;
+  S.part = p; document.body.dataset.part = p; paneHead();
   document.querySelectorAll("#slist details[open]").forEach(d => d.open = false);
   const rp = $("repeatPop"); if (rp) rp.hidden = true;
   document.querySelectorAll("#slist .open").forEach(e => e.classList.remove("open"));

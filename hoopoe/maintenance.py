@@ -578,6 +578,9 @@ class Maintenance:
             keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k) and k in text]
             tag = self.settings.get("misread_tag") or "hoopoe_misread"
             r = zotero_tags.sync_notext(keys, tok, tag, self.settings.get("misread_tag_prev"))
+        except subprocess.TimeoutExpired:
+            self.log("zotero.tags", "Scoring the Corpus's text took over 10 minutes; stopped", "warn")
+            return say("warning", "Scoring the text took over 10 minutes, so it stopped; nothing was tagged.")
         except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
             self.log("zotero.tags", f"Couldn't tag items in Zotero: {e}", "warn")
             return say("warning", str(e))

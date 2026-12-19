@@ -34,21 +34,18 @@ def content_kinds(tok: str) -> dict[str, str]:
     saved with the item) and links to a URL are not content. Read from Zotero's database through the Bridge."""
     js = """
 const lib = Zotero.Libraries.userLibraryID;
-const rows = await Zotero.DB.queryAsync(`
-  SELECT p.key AS k, ia.linkMode AS lm, ia.contentType AS ct
-  FROM items p JOIN itemTypes t ON t.itemTypeID = p.itemTypeID
-  LEFT JOIN itemAttachments ia ON ia.parentItemID = p.itemID AND ia.itemID NOT IN (SELECT itemID FROM deletedItems)
-  WHERE p.libraryID = ? AND t.typeName NOT IN ('attachment', 'note', 'annotation')
-    AND p.itemID NOT IN (SELECT itemID FROM deletedItems)`, [lib]);
+const all = await Zotero.Items.getAll(lib, false);
 const out = {};
-for (const r of rows) {
-  const k = r.k, ct = (r.ct || '').toLowerCase();
-  let kind = 'none';
-  if (r.lm !== null && r.lm !== undefined && r.lm !== 3 && ct !== 'text/html' && ct !== 'application/xhtml+xml') {
-    kind = (ct.startsWith('audio/') || ct.startsWith('video/')) ? 'media' : 'text';
-  }
-  const was = out[k];
-  if (!was || kind === 'text' || (kind === 'media' && was === 'none')) out[k] = kind;
+for (const it of all) if (it.isRegularItem() && !it.deleted) out[it.key] = 'none';
+const byId = new Map(all.map(it => [it.id, it]));
+for (const a of all) {
+  if (!a.isAttachment() || a.deleted || !a.parentItemID) continue;
+  const p = byId.get(a.parentItemID);
+  if (!p || !(p.key in out)) continue;
+  const ct = (a.attachmentContentType || '').toLowerCase();
+  if (a.attachmentLinkMode === Zotero.Attachments.LINK_MODE_LINKED_URL || ct === 'text/html' || ct === 'application/xhtml+xml') continue;
+  const kind = (ct.startsWith('audio/') || ct.startsWith('video/')) ? 'media' : 'text';
+  if (kind === 'text' || out[p.key] === 'none') out[p.key] = kind;
 }
 return JSON.stringify(out);
 """
@@ -87,10 +84,12 @@ def run(js: str, tok: str, timeout: float = 600):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:500]
+        detail = e.read().decode("utf-8", "replace")
+        # the error itself; the script's stack (file paths inside Zotero's profile) only in the logs
+        detail = (detail.split(" anonymous@")[0].split("\n")[0].strip() or "no message")[:300]
         if e.code in (401, 403):
             raise BridgeError("Zotero refused the Debug Bridge token: check it matches extensions.zotero.debug-bridge.token in Zotero's Config Editor.")
-        raise BridgeError(f"Zotero's Debug Bridge answered {e.code}: {detail or 'no message'}")
+        raise BridgeError(f"Zotero's Debug Bridge answered {e.code}: {detail}")
     except urllib.error.URLError:
         raise BridgeError("Zotero isn't answering: is it running, with the Debug Bridge plugin installed?")
     # The answer is the script's return value: our JSON, possibly wrapped once more as a JSON string.
