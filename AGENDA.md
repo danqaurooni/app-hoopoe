@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.39, 2026-12-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.40, 2026-12-19.)
 
 ## To do
 
@@ -314,6 +314,8 @@ What's still open, newest state on top of each section. Updated with every chang
 227. **0.44.38 — Every page opens the same way; the tagging steps fixed** (2026-12-19). Every Settings pane and every part of the Corpus now opens as Configure's pages do: its name, and a line on what it is for (Activity's and Feedback's lines moved up into it). The no-attachment tag read Zotero's database through a query the Debug Bridge rejected (a 500 with a TypeError); it now asks Zotero's own item API for each item's files. Poor-text scoring ran past its 10-minute limit: SQLite scanned every passage once per passage it wanted; the query now goes through the wanted list first (on a 440,000-passage test Corpus, unfinished after two minutes before, 13 s now). A Bridge error shows its first line, not the script's stack; a step's long message wraps in the Log instead of pushing the page wider.
 
 228. **0.44.39 — A scan Apple's OCR can't improve is tried once** (2026-12-19). Each update read the same scans again with Apple's OCR: a PDF counted as tried only if its new reading scored above 0% and the OCR hadn't failed (0.0 and None read as false). So Persian scans (Apple's engine doesn't read Persian; their only Latin text is a download line, which scores 0%) and files whose OCR failed came back every time, up to the 30-minute budget, even with nothing changed. Now a try is a try, whatever it scored or if it failed (marked failed in ocr-quality.json).
+
+229. **0.44.40 — Poor-text tagging reads Hoopoe's copy** (2026-12-19). The step stopped with "database is locked": it read the live index, and something held it for the 30 seconds it waited. It now reads Hoopoe's read copy, a clone nothing writes to, without taking any lock (the live index only when there is no copy); `misread-why` likewise.
 
 ## Known limits
 

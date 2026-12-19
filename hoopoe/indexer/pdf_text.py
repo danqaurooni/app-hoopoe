@@ -14,6 +14,7 @@ headings and structure stay wherever it read well.
 """
 from __future__ import annotations
 
+import os
 import re
 
 _PIPE_ROW = re.compile(r"^\s*\|.*\|\s*$")
@@ -135,7 +136,7 @@ def item_quality(db: str, sample: int = 6) -> dict[str, float]:
     Now they are spread over the middle of the item (from a quarter to three quarters of the way in), and the median
     keeps one odd passage (a table, a page of notes) from pulling the rest down."""
     import sqlite3
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=30)
+    con = _open(db)
     try:
         # Only items whose text came from a file (has_fulltext true): an item with no PDF or EPUB has only its catalogue
         # record and abstract in the index, nothing OCR made or could mend (0.44.36: those were tagged as misread).
@@ -161,6 +162,22 @@ def item_quality(db: str, sample: int = 6) -> dict[str, float]:
     finally:
         con.close()
     return {k: _median(qs) for k, qs in per.items()}
+
+
+def corpus_db() -> str:
+    """The Corpus's database to score: Hoopoe's read copy (a clone nobody writes to) when there is one, else the live
+    index. 0.44.40: reading the live one, poor-text tagging stopped on "database is locked" after waiting 30 s."""
+    from . import compact, read_root
+    copy = read_root() / "current" / "chroma_db" / "chroma.sqlite3"
+    return str(copy if copy.exists() else compact.index_dir() / "chroma.sqlite3")
+
+
+def _open(db: str):
+    """Read-only; the read copy without locking at all (immutable: nothing writes to it)."""
+    import sqlite3
+    from . import read_root
+    still = os.path.realpath(db).startswith(os.path.realpath(read_root()))
+    return sqlite3.connect(f"file:{db}?mode=ro" + ("&immutable=1" if still else ""), uri=True, timeout=30)
 
 
 def _TRUE(con) -> str:
@@ -192,7 +209,7 @@ def why(db: str, item: str, sample: int = 6) -> list[dict]:
     list didn't know (what pulled it down)."""
     import sqlite3
     from .ocr_quality import unknown
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=30)
+    con = _open(db)
     try:
         (last,) = con.execute(
             """SELECT MAX(c.int_value) FROM embedding_metadata p JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index'

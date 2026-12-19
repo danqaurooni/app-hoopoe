@@ -2,6 +2,7 @@
 `hoopoe scope …`, `hoopoe tags …` (and `python -m hoopoe.indexer …`, as Hoopoe's server runs them)."""
 from __future__ import annotations
 
+import os
 import sys
 
 from . import VERSION, prepare_env, prog
@@ -86,8 +87,8 @@ def main(argv: list[str] | None = None) -> int:
                 print("  sample:\n" + "\n".join("    " + ln for ln in t[mid:mid + 900].splitlines()))
             return 0
         if sub == "misread-why":   # why an item scores as it does: each passage scored, and the words not known
-            from . import compact, pdf_text
-            db = compact.index_dir() / "chroma.sqlite3"
+            from . import pdf_text
+            db = pdf_text.corpus_db()
             key = args[0] if args else ""
             if not key:
                 print("  usage: hoopoe index misread-why ITEMKEY", file=sys.stderr)
@@ -101,9 +102,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if sub == "misread-keys":   # items whose text scores below MISREAD_BELOW: tagged hoopoe_misread (0.44.27)
             try:
-                from . import compact, conf as iconf, pdf_text
-                db = compact.index_dir() / "chroma.sqlite3"
-                print("\n".join(sorted(pdf_text.misread_items(str(db), below=update.misread_below(iconf.load())))) if db.exists() else "")
+                from . import conf as iconf, pdf_text
+                db = pdf_text.corpus_db()
+                print("\n".join(sorted(pdf_text.misread_items(db, below=update.misread_below(iconf.load())))) if os.path.exists(db) else "")
                 return 0
             except Exception as e:
                 print(f"  error: {e}", file=sys.stderr)
