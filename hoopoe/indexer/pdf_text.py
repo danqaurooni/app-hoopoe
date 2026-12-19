@@ -137,9 +137,12 @@ def item_quality(db: str, sample: int = 6) -> dict[str, float]:
     import sqlite3
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=30)
     try:
+        # Only items whose text came from a file (has_fulltext true): an item with no PDF or EPUB has only its catalogue
+        # record and abstract in the index, nothing OCR made or could mend (0.44.36: those were tagged as misread).
         last = con.execute(
-            """SELECT p.string_value, MAX(c.int_value) FROM embedding_metadata p
+            f"""SELECT p.string_value, MAX(c.int_value) FROM embedding_metadata p
                JOIN embedding_metadata c ON c.id = p.id AND c.key = 'chunk_index'
+               JOIN embedding_metadata h ON h.id = p.id AND h.key = 'has_fulltext' AND {_TRUE(con)}
                WHERE p.key = 'parent_item_key' GROUP BY p.string_value""").fetchall()
         con.execute("CREATE TEMP TABLE want (item TEXT, idx INTEGER)")
         con.executemany("INSERT INTO want VALUES (?, ?)", [(item, i) for item, n in last for i in body_passages(n, sample)])
@@ -156,6 +159,14 @@ def item_quality(db: str, sample: int = 6) -> dict[str, float]:
     finally:
         con.close()
     return {k: _median(qs) for k, qs in per.items()}
+
+
+def _TRUE(con) -> str:
+    """SQL for a true metadata value in Chroma's table, whichever columns this Chroma has (bools are bool_value in
+    newer ones, int_value or strings in older)."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(embedding_metadata)")}
+    alts = ["h.int_value = 1", "lower(h.string_value) = 'true'"] + (["h.bool_value = 1"] if "bool_value" in cols else [])
+    return "(" + " OR ".join(alts) + ")"
 
 
 def body_passages(last: int, sample: int = 6) -> list[int]:

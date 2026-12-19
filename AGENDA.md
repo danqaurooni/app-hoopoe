@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.35, 2026-12-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.36, 2026-12-19.)
 
 ## To do
 
@@ -306,6 +306,8 @@ What's still open, newest state on top of each section. Updated with every chang
 223. **The repository's new name (0.44.34).** The repository is danqaurooni/app-hoopoe now: the update check (updates.REPO) and the README's install line say so (GitHub redirected the old name meanwhile).
 
 224. **Where an answer's time went (0.44.35).** The time under an answer ("16 seconds ›") opens like its steps, into a breakdown, largest first, each with its seconds and a bar to scale: Claude (thinking and writing, over N turns; its web searches included), Searching (N searches in your library and notes), Reading (N readings of pages and notes), Starting (Claude Code getting ready: until its first message, now measured apart from Claude's first turn), Preparing (Hoopoe gathering the context and the conversation so far: until now left out of the answer's time, which now includes it). engine.timing_of; the Activity line names Claude Code's start too. Answers from before keep their old figures (Claude's then included its start).
+
+225. **Poor text: only items with a file (0.44.36).** `hoopoe_misread` also tagged items with no PDF or EPUB at all (web pages, blog posts, recordings, items tagged hoopoe_noattachment): the index holds their catalogue record and abstract, short and full of names and addresses, which scored as poor text though nothing was read from a file. Text quality is now measured only on passages whose item had its text from a file (has_fulltext true, whichever column this Chroma keeps it in). The tags follow at the next update, or at once by turning Tag items with poor text off and on (Settings → Corpus).
 
 ## Known limits
 
