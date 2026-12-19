@@ -1132,8 +1132,8 @@ async function loadIndexSettings() {
         <div id="snapFiles" class="muted snapfiles">…</div>`,
       Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
       Settings: `${sec("Zotero's tags",
-          row("Tag items with no text", "Nothing could be read from their file.", field("NOTEXT_TAG", "hoopoe_notext", 14, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
-          + row("Tag items with poor text", "Their text is below the lowest text quality (under Reading): worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 14, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
+          row("Tag items with no attachment", "No PDF, EPUB or other document, no audio, no video. A web snapshot or a link doesn't count.", field("NOTEXT_TAG", "hoopoe_noattachment", 14, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
+          + row("Tag items with poor text", "Their document's text is below the lowest text quality (under Reading): worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 14, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
           + row("Tag what your notes cite", "Items your notes link to; searches look in them first.", field("READ_TAG", "read", 14, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
           + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero's Debug Bridge plugin: Hoopoe writes the tags through it. <span id="bridgeState"></span>`, `<input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
         ${sec("Reading",

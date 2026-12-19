@@ -26,7 +26,7 @@ from . import paths
 from .words import count
 
 STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "OCR scanned PDFs"), ("index", "Read new and changed items"),
-          ("notes", "Read Obsidian notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items in Zotero"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite as read"),
+          ("notes", "Read Obsidian notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items with no attachment"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite as read"),
           ("refresh", "Refresh contexts"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
@@ -521,8 +521,9 @@ class Maintenance:
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
 
     def tag_notext(self, stage: bool = False) -> dict:
-        """Put the no-text tag (hoopoe_notext unless renamed) on exactly the items the index has no text for, through Zotero's Debug Bridge.
-        Off unless Settings → Corpus says so. With stage, reports as the update's "tags" step."""
+        """Put the no-attachment tag (hoopoe_noattachment unless renamed) on exactly the items with no content file in
+        Zotero (no document, audio or video; snapshots and links don't count), through Zotero's Debug Bridge; its
+        earlier names (hoopoe_notext) come off. Off unless Settings → Corpus says so. With stage, the "tags" step."""
         from . import zotero_tags
         def say(status, msg, **counts):
             if stage:
@@ -536,12 +537,13 @@ class Maintenance:
         if stage:
             self._set("tags", "running")
         try:
-            p = subprocess.run([*self.indexer(), "index", "notext-keys"], capture_output=True, text=True, timeout=300)
-            if p.returncode != 0:
-                return say("warning", "Couldn't list the items without text: " + (p.stderr or p.stdout).strip()[-200:])
-            keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k)]
+            keys = [k for k, kind in zotero_tags.content_kinds(tok).items() if kind == "none"]
             tag = self.settings.get("notext_tag") or zotero_tags.TAG
-            r = zotero_tags.sync_notext(keys, tok, tag, self.settings.get("notext_tag_prev"))
+            if tag in zotero_tags.OLD_TAGS.split(","):   # the old default: the new one (0.44.37)
+                tag = zotero_tags.TAG
+                self.settings.save(notext_tag=tag)
+            olds = ",".join(x for x in [self.settings.get("notext_tag_prev") or "", zotero_tags.OLD_TAGS] if x)
+            r = zotero_tags.sync_notext(keys, tok, tag, olds)
         except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
             self.log("zotero.tags", f"Couldn't tag items in Zotero: {e}", "warn")
             return say("warning", str(e))
@@ -554,7 +556,7 @@ class Maintenance:
 
     def tag_misread(self, stage: bool = False) -> dict:
         """Put the misread tag (hoopoe_misread unless renamed) on exactly the items whose indexed text scores below
-        the lowest text quality (Settings → Corpus): copies worth replacing. Kept in step like the no-text tag: it comes off
+        the lowest text quality (Settings → Corpus): copies worth replacing. Kept in step like the no-attachment tag: it comes off
         once a new copy reads well. Off unless Settings → Corpus says so. With stage, the update's "misread" step."""
         from . import zotero_tags
         def say(status, msg, **counts):
@@ -572,7 +574,8 @@ class Maintenance:
             p = subprocess.run([*self.indexer(), "index", "misread-keys"], capture_output=True, text=True, timeout=600)
             if p.returncode != 0:
                 return say("warning", "Couldn't list the items with poor text: " + (p.stderr or p.stdout).strip()[-200:])
-            keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k)]
+            text = {k for k, kind in zotero_tags.content_kinds(tok).items() if kind == "text"}   # a document's text only
+            keys = [k for k in p.stdout.split() if re.fullmatch(r"[A-Z0-9]{8}", k) and k in text]
             tag = self.settings.get("misread_tag") or "hoopoe_misread"
             r = zotero_tags.sync_notext(keys, tok, tag, self.settings.get("misread_tag_prev"))
         except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
@@ -938,7 +941,7 @@ class Maintenance:
                 return
             if self.cancelled:
                 return
-            # 4. The no-text tag on the items the index has no text for (if asked for, in Settings → Corpus)
+            # 4. The no-attachment tag on the items with no content file in Zotero (if asked for, in Settings → Corpus)
             self.tag_notext(stage=True)
             if self.cancelled:
                 return

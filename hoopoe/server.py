@@ -49,8 +49,8 @@ INDEX_KEYS = {
     "COMPACT_SHARE": ("Compact when deleted passages are at least (% of the Corpus)", "text", None, False),
     "COMPACT_GB": ("Compact when deleted passages take at least (GB)", "text", None, False),
     "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
-    "ZOTERO_TAGS": ("Tag items with no text", "choice", ["yes", "no"], False),
-    "NOTEXT_TAG": ("The tag for items with no text", "text", None, False),
+    "ZOTERO_TAGS": ("Tag items with no attachment", "choice", ["yes", "no"], False),
+    "NOTEXT_TAG": ("The tag for items with no attachment", "text", None, False),
     "MISREAD_TAGGING": ("Tag items with poor text", "choice", ["yes", "no"], False),
     "MISREAD_TAG": ("The tag for items with poor text", "text", None, False),
     "FIX_EPUBS": ("Fix EPUBs Zotero can't open", "choice", ["yes", "no"], False),
@@ -2400,7 +2400,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
                    "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes",
-                   "NOTEXT_TAG": settings.get("notext_tag") or "hoopoe_notext",
+                   "NOTEXT_TAG": settings.get("notext_tag") or "hoopoe_noattachment",
                    "MISREAD_TAGGING": "yes" if settings.get("misread_tagging") else "no",
                    "MISREAD_TAG": settings.get("misread_tag") or "hoopoe_misread",
                    "READ_TAGGING": "no" if settings.get("read_tagging") is False else "yes",
@@ -2481,7 +2481,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 tag = body.value.strip()
                 if not tag or len(tag) > 100:
                     raise HTTPException(400, "The tag needs a name (at most 100 characters).")
-                old = settings.get("notext_tag") or "hoopoe_notext"
+                old = settings.get("notext_tag") or "hoopoe_noattachment"
                 if tag != old:
                     # The items keep the old tag until the next tagging moves them to the new one.
                     settings.save(notext_tag=tag, notext_tag_prev=settings.get("notext_tag_prev") or old)

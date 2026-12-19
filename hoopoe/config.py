@@ -42,7 +42,7 @@ DEFAULTS: dict = {
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
     "voice_searches": 40,
     "show_options": False,
-    "notext_tag": "hoopoe_notext",
+    "notext_tag": "hoopoe_noattachment",
     "claude_token_at": 0,
     "notext_tag_prev": None,
     "notice_position": "top-right",

@@ -108,9 +108,9 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as e:
                 print(f"  error: {e}", file=sys.stderr)
                 return 1
-        if sub in ("failed-count", "notext-keys"):
+        if sub == "failed-count":
             try:
-                print(zmcp.count_failed() if sub == "failed-count" else "\n".join(zmcp.notext_keys()))
+                print(zmcp.count_failed())
                 return 0
             except Exception as e:
                 print(f"  error: {e}", file=sys.stderr)

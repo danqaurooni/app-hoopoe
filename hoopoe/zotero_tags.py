@@ -1,9 +1,12 @@
 """Tags Hoopoe keeps on items in your Zotero library, written through the Debug Bridge plugin (Zotero must be running).
 
-    hoopoe_notext the index has no text for the item: its text extraction failed, or it has no PDF or EPUB
+    hoopoe_noattachment  the item has no content file in Zotero: no PDF, EPUB or other document, no audio, no video
+                         (a web snapshot or a link doesn't count). Until 0.44.37, hoopoe_notext: items the index had
+                         no text for, videos and recordings included.
+    hoopoe_misread       the item's text, from a document, scores below the lowest text quality (maintenance)
 
-The tag follows the index: added to items that have no text, taken off those that have text again. Only items in
-My Library are tagged.
+A tag follows what it says: added to the items it fits, taken off those it no longer fits. Only items in My Library
+are tagged.
 
 Debug Bridge (https://github.com/retorquere/zotero-better-bibtex/blob/master/test/fixtures/debug-bridge/README.md)
 runs JavaScript in Zotero, posted to 127.0.0.1:23119/debug-bridge/execute with the token set in Zotero's Config
@@ -21,7 +24,38 @@ import urllib.request
 from pathlib import Path
 
 URL = "http://127.0.0.1:23119/debug-bridge/execute"
-TAG = "hoopoe_notext"
+TAG = "hoopoe_noattachment"
+OLD_TAGS = "hoopoe_notext,ibid_notext"   # the tag's earlier names: they come off as the new one goes on
+
+
+def content_kinds(tok: str) -> dict[str, str]:
+    """Every regular item in My Library: "text" if it has a document file (a PDF, an EPUB, any file that isn't audio,
+    video or a web page), else "media" if it has an audio or video file, else "none". Web snapshots (an HTML page
+    saved with the item) and links to a URL are not content. Read from Zotero's database through the Bridge."""
+    js = """
+const lib = Zotero.Libraries.userLibraryID;
+const rows = await Zotero.DB.queryAsync(`
+  SELECT p.key AS k, ia.linkMode AS lm, ia.contentType AS ct
+  FROM items p JOIN itemTypes t ON t.itemTypeID = p.itemTypeID
+  LEFT JOIN itemAttachments ia ON ia.parentItemID = p.itemID AND ia.itemID NOT IN (SELECT itemID FROM deletedItems)
+  WHERE p.libraryID = ? AND t.typeName NOT IN ('attachment', 'note', 'annotation')
+    AND p.itemID NOT IN (SELECT itemID FROM deletedItems)`, [lib]);
+const out = {};
+for (const r of rows) {
+  const k = r.k, ct = (r.ct || '').toLowerCase();
+  let kind = 'none';
+  if (r.lm !== null && r.lm !== undefined && r.lm !== 3 && ct !== 'text/html' && ct !== 'application/xhtml+xml') {
+    kind = (ct.startsWith('audio/') || ct.startsWith('video/')) ? 'media' : 'text';
+  }
+  const was = out[k];
+  if (!was || kind === 'text' || (kind === 'media' && was === 'none')) out[k] = kind;
+}
+return JSON.stringify(out);
+"""
+    out = run(js, tok)
+    if not isinstance(out, dict):
+        raise BridgeError(f"Unexpected answer from Zotero: {str(out)[:300]}")
+    return out
 
 
 class BridgeError(Exception):
@@ -78,7 +112,7 @@ def run(js: str, tok: str, timeout: float = 600):
 
 
 def sync_notext(keys: list[str], tok: str, tag: str = TAG, old: str | None = None) -> dict:
-    """Make the tag (hoopoe_notext unless renamed) sit on exactly these items (in My Library): {added, removed, missing,
+    """Make the tag (hoopoe_noattachment unless renamed) sit on exactly these items (in My Library): {added, removed, missing,
     tagged}. With old (its previous name, or several, comma-separated), those tags come off every item first."""
     js = """
 const TAG = %s, OLDS = %s, want = new Set(%s);

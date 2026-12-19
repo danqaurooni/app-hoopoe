@@ -58,16 +58,6 @@ def count_failed() -> int:
     return len(failed_keys())
 
 
-def notext_keys() -> list[str]:
-    """Items the index has no text for: their extraction failed, or they have no PDF or EPUB at all (Hoopoe tags them
-    hoopoe_notext in Zotero)."""
-    client = _client()
-    keys = set(failed_keys(client))
-    res = client.collection.get(where={"has_fulltext": False}, include=["metadatas"])
-    keys |= {_item(i, m) for i, m in zip(res.get("ids") or [], res.get("metadatas") or [])}
-    return sorted(keys)
-
-
 def list_failed() -> list[tuple[str, str]]:
     keys = failed_keys()
     info = {}

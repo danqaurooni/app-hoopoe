@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.36, 2026-12-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.37, 2026-12-19.)
 
 ## To do
 
@@ -308,6 +308,8 @@ What's still open, newest state on top of each section. Updated with every chang
 224. **Where an answer's time went (0.44.35).** The time under an answer ("16 seconds ›") opens like its steps, into a breakdown, largest first, each with its seconds and a bar to scale: Claude (thinking and writing, over N turns; its web searches included), Searching (N searches in your library and notes), Reading (N readings of pages and notes), Starting (Claude Code getting ready: until its first message, now measured apart from Claude's first turn), Preparing (Hoopoe gathering the context and the conversation so far: until now left out of the answer's time, which now includes it). engine.timing_of; the Activity line names Claude Code's start too. Answers from before keep their old figures (Claude's then included its start).
 
 225. **Poor text: only items with a file (0.44.36).** `hoopoe_misread` also tagged items with no PDF or EPUB at all (web pages, blog posts, recordings, items tagged hoopoe_noattachment): the index holds their catalogue record and abstract, short and full of names and addresses, which scored as poor text though nothing was read from a file. Text quality is now measured only on passages whose item had its text from a file (has_fulltext true, whichever column this Chroma keeps it in). The tags follow at the next update, or at once by turning Tag items with poor text off and on (Settings → Corpus).
+
+226. **hoopoe_noattachment, from Zotero's own record (0.44.37).** The no-text tag is the no-attachment tag: hoopoe_noattachment by default (hoopoe_notext, and ibid_notext before it, come off as it goes on; a stored hoopoe_notext name becomes the new one). It marks the items with no content file: no PDF, EPUB or other document, no audio, no video; a web snapshot (an HTML page saved with the item) or a link doesn't count. It is read from Zotero's database through the Debug Bridge (zotero_tags.content_kinds: each regular item's attachments, by link mode and content type), not from the Corpus, so a video or a recording is no longer tagged for having no text. hoopoe_misread goes only on items with a document (a snapshot's text no longer counts). Gone: the indexer's notext-keys and zmcp.notext_keys. The update's step is "Tag items with no attachment". Both tags were cleared from the library by hand (356 misread, 467 noattachment) for a fresh start.
 
 ## Known limits
 
