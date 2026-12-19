@@ -133,7 +133,9 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
         f = Path(path)
         e = q.get(path) or {}
         # (a try before 0.43.2 didn't read the pages that had text: tried again once, every page)
-        if not f.exists() or e.get("engine") == "apple" or (e.get("tried_apple") and e.get("forced")) \
+        # Tried once is tried (0.44.39: a reading that scored 0%, or one that failed, counted as never tried, since
+        # 0.0 and None are false, so the same scans, Persian ones Apple's engine can't read, were read again every update)
+        if not f.exists() or e.get("engine") == "apple" or ("tried_apple" in e and "forced" in e) \
                 or any(part.startswith(".") for part in f.parts[:-1]):   # hidden folders (.zotero-watch-trash) aren't read
             continue
         if "score" not in e or e.get("v") != 2:   # scored again since 0.43.2 (a page of hardly any words is no text)
@@ -177,7 +179,7 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
             Path(tmp).unlink(missing_ok=True)
             if ok:
                 say(f"    {round(e['score'] * 100)}% → {round(new * 100) if new is not None else '?'}%: kept as it was")
-            q[path] = {**e, "tried_apple": round(new, 3) if new is not None else None, "forced": ok}
+            q[path] = {**e, "tried_apple": round(new, 3) if new is not None else None, "forced": ok, **({} if ok else {"failed": True})}
         oq.save(state, q)
     oq.save(state, q)
     return out
