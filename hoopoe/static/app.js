@@ -1331,10 +1331,18 @@ async function loadModels(sel) {
   let d; try { d = await api("/api/index/models?kind=" + sel.dataset.models, {quiet: true}); }
   catch (e) { d = {options: [], errors: [e.message]}; }
   const chosen = sel.value === "__other" ? "__other" : sel.value || cur;
-  sel.innerHTML = d.options.map(o => `<option value="${esc(o.id)}">${esc(o.id)}${o.note ? " — " + esc(o.note) : ""}</option>`).join("")
-    + `<option value="__other">Other…</option>`;
+  // Closed, the menu shows only the model's name ("jina-reranker-v3"); open, each option has its note (on this Mac,
+  // downloads). 0.44.42: the full label of the longest option set the menu's width and ran over the row's label.
+  sel.innerHTML = d.options.map(o => `<option value="${esc(o.id)}" data-full="${esc(o.id + (o.note ? " — " + o.note : ""))}" data-short="${esc(o.id.split("/").pop())}">${esc(o.id)}</option>`).join("")
+    + `<option value="__other" data-full="Other…" data-short="Other…">Other…</option>`;
+  // closed: every option short, so the widest no longer sets the width; open: full, the width held so nothing jumps
+  const labels = open => { sel.style.width = open ? sel.offsetWidth + "px" : "";
+    [...sel.options].forEach(o => { if (o.dataset.full) o.textContent = open ? o.dataset.full : o.dataset.short; }); };
+  sel.addEventListener("mousedown", () => labels(true)); sel.addEventListener("keydown", e => { if (e.key === " " || e.key.startsWith("Arrow")) labels(true); });
+  sel.addEventListener("blur", () => labels(false)); sel.addEventListener("change", () => labels(false));
   sel.value = [...sel.options].some(o => o.value === chosen) ? chosen : cur;
   if (sel.value !== chosen && chosen !== "__other") sel.value = cur;
+  labels(false);
   const other = $(sel.id + "-other");
   sel.onchange = () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); idxDirty(); };
   note.textContent = d.errors && d.errors.length ? d.errors.join(" · ") + ". The list shows what could be found." : "";

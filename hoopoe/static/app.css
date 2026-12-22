@@ -536,3 +536,6 @@ body.inpanel #nvView.view{padding-top:34px}
 #nvView .cxv .ac{flex:1;min-width:200px}
 #nvView .works{margin-top:4px}
 #nvView>.cxname{display:block;width:100%}
+/* A menu in a row never runs over its label: it shrinks and ends in "…" (0.44.42); no box when focused, as Appearance's */
+.srow .sc select:not(.f){max-width:100%;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;outline:none;box-shadow:none}
+.srow .sc select:not(.f):focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.41, 2026-12-19.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.42, 2026-12-22.)
 
 ## To do
 
@@ -318,6 +318,8 @@ What's still open, newest state on top of each section. Updated with every chang
 229. **0.44.40 — Poor-text tagging reads Hoopoe's copy** (2026-12-19). The step stopped with "database is locked": it read the live index, and something held it for the 30 seconds it waited. It now reads Hoopoe's read copy, a clone nothing writes to, without taking any lock (the live index only when there is no copy); `misread-why` likewise.
 
 230. **0.44.41 — The board's round: one look across the pages** (2026-12-19). From the board of every page, decided one by one: Skills cards show /name and the description, not the name twice; Sources drops the "Zotero isn't running" notice (the status line says it); a notice that only informs has a grey dot, amber is for what needs you; a note count not known is left out ("? notes"); a snapshot file's actions are one ⋯ menu (Inspect…, Install…, Show in Finder) and the repeated "Snapshots" heading is gone; every menu is plain words with a chevron; the tag fields fit hoopoe_noattachment; the OCR line says only what OCR did; buttons in rows and over lists are small and text only; Activity and Feedback Reports are rows, then their list; New Context's Folder is Off | On, the folder then shown with Change…, and its summary is one sentence; New Voice is a page like New Context (authors, all or some of their works, a sentence with its /voice command), and both say Create; every page is 640 px wide, in the middle.
+
+231. **0.44.42 — The model menus fit their rows** (2026-12-22). Settings → Corpus's Embedding model and Reranker menus took the width of their longest option ("jinaai/jina-reranker-v3 — on this Mac · 752,153 downloads last month") and ran over their labels, with a box around them when focused. Closed, a menu now shows only the model's name (jina-reranker-v3) and ends in "…" if it must; open, each option still has its note; focused, it has a thin accent ring, as Appearance's menus.
 
 ## Known limits
 
