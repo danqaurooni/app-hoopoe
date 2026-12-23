@@ -18,7 +18,10 @@ struct PDFPreview: NSViewRepresentable {
         v.autoScales = true
         v.displayMode = .singlePageContinuous
         v.displaysPageBreaks = true
-        v.backgroundColor = .clear
+        // An opaque ground under the pages, as Preview has (0.44.45: with a clear one, and the search below reading the
+        // same file at the same time, scanned pages could stay blank; Preview showed them)
+        v.backgroundColor = .windowBackgroundColor
+        v.pageShadowsEnabled = true
         if let doc = PDFDocument(url: URL(fileURLWithPath: path)) {
             v.document = doc
             if let p = doc.page(at: max(0, min(doc.pageCount - 1, page - 1))) {
@@ -40,8 +43,9 @@ struct PDFPreview: NSViewRepresentable {
     private func highlight(in v: PDFView, doc: PDFDocument) {
         let url = URL(fileURLWithPath: path), quote = quote, n = doc.pageCount, start = max(0, min(n - 1, page - 1))
         let binding = $found
-        Task.detached(priority: .userInitiated) {
-            guard let search = PDFDocument(url: url) else { return }
+        Task.detached(priority: .utility) {
+            // Its own copy of the bytes, so the search doesn't share the file's page cache with the pages being drawn
+            guard let data = try? Data(contentsOf: url), let search = PDFDocument(data: data) else { return }
             var order = [start]
             for d in 1...max(1, n) { for i in [start - d, start + d] where i >= 0 && i < n { order.append(i) } }
             for i in order {

@@ -545,6 +545,13 @@ struct MessageRow: View {
         return ms.last.map { ns.substring(with: $0.range(at: 2)) } ?? ""
     }
 
+    /// A citation's words without its pages: "Bijker 1995, pp. 301–302" → "Bijker 1995". Pages are only the link's
+    /// (0.44.45: shown page numbers confused; the link opens the page).
+    static func unpaged(_ cite: String) -> String {
+        cite.replacingOccurrences(of: #",?\s*(?:PDF\s+|printed\s+|print\s+)?(?<![A-Za-z])pp?\.\s*[\d\-–, ]+"#, with: "", options: [.regularExpression, .caseInsensitive])
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ,;"))
+    }
+
     /// "&t=…": a dot's source, shown when the pointer rests on it.
     static func tipParam(_ t: String) -> String {
         var allowed = CharacterSet.alphanumerics
@@ -609,6 +616,19 @@ struct MessageRow: View {
             }
             s = out + ns.substring(from: last)
         }
+        // A bare "(p. 75)" after a quotation: the source cited last before it, so it becomes that source's link too
+        if let bare = try? NSRegularExpression(pattern: #"\((?:PDF\s+)?pp?\.\s*\d+(?:[\-–]\d+)?\)(?!\s*\[[A-Z0-9]{8}\])"#),
+           let anyKey = try? NSRegularExpression(pattern: #"\[([A-Z0-9]{8})\]"#) {
+            let ns = s as NSString
+            var out = "", last = 0
+            for m in bare.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+                let head = ns.substring(to: m.range.location) as NSString
+                guard let k = anyKey.matches(in: head as String, range: NSRange(location: 0, length: head.length)).last else { continue }
+                out += ns.substring(with: NSRange(location: last, length: m.range.location + m.range.length - last)) + " [" + head.substring(with: k.range(at: 1)) + "]"
+                last = m.range.location + m.range.length
+            }
+            s = out + ns.substring(from: last)
+        }
         // "(Goffman & Lemert 2007, p. 78) [EFAFL2VK]": the citation itself becomes the link (in the citation color);
         // the item keys after it are dropped. The page, if the citation gives one, goes with the link.
         if let rx = try? NSRegularExpression(pattern: #"\(([^()\[\]]{3,200})\)((?:\s*\[[A-Z0-9]{8}\])+)"#),
@@ -630,12 +650,16 @@ struct MessageRow: View {
                     let marks = parts.enumerated().compactMap { i, part -> String? in
                         let key = keyFor(part, among: keys, at: i)
                         guard !key.isEmpty, done.insert(key).inserted else { return nil }
-                        return mark(key, "hoopoe://cite/\(key)?page=\(citedPage(part))\(quote)", part)
+                        let words = unpaged(part)   // shown without its pages; with none left, the source's own name
+                        let src = sources.first { $0.key == key }
+                        let tip = words.isEmpty ? [src.map { surnames($0.authors).first?.capitalized ?? "" } ?? "", src?.year ?? ""].filter { !$0.isEmpty }.joined(separator: " ") : words
+                        return mark(key, "hoopoe://cite/\(key)?page=\(citedPage(part))\(quote)", tip.isEmpty ? key : tip)
                     }
                     out += marks.joined(separator: ",")
                 } else {
                     let key = keyFor(cite.components(separatedBy: ";").first ?? cite, among: keys, at: 0)
-                    out += "[(\(cite))](hoopoe://cite/\(key)?page=\(citedPage(cite))\(quote))"
+                    let shown = unpaged(cite)
+                    out += "[(\(shown.isEmpty ? "source" : shown))](hoopoe://cite/\(key)?page=\(citedPage(cite))\(quote))"
                 }
                 last = m.range.location + m.range.length
             }
@@ -663,7 +687,7 @@ struct MessageRow: View {
                 let whole = NSRange(location: 0, length: sns.length)
                 if dots {   // the words naming the source stay prose; the dot follows them
                     let n = nameRx.firstMatch(in: seg, range: whole) ?? titleRx.firstMatch(in: seg, range: whole)
-                    let tip = n.map { sns.substring(with: $0.range(at: 1)) } ?? key
+                    let tip = n.map { unpaged(sns.substring(with: $0.range(at: 1))) } ?? key
                     let k = n == nil ? key : keyFor(tip, among: [key], at: 0)   // the source the words name
                     while seg.last?.isWhitespace == true { seg.removeLast() }
                     out += seg + mark(k, k == key ? link : link.replacingOccurrences(of: "cite/\(key)?", with: "cite/\(k)?"), tip)
@@ -1584,14 +1608,14 @@ struct AnswerFoot: View {
                             if let p = Source.inOrder(s.pages).first { model.citePreview = CitePreview(key: s.key, page: p) } else { model.showInZotero(s.key) }
                         } label: {
                             (Text(s.authors.isEmpty ? (s.title.isEmpty ? "Zotero item \(s.key)" : "—") : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
-                             + Text(s.title).italic() + Text(s.pages.isEmpty ? "" : ", p. " + Source.inOrder(s.pages).prefix(6).joined(separator: ", ")))
+                             + Text(s.title).italic())   // no page numbers shown (0.44.45): the link opens the page
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .pointerStyle(.link)
-                        .help(s.pages.isEmpty ? "Show in Zotero" : "Open at page \(Source.inOrder(s.pages)[0])")
+                        .help(s.pages.isEmpty ? "Show in Zotero" : "Open where the answer cites it")
                     }
                 }
                 .padding(.leading, 12)

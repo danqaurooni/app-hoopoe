@@ -495,9 +495,8 @@ extension AppModel {
             } else if !attached {
                 acts.append(PalAction(label: "Add to this conversation", symbol: "plus") { await self.addSources([s.key]); return .keep })
             }
-            let pages = s.pages.isEmpty ? "" : "p. " + Source.inOrder(s.pages).joined(separator: ", ")
             return PalItem(id: section + "|" + s.key, section: section, symbol: "book.closed", title: s.line,
-                           sub: [s.via == "tag" ? "via a Zotero tag" : "", pages].filter { !$0.isEmpty }.joined(separator: " · "),
+                           sub: s.via == "tag" ? "via a Zotero tag" : "",   // no page numbers shown (0.44.45)
                            checked: attached, selKey: s.key, actions: acts)
         }
         return PalSpec(placeholder: "Search your library · /author: /year: /title: /scope: /type:", scope: "→ \(where_)", search: { q in

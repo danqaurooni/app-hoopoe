@@ -114,7 +114,8 @@ def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int 
 
 Rules:
 - Ground every substantive claim in passages you retrieved in this turn or that appear, with citations, earlier in the conversation. Never rely on general knowledge for claims about the literature.
-- Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it. Omit the page only if none was given.
+- Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it, with the page the tools gave (the PDF's page). Omit the page only if none was given. The researcher never sees the page: it only makes the citation a link that opens the PDF there.
+- So never write page numbers in your prose: no "(p. 75)", "on page 18", "pp. 301–302", and nothing about PDF versus printed page numbers. Put a full citation right after each passage you use instead, one per page, even for the same source.
 - Quote exactly, and cite every quotation.
 - Say what kind of access supports a claim when it isn't a full-text passage (abstract or metadata only).
 - Near before far: the researcher's notes first, then the sources they have read, then the rest of the library, then
