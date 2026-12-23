@@ -29,7 +29,7 @@
           <div class="srow "><div class="sl"><label for="prefUsageFrom">Claude usage</label><small>When the meter of your Claude plan's use shows, around Send.</small></div><div class="sc"><select id="prefUsageFrom"><option value="0">Always</option><option value="50">From 50% used</option><option value="60">From 60% used</option><option value="75">From 75% used</option><option value="85">From 85% used</option><option value="95">From 95% used</option><option value="101">Never</option></select></div></div>
           <div class="srow stack"><div class="sl"><b>Accent</b></div><div class="sc"><div class="swatches" id="swatches"></div></div></div>
       </div>
-      <h3 class="sh">Conversation</h3>
+      <h3 class="sh">Conversations</h3>
       <div class="srows">
           <div class="srow "><div class="sl"><label for="prefQFont">Your questions</label></div><div class="sc"><select id="prefQFont"><option value="newyork">New York</option><option value="iowan">Iowan Old Style</option><option value="charter">Charter</option><option value="georgia">Georgia</option><option value="sfpro">SF Pro</option><option value="artisan">The Artisan</option><option value="noteworthy">Noteworthy</option><option value="helvetica">Helvetica Neue</option><option value="sfmono">SF Mono</option></select></div></div>
           <div class="srow "><div class="sl"><label for="prefRespFont">Hoopoe's answers</label></div><div class="sc"><select id="prefRespFont"><option value="newyork">New York</option><option value="iowan">Iowan Old Style</option><option value="charter">Charter</option><option value="georgia">Georgia</option><option value="sfpro">SF Pro</option><option value="sfmono">SF Mono</option><option value="menlo">Menlo</option><option value="monaco">Monaco</option><option value="andale">Andale Mono</option></select></div></div>
@@ -42,7 +42,7 @@
       </div>
       <h3 class="sh">App icon</h3>
       <div class="srows">
-          <div class="srow stack"><div class="sl"><b>Icon</b><small>The Mac app's icon in the Dock: the hoopoe's head, or its crest alone.</small></div><div class="sc"><div class="icons" id="iconStyles"></div></div></div>
+          <div class="srow stack"><div class="sl"><small>The Mac app's icon in the Dock: the hoopoe's head, or its crest alone.</small></div><div class="sc"><div class="icons" id="iconStyles"></div></div></div>
           <div class="srow "><div class="sl"><label for="prefSplit">Forked feather tips</label><small>Each feather's black tip forks into a second, smaller curl, in the icon and the opening animation.</small></div><div class="sc"><input type="checkbox" id="prefSplit"></div></div>
       </div>
     </div>
@@ -84,7 +84,7 @@
       <div class="srows">
         <div class="srow"><div class="sl"><label for="updMode">When one comes out</label><small id="updModeSay"></small></div><div class="sc">
           <select id="updMode"><option value="ask">Ask me</option><option value="download">Download it, then ask me</option><option value="auto">Install it by itself</option></select></div></div>
-        <div class="srow"><div class="sl"><label for="updDaily">Check when Hoopoe opens and once a day</label><small>Through your signed-in <code>gh</code>, as <code>hoopoe update</code> does. Hoopoe → Check for Updates… asks at any time.</small></div><div class="sc"><input type="checkbox" id="updDaily"></div></div>
+        <div class="srow"><div class="sl"><label for="updDaily">Check when Hoopoe opens and once a day</label><small>Asks GitHub for a new version. Hoopoe → Check for Updates… asks at any time.</small></div><div class="sc"><input type="checkbox" id="updDaily"></div></div>
       </div>
     </div>
     <!-- Activity and Feedback Reports: rows on top, then the list (0.44.41: a toolbar of buttons and boxes) -->
@@ -118,7 +118,7 @@
   </section>
 
   <section class="view" id="ctxView">
-    <h1 id="cxTitle">Context</h1>
+    <h1 id="cxTitle">Scope</h1>
     <div id="cxBody"></div>
   </section>
 
@@ -132,6 +132,69 @@
     <div class="cxsum"><span class="tx" id="nvSum">Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like.</span></div>
     <div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="nvCreate" onclick="createVoice()" disabled>Create</button></div>
   </section>
+
+  <!-- Report a problem: a page like New Scope and New Voice (0.44.44: a sheet with an icon, a ⌘↵ hint and Save Report) -->
+  <section class="view" id="fbView">
+    <textarea class="f fbtext" id="fbText" rows="6" dir="auto" placeholder="What happened? e.g. “text doesn't appear until I switch conversations”, “the app is slow”"></textarea>
+    <div class="cxsum"><span class="tx">The app's recent logs, timings and errors are attached. Nothing is sent anywhere: it's saved under Help → Feedback Reports.</span></div>
+    <div class="cxfoot"><button class="btn" onclick="fbCancel()">Cancel</button><button class="btn primary" onclick="sendFeedback()">Create</button></div>
+  </section>
+
+  <!-- Help → How Hoopoe Works: the parts and two walkthroughs (0.44.44, howitworks.html) -->
+  <section class="view" id="hwView">
+  <h1>How Hoopoe Works</h1>
+  <p class="cfglead">The parts of Hoopoe and how they work together. Click a part to read about it, or follow what happens when you ask and when the Corpus updates.</p>
+
+  <div class="hwtabs" role="tablist">
+    <button class="cxpill on" data-flow="" onclick="hwFlow('')">The parts</button>
+    <button class="cxpill" data-flow="ask" onclick="hwFlow('ask')">When you ask</button>
+    <button class="cxpill" data-flow="update" onclick="hwFlow('update')">When the Corpus updates</button>
+  </div>
+
+  <svg id="dia" viewBox="0 0 640 480" role="img" aria-labelledby="diaT">
+    <title id="diaT">Hoopoe's parts: the Mac app over the server; the server between your records, Claude and the Corpus; the Corpus fed by Zotero, Obsidian and websites; a folder read directly.</title>
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ahead"/></marker>
+      <marker id="ahOn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="aheadOn"/></marker>
+    </defs>
+    <!-- the Corpus (a group, behind its two parts) -->
+    <g class="grp" data-part="corpus"><rect x="150" y="258" width="330" height="100" rx="12"/><text x="256" y="280" class="gt">The Corpus</text><text x="464" y="280" class="gs" text-anchor="end">on this Mac</text></g>
+
+    <!-- arrows -->
+    <path class="ar" data-a="app-server" d="M320 74 V134" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <path class="ar" data-a="server-claude" d="M442 160 H480" marker-end="url(#ah)"/>
+    <path class="ar" data-a="claude-server" d="M480 180 H442" marker-end="url(#ah)"/>
+    <path class="ar" data-a="server-records" d="M198 168 H160" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <path class="ar" data-a="server-copy" d="M236 202 V290" marker-end="url(#ah)"/>
+    <path class="ar" data-a="working-copy" d="M326 316 H310" marker-end="url(#ah)"/>
+    <path class="ar" data-a="models-working" d="M510 316 H474" marker-start="url(#ah)" marker-end="url(#ah)"/>
+    <path class="ar" data-a="sources-working" d="M240 408 V386 H560 V408 M400 408 V342" marker-end="url(#ah)"/>
+    <path class="ar dash" data-a="folder-server" d="M80 408 V228 H216 V204" marker-end="url(#ah)"/>
+
+    <!-- parts -->
+    <g class="part" data-part="app" tabindex="0"><rect x="200" y="16" width="240" height="56" rx="10"/><text x="320" y="40" class="pt">The Mac app</text><text x="320" y="58" class="ps">what you see</text></g>
+    <g class="part" data-part="records" tabindex="0"><rect x="8" y="136" width="150" height="64" rx="10"/><text x="83" y="162" class="pt">Records</text><text x="83" y="180" class="ps">in iCloud Drive</text></g>
+    <g class="part" data-part="server" tabindex="0"><rect x="200" y="136" width="240" height="64" rx="10"/><text x="320" y="162" class="pt">The server</text><text x="320" y="180" class="ps">on this Mac only</text></g>
+    <g class="part" data-part="claude" tabindex="0"><rect x="482" y="136" width="150" height="64" rx="10"/><text x="557" y="162" class="pt">Claude</text><text x="557" y="180" class="ps">through Claude Code</text></g>
+    <g class="part" data-part="copy" tabindex="0"><rect x="164" y="292" width="144" height="50" rx="8"/><text x="236" y="314" class="pt sm">Hoopoe's copy</text><text x="236" y="331" class="ps">what is searched</text></g>
+    <g class="part" data-part="working" tabindex="0"><rect x="328" y="292" width="144" height="50" rx="8"/><text x="400" y="314" class="pt sm">Working copy</text><text x="400" y="331" class="ps">what Update writes</text></g>
+    <g class="part" data-part="models" tabindex="0"><rect x="512" y="284" width="120" height="64" rx="10"/><text x="572" y="310" class="pt sm">Models</text><text x="572" y="327" class="ps">Ollama, reranker</text></g>
+    <g class="part" data-part="folder" tabindex="0"><rect x="8" y="410" width="144" height="56" rx="10"/><text x="80" y="434" class="pt sm">A folder</text><text x="80" y="451" class="ps">in a scope</text></g>
+    <g class="part" data-part="zotero" tabindex="0"><rect x="168" y="410" width="144" height="56" rx="10"/><text x="240" y="434" class="pt sm">Zotero</text><text x="240" y="451" class="ps">items and files</text></g>
+    <g class="part" data-part="obsidian" tabindex="0"><rect x="328" y="410" width="144" height="56" rx="10"/><text x="400" y="434" class="pt sm">Obsidian</text><text x="400" y="451" class="ps">your notes</text></g>
+    <g class="part" data-part="websites" tabindex="0"><rect x="488" y="410" width="144" height="56" rx="10"/><text x="560" y="434" class="pt sm">Websites</text><text x="560" y="451" class="ps">the sites you list</text></g>
+
+    <!-- arrow words, where they help -->
+    <text x="574" y="381" class="al" text-anchor="end">Update reads</text>
+    <text x="246" y="250" class="al">searches</text>
+    <text x="92" y="244" class="al">read when you ask</text>
+
+    <!-- step numbers, shown in a flow -->
+    <g id="badges"></g>
+  </svg>
+
+  <div class="hwpanel" id="hwPanel" aria-live="polite"></div>
+</section>
 
   <section class="view" id="voiceView">
     <h1 id="vTitle">Voice</h1>
@@ -162,12 +225,6 @@
 </div></div>
 
 
-<div class="overlay" id="fbSheet"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fbH">
-  <h3 id="fbH"><i data-i="flag"></i>Report a problem</h3>
-  <textarea class="f" id="fbText" rows="5" dir="auto" placeholder="What happened? e.g. “text doesn't appear until I switch conversations”, “the app is slow”"></textarea>
-  <div class="muted" style="font-size:12px">The app's recent logs, timings and errors are attached. Nothing is sent anywhere: it's saved under Help → Feedback Reports.</div>
-  <div class="foot"><span class="hint">⌘↵ save</span><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="sendFeedback()">Save Report</button></div>
-</div></div>
 
 <div id="tip"></div>
 <div id="notices" aria-live="polite"></div>

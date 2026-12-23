@@ -78,7 +78,7 @@ struct Hotkey: Codable, Equatable, Hashable {
     static let commands: [Command] = [
         .init(id: "newConversation", group: "File", title: "New Conversation", initial: .cmd("n")),
         .init(id: "newVoice", group: "File", title: "New Voice…", initial: .cmd("n", shift: true)),
-        .init(id: "newContext", group: "File", title: "New Context…", initial: .cmd("n", option: true)),
+        .init(id: "newContext", group: "File", title: "New Scope…", initial: .cmd("n", option: true)),
         .init(id: "openConversation", group: "File", title: "Open Conversation…", initial: .cmd("o")),
         .init(id: "findHere", group: "Edit", title: "Find in This Conversation…", initial: .cmd("f")),
         .init(id: "findNext", group: "Edit", title: "Find Next", initial: .cmd("g")),
@@ -105,7 +105,7 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "focusLeft", group: "Conversation", title: "Go Left", initial: Hotkey(key: "left", option: true, control: true)),
         .init(id: "focusRight", group: "Conversation", title: "Go Right", initial: Hotkey(key: "right", option: true, control: true)),
         .init(id: "addSources", group: "Conversation", title: "Add Sources…", initial: .cmd("r")),
-        .init(id: "addContext", group: "Conversation", title: "Add Context…", initial: nil),
+        .init(id: "addContext", group: "Conversation", title: "Add Scope…", initial: nil),
         .init(id: "reference", group: "Conversation", title: "Reference a Conversation…", initial: nil),
         .init(id: "addSkill", group: "Conversation", title: "Add Skill…", initial: nil),
         .init(id: "attach", group: "Conversation", title: "Attach a File…", initial: .cmd("a", shift: true)),

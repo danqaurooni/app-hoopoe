@@ -368,7 +368,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/")
     async def page(embed: str = ""):
-        """The pages the Mac app shows inside its windows (Settings, Feedback, a voice, a context)."""
+        """The pages the Mac app shows inside its windows (Settings, Feedback, a voice, a scope)."""
         if not embed:
             return HTMLResponse("<!doctype html><meta charset=utf-8><title>Hoopoe</title><body style='font:15px -apple-system,sans-serif;"
                                 "margin:15vh auto;max-width:28em;line-height:1.5'><h1>Hoopoe</h1><p>Hoopoe runs in its Mac app. "
@@ -447,7 +447,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
         A context of sources (0.24: library, vault, web, folder, each whole or curated with + and −) is worked out
         from its sources (resolve_sources). Until 0.40.2 every context went through the older rule (tags and items
-        only), which a context of sources hasn't got: each update's "Refresh contexts" emptied them, and answers then
+        only), which a context of sources hasn't got: each update's "Refresh scopes" emptied them, and answers then
         found "zero items" in scope. A result that loses every item while all its tags matched nothing (Zotero's
         command line out of reach, say) isn't saved either: the context keeps what it had."""
         rule = rule or ws["rule"]
@@ -464,15 +464,15 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             lost = [k for k in keys if k in gone]
             if lost and not mem["flagged"]:
                 store.update_memory(mem["id"], flagged=True,
-                                    flag_reason=f"source {', '.join(lost)} is no longer in this context")
+                                    flag_reason=f"source {', '.join(lost)} is no longer in this scope")
                 flagged += 1
-            elif mem["flagged"] and (mem.get("flag_reason") or "").endswith("is no longer in this context") \
+            elif mem["flagged"] and (mem.get("flag_reason") or "").endswith(("is no longer in this scope", "is no longer in this context")) \
                     and (m.get("whole") or all(k in new for k in keys)):
                 store.update_memory(mem["id"], flagged=False, flag_reason="")   # its sources are back
         return {"n_items": len(new), "added": len(new - old), "removed": len(gone), "flagged": flagged}
 
     def has_tags(ws: dict) -> bool:
-        """A context whose items come (partly) from Zotero tags: tagging an item in Zotero changes it."""
+        """A scope whose items come (partly) from Zotero tags: tagging an item in Zotero changes it."""
         src = (ws.get("rule") or {}).get("sources")
         if src:
             lib = src.get("library") or {}
@@ -574,7 +574,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return out
 
     def resolve_sources(src: dict) -> dict:
-        """The context's library part as a manifest: its items (curated), or "whole" with the items left out."""
+        """The scope's library part as a manifest: its items (curated), or "whole" with the items left out."""
         lib = src.get("library") or {}
         if not lib.get("on"):
             return {"tags": [], "items": {}, "off": True}
@@ -639,14 +639,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def context_new(body: ContextIn):
         title = body.title.strip()[:80]
         if not title:
-            raise HTTPException(400, "A context needs a name.")
+            raise HTTPException(400, "A scope needs a name.")
         src = clean_sources(body.sources)
         try:
             m = await asyncio.to_thread(resolve_sources, src)
         except LibraryError as e:
             raise HTTPException(502, str(e))
         ws = store.create_workspace(title, {"tags": [], "include": [], "exclude": [], "sources": src}, m)
-        log("context.created", f"Context “{title}” made", workspace=ws["id"])
+        log("context.created", f"Scope “{title}” made", workspace=ws["id"])
         return ctx_view(store.workspace(ws["id"]))
 
     @app.put("/api/contexts/{wid}")
@@ -663,7 +663,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/contexts/size")
     async def context_size(body: dict):
-        """How much of the library a context's sources take in (the New Context sheet's line): {whole, out} for all
+        """How much of the library a context's sources take in (the New Scope sheet's line): {whole, out} for all
         of it but what is left out, else {items}."""
         try:
             m = await asyncio.to_thread(resolve_sources, clean_sources(body.get("sources") or {}))
@@ -739,8 +739,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/library/search")
     async def library_search(q: str = "", within: str = "", limit: int = 25):
-        """Zotero search with /author: /year: /title: /context: /type:. `within` = a context's id: only its items.
-        /context: names a Zotero tag (any case) or a context by its name."""
+        """Zotero search with /author: /year: /title: /scope: /type:. `within` = a context's id: only its items.
+        /scope: (or the older /context:) names a Zotero tag (any case) or a scope by its name."""
         free, filters = library.parse_query(q.strip())
         if within:
             w = store.workspace(within) or _404()
@@ -825,8 +825,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 log("cache.repair", f"Rebuilt from {n} record(s); missing now: {after['messages_missing']} message(s), "
                     f"{after['conversations_missing']} conversation(s)", "warn" if after["messages_missing"] else "info")
             else:
-                log("cache.ok", f"The conversations' cache matches the saved records ({v['conversations']} conversations, "
-                    f"{v['messages']} messages)")
+                # technical: shown only with "Show technical events" (0.44.44: at every launch in plain Activity)
+                log("cache.ok", conversations=v["conversations"], messages=v["messages"])
         except Exception as e:
             log("cache.check", f"Couldn't check the conversations' cache: {e}", "warn")
 
@@ -934,7 +934,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 async for piece in comment_stream(settings, c["quote"], answer, question, thread, words, guide):
                     got += piece
                     yield _sse({"type": "text", "text": piece})
-                entry = {"id": "e_" + uuid.uuid4().hex[:12], "role": "ibid", "text": got.strip()}
+                entry = {"id": "e_" + uuid.uuid4().hex[:12], "role": "hoopoe", "text": got.strip()}   # (until 0.44.44 "ibid", the old name; old replies keep it)
                 store.append("comment.entry", {"comment_id": rid, "entry": entry})
                 yield _sse({"type": "done", "entry": entry})
             except Exception as e:
@@ -1138,7 +1138,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         store.workspace(wid) or _404()
         t = body.title.strip()[:80]
         if not t:
-            raise HTTPException(400, "A context needs a name.")
+            raise HTTPException(400, "A scope needs a name.")
         store.update_workspace(wid, title=t)
         return {"ok": True, "title": t}
 
@@ -1435,7 +1435,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             mems += store.memories(wid, include_archived=False)
             linked = [c for c in others if any(a.get("type") == "context" and a.get("id") == wid for a in c["context"])][:12]
             if linked:
-                extra.append(f"EARLIER CONVERSATIONS IN THE CONTEXT “{w['title']}” (read any in full with read_conversation):\n"
+                extra.append(f"EARLIER CONVERSATIONS IN THE SCOPE “{w['title']}” (read any in full with read_conversation):\n"
                              + "\n".join(filter(None, (conv_excerpt(c["id"]) for c in linked))))
                 readable.update(c["id"] for c in linked)
         cols = [a["id"] for a in ctx if a["type"] == "collection" and a.get("id")]
@@ -1485,12 +1485,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if a["type"] == "brief" and a.get("text", "").strip():
                 extra.append("WHAT THE RESEARCHER SAID THIS CONVERSATION IS FOR:\n" + a["text"].strip())
         if spec["web_in"] or spec["web_out"]:
-            extra.append("WEB SEARCH IN THIS CONTEXT: " + ("search only these sites (use site: in your queries): " + ", ".join(spec["web_in"]) + ". " if spec["web_in"] else "")
+            extra.append("WEB SEARCH IN THIS SCOPE: " + ("search only these sites (use site: in your queries): " + ", ".join(spec["web_in"]) + ". " if spec["web_in"] else "")
                          + ("never use or cite these sites: " + ", ".join(spec["web_out"]) + "." if spec["web_out"] else ""))
         if spec["folder"]:
             fo = spec["folder"]
             readers["folder"] = fo
-            extra.append(f"A FOLDER OF THE RESEARCHER'S FILES is part of this context ({fo['path']}): search it with search_folder, "
+            extra.append(f"A FOLDER OF THE RESEARCHER'S FILES is part of this scope ({fo['path']}): search it with search_folder, "
                          "read a file with read_folder_file. Cite as (folder: relative/path).")
         for a in ctx:
             if a["type"] == "prompt":
@@ -1657,7 +1657,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             parts = (["NAMED WITH @ IN THIS QUESTION:\n" + "\n".join(map(line, now))] if now else []) + \
                     (["ADDED WITH @ EARLIER IN THIS CONVERSATION:\n" + "\n".join(map(line, before))] if before else [])
             bc["extra"] = "\n\n".join(x for x in (bc["extra"], "ITEMS THE RESEARCHER ADDED TO THIS CONVERSATION (in scope even if outside "
-                                                   "the context; read them, by key, where the question bears on them).\n" + "\n".join(parts)) if x)
+                                                   "the scope; read them, by key, where the question bears on them).\n" + "\n".join(parts)) if x)
         if skill:
             bc["extra"] = "\n\n".join(x for x in (bc["extra"], f"THE RESEARCHER INVOKED THE SKILL “{skill['name']}” FOR THIS "
                                                    f"QUESTION (follow it unless it conflicts with the rules above):\n{skill['body']}") if x)

@@ -456,7 +456,7 @@ def update() -> int:
                  and os.environ.get("HOOPOE_RETRY_FAILED") != "1"
                  and state_path.exists() and state_path.read_text(encoding="utf-8") == state)
     if quiet:
-        say("Nothing has changed in your library since the last update: the index is up to date")
+        say("Nothing has changed in your library since the last update: the Corpus is up to date")
         ev("index", "done", "Nothing changed in your library since the last update", unchanged=True)
         if pending.exists():
             os.replace(pending, manifest)
@@ -485,7 +485,7 @@ def update() -> int:
     except Exception as e:
         say(f"(Couldn't list the items with no text: {e})")
     text_quality(c)
-    ev("index", "done", "Index updated")
+    ev("index", "done", "Corpus updated")
     from . import notes, snapshot, web
     if c["NOTES_ENABLED"] == "yes":
         notes.update()

@@ -112,7 +112,7 @@ def compact(when_worth: bool = True, publish: bool = True) -> int:
     for left in root.parent.glob(root.name + ".repair-*"):   # a build a stopped compaction left
         if left.is_dir():
             shutil.rmtree(left, ignore_errors=True)
-    say(f"Compacting the index: {w['dead']:,} of {w['added']:,} passages are dead, about {_gb(w['bytes'])}")
+    say(f"Compacting the Corpus: {w['dead']:,} of {w['added']:,} passages are dead, about {_gb(w['bytes'])}")
     ev("compact", "start", f"Compacting: {_gb(w['bytes'])} of dead passages", dead=w["dead"])
     try:
         from zotero_mcp.index_repair import RepairError, repair_index
@@ -142,8 +142,8 @@ def compact(when_worth: bool = True, publish: bool = True) -> int:
         ev("compact", "warning", msg)
         return 1
     except Exception as e:
-        say(f"WARNING: compacting failed ({type(e).__name__}: {e}); the index is as it was")
-        ev("compact", "warning", f"Compacting failed: {e}; the index is as it was")
+        say(f"WARNING: compacting failed ({type(e).__name__}: {e}); the Corpus is as it was")
+        ev("compact", "warning", f"Compacting failed: {e}; the Corpus is as it was")
         return 1
     # The old index, kept by the repair under <dir>.broken-<time>: the room this was for.
     if report.broken_directory:

@@ -61,7 +61,7 @@ struct ContextStrip: View {
                         if saved == w.id { Label(w.title, systemImage: "checkmark") } else { Text(w.title) }
                     }
                 }
-                if model.contexts.isEmpty { Text("No saved contexts yet") }
+                if model.contexts.isEmpty { Text("No saved scopes yet") }
             } label: {
                 StripTile(on: saved != nil, wide: true) {
                     HStack(spacing: 3) { FloppyGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineJoin: .round)).frame(width: 15, height: 15)
@@ -69,7 +69,7 @@ struct ContextStrip: View {
                 }
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .help(saved.flatMap { id in model.contexts.first { $0.id == id }?.title } ?? "A saved context")
+            .help(saved.flatMap { id in model.contexts.first { $0.id == id }?.title } ?? "A saved scope")
             Divider().frame(height: 26)
             Button { model.newContextThen { id in set(ContextChoice.use(env, context: id)) } } label: {
                 StripTile(on: false, dashed: true) { Image(systemName: "plus") }
@@ -77,7 +77,7 @@ struct ContextStrip: View {
             .buttonStyle(.plain)
             .focusable()
             .onKeyPress(.space) { model.newContextThen { id in set(ContextChoice.use(env, context: id)) }; return .handled }
-            .help("New context")
+            .help("New scope")
         }
         .padding(padded ? 7 : 0)
     }
@@ -178,7 +178,7 @@ struct NewConversationSheet: View {
                 }
             }
             Divider()
-            SheetRow(n: 3, label: "Context") {
+            SheetRow(n: 3, label: "Scope") {
                 ContextStrip(env: env, padded: false) { env = $0 }
             }
             HStack(spacing: 8) {

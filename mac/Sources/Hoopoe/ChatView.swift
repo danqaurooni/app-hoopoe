@@ -1076,7 +1076,7 @@ struct SourceToggles: View {
                         }
                     }
                     Divider()
-                    Button("Edit Contexts in Configure…") { model.go(.configure("contexts")) }
+                    Button("Edit Scopes in Configure…") { model.go(.configure("contexts")) }
                 } label: {
                     ToggleTile(on: saved != nil) {
                         HStack(spacing: 4) {
@@ -1086,7 +1086,7 @@ struct SourceToggles: View {
                     }
                 }
                 .plainMenu()
-                .help(saved.flatMap { id in model.contexts.first { $0.id == id }.map { "Starts in the context “\($0.title)”" } } ?? "Start in a context")
+                .help(saved.flatMap { id in model.contexts.first { $0.id == id }.map { "Starts in the scope “\($0.title)”" } } ?? "Start in a scope")
                 .optionRing("context")
             }
             // Your notes and your library are always there; the web is the one switch.
@@ -1645,7 +1645,7 @@ struct TimeBreakdown: View {
             ("Searching", t.search ?? 0, (t.searches ?? 0) > 0 ? n(t.searches, "search", "searches") + " in your library and notes" : "no searches"),
             ("Reading", t.read ?? 0, (t.reads ?? 0) > 0 ? n(t.reads, "reading", "readings") + " of pages and notes" : "nothing read in full"),
             ("Starting", t.start ?? 0, "Claude Code getting ready"),
-            ("Preparing", t.prepare ?? 0, "Hoopoe gathering the context and the conversation so far"),
+            ("Preparing", t.prepare ?? 0, "Hoopoe gathering what the scope draws on and the conversation so far"),
         ].filter { $0.1 >= 0.05 || $0.0 == "Claude" }.sorted { $0.1 > $1.1 }
         let top = max(rows.map(\.1).max() ?? 1, 0.1)
         VStack(alignment: .leading, spacing: 5) {

@@ -74,7 +74,7 @@ struct HoopoeCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Conversation…") { model.askNewConversation() }.keyboardShortcut(model.hotkeys.shortcut("newConversation"))
             Button("New Voice…") { model.newVoice() }.keyboardShortcut(model.hotkeys.shortcut("newVoice"))
-            Button("New Context…") { model.newContext() }.keyboardShortcut(model.hotkeys.shortcut("newContext"))
+            Button("New Scope…") { model.newContext() }.keyboardShortcut(model.hotkeys.shortcut("newContext"))
             Divider()
             Button("Open Conversation…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("openConversation"))
             Divider()
@@ -107,7 +107,7 @@ struct HoopoeCommands: Commands {
             // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift). The ⌃⌥-arrow moves between the parts
             // of the window aren't listed (0.37.4): they work from RootView's key watcher.
             Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut(model.hotkeys.shortcut("addSources"))
-            Button("Add Context…") { model.palette = .collections }.keyboardShortcut(model.hotkeys.shortcut("addContext"))
+            Button("Add Scope…") { model.palette = .collections }.keyboardShortcut(model.hotkeys.shortcut("addContext"))
             Button("Reference a Conversation…") { model.palette = .reference }.keyboardShortcut(model.hotkeys.shortcut("reference"))
             Button("Add Skill…") { model.palette = .skills }.keyboardShortcut(model.hotkeys.shortcut("addSkill"))
             Button("Attach a File…") { model.attachFiles() }.keyboardShortcut(model.hotkeys.shortcut("attach"))
@@ -127,6 +127,8 @@ struct HoopoeCommands: Commands {
             Button("Check for Updates…") { Task { await model.checkUpdates(manual: true) } }.keyboardShortcut(model.hotkeys.shortcut("checkUpdates"))
         }
         CommandGroup(replacing: .help) {
+            Button("How Hoopoe Works") { model.showHowItWorks() }   // the parts, and what happens when you ask and update (0.44.44)
+            Divider()
             Button("Send Feedback…") { model.showFeedback(new: true) }.keyboardShortcut(model.hotkeys.shortcut("feedback"))
             Button("Feedback Reports") { model.showFeedback(new: false) }
         }

@@ -134,14 +134,14 @@ const errN = t => notice(t, {level: "error"});
 
 /* ---------- waiting: blur in; if it drags on, pulse (never fully clear); blur out when done ---------- */
 const LAG_LABELS = [
-  [/^PUT \/api\/workspaces\/[^/]+\/sources/, "Updating the context's sources…"],
-  [/^POST \/api\/workspaces$/, "Creating the context…"],
+  [/^PUT \/api\/workspaces\/[^/]+\/sources/, "Updating the scope's sources…"],
+  [/^POST \/api\/workspaces$/, "Creating the scope…"],
   [/^POST \/api\/voices\/[^/]+\/draft/, "Drafting the voice's profile from the texts (a few minutes)…"],
   [/^POST \/api\/voices$/, "Building the voice…"],
   [/^PATCH \/api\/voices/, "Updating the voice…"],
   [/^POST \/api\/snapshot\/inspect/, "Reading the snapshot file…"],
   [/^POST \/api\/feedback/, "Saving…"],
-  [/^GET \/api\/workspaces\/[^/]+\/items/, "Loading the context's sources…"],
+  [/^GET \/api\/workspaces\/[^/]+\/items/, "Loading the scope's sources…"],
   [/^GET \/api\/index\/settings/, "Reading the Corpus settings…"],
   [/^GET \/api\/tags$/, "Reading your Zotero tags…"],
 ];
@@ -213,7 +213,7 @@ function registerCommands() {
   cmd("sources.open", "Sources: search, add, remove, open", "books", "⌘R", () => openPalette(sourcesProvider()),
     {when: () => (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
   cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
-  cmd("index.update", "Update the Corpus (OCR, references, notes)", "refresh", "", () => startUpdate());
+  cmd("index.update", "Update the Corpus (OCR, items, notes)", "refresh", "", () => startUpdate());
   cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
 }
@@ -413,7 +413,7 @@ const CHECK = () => `<span class="inws">${icon("check", 15)}</span>`;
 
 /* ---------- sources palette: search with /author: /year: /title: /context: /type:, pick several, act on all.
    Its target is the voice on the page or the context on the page. ---------- */
-const FILTER_HINT = "/author: /year: /title: /context: /type:";
+const FILTER_HINT = "/author: /year: /title: /scope: /type:";
 function sourcesProvider() {
   const W = S.wss.find(w => w.id === S.cxView);
   const mode = S.screen === "voice" && S.voiceEdit ? "voice" : "context";
@@ -441,7 +441,7 @@ function sourcesProvider() {
       q = q.trim();
       if (mode === "context") await ctxItems(W.id);
       if (q.startsWith("#")) {
-        if (mode !== "context") return [{sec: "Zotero tags can only be added to a context"}];
+        if (mode !== "context") return [{sec: "Zotero tags can only be added to a scope"}];
         if (!S.tags) { try { S.tags = (await api("/api/tags")).tags; } catch (e) { S.tags = []; } }
         const t = q.slice(1).toLowerCase(), curT = S.items[W.id].rule.tags || [];
         const list = (S.tags || []).filter(x => x.tag.toLowerCase().includes(t)).slice(0, 40);
@@ -630,15 +630,15 @@ async function ctxItems(wid, force) {
    from a list as chips; a chip's sign says how it counts: + takes in only such things, − leaves them out (click the
    sign to flip it). On with no chips: all of it. An existing context saves as you change it; a new one with Save (or
    Save and Use, when it was opened from the New conversation sheet, which then gets it). ---------- */
-const CX_SRC = [["library", "Library", "library"], ["vault", "Vault", "vault"], ["web", "Web", "globe"], ["folder", "Folder", "folder"]];
+const CX_SRC = [["library", "Library", "library"], ["vault", "Notes", "vault"], ["web", "Websites", "globe"], ["folder", "Folder", "folder"]];
 const CX_HINT = {library: "Add a tag or an item…", vault: "Add a vault or a folder…", web: "Add a site…", folder: "Narrow to a subfolder or a kind of file…"};
 async function openCtxView(wid) {
   S.cxView = wid; showView("ctxView");
   let d;
   if (wid === "new") d = {id: "new", title: "", sources: {library: {on: true, rules: []}, vault: {on: false, rules: []}, web: {on: false, rules: []}, folder: {on: false, rules: [], path: ""}}};
-  else { try { d = await api(`/api/contexts/${wid}`); } catch (e) { $("cxTitle").textContent = "This context is gone"; $("cxBody").innerHTML = ""; return; } }
+  else { try { d = await api(`/api/contexts/${wid}`); } catch (e) { $("cxTitle").textContent = "This scope is gone"; $("cxBody").innerHTML = ""; return; } }
   S.cx = d;
-  $("cxTitle").textContent = d.title || "New context";
+  $("cxTitle").textContent = d.title || "New scope";
   let convs = [], mems = [];
   if (wid !== "new") {
     try { S.convs = await api("/api/conversations", {quiet: true}); } catch (e) {}
@@ -646,13 +646,36 @@ async function openCtxView(wid) {
     try { mems = await api(`/api/contexts/${wid}/memory`, {quiet: true}); } catch (e) {}
   }
   const back = new URLSearchParams(location.search).get("return");
-  $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the context" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
+  $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the scope" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
     ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Create and Use" : "Create"}</button></div>` : ""}
-    ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">None yet.</p>`}
-    <h2>Memory (${mems.filter(m => m.state !== "archived").length}) ${info("Approve, edit or delete entries in the Memory tab of a conversation that uses this context.")}</h2>${mems.filter(m => m.state !== "archived").map(m => `<div class="mem"><div class="tx" dir="auto">${esc(m.text)}</div></div>`).join("") || `<p class="muted">Nothing yet.</p>`}`}`;
+    ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`}
+    <h2>Memory (${mems.filter(m => m.state !== "archived").length}) ${info("What answers in this scope remember. Approve what Claude proposed, edit or delete any entry.")}</h2><div id="cxMem">${memRows(mems)}</div>`}`;
   $("cxName").addEventListener("input", () => cxChanged());
   cxDraw();
   if (wid === "new") $("cxName").focus();
+}
+/* A scope's memory: each entry with Approve (while proposed), Edit and Delete… (0.44.44: the page said to do this in a
+   conversation's Memory tab, which didn't exist; a flagged entry says why). */
+function memRows(mems) {
+  const live = mems.filter(m => m.state !== "archived");
+  return live.map(m => `<div class="mem" data-id="${esc(m.id)}"><div class="tx" dir="auto">${esc(m.text)}</div>
+    ${m.flagged ? `<div class="muted memflag">Flagged: ${esc(m.flag_reason || "for review")}</div>` : ""}
+    <div class="memacts">${m.state === "proposed" ? `<span class="muted">Proposed</span><button class="btn" onclick="memSet('${esc(m.id)}', {state: 'approved', flagged: false})">Approve</button>` : m.flagged ? `<button class="btn" onclick="memSet('${esc(m.id)}', {flagged: false})">Keep</button>` : ""}
+      <button class="btn" onclick="memEdit('${esc(m.id)}')">Edit</button><button class="btn danger" onclick="memDel('${esc(m.id)}')">Delete…</button></div></div>`).join("")
+    || `<p class="muted">No memory yet.</p>`;
+}
+async function memReload() { try { $("cxMem").innerHTML = memRows(await api(`/api/contexts/${S.cx.id}/memory`, {quiet: true})); } catch (e) {} }
+async function memSet(id, fields) { try { await api(`/api/memory/${id}`, {method: "PATCH", body: JSON.stringify(fields)}); memReload(); } catch (e) { errN(e.message); } }
+function memEdit(id) {
+  const row = document.querySelector(`.mem[data-id="${CSS.escape(id)}"]`), tx = row.querySelector(".tx");
+  const t = document.createElement("textarea"); t.className = "f"; t.rows = 3; t.dir = "auto"; t.value = tx.textContent;
+  tx.replaceWith(t); t.focus();
+  row.querySelector(".memacts").innerHTML = `<button class="btn" onclick="memReload()">Cancel</button><button class="btn primary" id="memSave">Save</button>`;
+  $("memSave").onclick = () => t.value.trim() ? memSet(id, {text: t.value}) : null;
+}
+async function memDel(id) {
+  if (!confirm("Delete this memory entry?\n\nAnswers in this scope stop drawing on it.")) return;
+  try { await api(`/api/memory/${id}`, {method: "DELETE"}); memReload(); } catch (e) { errN(e.message); }
 }
 function cxMode(k) { const s = S.cx.sources[k]; return !s.on ? "off" : (s.rules.length || (S.cx.some || {})[k]) ? "some" : "all"; }
 function cxDraw() {
@@ -662,7 +685,7 @@ function cxDraw() {
     // Folder: Off | On like the other rows; On asks for the folder, which then shows with Change… (0.44.41: "Choose…"
     // sat among the choices and opened a picker)
     const modes = k === "folder" ? [["off", "Off"], ["some", "On"]]
-      : [["all", k === "web" ? "Any site" : "Everything"], ["some", "Some of it"], ["off", "Off"]];
+      : [["all", k === "web" ? "Any site" : "Everything"], ["some", k === "web" ? "Some sites" : "Some of it"], ["off", "Off"]];
     const pills = modes.map(([m, t]) => `<button class="cxpill ${mode === m || (k === "folder" && m === "some" && s.on) ? "on" : ""}" onclick="cxMode_('${k}','${m}')">${t}</button>`).join("");
     const chips = s.rules.map((r, i) => `<span class="cxchip ${r[0] === "+" ? "" : "out"}" title="${esc(r[4] || r[3] || r[2])}"><button class="sg" onclick="cxFlip('${k}',${i})" title="${r[0] === "+" ? "Taken in only: click to leave it out instead" : "Left out: click to take it in only instead"}">${r[0] === "+" ? "+" : "−"}</button><span class="kd">${esc(r[1])}</span>${esc(r[3] || r[2])}<button class="x" onclick="cxDrop('${k}',${i})" title="Remove">✕</button></span>`).join("");
     const open = mode === "some" || (k === "folder" && s.on);
@@ -681,24 +704,28 @@ function cxDraw() {
 }
 /* What a conversation in this context searches, in words; the library's part counted (POST /api/contexts/size). */
 let cxSizeT;
-function cxSum() {
-  // One plain sentence (0.44.41: "Library everything" on the left, "all your library" on the right)
-  const d = S.cx, z = S.cxSize;
+/* What a scope draws on, as one plain phrase (raw text: escape it where it's shown): the New Scope sentence and the
+   closed card's line say it the same way (0.44.44). */
+function cxPhrase(src, z) {
   const part = k => {
-    const src = d.sources[k]; if (!src.on) return "";
-    const r = src.rules, plus = r.filter(x => x[0] === "+").map(x => esc(x[3] || x[2])), minus = r.filter(x => x[0] !== "+").map(x => esc(x[3] || x[2]));
+    const x = src[k]; if (!x || !x.on) return "";
+    const r = x.rules, plus = r.filter(y => y[0] === "+").map(y => y[3] || y[2]), minus = r.filter(y => y[0] !== "+").map(y => y[3] || y[2]);
     const not = minus.length ? ` but not ${minus.join(", ")}` : "";
     if (k === "library") {
-      const size = z && z.key === JSON.stringify(d.sources) ? (z.whole ? "" : ` (${num(z.items)} item${z.items === 1 ? "" : "s"})`) : "";
+      const size = z && z.key === JSON.stringify(src) ? (z.whole ? "" : ` (${num(z.items)} item${z.items === 1 ? "" : "s"})`) : "";
       return (plus.length ? `${plus.join(", ")} in your library` : "all your library") + not + size;
     }
     if (k === "vault") return (plus.length ? `your notes in ${plus.join(", ")}` : "all your notes") + not;
-    if (k === "web") return (plus.length ? plus.join(", ") : "any web site") + not;
-    return src.path ? `the folder ${esc(src.path.split("/").pop())}${plus.length ? ` (${plus.join(", ")})` : ""}${not}` : "a folder, once you choose it";
+    if (k === "web") return (plus.length ? plus.join(", ") : "any website") + not;
+    return x.path ? `the folder ${x.path.split("/").pop()}${plus.length ? ` (${plus.join(", ")})` : ""}${not}` : "a folder, once you choose it";
   };
   const parts = CX_SRC.map(([k]) => part(k)).filter(Boolean);
-  const and = parts.length > 1 ? parts.slice(0, -1).join("; ") + " and " + parts[parts.length - 1] : parts[0];
-  $("cxSum").innerHTML = `<span class="tx">${parts.length ? `Draws on ${and}.` : "Draws on nothing: answers come from Claude alone."}</span>`;
+  return parts.length > 1 ? parts.slice(0, -1).join("; ") + " and " + parts[parts.length - 1] : parts[0] || "";
+}
+function cxSum() {
+  // One plain sentence (0.44.41: "Library everything" on the left, "all your library" on the right)
+  const d = S.cx, z = S.cxSize, and = cxPhrase(d.sources, z);
+  $("cxSum").innerHTML = `<span class="tx">${and ? `Draws on ${esc(and)}.` : "Draws on nothing: answers come from Claude alone."}</span>`;
   clearTimeout(cxSizeT);
   const key = JSON.stringify(d.sources);
   if (!d.sources.library.on || (z && z.key === key)) return;
@@ -767,7 +794,7 @@ function cxChanged() {
 }
 async function cxSave() {
   const title = $("cxName").value.trim();
-  if (!title) { $("cxName").focus(); errN("Give the context a name."); return; }
+  if (!title) { $("cxName").focus(); errN("Give the scope a name."); return; }
   try {
     const d = await api("/api/contexts", {method: "POST", body: JSON.stringify({title, sources: S.cx.sources})});
     tell("contextSaved:" + d.id);   // the New conversation sheet takes it; the app's lists read it again
@@ -971,8 +998,8 @@ function useVoice() { tell("usevoice:" + S.voiceEdit.id); }
    ===================================================================== */
 function showView(id) {
   if (S.cfg && S.cfg.inCard && (id === "voiceView" || id === "ctxView")) return;   // shown in a Configure card instead
-  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : id === "nvView" ? "newvoice" : "none";
-  ["settings", "voiceView", "ctxView", "cfgView", "nvView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
+  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : id === "nvView" ? "newvoice" : id === "fbView" ? "newreport" : id === "hwView" ? "howitworks" : "none";
+  ["settings", "voiceView", "ctxView", "cfgView", "nvView", "fbView", "hwView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
 }
 /* Nothing left to show on this page (its voice was deleted): the Mac app goes back to where you were. */
 function showNothing() {
@@ -986,7 +1013,7 @@ const PANE_HEAD = {
   updates: ["Updates", "The version you have, and what happens when a new one comes out."],
   activity: ["Activity", "Everything Hoopoe has told you and done, newest first; kept for two weeks. Problem reports include it."],
   feedback: ["Feedback Reports", "Your problem reports, each with the app's logs. Tick the ones to send, then export them as one document and a zip."],
-  sources: ["Sources", "What the Corpus holds: your Zotero library, your notes and web pages, and how up to date it is."],
+  sources: ["Sources", "What the Corpus holds: your Zotero library, your notes and websites, and how up to date it is."],
   snapshots: ["Snapshots", "The Corpus saved to a file: to keep a copy, or to move it to another Mac."],
   log: ["Log", "Every update and task, newest first: open one for its steps and its log."],
   settings: ["Corpus", "How the Corpus is read and kept: Zotero's tags, reading files, search and upkeep."],
@@ -1158,20 +1185,20 @@ async function loadIndexSettings() {
     const row = (label, small, control, cls = "") => `<div class="srow ${cls}"><div class="sl"><b>${label}</b>${small ? `<small>${small}</small>` : ""}</div><div class="sc">${control}</div></div>`;
     const sec = (title, rows, extra = "") => `<h3 class="sh">${title}</h3>${extra}<div class="srows">${rows}</div>`;
     const under = (id, shown, rows) => `<div id="${id}" ${shown ? "" : "hidden"}>${rows}</div>`;
-    const pathBox = (k, pick = true) => `<textarea class="f path" id="set-${k}" readonly rows="1" wrap="off" title="${esc(val(k))}">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">Choose…</button>` : ""}`;
+    const pathBox = (k, pick = true) => `<textarea class="f path" id="set-${k}" readonly rows="1" wrap="off" title="${esc(val(k))}">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${val(k) ? "Change…" : "Choose…"}</button>` : ""}`;
     const field = (k, ph = "", size = 24, cls = "") => `<input class="f ${cls}" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" size="${size}" spellcheck="false">`;
     const pick = (k, kind, ph) => `<select id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select><input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden size="26">`;
     const tags = ["ZOTERO_TAGS", "MISREAD_TAGGING", "READ_TAGGING"].some(k => val(k) === "yes");
     // 0.44.27: what is read stays in the Corpus (Sources); how it is read is Settings → Corpus (the Settings part,
     // shown only in the Settings window); the snapshots have a part of their own.
     const TABS = {
-      Sources: `${sec("References · Zotero",
+      Sources: `${sec("Library · Zotero",
           row("PDF and EPUB folder", "Where Zotero keeps your files. Zotero must be running for Update to read your library.", pathBox("PDF_DIR"))
           + row("Read whole books", "Past Zotero's limit of about 200 pages.", sw("WHOLE_TEXT"))
           + `<div id="retryBox"></div>`)}
         ${sec("Notes · Obsidian", `<div id="vaultList" class="srcstate">Asking Obsidian…</div>`
           + `<div id="vaultMore" hidden>${row("Skip folders", "In any vault.", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
-        ${sec("Websites", row("Sites", "Separated by semicolons; a path limits a site to that part of it.", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32)))}`,
+        ${sec("Websites", row("Sites", "Separated by semicolons; a path limits a site to that part of it.", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32, "mono")))}`,
       Snapshots: `<div class="srows">${(
           row("Save the Corpus to a file", "All of it in one file: a backup, or the Corpus for another Mac.", `<button class="btn" id="btnExport" data-cmd="snapshot.export">Export…</button>`)
           + row("Install a snapshot", "From this Mac or another. This Mac's current Corpus is kept, to go back to.", `<button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
@@ -1184,14 +1211,15 @@ async function loadIndexSettings() {
           row("Tag items with no attachment", "No PDF, EPUB or other document, no audio, no video. A web snapshot or a link doesn't count.", field("NOTEXT_TAG", "hoopoe_noattachment", 20, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
           + row("Tag items with poor text", "Their document's text is below the lowest text quality (under Reading): worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 20, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
           + row("Tag what your notes cite", "Items your notes link to; searches look in them first.", field("READ_TAG", "read", 20, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
-          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero's Debug Bridge plugin: Hoopoe writes the tags through it. <span id="bridgeState"></span>`, `<input class="f" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
+          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero's Debug Bridge plugin: Hoopoe writes the tags through it. Its token is the one set in Zotero → Settings → Advanced → Config Editor, as <code>extensions.zotero.debug-bridge.token</code>. <span id="bridgeState"></span>`, `<input class="f mono" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
         ${sec("Reading",
           row("Fix EPUBs Zotero can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
           + row("Read the text of scanned PDFs (OCR)", `<span id="ocrCounts">${esc(S.ocrCounts || "On one Mac only.")}</span>`, sw("OCR_ENABLED", "under-OCR_ENABLED"))
           + under("under-OCR_ENABLED", val("OCR_ENABLED") === "yes",
               row("Engine", "Apple's reads Latin scripts best; Tesseract reads more languages.", `<select id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>`, "sub")
               + row("Languages", "Tesseract's codes, joined by +.", field("OCR_LANGS", "eng+fra+fas", 14, "mono"), "sub")
-              + row("Keep each original before OCR", "", pathBox("BACKUP_DIR") + sw("BACKUP_ENABLED"), "sub"))
+              + row("Keep each original before OCR", "A copy of each PDF as it was, before OCR added its text.", sw("BACKUP_ENABLED", "under-BACKUP_ENABLED"), "sub")
+              + under("under-BACKUP_ENABLED", val("BACKUP_ENABLED") === "yes", row("Originals' folder", "", pathBox("BACKUP_DIR"), "sub")))
           + row("Lowest text quality", "An item whose text scores lower is read again at the next update (and tagged, if asked above).", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % of words`))}
         ${sec("Search",
           row("Embedding model", `Turns passages into meaning for search. Changing it rebuilds the Corpus. <span id="set-EMBED_MODEL-note"></span>`, pick("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3"))
@@ -1200,8 +1228,7 @@ async function loadIndexSettings() {
         ${sec("Upkeep",
           row("Compact after each update", "Rewrites the Corpus without the passages it deleted, so it takes less room: nothing is read again.", sw("COMPACT", "under-COMPACT"))
           + under("under-COMPACT", val("COMPACT") === "yes",
-              row("When deleted passages are at least", "", `<input class="f num" id="set-COMPACT_SHARE" type="number" min="1" max="90" step="1" value="${esc(val("COMPACT_SHARE") || "15")}"> % of the Corpus`, "sub")
-              + row("and take at least", "", `<input class="f num" id="set-COMPACT_GB" type="number" min="0.1" max="100" step="0.1" value="${esc(val("COMPACT_GB") || "1")}"> GB`, "sub")))}`,
+              row("Compact when deleted passages reach", "", `<input class="f num" id="set-COMPACT_SHARE" type="number" min="1" max="90" step="1" value="${esc(val("COMPACT_SHARE") || "15")}" aria-label="Share of the Corpus"> % of the Corpus and <input class="f num" id="set-COMPACT_GB" type="number" min="0.1" max="100" step="0.1" value="${esc(val("COMPACT_GB") || "1")}" aria-label="Size"> GB`, "sub")))}`,
     };
     // The four parts, in the order of the Corpus's sidebar (0.40.1: no longer reordered, resized or laid out by hand:
     // each card is a link to its part). The part shown has its settings open here.
@@ -1251,7 +1278,7 @@ async function bridgeState(check) {
     el.style.color = b.works === false ? "var(--warn)" : "";
     el.textContent = !b.set ? "No token yet." : b.works === false ? "⚠︎ " + (b.error || "Zotero didn't accept it.")
       : `Token from ${b.from}${b.works ? ": ✓ Zotero accepts it." : "."}`;
-    $("bridgeToken").placeholder = b.set ? "•••••• (saved; type a new one to replace it)" : "the token";
+    $("bridgeToken").placeholder = b.set ? "•••••• (saved; type a new one to replace it)" : "Paste the token";
   } catch (e) { el.textContent = e.message; }
 }
 async function saveBridgeToken() {
@@ -1378,7 +1405,9 @@ async function saveIndexSettings() {
     try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; $("set-" + key).dataset.good = value; }
     catch (e) { errN(`${key}: ${e.message}`); break; }
   }
-  idxDirty(); ok(`Saved.`, true);
+  // say what was saved (0.44.44: "Saved." alone in Activity)
+  const what = keys.map(k => { const r = $("set-" + k) && $("set-" + k).closest(".srow"); return (r && r.querySelector(".sl b") || {}).textContent || k; });
+  idxDirty(); ok(`Saved: ${[...new Set(what)].join(", ")}.`, true);
   if (keys.includes("RERANK") || keys.includes("RERANK_MODEL")) setTimeout(rerankState, 500);
   } finally { S.idxSaving = false; }
 }
@@ -1674,8 +1703,8 @@ function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: 
   const gb = b => b == null ? "" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   const sites = (v.web || "").split(";").filter(x => x.trim()).length;
   const oq = s.ocr && s.ocr.quality;
-  const facts = [i.items != null ? `${num(i.items)} references` : "", i.notes ? (i.notes.notes != null ? `${num(i.notes.notes)} notes` : "") : "no notes",   // a count not known: left out (0.44.41)
-    i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "web pages at the next update" : "no web pages",
+  const facts = [i.items != null ? `${num(i.items)} items` : "", i.notes ? (i.notes.notes != null ? `${num(i.notes.notes)} notes` : "") : "no notes",   // a count not known: left out (0.44.41)
+    i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "websites at the next update" : "no websites",
     s.size ? gb(s.size) : "", oq && oq.median != null ? `text quality ${oq.median}%` : ""].filter(Boolean).join(" · ");
   if (j || ($("ixCard") && $("ixCard").dataset.state === "pause")) return ixControls();   // the card's second line says how far
   setHTML(box, facts || "&nbsp;");   // (unchanged: left alone)
@@ -1817,7 +1846,11 @@ async function loadActivity() {
 }
 
 /* ---------- feedback ---------- */
-function openFeedback() { $("fbText").value = ""; openModal("fbSheet"); clog("feedback.open"); }
+function openFeedback() {
+  S.fbBack = S.screen === "settings" ? S.settingsTab : null;   // from Feedback Reports: back there; else the window closes
+  $("fbText").value = ""; showView("fbView"); $("fbText").focus(); clog("feedback.open");
+}
+function fbCancel() { if (S.fbBack) showSettings(S.fbBack); else cxCancel(); }
 // ↵ in the new voice's name creates it (when there's something to create).
 $("nvName").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("nvCreate").disabled) createVoice(); } });
 $("fbText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendFeedback(); } });
@@ -1830,8 +1863,8 @@ async function sendFeedbackNow() {
   try { await api("/api/feedback", {method: "POST", body: JSON.stringify({text, client_log: LOG, view: viewState()})});
     $("fbText").value = "";
     notice("Saved, with the app's logs. Find it under Help → Feedback Reports.", {level: "ok", important: true});
-    if (S.settingsTab === "feedback" && S.screen === "settings") { closeModal(); loadFeedback(); }
-    else setTimeout(closeModal, 1400);   // a moment to read the notice before the window closes
+    if (S.fbBack) { showSettings(S.fbBack); loadFeedback(); }
+    else setTimeout(cxCancel, 1400);   // a moment to read the notice before the window closes
   }
   catch (e) { errN(e.message); }
 }
@@ -1854,6 +1887,87 @@ async function deleteFeedback() {
   try { const r = await api("/api/feedback/delete", {method: "POST", body: JSON.stringify({ids})}); ok(`${r.deleted} report${r.deleted === 1 ? "" : "s"} deleted.`, true); loadFeedback(); } catch (e) { errN(e.message); }
 }
 
+/* ---------- Help → How Hoopoe Works (0.44.44): the parts; when you ask; when the Corpus updates ---------- */
+const HW_PARTS = {
+  app: ["The Mac app", "Everything you see: your conversations, the sidebar's spaces (Conversations, Configure, the Corpus) and the status line at its foot. Settings and the Corpus's pages come from the server and are shown inside the app.", "Hoopoe in /Applications."],
+  server: ["The server", "Hoopoe's engine: a Python program that runs on this Mac only and answers only it. The app starts it when it opens and stops it when it quits. It keeps your conversations, scopes, skills and voices, prepares each question for Claude, and runs Claude's searches.", "~/.local/share/hoopoe · log: ~/Library/Logs/Hoopoe-server.log"],
+  claude: ["Claude", "Writes the answers, through your signed-in Claude Code and your Claude plan. Claude never sees your library whole: it asks the server to search and read, and gets back only the passages found.", "In the status line: the spark. When the sign-in lapses, Hoopoe asks you to sign in again."],
+  records: ["Records", "Your conversations, scopes and memory. Each change is a small file in iCloud Drive, so your other Mac gets it; each Mac keeps its own cache to read them fast. Update starts by fetching what the other Mac wrote.", "iCloud Drive › Hoopoe · cache: ~/Library/Application Support/Hoopoe"],
+  corpus: ["The Corpus", "Everything Hoopoe can search: your Zotero items, your notes and the websites you list, cut into passages, each stored with its meaning (an embedding) so a search can find it by sense, not only by its words. It stays on this Mac. Saved whole to a file, it is a snapshot.", "The Corpus space: Sources, Snapshots, Log."],
+  copy: ["Hoopoe's copy", "What every search reads: an instant clone of the working copy, swapped in when an update finishes, so an update never gets in the way of a search.", "~/.local/share/hoopoe/index/read-index"],
+  working: ["The working copy", "What Update writes to: it reads new and changed items, cuts their text into passages and stores each with its meaning.", "~/.config/zotero-mcp (your library) · ~/.config/hoopoe/index (your notes)"],
+  models: ["Models on this Mac", "Ollama turns passages and questions into meanings (bge-m3 by default). If you turn it on, a second model, the reranker, rereads what a search found and keeps the best.", "Settings → Corpus → Search."],
+  zotero: ["Zotero", "Your library: items with their PDFs, EPUBs and other files. Update reads them through Zotero's own connection for other apps, so Zotero must be open. Hoopoe writes its tags back through the Debug Bridge plugin.", "The Corpus → Sources; tags in Settings → Corpus."],
+  obsidian: ["Obsidian", "Your notes, read through Obsidian's command line (Obsidian must be running, with its command line on). Claude can also open a whole note when it needs one.", "The Corpus → Sources → Notes."],
+  websites: ["Websites", "The sites you list, read into the Corpus like your library.", "The Corpus → Sources → Websites."],
+  folder: ["A folder", "A folder of files that a scope can include. It isn't in the Corpus: the server searches it by its words when you ask, and Claude can read a file from it.", "Configure → Scopes → Folder."],
+};
+const HW_FLOWS = {
+  ask: [
+    ["You ask a question in a conversation.", ["app"], ["app-server"]],
+    ["The server adds what the conversation draws on (its scope), your principles, any skill or voice, and sends it all to Claude.", ["server", "claude"], ["server-claude"]],
+    ["Claude asks the server to search, as often as it needs.", ["claude", "server"], ["claude-server"]],
+    ["The server searches Hoopoe's copy of the Corpus by meaning: Ollama turns the question into one, the reranker can reorder what comes back. A folder in the scope is searched by its words.", ["server", "copy", "models", "folder"], ["server-copy", "folder-server"]],
+    ["Claude reads the pages it needs and writes the answer, citing each source.", ["claude", "server"], ["claude-server", "server-claude"]],
+    ["The answer appears as it's written, and the conversation is saved as records, for your other Mac too.", ["app", "records"], ["app-server", "server-records"]],
+  ],
+  update: [
+    ["Fetch what your other Mac wrote: its conversations, scopes and memory.", ["records", "server"], ["server-records"]],
+    ["Fix the EPUBs Zotero can't open, and read the text of scanned PDFs (OCR).", ["zotero"], []],
+    ["Read new and changed items, your notes and the websites you list into the working copy; Ollama stores each passage's meaning.", ["zotero", "obsidian", "websites", "working", "models"], ["sources-working", "models-working"]],
+    ["Compact the working copy if enough of it is deleted passages.", ["working"], []],
+    ["Swap the working copy in as Hoopoe's copy: from now on, searches read the new one.", ["working", "copy"], ["working-copy"]],
+    ["Tag items in Zotero (no attachment, poor text, what your notes cite), refresh scopes, and check that all is well.", ["zotero", "server"], []],
+  ],
+};
+let hwCur = null, hwMode = "";
+const hwParts = () => document.querySelectorAll("#dia .part, #dia .grp");
+function hwShow(p) {
+  hwCur = p;
+  document.querySelectorAll("#dia .part").forEach(g => g.classList.toggle("sel", g.dataset.part === p));
+  if (hwMode) return;
+  const [t, d, w] = HW_PARTS[p];
+  $("hwPanel").innerHTML = `<h3>${t}</h3><p>${d}</p><p class="where">${w}</p>`;
+}
+function hwLight(ps, as) {
+  hwParts().forEach(g => { const on = ps.includes(g.dataset.part); g.classList.toggle("on", on && g.classList.contains("part")); g.classList.toggle("dim", !!ps.length && !on && g.classList.contains("part")); });
+  document.querySelectorAll("#dia .ar").forEach(a => { const on = as.includes(a.dataset.a); a.classList.toggle("on", on); a.classList.toggle("dim", !!ps.length && !on);
+    ["marker-start", "marker-end"].forEach(m => { if (a.getAttribute(m)) a.setAttribute(m, on ? "url(#ahOn)" : "url(#ah)"); }); });
+}
+function hwBadges(steps, only) {
+  const g = $("badges"); g.innerHTML = "";
+  if (!steps) return;
+  const seen = {};
+  steps.forEach(([, ps], i) => {
+    if (only != null && only !== i) return;
+    const p = ps[0], r = document.querySelector(`#dia .part[data-part="${p}"] rect`); if (!r) return;
+    const k = p + (seen[p] = (seen[p] || 0) + 1);
+    const x = +r.getAttribute("x") + 4 + (seen[p] - 1) * 22, y = +r.getAttribute("y") + 4;
+    g.insertAdjacentHTML("beforeend", `<g class="badge"><circle cx="${x}" cy="${y}" r="9"/><text x="${x}" y="${y + 4}">${i + 1}</text></g>`);
+  });
+}
+function hwFlow(f) {
+  hwMode = f;
+  document.querySelectorAll(".hwtabs .cxpill").forEach(b => b.classList.toggle("on", b.dataset.flow === f));
+  if (!f) { hwLight([], []); hwBadges(null); hwShow(hwCur || "server"); return; }
+  const steps = HW_FLOWS[f];
+  hwLight([...new Set(steps.flatMap(s => s[1]))], [...new Set(steps.flatMap(s => s[2]))]); hwBadges(steps);
+  document.querySelectorAll("#dia .part").forEach(g => g.classList.remove("sel"));
+  $("hwPanel").innerHTML = `<h3>${f === "ask" ? "When you ask" : "When the Corpus updates"}</h3>
+    <ol>${steps.map(([t], i) => `<li data-i="${i}">${t}</li>`).join("")}</ol>
+    <p class="hint" style="margin-top:8px">Point at a step to see its parts.${f === "update" ? " Each step is a line in the Corpus → Log." : ""}</p>`;
+  $("hwPanel").querySelectorAll("li").forEach(li => {
+    li.onmouseenter = () => { const s = steps[+li.dataset.i]; hwLight(s[1], s[2]); hwBadges(steps, +li.dataset.i); li.classList.add("on"); };
+    li.onmouseleave = () => { hwLight([...new Set(steps.flatMap(s => s[1]))], [...new Set(steps.flatMap(s => s[2]))]); hwBadges(steps); li.classList.remove("on"); };
+  });
+}
+function hwInit() {
+ document.querySelectorAll("#dia .part, #dia .grp").forEach(g => {
+  g.addEventListener("click", () => { if (hwMode) hwFlow(""); hwShow(g.dataset.part); });
+  g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (hwMode) hwFlow(""); hwShow(g.dataset.part); } });
+});
+}
+
 /* =====================================================================
    start
    ===================================================================== */
@@ -1872,7 +1986,7 @@ async function deleteFeedback() {
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);
-  // Which page: ?embed=settings&tab=<pane> | feedback[&new=1] | voice&id=… | context&id=… | newvoice | newcontext
+  // Which page: ?embed=settings&tab=<pane> | feedback[&new=1] | voice&id=… | context&id=… | newvoice | newcontext | howitworks
   const Q = new URLSearchParams(location.search), embed = S.embedKind = Q.get("embed") || "settings", id = Q.get("id");
   S.appVersion = Q.get("app") || "";   // the Mac app's version, which the app adds to the address
   const typing = () => { const a = document.activeElement; return !!a && a.matches("input:not([type=radio]):not([type=checkbox]), textarea, select, [contenteditable=true]"); };
@@ -1889,6 +2003,7 @@ async function deleteFeedback() {
   if (S.part) document.body.dataset.part = S.part;
   if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }
+  else if (embed === "howitworks") { showView("hwView"); hwInit(); hwFlow(""); }
   else if (embed === "voice" && id) openVoice(id);
   else if (embed === "context" && id) openCtxView(id);
   else if (embed === "newvoice") openVoiceSheet();
@@ -1909,12 +2024,14 @@ async function deleteFeedback() {
 const CFG = {
   principles: {title: "Principles", lead: "Followed in every answer; the first weighs most. Drag one by its grip to change its rank.", empty: "No principles yet: + beside Principles adds one, a stance Hoopoe holds in every answer."},
   skills: {title: "Skills", lead: "Instructions, written like a SKILL.md, that answers follow: in a conversation they're added to, or when you type their /name.", empty: "No skills yet: + beside Skills writes one or imports a SKILL.md."},
-  contexts: {title: "Contexts", lead: "What a conversation draws on: your library whole or in part, notes, sites, a folder.", empty: "No contexts yet: + beside Contexts makes one."},
+  contexts: {title: "Scopes", lead: "What a conversation draws on: your library whole or in part, notes, sites, a folder.", empty: "No scopes yet: + beside Scopes makes one."},
   voices: {title: "Voices", lead: "An author's manner, from their works: an answer in their voice when you type /voice and its name.", empty: "No voices yet: + beside Voices makes one from an author's works."},
 };
 const GRIP = `<svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>`;
 const SKILL_NEW = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- ";
-const skillDesc = b => ((b || "").match(/^description:\s*(.+)$/m) || [])[1] || "";
+// Its description; with none, the first line of its body that isn't front matter or a heading (0.44.44)
+const skillDesc = b => ((b || "").match(/^description:\s*(.+)$/m) || [])[1]
+  || ((b || "").replace(/^---[\s\S]*?\n---\s*\n/, "").split("\n").map(l => l.trim()).find(l => l && !l.startsWith("#")) || "").slice(0, 160);
 const slugOf = n => (n || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 async function openConfigure(section, openId) {
   if (!CFG[section]) section = "principles";
@@ -1939,12 +2056,9 @@ async function cfgLoad() {
     }
   } catch (e) { $("cfgCards").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
-function cxTakes(src) {
-  const on = CX_SRC.filter(([k]) => src[k] && src[k].on);
-  return on.map(([k, n]) => {
-    const r = src[k].rules, plus = r.filter(x => x[0] === "+").map(x => x[3] || x[2]), minus = r.filter(x => x[0] !== "+").map(x => "not " + (x[3] || x[2]));
-    return `${n}: ${[...(plus.length ? plus : [k === "folder" ? (src.folder.path || "no folder yet") : "everything"]), ...minus].join(", ")}`;
-  }).join(" · ") || "Nothing: answers from Claude alone";
+function cxTakes(src) {   // a closed card's line: the sentence New Scope shows, without "Draws on" (0.44.44)
+  const t = cxPhrase(src);
+  return t ? t[0].toUpperCase() + t.slice(1) + "." : "Nothing: answers come from Claude alone.";
 }
 const cfgName = x => x.name || x.title || "";
 function cfgLine(x) {
@@ -1955,7 +2069,7 @@ function cfgLine(x) {
   return esc(S.cfg.lines[x.id] || "");
 }
 function cfgDraw(openId) {
-  cfgPark();   // a voice's or a context's page, back where it lives before the cards are drawn again
+  cfgPark();   // a voice's or a scope's page, back where it lives before the cards are drawn again
   const s = S.cfg.section, list = S.cfg.list;
   $("cfgCards").dataset.s = s;
   S.cfg.open = openId || null;
@@ -1963,7 +2077,7 @@ function cfgDraw(openId) {
   $("cfgCards").innerHTML = list.map((x, i) => {
     const open = x.id === S.cfg.open;
     const lead = s === "principles" ? `<span class="cfggrip" draggable="true" title="Drag to change its rank">${GRIP}</span><span class="cfgrk">${i + 1}</span>` : "";
-    const name = open ? `<input class="cfgname" id="cfgName" value="${esc(cfgName(x))}" spellcheck="false" placeholder="Name it">`
+    const name = open ? (s === "skills" ? `<span class="cfgslash">/</span>` : "") + `<input class="cfgname" id="cfgName" value="${esc(s === "skills" ? (x.slug || slugOf(x.name)) : cfgName(x))}" spellcheck="false" placeholder="Name it">`
                       : `<span class="cfgnm">${s === "skills" ? "/" + esc(x.slug || slugOf(x.name)) : esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span><span class="cfgln">${cfgLine(x)}</span>`;
     return `<div class="cfgcard${open ? " open" : ""}" data-id="${esc(x.id)}"><div class="cfghd">${lead}${name}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span></div>${open ? `<div class="cfgbd" id="cfgBody"></div>` : ""}</div>`;
   }).join("");
@@ -1988,12 +2102,11 @@ function cfgBody(x) {
     $("cfgDel").onclick = () => { if (!(x.text || "").trim() || confirm(`Delete the principle “${x.name || x.text}”?\n\nAnswers stop following it.`)) { S.cfg.list = S.cfg.list.filter(p => p !== x); cfgSavePrinciples(true); cfgDraw(null); } };
     (x.name ? $("cfgText") : name).focus();
   } else if (s === "skills") {
-    body.innerHTML = `<div class="cfgsub">Called with <span class="cfgslug" id="cfgSlug">/${esc(x.slug || slugOf(x.name))}</span></div>
-      <textarea class="f cfgmono" id="cfgText" rows="12" spellcheck="false">${esc(x.body || "")}</textarea>
+    body.innerHTML = `<textarea class="f cfgmono" id="cfgText" rows="12" spellcheck="false">${esc(x.body || "")}</textarea>
       <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved">Written like a SKILL.md.</span><span class="sp"></span>
         <button class="btn" id="cfgUse">Use in This Conversation</button><button class="btn danger" id="cfgDel">Delete…</button></div>`;
     let t;
-    const changed = () => { $("cfgSaved").textContent = "Edited"; $("cfgSlug").textContent = "/" + slugOf(name.value); clearTimeout(t); t = setTimeout(async () => {
+    const changed = () => { $("cfgSaved").textContent = "Edited"; clearTimeout(t); t = setTimeout(async () => {
       if (!name.value.trim()) { $("cfgSaved").textContent = "A skill needs a name."; return; }
       try { Object.assign(x, await api(`/api/prompts/${x.id}`, {method: "PUT", body: JSON.stringify({name: name.value.trim(), body: $("cfgText").value}), quiet: true})); $("cfgSaved").textContent = "Saved"; tell("changed"); }
       catch (e) { $("cfgSaved").textContent = "Not saved: " + e.message; }
@@ -2008,7 +2121,7 @@ function cfgBody(x) {
     S.cfg.inCard = true; S.cfg.parked = "ctx";
     body.appendChild($("cxBody"));
     const foot = document.createElement("div"); foot.className = "cfgfoot";
-    foot.innerHTML = `<button class="btn" onclick="tell('ctxnewconv:${x.id}')">New Conversation With It</button><span class="sp"></span><button class="btn danger" onclick="tell('ctxdelete:${x.id}')">Delete…</button>`;
+    foot.innerHTML = `<button class="btn" onclick="tell('ctxnewconv:${x.id}')">New Conversation</button><span class="sp"></span><button class="btn danger" onclick="tell('ctxdelete:${x.id}')">Delete…</button>`;
     body.appendChild(foot);
     openCtxView(x.id).then(() => {
       // the card's name is the context's: what's typed there goes where the page keeps it (cxName), and saves

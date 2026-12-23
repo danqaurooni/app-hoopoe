@@ -372,9 +372,8 @@ body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; pad
 #cfgView{max-width:640px;margin:0 auto}
 #cfgView h1,#paneHead h1{margin:0 0 2px}
 /* Every page 640 px wide, in the middle (0.44.41: Configure, Activity and Feedback were 860 px, at the left) */
-#paneHead,#ctxView>*,#voiceView>*,#nvView>*{max-width:640px;margin-left:auto;margin-right:auto}
+#paneHead,#ctxView>*,#voiceView>*,#nvView>*,#fbView>*{max-width:640px;margin-left:auto;margin-right:auto}
 .cfglead{color:var(--muted);margin:0 0 14px}
-.cfgempty{padding:30px 0;text-align:center}
 /* Configure (0.44.14, calm.html): borderless rows, as a list in Things; the open one lifted into a card. */
 /* Each item a card of its own (0.44.25): a fill, a hairline, a lift under the pointer, a › at its right */
 .cfgcard{background:var(--field);border:0;border-radius:10px;margin:0 0 8px;box-shadow:0 0 0 .5px var(--line),0 1px 2px rgba(0,0,0,.06);transition:box-shadow .15s,transform .15s}
@@ -502,7 +501,6 @@ body[data-part] .idxcard{display:block;background:var(--field);border:0;border-r
 .cxpill.on{background:color-mix(in srgb,var(--accent) 16%,transparent);color:color-mix(in srgb,var(--accent) 85%,var(--text));font-weight:500}
 .cxchip{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 3px 2px 4px;font-size:12.5px;background:color-mix(in srgb,var(--ok) 11%,transparent);max-width:100%;min-width:0}
 .cxchip.out{background:color-mix(in srgb,var(--err) 10%,transparent)}
-.cxchip.path{background:var(--hover);padding-left:7px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px}
 .cxchip .sg{border:0;background:none;font:700 13px/1 inherit;font-family:inherit;width:16px;color:var(--ok);cursor:pointer;padding:0}
 .cxchip.out .sg{color:var(--err)}
 .cxchip .kd{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
@@ -539,3 +537,54 @@ body.inpanel #nvView.view{padding-top:34px}
 /* A menu in a row never runs over its label: it shrinks and ends in "…" (0.44.42); no box when focused, as Appearance's */
 .srow .sc select:not(.f){max-width:100%;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;outline:none;box-shadow:none}
 .srow .sc select:not(.f):focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
+#ixCard .ixctl .tb:disabled:not(.big){display:none}   /* only what can be used now (0.44.44): Stop and Start Over were greyed glyphs while idle */
+body.inpanel #fbView.view{padding-top:34px}
+#fbView>.fbtext{display:block;width:100%;resize:vertical;font-size:15px;line-height:1.45;min-height:120px}
+#nvView>.cxname+.cxrow{border-top:0}   /* as New Scope: no line under the name (0.44.44) */
+/* A scope's memory entries and their actions (0.44.44) */
+.mem .memacts{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:4px}
+.mem .memflag{font-size:12px;margin-top:2px}
+.mem textarea.f{width:100%}
+.memacts .btn,.cfgfoot .btn{justify-content:center;font-size:12px;padding:3px 10px;border-radius:6px;border:0;color:var(--text);background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 20%,transparent),0 .5px 1px rgba(0,0,0,.18)}
+.memacts .btn.primary{background:var(--accent);color:var(--on-accent)}
+/* #1: a card's actions are the small row buttons; Delete… stays red text */
+.memacts .btn.danger,.cfgfoot .btn.danger{background:transparent;box-shadow:none;color:var(--err)}
+.cfgempty{text-align:left;padding:14px 0}
+.cfgslash{font-weight:600;color:var(--muted);margin-right:1px}
+/* Help → How Hoopoe Works (0.44.44) */
+#hwView>*{max-width:640px;margin-left:auto;margin-right:auto}
+body.inpanel #hwView.view{padding-top:34px}
+#hwView h1{font-size:18px;margin:0 0 2px}
+.hwtabs{display:flex;gap:6px;margin:14px 0 10px}
+#dia{width:100%;height:auto;display:block;overflow:visible}
+#dia .part rect{fill:var(--field);stroke:var(--line);stroke-width:1}
+#dia .part{cursor:pointer;outline:none}
+#dia .part:hover rect,#dia .part:focus-visible rect{stroke:var(--accent)}
+#dia .part.sel rect{stroke:var(--accent);stroke-width:2}
+#dia .part.on rect{fill:color-mix(in srgb,var(--accent) 14%,var(--field));stroke:var(--accent)}
+#dia .part.dim{opacity:.35}
+#dia .grp rect{fill:color-mix(in srgb,var(--text) 4%,transparent);stroke:var(--line);stroke-dasharray:0}
+#dia .grp.dim{opacity:.4}
+#dia .gt{font-size:12px;font-weight:600;fill:var(--text)}
+#dia .gs{font-size:10.5px;fill:var(--muted)}
+#dia .pt{font-size:14px;font-weight:600;fill:var(--text);text-anchor:middle}
+#dia .pt.sm{font-size:13px}
+#dia .ps{font-size:10.5px;fill:var(--muted);text-anchor:middle}
+#dia .ar{fill:none;stroke:color-mix(in srgb,var(--text) 40%,transparent);stroke-width:1.4}
+#dia .ar.dash{stroke-dasharray:4 3}
+#dia .ar.on{stroke:var(--accent);stroke-width:2}
+#dia .ar.dim{opacity:.25}
+#dia .ahead{fill:color-mix(in srgb,var(--text) 45%,transparent)}
+#dia .aheadOn{fill:var(--accent)}
+#dia .al{font-size:10.5px;fill:var(--muted)}
+#dia .badge circle{fill:var(--accent)}
+#dia .badge text{fill:var(--on-accent);font-size:11px;font-weight:700;text-anchor:middle}
+.hwpanel{margin-top:14px;padding:14px 16px;border-radius:10px;background:var(--field);box-shadow:0 0 0 .5px var(--line);font-size:13px;line-height:1.5;min-height:96px}
+.hwpanel h3{margin:0 0 4px;font-size:14px}
+.hwpanel p{margin:0 0 6px}
+.hwpanel .where{font-size:12px;color:var(--muted)}
+.hwpanel code{font-size:11.5px}
+.hwpanel ol{margin:4px 0 0;padding-left:22px}
+.hwpanel li{padding:3px 4px;border-radius:6px;cursor:default}
+.hwpanel li:hover,.hwpanel li.on{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.hwpanel .hint{color:var(--muted)}

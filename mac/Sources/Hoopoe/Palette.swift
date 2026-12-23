@@ -298,14 +298,14 @@ extension AppModel {
     }
 
     func conversationsSpec() -> PalSpec {
-        PalSpec(placeholder: "Search conversations, voices and contexts", search: { q in
+        PalSpec(placeholder: "Search conversations, voices and scopes", search: { q in
             let live = self.conversations.filter { !$0.isDeleted }
             let voices = self.voices.filter { !q.isEmpty && self.matches(q, $0.name) }.map { v in
                 PalItem(id: "voice:" + v.id, section: "Voices", symbol: KindIcon.voice, title: v.name, sub: v.nWorks == 1 ? "1 work" : "\(v.nWorks) works",
                         actions: [PalAction(label: "Open", symbol: "person.wave.2") { self.openVoice(v.id); return .close }])
             }
             let contexts = self.contexts.filter { !q.isEmpty && self.matches(q, $0.title) }.map { w in
-                PalItem(id: "context:" + w.id, section: "Contexts", symbol: KindIcon.context, title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources",
+                PalItem(id: "context:" + w.id, section: "Scopes", symbol: KindIcon.context, title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources",
                         actions: [PalAction(label: "Open", symbol: KindIcon.context) { self.openContext(w.id); return .close }])
             }
             if q.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -333,8 +333,8 @@ extension AppModel {
         var cmds: [(String, String, () -> PalResult)] = [
             ("New conversation", "plus", { self.newConversation(); return .close }),
             ("Find in conversations", "magnifyingglass", { self.switchPalette(.conversations) }),
-            ("Sources: search, add, remove, open", "books.vertical", { self.switchPalette(.sources(nil)) }),
-            ("Context: add or remove", "tag", { self.switchPalette(.collections) }),
+            ("Sources: search, add, remove, open", "magnifyingglass", { self.switchPalette(.sources(nil)) }),
+            ("Scope: add or remove", "tag", { self.switchPalette(.collections) }),
             ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.reference) }),
             ("Add memory of a conversation…", "brain", { self.switchPalette(.memory) }),
             ("Add a skill…", "sparkles", { self.switchPalette(.skills) }),
@@ -345,21 +345,21 @@ extension AppModel {
             (rightOpen && rightTab == "commentary" ? "Hide comments" : "Show comments", "text.bubble", { if self.rightOpen && self.rightTab == "commentary" { self.rightOpen = false } else { self.rightOpen = true; self.rightTab = "commentary" }; return .close }),
             ("All conversations", "list.bullet", { self.go(.allConversations); return .close }),
             ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
-            ("Show contexts", KindIcon.context, { self.focusSection("contexts"); return .close }),
+            ("Show scopes", KindIcon.context, { self.focusSection("contexts"); return .close }),
             ("Show skills", KindIcon.skill, { self.focusSection("skills"); return .close }),
             ("New voice…", "person.wave.2", { self.newVoice(); return .close }),
-            ("New context…", "folder.badge.plus", { self.newContext(); return .close }),
+            ("New scope…", "folder.badge.plus", { self.newContext(); return .close }),
             ("Show archived conversations", "archivebox", { self.showArchive(); return .close }),
             ("Show the trash", "trash", { self.archiveMode = false; self.trashMode = true; return .close }),
             ("Trash", "trash", { self.archiveMode = false; self.trashMode = true; self.screen = .chat; return .close }),
             ("Empty the trash", "trash", { self.emptyTrash(); return .close }),
             ("Settings", "gearshape", { self.showSettings(); return .close }),
-            ("Corpus", "building.columns", { self.go(.corpus(self.lastCorpus)); return .close }),
+            ("Corpus", "books.vertical", { self.go(.corpus(self.lastCorpus)); return .close }),
             ("Activity log", "waveform.path.ecg", { self.showSettings("activity"); return .close }),
             ("Hotkeys", "keyboard", { self.showSettings("hotkeys"); return .close }),
             ("Sound", "speaker.wave.2", { self.showSettings("sound"); return .close }),
             ("Snapshots", "externaldrive", { self.go(.corpus("snapshots")); return .close }),
-            ("Corpus settings", "building.columns", { self.showSettings("corpus"); return .close }),
+            ("Corpus settings", "books.vertical", { self.showSettings("corpus"); return .close }),
             ("What Hoopoe needs", "checklist", { self.needsOpen = true; Task { await self.loadNeeds(fresh: true) }; return .close }),
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
             ("Claude usage", "gauge.with.dots.needle.33percent", {
@@ -430,20 +430,20 @@ extension AppModel {
 
     /// Collections: Zotero tags and contexts, checked on and off in batches.
     func collectionsSpec() -> PalSpec {
-        PalSpec(placeholder: "Context: your Zotero tags and saved contexts", scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
+        PalSpec(placeholder: "Scope: your Zotero tags and saved scopes", scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
             let tags = await self.loadTags()
             let q = q.lowercased()
             @MainActor func tagItem(_ t: TagInfo, _ section: String) -> PalItem {
                 let a = Attachment(type: "collection", id: t.tag), on = self.has(a)
                 return PalItem(id: section + "|tag:" + t.tag, section: section, symbol: "tag", title: t.tag, accessory: t.count, checked: on, selKey: "tag:" + t.tag,
                                actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
-                                         PalAction(label: "Show its items", symbol: "books.vertical") { self.pendingQuery = "/context: \(t.tag)"; return self.switchPalette(.sources(nil)) }])
+                                         PalAction(label: "Show its items", symbol: "list.bullet") { self.pendingQuery = "/scope: \(t.tag)"; return self.switchPalette(.sources(nil)) }])
             }
             @MainActor func ctxItem(_ w: ContextSet, _ section: String) -> PalItem {
                 let a = Attachment(type: "context", id: w.id), on = self.has(a)
-                return PalItem(id: section + "|ctx:" + w.id, section: section, symbol: KindIcon.context, title: w.title, sub: "Context", accessory: "\(w.nItems)", checked: on, selKey: "ctx:" + w.id,
+                return PalItem(id: section + "|ctx:" + w.id, section: section, symbol: KindIcon.context, title: w.title, sub: "Scope", accessory: "\(w.nItems)", checked: on, selKey: "ctx:" + w.id,
                                actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
-                                         PalAction(label: "Edit its sources", symbol: "books.vertical") { self.switchPalette(.sources(w.id)) }])
+                                         PalAction(label: "Edit its sources", symbol: "list.bullet") { self.switchPalette(.sources(w.id)) }])
             }
             let fits: (String) -> Bool = { q.isEmpty || $0.lowercased().contains(q) }
             let onCtx = self.contexts.filter { self.has(Attachment(type: "context", id: $0.id)) && fits($0.title) }
@@ -451,7 +451,7 @@ extension AppModel {
             let otherCtx = self.contexts.filter { !self.has(Attachment(type: "context", id: $0.id)) && fits($0.title) }
             let otherTags = tags.filter { !self.has(Attachment(type: "collection", id: $0.tag)) && fits($0.tag) }
             return onCtx.map { ctxItem($0, "In this conversation") } + onTags.map { tagItem($0, "In this conversation") }
-                + otherCtx.map { ctxItem($0, "Contexts") } + otherTags.prefix(300).map { tagItem($0, "Zotero tags") }
+                + otherCtx.map { ctxItem($0, "Scopes") } + otherTags.prefix(300).map { tagItem($0, "Zotero tags") }
         }, many: { items in
             let picked = items.map { a -> Attachment in
                 a.selKey.hasPrefix("ctx:") ? Attachment(type: "context", id: String(a.selKey.dropFirst(4))) : Attachment(type: "collection", id: String(a.selKey.dropFirst(4)))
@@ -463,7 +463,7 @@ extension AppModel {
             if !rem.isEmpty { acts.append(PalAction(label: "Remove \(n(rem))", symbol: "minus") { self.setEnv(self.env.filter { e in !rem.contains { $0.same(e) } }); return .keep }) }
             if rem.count > add.count { acts.reverse() }
             return acts
-        }, empty: { q in "Nothing in your context matches “\(q)”." })
+        }, empty: { q in "Nothing in your scope matches “\(q)”." })
     }
 
     /// Sources: Zotero search with /author: /year: /title: /context: /type:. In a context, its own items come
@@ -500,7 +500,7 @@ extension AppModel {
                            sub: [s.via == "tag" ? "via a Zotero tag" : "", pages].filter { !$0.isEmpty }.joined(separator: " · "),
                            checked: attached, selKey: s.key, actions: acts)
         }
-        return PalSpec(placeholder: "Search your library · /author: /year: /title: /context: /type:", scope: "→ \(where_)", search: { q in
+        return PalSpec(placeholder: "Search your library · /author: /year: /title: /scope: /type:", scope: "→ \(where_)", search: { q in
             if let t = target { await self.loadContextItems(t) }
             for c in attachedContexts { await self.loadContextItems(c) }
             for t in attachedTags { await self.loadCollectionItems(t) }
@@ -550,9 +550,9 @@ extension AppModel {
             } else if on {
                 await self.addSources(keys)
             } else {
-                self.notify("These come from a Zotero tag or a context this conversation uses. Remove that from the conversation (Conversation → Add Context…), or edit the context.", .warn)
+                self.notify("These come from a Zotero tag or a scope this conversation uses. Remove that from the conversation (Conversation → Add Scope…), or edit the scope.", .warn)
             }
-        }, empty: { q in q.isEmpty ? "Type to search your library. Narrow it with /author: /year: /title: /context: /type:, e.g. “/author: guattari /year: 1980”." : "No items match “\(q)”." })
+        }, empty: { q in q.isEmpty ? "Type to search your library. Narrow it with /author: /year: /title: /scope: /type:, e.g. “/author: guattari /year: 1980”." : "No items match “\(q)”." })
     }
 }
 

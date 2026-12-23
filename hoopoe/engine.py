@@ -104,7 +104,7 @@ def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int 
     if scope == "workspace":
         scope_text = (f"Evidence scope: only the {n_scope} items of {ws['title']}. The tools read nothing else, but they name "
                       "items outside it that match: those are in the researcher's library, so never say the library "
-                      "lacks them; say they are outside this conversation's context.")
+                      "lacks them; say they are outside this conversation's scope.")
     elif scope == "library":
         scope_text = "Evidence scope: the researcher's whole Zotero library."
     else:
@@ -222,7 +222,7 @@ class ResearchRun:
         return self.scope_set is None or key in self.scope_set or key in self.voice_keys
 
     def note_ok(self, vault_name: str, path: str) -> bool:
-        """Whether a note is in the context's part of the vaults ("Vault/folder" rules)."""
+        """Whether a note is in the scope's part of the vaults ("Vault/folder" rules)."""
         full = f"{vault_name}/{path.lstrip('/')}" if vault_name else path
         under = lambda p: full == p or full.startswith(p.rstrip("/") + "/")   # noqa: E731
         if self.vault_in and not any(under(p) for p in self.vault_in):
@@ -323,7 +323,7 @@ class ResearchRun:
     async def search_folder(self, args: dict) -> dict:
         fo = self.readers.get("folder")
         if not fo:
-            return self._err("No folder is part of this conversation's context.")
+            return self._err("No folder is part of this conversation's scope.")
         if self.searches >= self.search_budget:
             return self._err("Search budget for this depth is used up.")
         self.searches += 1
@@ -338,11 +338,11 @@ class ResearchRun:
     async def read_folder_file(self, args: dict) -> dict:
         fo = self.readers.get("folder")
         if not fo:
-            return self._err("No folder is part of this conversation's context.")
+            return self._err("No folder is part of this conversation's scope.")
         from . import folder_source
         rel, start = str(args.get("path", "")).strip().lstrip("/"), int(args.get("start", 0) or 0)
         if rel not in await asyncio.to_thread(folder_source.files, fo["path"], fo["rules"]):
-            return self._err("That file isn't in the context's part of the folder.")
+            return self._err("That file isn't in the scope's part of the folder.")
         text = await asyncio.to_thread(folder_source.text, fo["path"], rel)
         self._note("folder_file", path=rel)
         return self._text(text[start:start + 20000] or "(empty)")
@@ -415,9 +415,9 @@ class ResearchRun:
 
     # Items the scope leaves out are named (never read or quoted), so the answer can say "it's in your library, outside
     # this context" instead of "your library doesn't have it".
-    OUTSIDE_NOTE = ("\n\n---\n\nOUTSIDE THIS CONVERSATION'S CONTEXT (in the researcher's library, but not readable "
+    OUTSIDE_NOTE = ("\n\n---\n\nOUTSIDE THIS CONVERSATION'S SCOPE (in the researcher's library, but not readable "
                     "here; don't cite or quote them):\n{rows}\nIf they matter, tell the researcher they are in the library "
-                    "but outside this conversation's context, by name, and that they can add them to the context or ask "
+                    "but outside this conversation's scope, by name, and that they can add them to the scope or ask "
                     "again with the whole library. Never say the library lacks them.")
 
     async def _outside_semantic(self, q: str) -> str:
@@ -612,9 +612,9 @@ CONV_TOOL = ("read_conversation", "Read an attached earlier conversation in full
              {"conversation_id": str})
 FILE_TOOL = ("read_file", "Read more of an attached file (id given in the context), from character `start`.",
              {"file_id": str, "start": int})
-FOLDER_TOOL = ("search_folder", "Search the researcher's folder of files (part of this context) by words. Returns "
+FOLDER_TOOL = ("search_folder", "Search the researcher's folder of files (part of this scope) by words. Returns "
                "passages with each file's path; cite as (folder: path).", {"query": str})
-READ_FOLDER_TOOL = ("read_folder_file", "Read a file from the context's folder by its path (as search_folder gives it), "
+READ_FOLDER_TOOL = ("read_folder_file", "Read a file from the scope's folder by its path (as search_folder gives it), "
                     "from character `start`.", {"path": str, "start": int})
 NOTES_TOOL = ("search_notes", "Search the researcher's own Obsidian notes by meaning. Returns note passages as "
               "[[Note title#Heading]]. These are the researcher's thinking, not literature.", {"query": str})

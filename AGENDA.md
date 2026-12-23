@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.43, 2026-12-23.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.44, 2026-12-23.)
 
 ## To do
 
@@ -322,6 +322,8 @@ What's still open, newest state on top of each section. Updated with every chang
 231. **0.44.42 — The model menus fit their rows** (2026-12-22). Settings → Corpus's Embedding model and Reranker menus took the width of their longest option ("jinaai/jina-reranker-v3 — on this Mac · 752,153 downloads last month") and ran over their labels, with a box around them when focused. Closed, a menu now shows only the model's name (jina-reranker-v3) and ends in "…" if it must; open, each option still has its note; focused, it has a thin accent ring, as Appearance's menus.
 
 232. **0.44.43 — Reading a chapter at once; @ items stay; Return in the @ list** (2026-12-23). read_pages gave Claude 5 pages a call, so answers about a book said they hadn't read it and guessed from searches: now up to 30 pages a call (about 90,000 characters; a longer reading says where it stopped). Items added with @ stay in the conversation's scope for its later questions, kept with the question that added them, so they survive a restart; Claude is told which were added now and which earlier. In the @ list, Return (and the keypad's Enter) adds the chosen item even when the field's own submit is lost, and Return with the keyboard still in the question box adds it rather than sending.
+
+233. **0.44.44 — Contexts are Scopes; the review board's round; How Hoopoe Works** (2026-12-23). *Context* is *Scope* everywhere you read it: menus (File → New Scope…, Conversation → Add Scope…), Configure's section, its pages, the palette (`/scope:` filters, `/context:` still works), Activity, the Log's step, what Claude is told, the CLI's help and the README. The review board of Dec 23, all 26 notes: a card's actions are small buttons, Delete… red text; a skill's name is one field with a fixed /; a skill with no description shows its body's first line; a scope's closed card says what it draws on in New Scope's words; "New Conversation"; empty lists say "No … yet.", at the left; the Corpus is books, the library columns; the Corpus card shows only what can be used now; Zotero entries are items, Obsidian's are Notes, the web's are Websites; the Log says Corpus, not index; step names are their settings'; "Conversations" and no "Icon" label in Appearance; Sites and the token in monospace; where the Debug Bridge token comes from; Keep each original before OCR is a switch, then its folder (Choose… or Change…); compacting's threshold is one row; Updates says "Asks GitHub"; the cache check at launch is a technical event and Saved says what; Report a problem is a page like New Scope, with Create; no line under New Voice's name; the folder chip's CSS removed; Hoopoe's margin replies are stored as "hoopoe" ("ibid" still read); a scope's memory entries can be approved, edited and deleted where they're listed. (The citation colour's first swatch already said "Match the accent".) Help → How Hoopoe Works: the parts of Hoopoe, and what happens when you ask and when the Corpus updates.
 
 ## Known limits
 

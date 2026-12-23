@@ -20,7 +20,7 @@ EVERY = 60   # seconds between two lines of one progress run
 # (kind, pattern: done, total, the item now (optional), what the run is called)
 KINDS = [
     ("extract", re.compile(r"^Extracting text: (\d+)/(\d+)()$"), "Reading the text of {total} new or changed items"),
-    ("scan", re.compile(r"^Processing (\d+)/(\d+)(?: \([^)]*\))? — (.*)$"), "Comparing the {total} items in Zotero with the index"),
+    ("scan", re.compile(r"^Processing (\d+)/(\d+)(?: \([^)]*\))? — (.*)$"), "Comparing the {total} items in Zotero with the Corpus"),
     ("embed", re.compile(r"^\[\s*\d+%\]\s+(\d+)/(\d+) — (.*)$"), "Embedding {total} items (their passages turned into search vectors)"),
     ("fulltext", re.compile(r"^Fulltext: (\d+)/(\d+) items checked(), \d+ with text$"), "Checking Zotero's text of {total} items"),
 ]
@@ -63,7 +63,7 @@ class Shaper:
             return
         if re.search(r"item\(s\) skipped \(PDF extraction previously failed\):$", line):
             self.cut_list = True
-            line = line[:-1] + "; named in full after the index update."
+            line = line[:-1] + "; named in full after the Corpus's update."
         self.emit(line)
 
     def _progress(self, kind: str, label: str, done: int, total: int, item: str) -> None:

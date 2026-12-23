@@ -108,7 +108,7 @@ def run(cmd: str, arg: str, vault: str, db: str, manifest_path: str, model: str,
             if done % 25 == 0:
                 print(f"  {done}/{len(changed)} notes"); ev("progress", f"{done}/{len(changed)} notes", indexed=done, to_index=len(changed))
         json.dump(cur, open(manifest_path, "w"))
-        print(f"{time.strftime('%F %T')} Notes index updated: {done} notes ({passages} passages) re-read; {col.count()} passages in all")
+        print(f"{time.strftime('%F %T')} Notes updated in the Corpus: {done} notes ({passages} passages) re-read; {col.count()} passages in all")
         ev("done", f"{done} notes re-read, {len(removed)} removed", notes=len(cur), passages=col.count())
     elif cmd == "status":
         n = len(json.load(open(manifest_path))) if os.path.exists(manifest_path) else 0

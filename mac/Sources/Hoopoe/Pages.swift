@@ -117,7 +117,7 @@ struct ProjectPage: View {
                         .contentShape(Rectangle())
                         .simultaneousGesture(TapGesture().onEnded { model.open(c.id) })
                 }
-                if convs.isEmpty { Text("No conversations use this context yet.").foregroundStyle(.secondary) }
+                if convs.isEmpty { Text("No conversations use this scope yet.").foregroundStyle(.secondary) }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
@@ -129,14 +129,14 @@ struct ProjectPage: View {
     private var projectButtons: some View {
         HStack(spacing: 10) {
             Button { model.newConversation(inProject: id) } label: { Label("New Conversation", systemImage: "plus") }
-                .help("New conversation with this context")
+                .help("New conversation with this scope")
             Button { model.openContext(id) } label: { Label { Text("Sources and setup") } icon: { Symbol(KindIcon.context) } }
-                .help("This context's sources and settings")
+                .help("This scope's sources and settings")
             Spacer(minLength: 10)
             Button { model.togglePin(project: id) } label: {
                 Label(model.isPinned(project: id) ? "Unpin" : "Pin", systemImage: model.isPinned(project: id) ? "pin.slash" : "pin")
             }
-            .help(model.isPinned(project: id) ? "Take this context off the sidebar" : "Keep this context under Pinned in the sidebar")
+            .help(model.isPinned(project: id) ? "Take this scope off the sidebar" : "Keep this scope under Pinned in the sidebar")
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -239,7 +239,7 @@ struct AllConversationsPage: View {
 /// Principles are numbered by rank, and dragged to rerank.
 struct ConfigureList: View {
     @Environment(AppModel.self) private var model
-    static let sections: [(id: String, title: String)] = [("principles", "Principles"), ("skills", "Skills"), ("contexts", "Contexts"),
+    static let sections: [(id: String, title: String)] = [("principles", "Principles"), ("skills", "Skills"), ("contexts", "Scopes"),
                                                          ("voices", "Voices")]
 
     /// The sections, as the Corpus lists its parts (0.44): the items are cards on the section's page, opened there.
@@ -249,7 +249,7 @@ struct ConfigureList: View {
             ForEach(Self.sections, id: \.id) { sec in
                 SectionRow(title: sec.title, on: model.screen == .configure(sec.id),
                            add: ["principles": "New principle", "skills": "New skill, or import a SKILL.md",
-                                                               "contexts": "New context", "voices": "New voice"][sec.id],
+                                                               "contexts": "New scope", "voices": "New voice"][sec.id],
                            onAdd: { add(sec.id) }) { model.replacePage(.configure(sec.id)) }
             }
             Spacer(minLength: 0)

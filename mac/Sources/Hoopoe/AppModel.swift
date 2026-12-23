@@ -929,6 +929,7 @@ final class AppModel {
         }
     }
     func newVoice() { showForm("newvoice", height: 560) }
+    func showHowItWorks() { showForm("howitworks", width: 720, height: 940) }
     func newContext() { showForm("newcontext", width: 660, height: 720) }
     /// Esc on a page from the server: back to where you were.
     func closePage() {   // (the Corpus, Configure's Comments page: the same as Esc anywhere else)
@@ -986,9 +987,9 @@ final class AppModel {
         switch screen {
         case .chat: return current?.title ?? ""
         case .web(let e):
-            return e == "newvoice" ? "New voice" : e == "newcontext" ? "New context" : ""
+            return e == "newvoice" ? "New voice" : e == "newcontext" ? "New scope" : ""
         case .allConversations: return "All conversations"
-        case .project(let id): return contexts.first { $0.id == id }?.title ?? "Context"
+        case .project(let id): return contexts.first { $0.id == id }?.title ?? "Scope"
         case .configure: return "Configure"
         case .corpus: return "Corpus"
         }
@@ -1204,11 +1205,11 @@ final class AppModel {
         switch a.type {
         case "library": return ("Library", "Your whole Zotero library", "building.columns")
         case "web": return ("Web", "Hoopoe may search the web", "globe")
-        case "vault": return ("Vault", "Your notes, searched as needed", "note.text")
+        case "vault": return ("Notes", "Your notes, searched as needed", "note.text")
         case "collection": return (a.id ?? "Collection", "Collection (Zotero tag)", "tag")
         case "context":
             let w = contexts.first { $0.id == a.id }
-            return (w?.title ?? "A deleted context", w.map { "Context · \($0.nItems == 1 ? "1 source" : "\($0.nItems) sources")" } ?? "", KindIcon.context)
+            return (w?.title ?? "A deleted scope", w.map { "Scope · \($0.nItems == 1 ? "1 source" : "\($0.nItems) sources")" } ?? "", KindIcon.context)
         case "conversation":
             return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Other conversation", "bubble.left.and.bubble.right")
         case "memory":
@@ -1307,7 +1308,7 @@ final class AppModel {
         do {
             let r = try await api.call("/api/contexts/\(wid)/sources", method: "PUT", body: change)
             await loadContexts(); await loadContextItems(wid, force: true)
-            let title = contexts.first { $0.id == wid }?.title ?? "The context"
+            let title = contexts.first { $0.id == wid }?.title ?? "The scope"
             notify("“\(title)” now has \(r["n_items"] as? Int ?? 0) sources.", .ok)
         } catch { fail(error) }
     }
@@ -1321,13 +1322,13 @@ final class AppModel {
             let r = try await api.call("/api/contexts/from-picks", body: ["title": name, "tags": [String](), "items": keys])
             await loadContexts()
             if let id = r["id"] as? String { add(Attachment(type: "context", id: id)); await loadContextItems(id, force: true) }
-            notify("Made the context “\(name)” for this conversation's sources. Rename it any time.", .ok)
+            notify("Made the scope “\(name)” for this conversation's sources. Rename it any time.", .ok)
         } catch { fail(error) }
     }
 
     func deleteContext(_ wid: String) {
         guard let w = contexts.first(where: { $0.id == wid }),
-              confirm("Delete the context “\(w.title)”?", "Its memory goes with it; conversations that used it keep their messages.") else { return }
+              confirm("Delete the scope “\(w.title)”?", "Its memory goes with it; conversations that used it keep their messages.") else { return }
         Task {
             do { try await api?.call("/api/contexts/\(wid)", method: "DELETE") } catch { fail(error) }
             if env.contains(where: { $0.type == "context" && $0.id == wid }) { setEnv(env.filter { !($0.type == "context" && $0.id == wid) }) }
@@ -1431,7 +1432,7 @@ final class AppModel {
         case "attach": return "Attach a file · Return"
         case "mic": return "Dictate · Return"
         case "web": return "Web: \(has("web") ? "on" : "off") · Return to switch"
-        case "context": return "The context this conversation starts in · click to choose"
+        case "context": return "The scope this conversation starts in · click to choose"
         case "voice": return "Voice: \(voiceName(controls.voice)) · ↑↓ to change"
         case let k? where ["depth", "length", "language"].contains(k):
             return "\(Controls.choices.first { $0.id == k }!.title): \(ch(k)) · ↑↓ to change"

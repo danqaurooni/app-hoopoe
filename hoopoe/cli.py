@@ -142,14 +142,14 @@ def serve(settings: Settings, port: int | None) -> None:
 
 async def ask(settings: Settings, context: str, question: str, depth: str, language: str, scope: str,
               length: str = "paragraph") -> int:
-    """One question from the command line, over a context's sources (or the whole library, or with the web)."""
+    """One question from the command line, over a scope's sources (or the whole library, or with the web)."""
     from .engine import run_turn
     from .library import Library
     from .records import Store
     store = Store(settings["data_dir"], settings["sync_dir"])
     ws = next((w for w in store.workspaces() if w["title"].lower() == context.lower()), None)
     if not ws:
-        print(f"No context named {context!r}. Contexts: {', '.join(w['title'] for w in store.workspaces()) or 'none'}")
+        print(f"No scope named {context!r}. Scopes: {', '.join(w['title'] for w in store.workspaces()) or 'none'}")
         return 1
     lib = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
     async for ev in run_turn(settings, lib, ws, [], question, depth, language, scope, length):
@@ -385,8 +385,8 @@ def main(argv=None) -> int:
     s.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)   # older Mac apps pass it
     d = sub.add_parser("doctor", help="check the setup")
     d.add_argument("--engine", action="store_true", help="also send one short test request through Claude Code")
-    a = sub.add_parser("ask", help="ask one question from the command line, over a context")
-    a.add_argument("context")
+    a = sub.add_parser("ask", help="ask one question from the command line, over a scope")
+    a.add_argument("context", metavar="SCOPE", help="the scope's name")
     a.add_argument("question")
     a.add_argument("--depth", default="standard", choices=["fast", "standard", "deep"])
     a.add_argument("--language", default="standard", choices=["simple", "standard", "technical"])

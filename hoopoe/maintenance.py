@@ -25,9 +25,9 @@ from pathlib import Path
 from . import paths
 from .words import count
 
-STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "OCR scanned PDFs"), ("index", "Read new and changed items"),
-          ("notes", "Read Obsidian notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items with no attachment"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite as read"),
-          ("refresh", "Refresh contexts"), ("health", "Health checks")]
+STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "Read the text of scanned PDFs (OCR)"), ("index", "Read new and changed items"),
+          ("notes", "Read Obsidian notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items with no attachment"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite"),
+          ("refresh", "Refresh scopes"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
 _EXTRACT = re.compile(r"Extraction complete:\s+(\d+) items to index,\s+(\d+) already up to date")
@@ -192,7 +192,7 @@ class Maintenance:
                 if p.returncode != 0:
                     break
         except Exception as e:
-            self.log("maintenance.stamp", f"Couldn't give the index a version: {e}", "warn")
+            self.log("maintenance.stamp", f"Couldn't give the Corpus a version: {e}", "warn")
         finally:
             self.stamping = False
 
@@ -377,7 +377,7 @@ class Maintenance:
         if sid in ("tags", "misread", "read"):
             return f"Zotero: {message}." if n("added") or n("removed") else None
         if sid == "refresh":
-            return f"Contexts: {message}." if n("added") or n("removed") or n("flagged") else None
+            return f"Scopes: {message}." if n("added") or n("removed") or n("flagged") else None
         return None   # health: said only when something is wrong
 
     # How long each step of an update usually takes (s), before there's history to go by.
@@ -817,7 +817,7 @@ class Maintenance:
         if not self.job or self.job.get("finished"):
             if self.unfinished():
                 self._forget_unfinished(start_over=True)
-                self.log("maintenance.cancel", "The stopped index update was dropped", "info")
+                self.log("maintenance.cancel", "The stopped update was dropped", "info")
                 return True
             return False
         self.pausing = False
@@ -959,7 +959,7 @@ class Maintenance:
             # 5. refresh contexts
             self._set("refresh", "running")
             r = refresh_workspaces()
-            self._set("refresh", "done", f"{count(r['workspaces'], 'context')}; {count(r['added'], 'item')} added, "
+            self._set("refresh", "done", f"{count(r['workspaces'], 'scope')}; {count(r['added'], 'item')} added, "
                       f"{r['removed']} removed; {r['flagged']} memory entr{'y' if r['flagged'] == 1 else 'ies'} flagged",
                       **r)
             # 5. health

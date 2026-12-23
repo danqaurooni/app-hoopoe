@@ -351,7 +351,7 @@ class Store:
 
     @staticmethod
     def default_context(wid: str) -> list:
-        """What a conversation from before contexts drew on, from the space it was made in."""
+        """What a conversation from before scopes drew on, from the space it was made in."""
         return {"library": [{"type": "library"}], "web": [{"type": "library"}, {"type": "web"}],
                 "notes": [{"type": "vault"}], "": [{"type": "library"}]}.get(wid or "", [{"type": "context", "id": wid}])
 

@@ -55,7 +55,7 @@ def embedding_models(current: str = "") -> dict:
     try:
         html = _get("https://ollama.com/search?c=embedding").decode("utf-8", "replace")
         for name in re.findall(r'href="(?:https://ollama\.com)?/library/([\w.\-]+)"', html):
-            add(name, "on this Mac" if name in installed else "Ollama library: downloaded when the index is rebuilt")
+            add(name, "on this Mac" if name in installed else "Ollama library: downloaded when the Corpus is rebuilt")
     except Exception:
         errors.append("Ollama's model list (ollama.com) couldn't be reached")
     if current and current not in seen:

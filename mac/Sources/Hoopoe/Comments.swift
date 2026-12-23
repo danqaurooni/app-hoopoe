@@ -7,7 +7,7 @@ import SwiftUI
 
 struct CommentEntry: Codable, Identifiable, Hashable {
     let id: String
-    var role: String          // "user" or "ibid"
+    var role: String          // "user", or "hoopoe" for Hoopoe's reply ("ibid" before 0.44.44)
     var text: String
     var ts: Double = 0
     var edited: Double? = nil
@@ -353,7 +353,7 @@ struct CommentCard: View {
 
     /// Long enough to be worth folding: more than one question, or an answer past a few lines.
     private var foldable: Bool {
-        comment.resolved || comment.thread.count > 2 || comment.thread.contains { $0.role == "ibid" && $0.text.count > 220 } || comment.thread.first.map { $0.text.count > 90 } == true
+        comment.resolved || comment.thread.count > 2 || comment.thread.contains { $0.role != "user" && $0.text.count > 220 } || comment.thread.first.map { $0.text.count > 90 } == true
     }
 
     @ViewBuilder private var actions: some View {

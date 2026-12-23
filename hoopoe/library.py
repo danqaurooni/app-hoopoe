@@ -188,7 +188,7 @@ class Library:
         except Exception as e:
             raise LibraryError(f"Zotero's local API didn't answer ({e}). Is Zotero open?")
 
-    FILTERS = ("author", "title", "year", "collection", "context", "type")
+    FILTERS = ("author", "title", "year", "collection", "context", "scope", "type")
 
     @classmethod
     def parse_query(cls, q: str) -> tuple[str, dict]:
@@ -199,8 +199,9 @@ class Library:
         free, f = parts[0].strip(), {}
         for i in range(1, len(parts) - 1, 2):
             f[parts[i].lower()] = parts[i + 1].strip()
-        if "context" in f:  # /context: is the name shown in the app; /collection: is the older one
-            f["collection"] = f.pop("context")
+        for old in ("context", "scope"):  # /scope: is the name shown in the app (0.44.44); /context: and /collection: older
+            if old in f:
+                f["collection"] = f.pop(old)
         return free, f
 
     def search_items(self, q: str, limit: int = 25, filters: dict | None = None) -> list[dict]:
@@ -352,7 +353,7 @@ class Library:
         return out
 
     def resolve(self, rule: dict) -> dict:
-        """A context's items: those with any of its tags, plus items added one by one, minus items removed."""
+        """A scope's items: those with any of its tags, plus items added one by one, minus items removed."""
         include = [k for k in rule.get("include", []) if k]
         exclude = set(rule.get("exclude", []))
         m = self.resolve_tags(rule.get("tags", [])) if rule.get("tags") else {"tags": [], "unmatched_tags": [], "items": {}}
@@ -635,7 +636,7 @@ class Library:
         return keys
 
     def resolve_tags(self, patterns: Iterable[str]) -> dict:
-        """Items carrying any of the tags. Returns a context's manifest."""
+        """Items carrying any of the tags. Returns a scope's manifest."""
         tags = self.expand_tags(patterns)
         items: dict[str, dict] = {}
         empty = []

@@ -164,7 +164,7 @@ struct ContextSet: Decodable, Identifiable, Hashable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
-        title = (try? c.decode(String.self, forKey: .title)) ?? "Context"
+        title = (try? c.decode(String.self, forKey: .title)) ?? "Scope"
         tags = c.flexStrings(.tags)
         nItems = Int(c.flexDouble(.n_items) ?? 0)
         nChanged = Int(c.flexDouble(.n_added) ?? 0) + Int(c.flexDouble(.n_removed) ?? 0)
@@ -465,7 +465,7 @@ struct Usage: Decodable, Hashable {
 /// A page of Settings, shown in the Settings window.
 struct SettingsPane: Identifiable, Hashable { let id: String; let title: String; let symbol: String }
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
-                     SettingsPane(id: "corpus", title: "Corpus", symbol: "building.columns"),   // how the Corpus reads and searches (0.44.27)
+                     SettingsPane(id: "corpus", title: "Corpus", symbol: "books.vertical"),   // how the Corpus reads and searches (0.44.27)
                      SettingsPane(id: "sound", title: "Sound", symbol: "speaker.wave.2"),
                      SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
                      SettingsPane(id: "updates", title: "Updates", symbol: "arrow.down.circle"),
@@ -483,7 +483,7 @@ enum Space: String, CaseIterable, Identifiable {
     case conversations, configure, corpus
     var id: String { rawValue }
     var title: String { ["conversations": "Conversations", "configure": "Configure", "corpus": "Corpus"][rawValue]! }
-    var symbol: String { ["conversations": "text.bubble", "configure": "slider.vertical.3", "corpus": "building.columns"][rawValue]! }
+    var symbol: String { ["conversations": "text.bubble", "configure": "slider.vertical.3", "corpus": "books.vertical"]   // books: the Corpus; the columns are the library's (0.44.44)[rawValue]! }
 }
 
 
