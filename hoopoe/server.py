@@ -2150,6 +2150,17 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def maintenance_cancel():
         return {"ok": await asyncio.to_thread(maint.cancel)}
 
+    @app.post("/api/debug-report")
+    async def debug_report_save():
+        """Help → Save Debug Report…: the zip on the Desktop (see debug_report); its path, for the app to show it."""
+        from . import debug_report
+        try:
+            st = await needs(fresh=True)
+        except Exception as e:
+            st = {"error": str(e)}
+        out = await asyncio.to_thread(debug_report.build, Path.home() / "Desktop", st, maint.history(10), maint.log_text)
+        return {"path": str(out)}
+
     @app.get("/api/maintenance/log/{run_id}")
     async def maintenance_log(run_id: str):
         if not re.fullmatch(r"[\w-]+", run_id):

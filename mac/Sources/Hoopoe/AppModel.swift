@@ -978,6 +978,16 @@ final class AppModel {
         let t = tab
         if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
     }
+    struct SavedPath: Decodable { let path: String }
+    /// Help → Save Debug Report: a zip on the Desktop with logs, settings without keys and the Corpus's counts, shown in Finder.
+    func saveDebugReport() async {
+        guard let api else { return }
+        do {
+            let r: SavedPath = try await api.send("/api/debug-report", body: [String: String]())
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: r.path)])
+        } catch { fail(error) }
+    }
+
     func showFeedback(new: Bool) {
         SelectionMenu.shared.close()
         feedbackPage = new ? "feedback&new=\(UUID().uuidString.prefix(6))" : "feedback"

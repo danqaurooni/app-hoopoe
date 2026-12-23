@@ -40,6 +40,20 @@ def _zmcp_tool_versions() -> dict:
         return {}
 
 
+def debug_report_cmd() -> int:
+    """Through the running server when there is one (it adds the status line and the last updates), else on its own."""
+    from . import debug_report, paths
+    try:
+        info = json.loads(paths.SERVER_INFO.read_text())
+        req = urllib.request.Request(f"http://127.0.0.1:{info['port']}/api/debug-report", data=b"{}", method="POST",
+                                     headers={"x-hoopoe-token": info["token"], "content-type": "application/json"})
+        out = json.loads(urllib.request.urlopen(req, timeout=120).read())["path"]
+    except Exception:
+        out = str(debug_report.build(Path.home() / "Desktop"))
+    print(f"Saved: {out}")
+    return 0
+
+
 def doctor(settings: Settings, engine: bool) -> int:
     bad = 0
     print("Settings:", SETTINGS_PATH)
@@ -394,6 +408,7 @@ def main(argv=None) -> int:
     a.add_argument("--length", default="paragraph", choices=["sentence", "paragraph", "multi"])
     sub.add_parser("rebuild-cache", help="rebuild the local database from the synced records")
     sub.add_parser("fix-epubs", help="fix the EPUBs Zotero can't open (XML 1.1), keeping the originals; the Corpus's Update does it too")
+    sub.add_parser("debug-report", help="save a debug report (logs, settings without keys, the Corpus's counts) on the Desktop")
     sub.add_parser("repeat-check", help=argparse.SUPPRESS)   # run by the Repeat LaunchAgent
     u = sub.add_parser("update", help="update the server and the Mac app from GitHub")
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
@@ -411,6 +426,8 @@ def main(argv=None) -> int:
     elif args.cmd == "ask":
         return asyncio.run(ask(settings, args.context, args.question, args.depth, args.language,
                                "workspace" if args.scope == "context" else args.scope, args.length))
+    elif args.cmd == "debug-report":
+        return debug_report_cmd()
     elif args.cmd == "repeat-check":
         return repeat_check(settings)
     elif args.cmd == "update":

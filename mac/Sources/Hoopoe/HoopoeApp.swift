@@ -131,6 +131,8 @@ struct HoopoeCommands: Commands {
             Divider()
             Button("Send Feedback…") { model.showFeedback(new: true) }.keyboardShortcut(model.hotkeys.shortcut("feedback"))
             Button("Feedback Reports") { model.showFeedback(new: false) }
+            Divider()
+            Button("Save Debug Report") { Task { await model.saveDebugReport() } }
         }
     }
 }
