@@ -41,4 +41,6 @@ pkill -f "bench/fakes.py" 2>/dev/null || true
 sleep 1
 echo "Bench home: $BH  (stand-ins: $BH/fakes.log)"
 echo "Server: http://127.0.0.1:$PORT/?t=bench"
+# where the Mac app looks for a running server (its own HOME: only in a sandbox home or a test machine)
+printf '{"port": %s, "token": "bench", "pid": %s}' "$PORT" "$$" > "$BH/.config/hoopoe/server.json"
 exec "$PY" -c "import uvicorn; from hoopoe.server import create_app; uvicorn.run(create_app(token='bench'), host='127.0.0.1', port=$PORT, log_level='warning')"
