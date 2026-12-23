@@ -37,7 +37,7 @@ struct AttachmentActions: View {
         case "conversation":
             if let id = a.id { Button("Open") { model.open(id) } }
         case "note":
-            if let path = a.path { Button("Open in Obsidian") { model.openNotePath(path) } }
+            if let path = a.path { Button("Open Note") { model.openNotePath(path) } }
         default:
             EmptyView()
         }

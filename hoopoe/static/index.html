@@ -26,7 +26,7 @@
           <div class="srow "><div class="sl"><label for="prefPalette">Theme</label></div><div class="sc"><select id="prefPalette"><option value="grey">Grey and blue</option><option value="patina">Patina</option><option value="sand">Sand</option></select></div></div>
           <div class="srow "><div class="sl"><label for="prefFont">Interface font</label></div><div class="sc"><select id="prefFont"><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospaced</option></select></div></div>
           <div class="srow "><div class="sl"><label for="prefNotices">Notifications</label><small>Where Hoopoe's notices appear in the window.</small></div><div class="sc"><select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div></div>
-          <div class="srow "><div class="sl"><label for="prefUsageFrom">Claude usage</label><small>When the meter of your Claude plan's use shows, around Send.</small></div><div class="sc"><select id="prefUsageFrom"><option value="0">Always</option><option value="50">From 50% used</option><option value="60">From 60% used</option><option value="75">From 75% used</option><option value="85">From 85% used</option><option value="95">From 95% used</option><option value="101">Never</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefUsageFrom">AI model usage</label><small>When the meter of your AI plan's use shows, around Send.</small></div><div class="sc"><select id="prefUsageFrom"><option value="0">Always</option><option value="50">From 50% used</option><option value="60">From 60% used</option><option value="75">From 75% used</option><option value="85">From 85% used</option><option value="95">From 95% used</option><option value="101">Never</option></select></div></div>
           <div class="srow stack"><div class="sl"><b>Accent</b></div><div class="sc"><div class="swatches" id="swatches"></div></div></div>
       </div>
       <h3 class="sh">Conversations</h3>
@@ -152,7 +152,7 @@
   </div>
 
   <svg id="dia" viewBox="0 0 640 480" role="img" aria-labelledby="diaT">
-    <title id="diaT">Hoopoe's parts: the Mac app over the server; the server between your records, Claude and the Corpus; the Corpus fed by Zotero, Obsidian and websites; a folder read directly.</title>
+    <title id="diaT">Hoopoe's parts: the Mac app over the server; the server between your records, the AI model and the Corpus; the Corpus fed by your library, your notes and websites; a folder read directly.</title>
     <defs>
       <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="ahead"/></marker>
       <marker id="ahOn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="aheadOn"/></marker>
@@ -175,13 +175,13 @@
     <g class="part" data-part="app" tabindex="0"><rect x="200" y="16" width="240" height="56" rx="10"/><text x="320" y="40" class="pt">The Mac app</text><text x="320" y="58" class="ps">what you see</text></g>
     <g class="part" data-part="records" tabindex="0"><rect x="8" y="136" width="150" height="64" rx="10"/><text x="83" y="162" class="pt">Records</text><text x="83" y="180" class="ps">in iCloud Drive</text></g>
     <g class="part" data-part="server" tabindex="0"><rect x="200" y="136" width="240" height="64" rx="10"/><text x="320" y="162" class="pt">The server</text><text x="320" y="180" class="ps">on this Mac only</text></g>
-    <g class="part" data-part="claude" tabindex="0"><rect x="482" y="136" width="150" height="64" rx="10"/><text x="557" y="162" class="pt">Claude</text><text x="557" y="180" class="ps">through Claude Code</text></g>
+    <g class="part" data-part="claude" tabindex="0"><rect x="482" y="136" width="150" height="64" rx="10"/><text x="557" y="162" class="pt">AI model</text><text x="557" y="180" class="ps">writes the answers</text></g>
     <g class="part" data-part="copy" tabindex="0"><rect x="164" y="292" width="144" height="50" rx="8"/><text x="236" y="314" class="pt sm">Hoopoe's copy</text><text x="236" y="331" class="ps">what is searched</text></g>
     <g class="part" data-part="working" tabindex="0"><rect x="328" y="292" width="144" height="50" rx="8"/><text x="400" y="314" class="pt sm">Working copy</text><text x="400" y="331" class="ps">what Update writes</text></g>
     <g class="part" data-part="models" tabindex="0"><rect x="512" y="284" width="120" height="64" rx="10"/><text x="572" y="310" class="pt sm">Models</text><text x="572" y="327" class="ps">Ollama, reranker</text></g>
     <g class="part" data-part="folder" tabindex="0"><rect x="8" y="410" width="144" height="56" rx="10"/><text x="80" y="434" class="pt sm">A folder</text><text x="80" y="451" class="ps">in a scope</text></g>
-    <g class="part" data-part="zotero" tabindex="0"><rect x="168" y="410" width="144" height="56" rx="10"/><text x="240" y="434" class="pt sm">Zotero</text><text x="240" y="451" class="ps">items and files</text></g>
-    <g class="part" data-part="obsidian" tabindex="0"><rect x="328" y="410" width="144" height="56" rx="10"/><text x="400" y="434" class="pt sm">Obsidian</text><text x="400" y="451" class="ps">your notes</text></g>
+    <g class="part" data-part="zotero" tabindex="0"><rect x="168" y="410" width="144" height="56" rx="10"/><text x="240" y="434" class="pt sm">Library</text><text x="240" y="451" class="ps">items and files</text></g>
+    <g class="part" data-part="obsidian" tabindex="0"><rect x="328" y="410" width="144" height="56" rx="10"/><text x="400" y="434" class="pt sm">Notes</text><text x="400" y="451" class="ps">your notes</text></g>
     <g class="part" data-part="websites" tabindex="0"><rect x="488" y="410" width="144" height="56" rx="10"/><text x="560" y="434" class="pt sm">Websites</text><text x="560" y="451" class="ps">the sites you list</text></g>
 
     <!-- arrow words, where they help -->
@@ -209,7 +209,7 @@
     <div class="note" style="margin:-4px 0 8px">Untick a work to leave it out. Add other works with <kbd data-key="sources.open"></kbd>.</div>
     <div class="works" id="vWorks" style="max-width:860px;max-height:none"></div>
     <h2>Profile <span class="muted" style="font-weight:400">(Markdown: concepts, style, moves, periods, speaking rules)</span></h2>
-    <div style="display:flex;gap:8px;margin-bottom:6px;align-items:center"><button class="btn" id="vDraft" onclick="draftVoice()"><i data-i="sparkle"></i>Draft from the Texts</button><span class="muted" style="font-size:12px">Reads a spread of the works and writes a first profile to edit. Uses your Claude plan; a few minutes.</span></div>
+    <div style="display:flex;gap:8px;margin-bottom:6px;align-items:center"><button class="btn" id="vDraft" onclick="draftVoice()"><i data-i="sparkle"></i>Draft from the Texts</button><span class="muted" style="font-size:12px">Reads a spread of the works and writes a first profile to edit. Uses your AI plan; a few minutes.</span></div>
     <textarea class="f" id="vProfile" dir="auto" spellcheck="false"></textarea>
     <h2>Notes <span class="muted" style="font-weight:400">(yours; not given to the voice)</span></h2>
     <textarea class="f" id="vNotes" dir="auto" rows="4"></textarea>

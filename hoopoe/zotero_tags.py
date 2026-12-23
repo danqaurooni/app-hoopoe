@@ -51,7 +51,7 @@ return JSON.stringify(out);
 """
     out = run(js, tok)
     if not isinstance(out, dict):
-        raise BridgeError(f"Unexpected answer from Zotero: {str(out)[:300]}")
+        raise BridgeError(f"Unexpected answer from your library: {str(out)[:300]}")
     return out
 
 
@@ -107,7 +107,7 @@ def run(js: str, tok: str, timeout: float = 600):
             return json.loads(m.group(0))
         except ValueError:
             pass
-    raise BridgeError(f"Unexpected answer from Zotero: {body[:300]}")
+    raise BridgeError(f"Unexpected answer from your library: {body[:300]}")
 
 
 def sync_notext(keys: list[str], tok: str, tag: str = TAG, old: str | None = None) -> dict:
@@ -150,7 +150,7 @@ return JSON.stringify(r);
 """ % (json.dumps(tag), json.dumps([t.strip() for t in (old or "").split(",") if t.strip()]), json.dumps(sorted(set(keys))))
     out = run(js, tok)
     if not isinstance(out, dict) or "added" not in out:
-        raise BridgeError(f"Unexpected answer from Zotero: {str(out)[:300]}")
+        raise BridgeError(f"Unexpected answer from your library: {str(out)[:300]}")
     return out
 
 
@@ -215,5 +215,5 @@ return JSON.stringify(r);
 """ % (json.dumps(tag), json.dumps(sorted(set(keys))))
     out = run(js, tok)
     if not isinstance(out, dict) or "added" not in out:
-        raise BridgeError(f"Unexpected answer from Zotero: {str(out)[:300]}")
+        raise BridgeError(f"Unexpected answer from your library: {str(out)[:300]}")
     return out

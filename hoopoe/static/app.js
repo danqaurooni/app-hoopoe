@@ -143,7 +143,7 @@ const LAG_LABELS = [
   [/^POST \/api\/feedback/, "Saving…"],
   [/^GET \/api\/workspaces\/[^/]+\/items/, "Loading the scope's sources…"],
   [/^GET \/api\/index\/settings/, "Reading the Corpus settings…"],
-  [/^GET \/api\/tags$/, "Reading your Zotero tags…"],
+  [/^GET \/api\/tags$/, "Reading your library's tags…"],
 ];
 const NO_LAG = /^(GET \/api\/(maintenance|library\/search|creators|appearance|ui|activity|index\/status)|POST \/api\/(tags\/preview|voices\/preview|pick|activity))/;
 let lagCount = 0, stuckT = null;
@@ -429,24 +429,24 @@ function sourcesProvider() {
     const inside = members().has(it.key), acts = [];
     acts.push({label: inside ? `Remove from ${target()}` : `Add to ${target()}`, icon: inside ? "minus" : "plus", run: async () => { await change([it.key], !inside); return "keep"; }});
     acts.push({label: "Open the PDF", icon: "pdf", key: "⌘↵", run: () => openPdf(it.key)});
-    acts.push({label: "Show in Zotero", icon: "reveal", key: "⇧↵", run: () => { location.href = `zotero://select/library/items/${it.key}`; }});
+    acts.push({label: "Show in Library", icon: "reveal", key: "⇧↵", run: () => { location.href = `zotero://select/library/items/${it.key}`; }});
     return {icon: "books", title: `${it.authors || "—"} (${it.year || "n.d."}) ${it.title}`, sel: it.key,
-      sub: it.via === "tag" ? `via a Zotero tag${(it.tags || []).length ? ": " + it.tags.join(", ") : ""}` : it.type || "",
+      sub: it.via === "tag" ? `via a library tag${(it.tags || []).length ? ": " + it.tags.join(", ") : ""}` : it.type || "",
       acc: inside ? CHECK() : "", actions: acts};
   };
   return {
-    placeholder: `Search your library · ${FILTER_HINT}` + (mode === "context" ? " · # for Zotero tags" : ""),
+    placeholder: `Search your library · ${FILTER_HINT}` + (mode === "context" ? " · # for library tags" : ""),
     icon: "books", debounce: 220, scope: `→ ${target()}`,
     async search(q) {
       q = q.trim();
       if (mode === "context") await ctxItems(W.id);
       if (q.startsWith("#")) {
-        if (mode !== "context") return [{sec: "Zotero tags can only be added to a scope"}];
+        if (mode !== "context") return [{sec: "Library tags can only be added to a scope"}];
         if (!S.tags) { try { S.tags = (await api("/api/tags")).tags; } catch (e) { S.tags = []; } }
         const t = q.slice(1).toLowerCase(), curT = S.items[W.id].rule.tags || [];
         const list = (S.tags || []).filter(x => x.tag.toLowerCase().includes(t)).slice(0, 40);
         if (/[*?]/.test(t)) list.unshift({tag: q.slice(1), numItems: "pattern"});
-        return [{sec: `Zotero tags in ${target()}`}, ...list.map(x => {
+        return [{sec: `Library tags in ${target()}`}, ...list.map(x => {
           const on = curT.includes(x.tag);
           return {icon: "tag", title: x.tag, acc: (on ? CHECK() : "") + `<span>${esc(x.numItems ?? "")}</span>`,
             actions: [{label: on ? "Remove the tag" : "Add the tag", icon: on ? "minus" : "plus",
@@ -477,7 +477,7 @@ function sourcesProvider() {
   };
 }
 async function openPdf(key) {
-  try { const d = await api(`/api/items/${key}/open`, {quiet: true}); location.href = d.zotero; if (!d.kind) notice("This item has no PDF or EPUB on this Mac; showing it in Zotero.", {level: "warn"}); }
+  try { const d = await api(`/api/items/${key}/open`, {quiet: true}); location.href = d.zotero; if (!d.kind) notice("This item has no PDF or EPUB on this Mac; showing it in your library.", {level: "warn"}); }
   catch (e) { errN(e.message); }
 }
 
@@ -649,7 +649,7 @@ async function openCtxView(wid) {
   $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the scope" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
     ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Create and Use" : "Create"}</button></div>` : ""}
     ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`}
-    <h2>Memory (${mems.filter(m => m.state !== "archived").length}) ${info("What answers in this scope remember. Approve what Claude proposed, edit or delete any entry.")}</h2><div id="cxMem">${memRows(mems)}</div>`}`;
+    <h2>Memory (${mems.filter(m => m.state !== "archived").length}) ${info("What answers in this scope remember. Approve what the AI model proposed, edit or delete any entry.")}</h2><div id="cxMem">${memRows(mems)}</div>`}`;
   $("cxName").addEventListener("input", () => cxChanged());
   cxDraw();
   if (wid === "new") $("cxName").focus();
@@ -725,7 +725,7 @@ function cxPhrase(src, z) {
 function cxSum() {
   // One plain sentence (0.44.41: "Library everything" on the left, "all your library" on the right)
   const d = S.cx, z = S.cxSize, and = cxPhrase(d.sources, z);
-  $("cxSum").innerHTML = `<span class="tx">${and ? `Draws on ${esc(and)}.` : "Draws on nothing: answers come from Claude alone."}</span>`;
+  $("cxSum").innerHTML = `<span class="tx">${and ? `Draws on ${esc(and)}.` : "Draws on nothing: answers come from the AI model alone."}</span>`;
   clearTimeout(cxSizeT);
   const key = JSON.stringify(d.sources);
   if (!d.sources.library.on || (z && z.key === key)) return;
@@ -808,7 +808,7 @@ async function wsSources(change, wid) {
   const before = (S.items[wid] && S.items[wid].rule.tags || []).length;
   try {
     const r = await api(`/api/contexts/${wid}/sources`, {method: "PUT", body: JSON.stringify(change)});
-    const what = change.tags ? (change.tags.length > before ? `Zotero tag “${change.tags[change.tags.length - 1]}” added` : "Zotero tag removed") : change.add ? (change.add.length > 1 ? `${change.add.length} sources added` : "Source added") : (change.remove.length > 1 ? `${change.remove.length} sources removed` : "Source removed");
+    const what = change.tags ? (change.tags.length > before ? `Library tag “${change.tags[change.tags.length - 1]}” added` : "Library tag removed") : change.add ? (change.add.length > 1 ? `${change.add.length} sources added` : "Source added") : (change.remove.length > 1 ? `${change.remove.length} sources removed` : "Source removed");
     ok(`${what}. “${w.title}” now has ${r.n_items} source${r.n_items === 1 ? "" : "s"}.`);
     if (r.flagged) notice(`${r.flagged} memory entr${r.flagged === 1 ? "y cites" : "ies cite"} a removed source and ${r.flagged === 1 ? "is" : "are"} flagged for review.`, {level: "warn"});
     await loadContexts(); await ctxItems(wid, true);
@@ -1013,10 +1013,10 @@ const PANE_HEAD = {
   updates: ["Updates", "The version you have, and what happens when a new one comes out."],
   activity: ["Activity", "Everything Hoopoe has told you and done, newest first; kept for two weeks. Problem reports include it."],
   feedback: ["Feedback Reports", "Your problem reports, each with the app's logs. Tick the ones to send, then export them as one document and a zip."],
-  sources: ["Sources", "What the Corpus holds: your Zotero library, your notes and websites, and how up to date it is."],
+  sources: ["Sources", "What the Corpus holds: your library, your notes and websites, and how up to date it is."],
   snapshots: ["Snapshots", "The Corpus saved to a file: to keep a copy, or to move it to another Mac."],
   log: ["Log", "Every update and task, newest first: open one for its steps and its log."],
-  settings: ["Corpus", "How the Corpus is read and kept: Zotero's tags, reading files, search and upkeep."],
+  settings: ["Corpus", "How the Corpus is read and kept: your library's tags, reading files, search and upkeep."],
 };
 function paneHead() {
   const t = S.settingsTab, [title, lead] = PANE_HEAD[t === "index" ? (S.part || "sources") : t] || ["", ""];
@@ -1192,11 +1192,11 @@ async function loadIndexSettings() {
     // 0.44.27: what is read stays in the Corpus (Sources); how it is read is Settings → Corpus (the Settings part,
     // shown only in the Settings window); the snapshots have a part of their own.
     const TABS = {
-      Sources: `${sec("Library · Zotero",
-          row("PDF and EPUB folder", "Where Zotero keeps your files. Zotero must be running for Update to read your library.", pathBox("PDF_DIR"))
-          + row("Read whole books", "Past Zotero's limit of about 200 pages.", sw("WHOLE_TEXT"))
+      Sources: `${sec("Library",
+          row("PDF and EPUB folder", "Where your library keeps its files. Your library app must be open for Update to read it.", pathBox("PDF_DIR"))
+          + row("Read whole books", "Past your library's limit of about 200 pages.", sw("WHOLE_TEXT"))
           + `<div id="retryBox"></div>`)}
-        ${sec("Notes · Obsidian", `<div id="vaultList" class="srcstate">Asking Obsidian…</div>`
+        ${sec("Notes", `<div id="vaultList" class="srcstate">Asking your notes app…</div>`
           + `<div id="vaultMore" hidden>${row("Skip folders", "In any vault.", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
         ${sec("Websites", row("Sites", "Separated by semicolons; a path limits a site to that part of it.", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32, "mono")))}`,
       Snapshots: `<div class="srows">${(
@@ -1207,13 +1207,13 @@ async function loadIndexSettings() {
           + row("Snapshot folder", `<span id="snapFolder">The folder Export… last wrote to.</span>`, `<button class="btn" id="btnSnapFolder" onclick="revealSnapFolder()" disabled>Show in Finder</button>`))}</div>
         <div id="snapFiles" class="snapfiles">…</div>`,
       Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
-      Settings: `${sec("Zotero's tags",
+      Settings: `${sec("Library tags",
           row("Tag items with no attachment", "No PDF, EPUB or other document, no audio, no video. A web snapshot or a link doesn't count.", field("NOTEXT_TAG", "hoopoe_noattachment", 20, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
           + row("Tag items with poor text", "Their document's text is below the lowest text quality (under Reading): worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 20, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
           + row("Tag what your notes cite", "Items your notes link to; searches look in them first.", field("READ_TAG", "read", 20, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
           + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero's Debug Bridge plugin: Hoopoe writes the tags through it. Its token is the one set in Zotero → Settings → Advanced → Config Editor, as <code>extensions.zotero.debug-bridge.token</code>. <span id="bridgeState"></span>`, `<input class="f mono" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
         ${sec("Reading",
-          row("Fix EPUBs Zotero can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
+          row("Fix EPUBs your library can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
           + row("Read the text of scanned PDFs (OCR)", `<span id="ocrCounts">${esc(S.ocrCounts || "On one Mac only.")}</span>`, sw("OCR_ENABLED", "under-OCR_ENABLED"))
           + under("under-OCR_ENABLED", val("OCR_ENABLED") === "yes",
               row("Engine", "Apple's reads Latin scripts best; Tesseract reads more languages.", `<select id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>`, "sub")
@@ -1293,7 +1293,7 @@ async function loadVaults() {
   const box = $("vaultList"); if (!box) return;
   let v; try { v = await api("/api/vaults", {quiet: true}); } catch (e) { v = {error: e.message, vaults: []}; }
   const problem = !v.cli ? "Obsidian's command line is off. Turn it on in Obsidian: Settings → General → Command line interface."
-    : v.error ? v.error : !v.vaults.length ? "Obsidian knows no vault." : "";
+    : v.error ? v.error : !v.vaults.length ? "Your notes app knows no vault." : "";
   const sig = problem || JSON.stringify([v.vaults, v.chosen]);
   if (sig === S.vaultSig) return;   // unchanged: leave the boxes alone
   S.vaultSig = sig;
@@ -1890,34 +1890,34 @@ async function deleteFeedback() {
 /* ---------- Help → How Hoopoe Works (0.44.44): the parts; when you ask; when the Corpus updates ---------- */
 const HW_PARTS = {
   app: ["The Mac app", "Everything you see: your conversations, the sidebar's spaces (Conversations, Configure, the Corpus) and the status line at its foot. Settings and the Corpus's pages come from the server and are shown inside the app.", "Hoopoe in /Applications."],
-  server: ["The server", "Hoopoe's engine: a Python program that runs on this Mac only and answers only it. The app starts it when it opens and stops it when it quits. It keeps your conversations, scopes, skills and voices, prepares each question for Claude, and runs Claude's searches.", "~/.local/share/hoopoe · log: ~/Library/Logs/Hoopoe-server.log"],
-  claude: ["Claude", "Writes the answers, through your signed-in Claude Code and your Claude plan. Claude never sees your library whole: it asks the server to search and read, and gets back only the passages found.", "In the status line: the spark. When the sign-in lapses, Hoopoe asks you to sign in again."],
+  server: ["The server", "Hoopoe's engine: a Python program that runs on this Mac only and answers only it. The app starts it when it opens and stops it when it quits. It keeps your conversations, scopes, skills and voices, prepares each question for the AI model, and runs its searches.", "~/.local/share/hoopoe · log: ~/Library/Logs/Hoopoe-server.log"],
+  claude: ["The AI model", "Writes the answers, through your signed-in Claude Code and your Claude plan. The AI model never sees your library whole: it asks the server to search and read, and gets back only the passages found.", "In the status line: the spark. When the sign-in lapses, Hoopoe asks you to sign in again."],
   records: ["Records", "Your conversations, scopes and memory. Each change is a small file in iCloud Drive, so your other Mac gets it; each Mac keeps its own cache to read them fast. Update starts by fetching what the other Mac wrote.", "iCloud Drive › Hoopoe · cache: ~/Library/Application Support/Hoopoe"],
-  corpus: ["The Corpus", "Everything Hoopoe can search: your Zotero items, your notes and the websites you list, cut into passages, each stored with its meaning (an embedding) so a search can find it by sense, not only by its words. It stays on this Mac. Saved whole to a file, it is a snapshot.", "The Corpus space: Sources, Snapshots, Log."],
+  corpus: ["The Corpus", "Everything Hoopoe can search: your library's items, your notes and the websites you list, cut into passages, each stored with its meaning (an embedding) so a search can find it by sense, not only by its words. It stays on this Mac. Saved whole to a file, it is a snapshot.", "The Corpus space: Sources, Snapshots, Log."],
   copy: ["Hoopoe's copy", "What every search reads: an instant clone of the working copy, swapped in when an update finishes, so an update never gets in the way of a search.", "~/.local/share/hoopoe/index/read-index"],
   working: ["The working copy", "What Update writes to: it reads new and changed items, cuts their text into passages and stores each with its meaning.", "~/.config/zotero-mcp (your library) · ~/.config/hoopoe/index (your notes)"],
   models: ["Models on this Mac", "Ollama turns passages and questions into meanings (bge-m3 by default). If you turn it on, a second model, the reranker, rereads what a search found and keeps the best.", "Settings → Corpus → Search."],
-  zotero: ["Zotero", "Your library: items with their PDFs, EPUBs and other files. Update reads them through Zotero's own connection for other apps, so Zotero must be open. Hoopoe writes its tags back through the Debug Bridge plugin.", "The Corpus → Sources; tags in Settings → Corpus."],
-  obsidian: ["Obsidian", "Your notes, read through Obsidian's command line (Obsidian must be running, with its command line on). Claude can also open a whole note when it needs one.", "The Corpus → Sources → Notes."],
+  zotero: ["Your library", "Your library: items with their PDFs, EPUBs and other files. Update reads them through your library app's connection for other apps (in Zotero: Settings → Advanced → Allow other applications), so it must be open. Hoopoe writes its tags back through Zotero's Debug Bridge plugin.", "The Corpus → Sources; tags in Settings → Corpus."],
+  obsidian: ["Your notes", "Your notes, read through your notes app's command line (in Obsidian: Settings → General → Command line interface; it must be running). The AI model can also open a whole note when it needs one.", "The Corpus → Sources → Notes."],
   websites: ["Websites", "The sites you list, read into the Corpus like your library.", "The Corpus → Sources → Websites."],
-  folder: ["A folder", "A folder of files that a scope can include. It isn't in the Corpus: the server searches it by its words when you ask, and Claude can read a file from it.", "Configure → Scopes → Folder."],
+  folder: ["A folder", "A folder of files that a scope can include. It isn't in the Corpus: the server searches it by its words when you ask, and the AI model can read a file from it.", "Configure → Scopes → Folder."],
 };
 const HW_FLOWS = {
   ask: [
     ["You ask a question in a conversation.", ["app"], ["app-server"]],
-    ["The server adds what the conversation draws on (its scope), your principles, any skill or voice, and sends it all to Claude.", ["server", "claude"], ["server-claude"]],
-    ["Claude asks the server to search, as often as it needs.", ["claude", "server"], ["claude-server"]],
+    ["The server adds what the conversation draws on (its scope), your principles, any skill or voice, and sends it all to the AI model.", ["server", "claude"], ["server-claude"]],
+    ["The AI model asks the server to search, as often as it needs.", ["claude", "server"], ["claude-server"]],
     ["The server searches Hoopoe's copy of the Corpus by meaning: Ollama turns the question into one, the reranker can reorder what comes back. A folder in the scope is searched by its words.", ["server", "copy", "models", "folder"], ["server-copy", "folder-server"]],
-    ["Claude reads the pages it needs and writes the answer, citing each source.", ["claude", "server"], ["claude-server", "server-claude"]],
+    ["The AI model reads the pages it needs and writes the answer, citing each source.", ["claude", "server"], ["claude-server", "server-claude"]],
     ["The answer appears as it's written, and the conversation is saved as records, for your other Mac too.", ["app", "records"], ["app-server", "server-records"]],
   ],
   update: [
     ["Fetch what your other Mac wrote: its conversations, scopes and memory.", ["records", "server"], ["server-records"]],
-    ["Fix the EPUBs Zotero can't open, and read the text of scanned PDFs (OCR).", ["zotero"], []],
+    ["Fix the EPUBs your library can't open, and read the text of scanned PDFs (OCR).", ["zotero"], []],
     ["Read new and changed items, your notes and the websites you list into the working copy; Ollama stores each passage's meaning.", ["zotero", "obsidian", "websites", "working", "models"], ["sources-working", "models-working"]],
     ["Compact the working copy if enough of it is deleted passages.", ["working"], []],
     ["Swap the working copy in as Hoopoe's copy: from now on, searches read the new one.", ["working", "copy"], ["working-copy"]],
-    ["Tag items in Zotero (no attachment, poor text, what your notes cite), refresh scopes, and check that all is well.", ["zotero", "server"], []],
+    ["Tag items in your library (no attachment, poor text, what your notes cite), refresh scopes, and check that all is well.", ["zotero", "server"], []],
   ],
 };
 let hwCur = null, hwMode = "";
@@ -2058,7 +2058,7 @@ async function cfgLoad() {
 }
 function cxTakes(src) {   // a closed card's line: the sentence New Scope shows, without "Draws on" (0.44.44)
   const t = cxPhrase(src);
-  return t ? t[0].toUpperCase() + t.slice(1) + "." : "Nothing: answers come from Claude alone.";
+  return t ? t[0].toUpperCase() + t.slice(1) + "." : "Nothing: answers come from the AI model alone.";
 }
 const cfgName = x => x.name || x.title || "";
 function cfgLine(x) {

@@ -11,9 +11,9 @@ struct SignInSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "person.badge.key").font(.system(size: 26)).foregroundStyle(model.accent)
-                Text("Sign in to Claude again").font(.headline)
+                Text("Sign in to the AI model again").font(.headline)
             }
-            Text("Claude's sign-in has expired. " + (model.signInRetry == nil ? "" : "Your question is kept and sent once you're signed in. ")
+            Text("The AI model's sign-in has expired. " + (model.signInRetry == nil ? "" : "Your question is kept and sent once you're signed in. ")
                  + "Hoopoe then keeps its own sign-in, good for a year.")
                 .fixedSize(horizontal: false, vertical: true)
             switch s.phase {

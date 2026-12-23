@@ -508,7 +508,7 @@ final class AppModel {
             let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
             if UserDefaults.standard.double(forKey: "signInWarned") < day {
                 UserDefaults.standard.set(day, forKey: "signInWarned")
-                notify(left == 0 ? "Hoopoe's sign-in to Claude has run out." : "Hoopoe's sign-in to Claude runs out in \(left) day\(left == 1 ? "" : "s").",
+                notify(left == 0 ? "Hoopoe's sign-in to the AI model has run out." : "Hoopoe's sign-in to the AI model runs out in \(left) day\(left == 1 ? "" : "s").",
                        .info, action: (label: "Sign In", run: { [weak self] in self?.needSignIn() }), sticky: true)
             }
         }
@@ -1203,10 +1203,10 @@ final class AppModel {
 
     func label(_ a: Attachment) -> (title: String, sub: String, symbol: String) {
         switch a.type {
-        case "library": return ("Library", "Your whole Zotero library", "building.columns")
+        case "library": return ("Library", "Your whole library", "building.columns")
         case "web": return ("Web", "Hoopoe may search the web", "globe")
         case "vault": return ("Notes", "Your notes, searched as needed", "note.text")
-        case "collection": return (a.id ?? "Collection", "Collection (Zotero tag)", "tag")
+        case "collection": return (a.id ?? "Collection", "Collection (library tag)", "tag")
         case "context":
             let w = contexts.first { $0.id == a.id }
             return (w?.title ?? "A deleted scope", w.map { "Scope · \($0.nItems == 1 ? "1 source" : "\($0.nItems) sources")" } ?? "", KindIcon.context)
@@ -1217,7 +1217,7 @@ final class AppModel {
         case "prompt":
             let p = prompts.first { $0.id == a.id }
             return (p?.name ?? "A deleted skill", p?.summary ?? "", "sparkles")
-        case "note": return (a.title ?? a.path ?? "Note", "Obsidian note · \(a.path ?? "")", "note.text")
+        case "note": return (a.title ?? a.path ?? "Note", "Note · \(a.path ?? "")", "note.text")
         case "file": return (a.name ?? "Attachment", "Attachment · read with each question", "doc")
         default: return (a.type, "", "square.stack.3d.up")
         }
@@ -1255,7 +1255,7 @@ final class AppModel {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
-        panel.message = "Import skills (.md files, e.g. a Claude skill's SKILL.md)"
+        panel.message = "Import skills (.md files, e.g. a skill's SKILL.md)"
         guard panel.runModal() == .OK else { return }
         Task {
             for url in panel.urls {
@@ -1520,7 +1520,7 @@ final class AppModel {
         let cli = v["cli"] as? Bool ?? false, names = v["vaults"] as? [String] ?? [], err = v["error"] as? String
         vaultReady = cli && err == nil && !names.isEmpty
         vaultProblem = !cli ? "Turn on Obsidian's command line first (in Obsidian: Settings → General → Command line interface)."
-            : err ?? (names.isEmpty ? "Obsidian doesn't know any vault yet." : "")
+            : err ?? (names.isEmpty ? "Your notes app doesn't know any vault yet." : "")
     }
 
     /// Library (Zotero running) and Web (online): checked at start, then every 30 seconds.
@@ -1771,7 +1771,7 @@ final class AppModel {
 // MARK: - Claude's sign-in
 
 extension AppModel {
-    static let signedOut = "Claude's sign-in has expired."
+    static let signedOut = "The AI model's sign-in has expired."
 
     /// Opens the Sign In to Claude sheet (once), keeping the question to send again afterwards.
     func needSignIn(retry: (question: String, conversation: String)? = nil, detail: String = "") {
@@ -1779,7 +1779,7 @@ extension AppModel {
         // Refused again right after signing in: say what Claude said, instead of asking for the same thing again.
         if let t = signedInAt, Date().timeIntervalSince(t) < 300 {
             signedInAt = nil
-            signIn = SignInState(phase: .failed, error: "You signed in, but Claude still refused it" + (detail.isEmpty ? "." : ": " + detail))
+            signIn = SignInState(phase: .failed, error: "You signed in, but the AI model still refused it" + (detail.isEmpty ? "." : ": " + detail))
             return
         }
         if signIn == nil { signIn = SignInState() }
@@ -1821,7 +1821,7 @@ extension AppModel {
     private func signedIn() {
         signIn = nil
         signedInAt = Date()
-        notify("Signed in to Claude. Hoopoe's sign-in lasts a year.")
+        notify("Signed in. Hoopoe's sign-in lasts a year.")
         Task { await loadUsage(force: true) }
         guard let r = signInRetry else { return }
         signInRetry = nil

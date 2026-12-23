@@ -545,7 +545,7 @@ class Maintenance:
             olds = ",".join(x for x in [self.settings.get("notext_tag_prev") or "", zotero_tags.OLD_TAGS] if x)
             r = zotero_tags.sync_notext(keys, tok, tag, olds)
         except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
-            self.log("zotero.tags", f"Couldn't tag items in Zotero: {e}", "warn")
+            self.log("zotero.tags", f"Couldn't tag items in your library: {e}", "warn")
             return say("warning", str(e))
         if self.settings.get("notext_tag_prev"):
             self.settings.save(notext_tag_prev=None)   # moved to the new name
@@ -582,7 +582,7 @@ class Maintenance:
             self.log("zotero.tags", "Scoring the Corpus's text took over 10 minutes; stopped", "warn")
             return say("warning", "Scoring the text took over 10 minutes, so it stopped; nothing was tagged.")
         except (zotero_tags.BridgeError, OSError, subprocess.SubprocessError) as e:
-            self.log("zotero.tags", f"Couldn't tag items in Zotero: {e}", "warn")
+            self.log("zotero.tags", f"Couldn't tag items in your library: {e}", "warn")
             return say("warning", str(e))
         if self.settings.get("misread_tag_prev"):
             self.settings.save(misread_tag_prev=None)
@@ -611,7 +611,7 @@ class Maintenance:
         conf = indexconf.read(["VAULT_DIR", "NOTES_EXCLUDE"])
         folders = vault.all_folders() or [v for v in (conf.get("VAULT_DIR") or "").split("|") if v.strip()]
         if not folders:
-            return say("skipped", "no Obsidian vaults found")
+            return say("skipped", "no vaults of notes found")
         skip = tuple({".obsidian", ".trash"} | {x.strip() for x in (conf.get("NOTES_EXCLUDE") or "").split(",") if x.strip()})
         if stage:
             self._set("read", "running")
@@ -778,7 +778,7 @@ class Maintenance:
         if stage:
             self._set("epubs", "warning" if r["failed"] else "done", msg + (f"; {r['failed']} couldn't be read" if r["failed"] else ""), fixed=r["fixed"])
         if r["fixed"]:
-            self.log("maintenance.epubs", f"{count(r['fixed'], 'EPUB')} fixed so Zotero can open them (originals kept in {self.dir.parent / 'epub-originals'})", "info")
+            self.log("maintenance.epubs", f"{count(r['fixed'], 'EPUB')} fixed so your library can open them (originals kept in {self.dir.parent / 'epub-originals'})", "info")
         return r
 
     def unfinished(self) -> dict | None:

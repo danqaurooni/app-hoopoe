@@ -498,10 +498,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 if set(m.get("items", {})) == set(ws["manifest"].get("items", {})):
                     continue
                 r = refresh_one(ws)
-                log("context.zotero", f"“{ws['title']}” follows Zotero's tags: {r['added']} item(s) joined, {r['removed']} left",
+                log("context.zotero", f"“{ws['title']}” follows your library's tags: {r['added']} item(s) joined, {r['removed']} left",
                     workspace=ws["id"], **r)
             except Exception as e:
-                log("context.zotero", f"Couldn't check “{ws['title']}” against Zotero's tags: {e}", "warn", workspace=ws["id"])
+                log("context.zotero", f"Couldn't check “{ws['title']}” against your library's tags: {e}", "warn", workspace=ws["id"])
 
     def repair_contexts():
         """After launch: contexts of sources that an update emptied (before 0.40.2) worked out again from their
@@ -801,7 +801,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             _404()
         try:
             if not await asyncio.to_thread(library.attachment, key):
-                raise HTTPException(404, "No PDF or EPUB is attached to this item in Zotero.")
+                raise HTTPException(404, "No PDF or EPUB is attached to this item in your library.")
             got = await asyncio.to_thread(library.epub_passage, key, page or 1, quote)
             if got is not None:
                 return got
@@ -995,7 +995,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         def done():
             settings.save(claude_token_at=int(time.time()))
             usage_cache["t"] = 0; usage_cache["until"] = 0; usage_cache["refusals"] = 0
-            log("claude.signin", "Signed in to Claude: Hoopoe's own token, good for a year.")
+            log("claude.signin", "Signed in to the AI model: Hoopoe's own token, good for a year.")
         return signin.start(settings.claude_cli, done)
 
     @app.get("/api/claude/signin")
@@ -1051,30 +1051,30 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         def zotero():
             try:
                 urllib.request.urlopen("http://127.0.0.1:23119/connector/ping", timeout=1.5)
-                return item("zotero", "Zotero", "your library", "ok", "Running")
+                return item("zotero", "Library", "your library app", "ok", "Running")
             except Exception:
-                return item("zotero", "Zotero", "your library", "warn", "Not running: Update can't read your library, and citations can't open their PDFs.",
+                return item("zotero", "Library", "your library app", "warn", "Not running: Update can't read your library, and citations can't open their PDFs.",
                             "Open Zotero", "open:org.zotero.zotero|Zotero")
 
         def bridge(zotero_up: bool):
-            name, serves = "Debug Bridge", "Zotero's tags"
+            name, serves = "Library tags", "tags written to your library (through Zotero's Debug Bridge)"
             if not any(settings.get(k) for k in ("zotero_tags", "misread_tagging", "read_tagging")):
                 return item("bridge", name, serves, "off", "No tags asked for", "Settings…", "settings:corpus")
             tok, _ = zotero_tags.token(settings)
             if not tok:
                 return item("bridge", name, serves, "warn", "No token: Hoopoe can't write its tags.", "Add Token…", "settings:corpus")
             if not zotero_up:
-                return item("bridge", name, serves, "off", "Waits for Zotero")
+                return item("bridge", name, serves, "off", "Waits for your library app")
             try:
                 ok = zotero_tags.run("return JSON.stringify({ok: 1+1})", tok, 5)
                 if isinstance(ok, dict) and ok.get("ok") == 2:
-                    return item("bridge", name, serves, "ok", "Zotero accepts the token")
-                return item("bridge", name, serves, "warn", "Zotero gave an odd answer.", "Settings…", "settings:corpus")
+                    return item("bridge", name, serves, "ok", "Your library accepts the token")
+                return item("bridge", name, serves, "warn", "Your library gave an odd answer.", "Settings…", "settings:corpus")
             except zotero_tags.BridgeError as e:
-                return item("bridge", name, serves, "warn", f"Zotero didn't accept the token: {e}"[:160], "New Token…", "settings:corpus")
+                return item("bridge", name, serves, "warn", f"Your library didn't accept the token: {e}"[:160], "New Token…", "settings:corpus")
 
         def obsidian():
-            name, serves = "Obsidian", "your notes"
+            name, serves = "Notes", "your notes app"
             chosen = settings.get("vaults") or []
             if not chosen:
                 return item("obsidian", name, serves, "off", "No vault read", "Choose…", "corpus:sources")
@@ -1090,7 +1090,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 return item("obsidian", name, serves, "warn", str(e)[:160], "Open Obsidian", "open:md.obsidian|Obsidian")
 
         def ollama():
-            name, serves, model = "Ollama", "search", c.get("EMBED_MODEL") or "bge-m3"
+            name, serves, model = "Embedding model", "search by meaning", c.get("EMBED_MODEL") or "bge-m3"
             try:
                 tags = json.loads(urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5).read())
             except Exception:
@@ -1101,7 +1101,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return item("ollama", name, serves, "ok", f"Running · {model}")
 
         def claude():
-            name, serves = "Claude", "answers"
+            name, serves = "AI model", "answers"
             if _fake():
                 return item("claude", name, serves, "ok", "The test engine")
             if not settings.claude_cli:
@@ -1721,7 +1721,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                         log("ask.event", type=ev["type"], step=ev.get("kind"), text=(ev.get("text") or "")[:200])
                         if ev.get("kind") == "auth":
                             mine = bool(claude_auth.token())
-                            log("claude.auth", f"Claude refused the sign-in ({'Hoopoe’s own token' if mine else 'Claude Code’s sign-in'}): "
+                            log("claude.auth", f"The AI model refused the sign-in ({'Hoopoe’s own token' if mine else 'Claude Code’s sign-in'}): "
                                 f"{ev.get('detail') or ''}", "warn")
                             if mine:   # Hoopoe's token doesn't work: drop it, so signing in again makes a new one
                                 await asyncio.to_thread(claude_auth.forget)

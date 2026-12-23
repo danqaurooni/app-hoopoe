@@ -35,7 +35,7 @@ struct UsageRings: View {
 enum UsageText {
     @MainActor static func summary(_ model: AppModel) -> String {
         guard let u = model.usage, u.error == nil, let s = u.session else {
-            return "Claude usage isn't available: " + (model.usage?.error ?? "none reported yet.")
+            return "AI model usage isn't available: " + (model.usage?.error ?? "none reported yet.")
         }
         var lines = ["Session: \(Int(s.used.rounded()))% used. " + resets(s.resets)]
         if let w = u.week { lines.append("Week: \(Int(w.used.rounded()))% used. " + resets(w.resets)) }

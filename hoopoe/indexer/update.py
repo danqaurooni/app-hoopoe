@@ -444,7 +444,7 @@ def update() -> int:
                 if n:
                     print(f"  {n} item(s) that Zotero indexed only in part will be read whole")
             except Exception as e:
-                say(f"WARNING: couldn't look for books Zotero indexed only in part ({e})")
+                say(f"WARNING: couldn't look for books your library indexed only in part ({e})")
         # Asked for once (Hoopoe: "Retry the items that gave no text"): failed items are tried again in this update.
         if os.environ.get("HOOPOE_RETRY_FAILED") == "1":
             try:

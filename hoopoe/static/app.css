@@ -554,7 +554,7 @@ body.inpanel #fbView.view{padding-top:34px}
 /* Help → How Hoopoe Works (0.44.44) */
 #hwView>*{max-width:640px;margin-left:auto;margin-right:auto}
 body.inpanel #hwView.view{padding-top:34px}
-#hwView h1{font-size:18px;margin:0 0 2px}
+#hwView h1{font-size:18px;margin:0 auto 2px}
 .hwtabs{display:flex;gap:6px;margin:14px 0 10px}
 #dia{width:100%;height:auto;display:block;overflow:visible}
 #dia .part rect{fill:var(--field);stroke:var(--line);stroke-width:1}

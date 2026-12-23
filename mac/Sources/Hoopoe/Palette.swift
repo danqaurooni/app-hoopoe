@@ -362,7 +362,7 @@ extension AppModel {
             ("Corpus settings", "books.vertical", { self.showSettings("corpus"); return .close }),
             ("What Hoopoe needs", "checklist", { self.needsOpen = true; Task { await self.loadNeeds(fresh: true) }; return .close }),
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
-            ("Claude usage", "gauge.with.dots.needle.33percent", {
+            ("AI model usage", "gauge.with.dots.needle.33percent", {
                 Task { await self.loadUsage(force: true); self.notify(UsageText.summary(self)) }; return .close }),
         ]
         // The index update: pause it while it runs, continue it once stopped.
@@ -415,7 +415,7 @@ extension AppModel {
                                        actions: [PalAction(label: "Write", symbol: "pencil") { self.newSkill(); return .close }]))
                 }
                 if q.isEmpty || self.matches(q, "import skill") {
-                    out.append(PalItem(id: "pr:import", section: "Skills", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a Claude skill's SKILL.md",
+                    out.append(PalItem(id: "pr:import", section: "Skills", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a skill's SKILL.md",
                                        actions: [PalAction(label: "Choose a file", symbol: "square.and.arrow.down") { self.importSkills(); return .close }]))
                 }
                 return out
@@ -430,7 +430,7 @@ extension AppModel {
 
     /// Collections: Zotero tags and contexts, checked on and off in batches.
     func collectionsSpec() -> PalSpec {
-        PalSpec(placeholder: "Scope: your Zotero tags and saved scopes", scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
+        PalSpec(placeholder: "Scope: your library's tags and saved scopes", scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
             let tags = await self.loadTags()
             let q = q.lowercased()
             @MainActor func tagItem(_ t: TagInfo, _ section: String) -> PalItem {
@@ -451,7 +451,7 @@ extension AppModel {
             let otherCtx = self.contexts.filter { !self.has(Attachment(type: "context", id: $0.id)) && fits($0.title) }
             let otherTags = tags.filter { !self.has(Attachment(type: "collection", id: $0.tag)) && fits($0.tag) }
             return onCtx.map { ctxItem($0, "In this conversation") } + onTags.map { tagItem($0, "In this conversation") }
-                + otherCtx.map { ctxItem($0, "Scopes") } + otherTags.prefix(300).map { tagItem($0, "Zotero tags") }
+                + otherCtx.map { ctxItem($0, "Scopes") } + otherTags.prefix(300).map { tagItem($0, "Library tags") }
         }, many: { items in
             let picked = items.map { a -> Attachment in
                 a.selKey.hasPrefix("ctx:") ? Attachment(type: "context", id: String(a.selKey.dropFirst(4))) : Attachment(type: "collection", id: String(a.selKey.dropFirst(4)))
@@ -487,7 +487,7 @@ extension AppModel {
             let attached = inside || inConversation().contains(s.key)
             // Opening comes first, so ↵ opens; adding and removing are Space, ⌫ and the box.
             var acts = [PalAction(label: "Open the PDF", symbol: "doc.richtext") { self.openPDF(s.key); return .handled },
-                        PalAction(label: "Show in Zotero", symbol: "arrow.up.forward.app") { self.showInZotero(s.key); return .handled }]
+                        PalAction(label: "Show in Library", symbol: "arrow.up.forward.app") { self.showInZotero(s.key); return .handled }]
             if let t = target {
                 acts.append(PalAction(label: inside ? "Remove from \(where_)" : "Add to \(where_)", symbol: inside ? "minus" : "plus") {
                     await self.changeSources(t, inside ? ["remove": [s.key]] : ["add": [s.key]]); return .keep
@@ -496,7 +496,7 @@ extension AppModel {
                 acts.append(PalAction(label: "Add to this conversation", symbol: "plus") { await self.addSources([s.key]); return .keep })
             }
             return PalItem(id: section + "|" + s.key, section: section, symbol: "book.closed", title: s.line,
-                           sub: s.via == "tag" ? "via a Zotero tag" : "",   // no page numbers shown (0.44.45)
+                           sub: s.via == "tag" ? "via a library tag" : "",   // no page numbers shown (0.44.45)
                            checked: attached, selKey: s.key, actions: acts)
         }
         return PalSpec(placeholder: "Search your library · /author: /year: /title: /scope: /type:", scope: "→ \(where_)", search: { q in
@@ -549,7 +549,7 @@ extension AppModel {
             } else if on {
                 await self.addSources(keys)
             } else {
-                self.notify("These come from a Zotero tag or a scope this conversation uses. Remove that from the conversation (Conversation → Add Scope…), or edit the scope.", .warn)
+                self.notify("These come from a library tag or a scope this conversation uses. Remove that from the conversation (Conversation → Add Scope…), or edit the scope.", .warn)
             }
         }, empty: { q in q.isEmpty ? "Type to search your library. Narrow it with /author: /year: /title: /scope: /type:, e.g. “/author: guattari /year: 1980”." : "No items match “\(q)”." })
     }

@@ -1512,7 +1512,7 @@ struct CitePreviewView: View {
     }
 }
 
-/// "Show in Zotero": Zotero's red Z and an arrow out, in a pill (option D).
+/// "Show in Library": Zotero's red Z and an arrow out, in a pill (option D).
 struct ZoteroButton: View {
     let action: () -> Void
     @Local private var hover = false
@@ -1530,8 +1530,8 @@ struct ZoteroButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help("Show in Zotero")
-        .accessibilityLabel("Show in Zotero")
+        .help("Show in Library")
+        .accessibilityLabel("Show in Library")
     }
 }
 
@@ -1607,7 +1607,7 @@ struct AnswerFoot: View {
                         Button {
                             if let p = Source.inOrder(s.pages).first { model.citePreview = CitePreview(key: s.key, page: p) } else { model.showInZotero(s.key) }
                         } label: {
-                            (Text(s.authors.isEmpty ? (s.title.isEmpty ? "Zotero item \(s.key)" : "—") : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
+                            (Text(s.authors.isEmpty ? (s.title.isEmpty ? "Library item \(s.key)" : "—") : s.authors) + Text(s.year.isEmpty ? "" : " (\(s.year))") + Text(s.title.isEmpty ? "" : ". ")
                              + Text(s.title).italic())   // no page numbers shown (0.44.45): the link opens the page
                                 .multilineTextAlignment(.leading)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1615,7 +1615,7 @@ struct AnswerFoot: View {
                         }
                         .buttonStyle(.plain)
                         .pointerStyle(.link)
-                        .help(s.pages.isEmpty ? "Show in Zotero" : "Open where the answer cites it")
+                        .help(s.pages.isEmpty ? "Show in Library" : "Open where the answer cites it")
                     }
                 }
                 .padding(.leading, 12)
@@ -1665,12 +1665,12 @@ struct TimeBreakdown: View {
 
     var body: some View {
         let rows: [(String, Double, String)] = [
-            ("Claude", t.claude ?? 0, "thinking and writing" + (t.turns.map { ", over \($0) turn\($0 == 1 ? "" : "s")" } ?? "")),
+            ("AI model", t.claude ?? 0, "thinking and writing" + (t.turns.map { ", over \($0) turn\($0 == 1 ? "" : "s")" } ?? "")),
             ("Searching", t.search ?? 0, (t.searches ?? 0) > 0 ? n(t.searches, "search", "searches") + " in your library and notes" : "no searches"),
             ("Reading", t.read ?? 0, (t.reads ?? 0) > 0 ? n(t.reads, "reading", "readings") + " of pages and notes" : "nothing read in full"),
-            ("Starting", t.start ?? 0, "Claude Code getting ready"),
+            ("Starting", t.start ?? 0, "The AI model getting ready"),
             ("Preparing", t.prepare ?? 0, "Hoopoe gathering what the scope draws on and the conversation so far"),
-        ].filter { $0.1 >= 0.05 || $0.0 == "Claude" }.sorted { $0.1 > $1.1 }
+        ].filter { $0.1 >= 0.05 || $0.0 == "AI model" }.sorted { $0.1 > $1.1 }
         let top = max(rows.map(\.1).max() ?? 1, 0.1)
         VStack(alignment: .leading, spacing: 5) {
             ForEach(rows, id: \.0) { r in
@@ -1742,7 +1742,7 @@ struct MentionMenu: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if hits.isEmpty {
                             Text(typed.count < 2 ? "Type a title, an author or a year: as many words as you like"
-                                 : done ? "No item in Zotero matches “\(typed)”" : "Looking in Zotero…")
+                                 : done ? "No item in your library matches “\(typed)”" : "Looking in your library…")
                                 .font(.system(size: 12)).foregroundStyle(.secondary)
                                 .padding(.horizontal, 10).padding(.vertical, 6)
                         }
@@ -1777,7 +1777,7 @@ struct MentionMenu: View {
             Divider().padding(.vertical, 3)
             HStack(spacing: 6) {
                 Text("@").font(.system(size: 13, weight: .semibold)).foregroundStyle(model.accent)
-                TextField("Search Zotero", text: $text)
+                TextField("Search your library", text: $text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .focused($focused)
