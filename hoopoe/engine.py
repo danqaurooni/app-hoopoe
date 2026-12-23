@@ -29,6 +29,32 @@ DEPTHS = ("fast", "standard", "deep")
 READ_SPAN = 30        # pages read_pages returns in one call
 READ_CHARS = 90000    # about 30 pages of a book
 LANGUAGES = ("simple", "standard", "technical")
+def paged(text: str, page) -> tuple[str, object]:
+    """A passage that runs over a page break (a form feed in the extracted text) with each new page marked where it
+    starts, and its last page. A passage is labelled by the page it starts on, so a sentence after the break was cited
+    a page early (the bench's book: the hindsight sentence on PDF p. 12, its passage labelled p. 11)."""
+    if not isinstance(page, int) or "\x0c" not in text:
+        return text, page
+    out, n, last = [], page, page
+    for i, part in enumerate(text.split("\x0c")):
+        if i:
+            n += 1
+            if not part.strip():
+                continue
+            out.append(f"\n[p. {n}]\n")
+            last = n
+        out.append(part)
+    return "".join(out), last
+
+
+def page_of(text: str, page, snippet: str):
+    """The page a snippet of a passage sits on (see paged)."""
+    if not isinstance(page, int) or "\x0c" not in text:
+        return page
+    at = text.find((snippet or "").strip()[:80])
+    return page + text.count("\x0c", 0, at) if at > 0 else page
+
+
 def _fake() -> bool:
     """The test engine (no Claude usage): HOOPOE_FAKE_ENGINE=1."""
     return os.environ.get("HOOPOE_FAKE_ENGINE") == "1"
@@ -114,7 +140,7 @@ def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int 
 
 Rules:
 - Ground every substantive claim in passages you retrieved in this turn or that appear, with citations, earlier in the conversation. Never rely on general knowledge for claims about the literature.
-- Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it, with the page the tools gave (the PDF's page). Omit the page only if none was given. The researcher never sees the page: it only makes the citation a link that opens the PDF there.
+- Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it, with the page the tools gave (the PDF's page; inside a passage, a line "[p. N]" marks where page N starts, so text after it is on page N). Omit the page only if none was given. The researcher never sees the page: it only makes the citation a link that opens the PDF there.
 - So never write page numbers in your prose: no "(p. 75)", "on page 18", "pp. 301–302", and nothing about PDF versus printed page numbers. Put a full citation right after each passage you use instead, one per page, even for the same source.
 - Quote exactly, and cite every quotation.
 - Say what kind of access supports a claim when it isn't a full-text passage (abstract or metadata only).
@@ -408,10 +434,14 @@ class ResearchRun:
         for h in hits:
             known = self.items.get(h["key"], {})  # the context's own record fills gaps when Zotero gives no details
             h = {**h, **{k: known[k] for k in ("title", "authors", "year") if known.get(k) and not h.get(k)}}
-            self._source(h["key"], h["page"], h["snippet"] or h["text"][:300], h)
-            head = f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" + (f" — p. {h['page']}" if h["page"] else "") \
+            text, last = paged(h["text"][:2000], h["page"])
+            snip = h["snippet"] or h["text"][:300]
+            pg = page_of(h["text"], h["page"], snip)
+            self._source(h["key"], pg, snip, {**h, "page": pg})
+            pages = (f" — pp. {h['page']}–{last}" if last != h["page"] else f" — p. {h['page']}") if h["page"] else ""
+            head = f"[{h['key']}] {h['authors']} ({h['year']}). {h['title']}" + pages \
                 + (" — READ BY THE RESEARCHER" if h.get("read") else "")
-            parts.append(f"{head}\n{h['text'][:2000]}")
+            parts.append(f"{head}\n{text}")
         return self._text("\n\n---\n\n".join(parts) + outside)
 
     # Items the scope leaves out are named (never read or quoted), so the answer can say "it's in your library, outside
@@ -1074,6 +1104,10 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
         yield run.events.get_nowait()
     body = res["content"][0]["text"]
     keys = re.findall(r"^\[([A-Z0-9]{8})\]", body, re.M)
+    if keys:   # reads the first hit's pages too, so the bench exercises reading (the page tool's limits and cut)
+        await run.read_pages({"item_key": keys[0], "start_page": 1, "end_page": 40})
+        while not run.events.empty():
+            yield run.events.get_nowait()
     answer = ("(Test engine: no model was called.) Passages found for the question: "
               + ", ".join(f"[{k}]" for k in keys) if keys else "(Test engine) Nothing found in scope.")
     if run.voice_keys:

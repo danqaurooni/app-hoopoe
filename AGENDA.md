@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.46, 2026-12-24.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.47, 2026-12-24.)
 
 ## To do
 
@@ -328,6 +328,8 @@ What's still open, newest state on top of each section. Updated with every chang
 234. **0.44.45 — No page numbers in answers; the preview's blank pages** (2026-12-24). Answers no longer show page numbers, which confused (PDF pages next to printed ones): each citation is a link that opens the PDF at its page, its number and margin note show only the source ("Bijker 1995"), the answer's list of sources and the palette drop their pages, and Claude is told never to write a page in its prose but to cite each passage, one citation per page. A bare "(p. 75)" that slips through becomes a link to the source cited just before it. The preview drew some pages of a scanned book blank that Preview showed: its pages now sit on an opaque ground with shadows, as in Preview, and the search for the quotation reads its own copy of the file at low priority instead of sharing the file with the pages being drawn (to be confirmed on the Mac).
 
 235. **0.44.46 — Generic names: the AI model, your library, your notes** (2026-12-24). What Hoopoe works with is named by its kind, not its brand: Claude is the AI model, Zotero your library (Library, library tags, Show in Library), Obsidian your notes (Notes, Open Note), Ollama the embedding model in the status line. The real names stay where they say where to click (sign-in, the Debug Bridge token, Obsidian's command line, Zotero's connection for other apps, the status line's Open … buttons) and in settings that pick one (the effort's default, the OCR engine, the models). How Hoopoe Works' title lines up with the page.
+
+236. **0.44.47 — The bench, and what it found** (2026-12-24). Hoopoe can now run on a made-up library away from the researcher's Mac (`bench/`, see the README), so updates and answers can be tested without his computer. What the first runs found and fixed: a passage that runs over a page break was cited at the page it starts on, so a sentence on the next page got a link one page early (passages now mark where each page starts, and the link goes to the page of the quoted text); the OCR step said "done" when its tool was missing (a warning now); "garbled read again" was reported where only Apple's engine does that; videos counted as damaged files in the list of items with no text. zotero-mcp 0.18 labels passages differently, and Hoopoe's text quality, misread tags and "gave no text" list come up empty with it: setup installs below 0.18, and an update warns when 0.18 is in use. Still open: a Persian PDF set in an OpenType font gives no text to the index's PDF reader (other readers read it), and OCR skips it because it has a text layer.
 
 ## Known limits
 

@@ -89,7 +89,7 @@ def textless_report() -> list[str]:
     except Exception:
         pass
     from ..library import item_summary
-    lines = [f"{len(keys)} item(s) whose file gave no text (a scan not yet OCR'd, a damaged or protected file): "
+    lines = [f"{len(keys)} item(s) whose file gave no text (a scan not yet OCR'd, a video or picture, a damaged or protected file): "
              "found by title and details only. Replacing the file, or ticking “retry the items that gave no text” before Update, reads them again:"]
     for k in keys:
         s = item_summary(info.get(k) or {})

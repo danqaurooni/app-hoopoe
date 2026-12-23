@@ -187,13 +187,17 @@ def redo_garbled(c: dict, root: Path, state: Path, lists: dict) -> dict:
 
 def ocr(dry: bool = False, limit: int = 0) -> int:
     c = load()
+    # A missing tool is the step's warning, not a line only the log shows (0.44.47: the Log said "done", with nothing)
     for tool in ("pdftotext", "pdfinfo"):
         if not shutil.which(tool):
             print(f"Missing {tool}. Run: {prog()} index setup")
+            ev("ocr", "failed", f"OCR is on, but {tool} isn't installed: run {prog()} index setup")
             return 1
     engine = ocr_command(c, "", "")[1]
-    if engine == "Tesseract" and not shutil.which("ocrmypdf"):
+    import importlib.util   # ocrmypdf as a module of this Python counts too: ocr_command runs it that way
+    if engine == "Tesseract" and not (importlib.util.find_spec("ocrmypdf") or shutil.which("ocrmypdf")):
         print(f"Missing ocrmypdf. Run: {prog()} index setup")
+        ev("ocr", "failed", f"OCR is on, but ocrmypdf isn't installed: run {prog()} index setup")
         return 1
     if engine == "Tesseract" and c.get("OCR_ENGINE", "apple") == "apple":
         say("Apple's OCR isn't installed here (ocrmypdf-appleocr): Tesseract instead. Run: hoopoe update")
@@ -270,8 +274,10 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
             from . import ocr_quality as oq
             r = redo_garbled(c, root, state, lists)
             later = f", {r['left']} left for the next update" if r["left"] else ""
-            say(f"OCR finished: {nok} done, {nbad} failed, {checked} new PDFs checked; {r['redone']} garbled read again "
-                f"({r['better']} better, {r['redo_failed']} couldn't be read){later}.")
+            # (garbled PDFs are read again only with Apple's engine: with Tesseract there's nothing to report)
+            redo = (f"; {r['redone']} garbled read again ({r['better']} better, {r['redo_failed']} couldn't be read){later}"
+                    if ocr_command(c, "", "")[1] == "Apple" else "")
+            say(f"OCR finished: {nok} done, {nbad} failed, {checked} new PDFs checked{redo}.")
             ev("ocr", "done", f"{nok} done, {nbad} failed, {checked} new PDFs checked", done=nok, failed=nbad, checked=checked,
                redone=r["redone"], better=r["better"], left=r["left"], redo_failed=r["redo_failed"])
         return 0
@@ -373,7 +379,7 @@ def reread_misread(c: dict) -> int:
     db = compact.index_dir() / "chroma.sqlite3"
     if not db.exists():
         return 0
-    say(f"Looking for PDFs whose text was misread (below {round(below * 100)}% of words read): sampling every item's first passages")
+    say(f"Looking for PDFs whose text was misread (below {round(below * 100)}% of words read): sampling passages from the body of every item")
     try:
         bad = pdf_text.misread_items(str(db), below=below)
     except Exception as e:
@@ -470,6 +476,15 @@ def update() -> int:
         return 0
     say("Index update")
     ev("index", "start", "Index update")
+    try:
+        import importlib.metadata as md
+        v = md.version("zotero-mcp-server")
+        if tuple(int(x) for x in re.findall(r"\d+", v)[:2]) >= (0, 18):
+            say(f"WARNING: zotero-mcp {v} labels passages in a way Hoopoe doesn't read yet: text quality, misread tags and "
+                "the list of items with no text will come up empty. Go back to 0.17 with "
+                "uv tool install --force 'zotero-mcp-server[semantic,pdf]<0.18'")
+    except Exception:
+        pass
     rc = zmcp.update(["--fulltext"], c["WHOLE_TEXT"] == "yes")
     if rc != 0:
         say(f"Index update stopped (exit {rc}); Continue carries on from here, Start over checks every file again")

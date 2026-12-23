@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 VENV="$HOME/.local/share/hoopoe/venv"
 
 ZM="$(command -v zotero-mcp || echo "$HOME/.local/bin/zotero-mcp")"
-[ -f "$ZM" ] || { echo "zotero-mcp not found. Install it first: uv tool install 'zotero-mcp-server[semantic,pdf]' (then: hoopoe index setup)."; exit 1; }
+[ -f "$ZM" ] || { echo "zotero-mcp not found. Install it first: uv tool install 'zotero-mcp-server[semantic,pdf]<0.18' (then: hoopoe index setup)."; exit 1; }
 ZPY="$(head -1 "$ZM" | sed 's/^#![[:space:]]*//' | awk '{print $1}')"
 [ -x "$ZPY" ] || { echo "Can't find zotero-mcp's Python ($ZPY)."; exit 1; }
 read -r ZV CV PV <<< "$("$ZPY" -c 'import importlib.metadata as m, sys; print(m.version("zotero-mcp-server"), m.version("chromadb"), "%d.%d" % sys.version_info[:2])')"

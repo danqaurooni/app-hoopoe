@@ -25,8 +25,8 @@ from pathlib import Path
 from . import paths
 from .words import count
 
-STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs Zotero can't open"), ("ocr", "Read the text of scanned PDFs (OCR)"), ("index", "Read new and changed items"),
-          ("notes", "Read Obsidian notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items with no attachment"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite"),
+STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs your library can't open"), ("ocr", "Read the text of scanned PDFs (OCR)"), ("index", "Read new and changed items"),
+          ("notes", "Read your notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items with no attachment"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite"),
           ("refresh", "Refresh scopes"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
@@ -882,7 +882,7 @@ class Maintenance:
                                    else {"ocr": "OCR", "index": "Library", "compact": "Compacting", "notes": "Notes", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
                 if st == "ocr":
                     self._set("ocr", {"start": "running", "progress": "running", "done": "done",
-                                      "skipped": "skipped"}.get(status, "running"), ev.get("message", ""),
+                                      "skipped": "skipped", "failed": "warning"}.get(status, "running"), ev.get("message", ""),
                               done=ev.get("done"), failed=ev.get("failed"), checked=ev.get("checked"),
                               redone=ev.get("redone"), better=ev.get("better"), quality=ev.get("quality"), low=ev.get("low"),
                               scored=ev.get("scored"), redo_failed=ev.get("redo_failed"))

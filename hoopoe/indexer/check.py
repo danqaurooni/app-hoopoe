@@ -29,6 +29,11 @@ class Tally:
         print(f"  ! {m}")
 
 
+# 0.18 changed how passages are labelled (no parent_item_key or has_fulltext): Hoopoe's text-quality, misread and
+# "gave no text" steps would find nothing. Pinned until Hoopoe reads the new labels.
+ZMCP_SPEC = "zotero-mcp-server[semantic,pdf]<0.18"
+
+
 def _uid() -> int:
     return os.getuid()
 
@@ -234,7 +239,7 @@ def setup() -> int:
     elif _confirm("Install zotero-mcp?"):
         if not shutil.which("uv") and _confirm("Install uv (needed for zotero-mcp)?"):
             subprocess.call(["sh", "-c", "curl -LsSf https://astral.sh/uv/install.sh | sh"])
-        subprocess.call(["uv", "tool", "install", "zotero-mcp-server[semantic,pdf]"])
+        subprocess.call(["uv", "tool", "install", ZMCP_SPEC])
     print("\n--- Library")
     _ask(c, "PDF_DIR", "Folder holding the Zotero PDFs")
     if not Path(c["PDF_DIR"]).is_dir():
