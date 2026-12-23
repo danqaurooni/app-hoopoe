@@ -41,6 +41,12 @@ jobs:
           osascript -e 'tell application "System Events" to tell process "Hoopoe" to click menu item "How Hoopoe Works" of menu "Help" of menu bar 1' || echo "menu refused"
           shot 04-how-it-works
           ls -la shots
+      # Printed into the log as base64 too (smaller JPEGs), so they can be read without artifact storage.
+      - name: Pictures in the log
+        if: always()
+        run: |
+          for f in shots/*.png; do sips -s format jpeg -s formatOptions 80 -Z 1600 "$f" --out "${f%.png}.jpg" >/dev/null; echo "B64 $(basename "${f%.png}.jpg") $(base64 -i "${f%.png}.jpg" | tr -d '\n')"; done
+          tail -40 bench.log | sed 's/^/BENCH /'
       - name: Pictures and logs
         if: always()
         uses: actions/upload-artifact@v4
