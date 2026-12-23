@@ -483,7 +483,7 @@ enum Space: String, CaseIterable, Identifiable {
     case conversations, configure, corpus
     var id: String { rawValue }
     var title: String { ["conversations": "Conversations", "configure": "Configure", "corpus": "Corpus"][rawValue]! }
-    var symbol: String { ["conversations": "text.bubble", "configure": "slider.vertical.3", "corpus": "books.vertical"]   // books: the Corpus; the columns are the library's (0.44.44)[rawValue]! }
+    var symbol: String { ["conversations": "text.bubble", "configure": "slider.vertical.3", "corpus": "books.vertical"][rawValue]! }   // books: the Corpus; the columns are the library's (0.44.44)
 }
 
 
