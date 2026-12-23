@@ -763,12 +763,16 @@ struct Composer: View {
         let items = slashItems
         switch k {
         case .submit:
+            // the @ list open but the keyboard still in the box: Return adds the chosen item, never sends
+            if atOpen { if atHits.indices.contains(atIndex) { mention(atHits[atIndex]) }; return true }
             if !items.isEmpty { choose(items[min(slashIndex, items.count - 1)]) } else { model.send() }
             return true
         case .up:
+            if atOpen { atIndex = max(0, atIndex - 1); return true }
             guard !items.isEmpty else { return false }
             slashIndex = max(0, slashIndex - 1); return true
         case .down:
+            if atOpen { atIndex = min(max(atHits.count - 1, 0), atIndex + 1); return true }
             guard !items.isEmpty else { return false }
             slashIndex = min(items.count - 1, slashIndex + 1); return true
         case .tab:
@@ -1754,6 +1758,12 @@ struct MentionMenu: View {
                     .font(.system(size: 13))
                     .focused($focused)
                     .onSubmit { if hits.indices.contains(at) { pick(hits[at]) } }
+                    // Return and the keypad's Enter add the item before the field's own submit can be lost (0.44.43:
+                    // with an item chosen with the arrows, Return did nothing)
+                    .onKeyPress(keys: [.return, KeyEquivalent("\u{03}")]) { _ in
+                        guard hits.indices.contains(at) else { return .ignored }
+                        pick(hits[at]); return .handled
+                    }
                     // Held down, the arrows repeat (as in any Mac list), not one step per press.
                     .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { p in
                         index = p.key == .upArrow ? max(0, at - 1) : min(max(hits.count - 1, 0), at + 1)
@@ -1764,7 +1774,7 @@ struct MentionMenu: View {
                     .onKeyPress(.delete) { if text.isEmpty { close(true); return .handled }; return .ignored }
             }
             .padding(.horizontal, 10).padding(.vertical, 4)
-            Text("For this question · ↑↓ choose · ↵ add · esc close")
+            Text("For this conversation · ↑↓ choose · ↵ add · esc close")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.horizontal, 10).padding(.bottom, 2)
         }

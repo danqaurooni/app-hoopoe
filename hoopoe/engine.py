@@ -26,6 +26,8 @@ from .library import Library, LibraryError
 log = logging.getLogger("hoopoe.engine")
 
 DEPTHS = ("fast", "standard", "deep")
+READ_SPAN = 30        # pages read_pages returns in one call
+READ_CHARS = 90000    # about 30 pages of a book
 LANGUAGES = ("simple", "standard", "technical")
 def _fake() -> bool:
     """The test engine (no Claude usage): HOOPOE_FAKE_ENGINE=1."""
@@ -500,7 +502,8 @@ class ResearchRun:
         if self.reads >= self.read_budget:
             return self._err("Reading budget for this depth is used up. Answer from what you have.")
         start = int(args.get("start_page", 1))
-        end = min(int(args.get("end_page", start) or start), start + 4)
+        # A chapter at a time (0.44.43: 5 pages a call, and answers said they hadn't read the book)
+        end = min(int(args.get("end_page", start) or start), start + READ_SPAN - 1)
         self.reads += 1
         try:
             out = await asyncio.to_thread(self.library.read_pages, key, start, end)
@@ -509,7 +512,10 @@ class ResearchRun:
         self._note("read", key=key, pages=f"{start}-{end}", title=self._title(key))
         for p in range(start, end + 1):
             self._source(key, p)
-        return self._text(out[:16000])
+        if len(out) > READ_CHARS:   # say where it stopped, so the next call starts there
+            cut = out[:READ_CHARS]; last = re.findall(r"--- page (\d+) ---", cut)
+            return self._text(cut + (f"\n\n[Stopped at page {last[-1]} for length; continue from there.]" if last else "\n\n[Stopped for length.]"))
+        return self._text(out)
 
     async def item_metadata(self, args: dict) -> dict:
         key = str(args.get("item_key", ""))
@@ -590,7 +596,8 @@ TOOL_SPECS = [
      "pages and a snippet), then Zotero's word index. Optional 'limit' (default 15). Follow up with find_in_item or "
      "read_pages.", {"term": str}),
     ("find_in_item", "Locate a word or phrase inside one item: ranked pages with snippets.", {"item_key": str, "term": str}),
-    ("read_pages", "Read pages of one item's PDF (at most 5 pages per call). 'end_page' optional.",
+    ("read_pages", f"Read pages of one item's PDF, up to {READ_SPAN} pages a call: a chapter at once. 'end_page' optional. "
+     "Read what your answer rests on rather than guessing from snippets.",
      {"item_key": str, "start_page": int}),
     ("item_metadata", "Bibliographic record and abstract of one item.", {"item_key": str}),
     ("list_scope", "List the items in the current scope (author, year, title). Optional 'filter' text.", {}),

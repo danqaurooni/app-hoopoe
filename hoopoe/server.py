@@ -141,7 +141,7 @@ class AskConv(BaseModel):
     model: str = ""
     effort: str = ""
     retry: bool = False   # the same question again after it failed (signing in again): not added a second time
-    mentions: list = []   # Zotero item keys named with @ in the question: in scope for this question only (0.42.0)
+    mentions: list = []   # Zotero item keys named with @ in the question: in scope for this question and the conversation's later ones (0.44.43)
 
 
 class PromptIn(BaseModel):
@@ -1638,18 +1638,26 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         t_ctx = time.time()
         bc = await asyncio.to_thread(build_context, ctx, cid, q)
         keys = [k for k in dict.fromkeys(str(k) for k in body.mentions) if re.fullmatch(r"[A-Z0-9]{8}", k)][:20]
-        if keys:   # @: these items join the scope for this question, whatever the context; the context itself is unchanged
+        # Items added with @ stay in this conversation's scope for its later questions too (0.44.43: one question only).
+        # Each question's own are kept with it (its message's "mentions"), so they come back after a restart.
+        earlier = [str(k) for m in store.messages(cid) if m["role"] == "user" and isinstance(m.get("run"), dict)
+                   for k in (m["run"].get("mentions") or [])]
+        added = [k for k in dict.fromkeys(keys + earlier) if re.fullmatch(r"[A-Z0-9]{8}", k)][:40]
+        if added:   # @: these items join the scope, whatever the context; the context itself is unchanged
             try:
                 meta = await asyncio.to_thread(library.items_meta, keys)
             except Exception:
                 meta = {}
             m = bc["ws"]["manifest"]
-            m["items"] = {**m.get("items", {}), **{k: {**meta.get(k, {"title": "", "authors": "", "year": ""}), "tags": [], "via": "mention"} for k in keys}}
-            bc["ws"]["exclude"] = [k for k in bc["ws"].get("exclude", []) if k not in keys]
+            m["items"] = {**m.get("items", {}), **{k: {**meta.get(k, {"title": "", "authors": "", "year": ""}), "tags": [], "via": "mention"} for k in added}}
+            bc["ws"]["exclude"] = [k for k in bc["ws"].get("exclude", []) if k not in added]
             bc["no_library"] = bc["notes_only"] = False
-            named = "\n".join(f"- {meta.get(k, {}).get('authors', '')} {meta.get(k, {}).get('year', '')}, “{meta.get(k, {}).get('title', '')}” [{k}]" for k in keys)
-            bc["extra"] = "\n\n".join(x for x in (bc["extra"], "ITEMS THE RESEARCHER NAMED WITH @ IN THIS QUESTION (in scope for this "
-                                                   "question even if outside the context; read them, by key, where the question bears on them):\n" + named) if x)
+            line = lambda k: f"- {meta.get(k, {}).get('authors', '')} {meta.get(k, {}).get('year', '')}, “{meta.get(k, {}).get('title', '')}” [{k}]"
+            now = [k for k in added if k in keys]; before = [k for k in added if k not in keys]
+            parts = (["NAMED WITH @ IN THIS QUESTION:\n" + "\n".join(map(line, now))] if now else []) + \
+                    (["ADDED WITH @ EARLIER IN THIS CONVERSATION:\n" + "\n".join(map(line, before))] if before else [])
+            bc["extra"] = "\n\n".join(x for x in (bc["extra"], "ITEMS THE RESEARCHER ADDED TO THIS CONVERSATION (in scope even if outside "
+                                                   "the context; read them, by key, where the question bears on them).\n" + "\n".join(parts)) if x)
         if skill:
             bc["extra"] = "\n\n".join(x for x in (bc["extra"], f"THE RESEARCHER INVOKED THE SKILL “{skill['name']}” FOR THIS "
                                                    f"QUESTION (follow it unless it conflicts with the rules above):\n{skill['body']}") if x)
@@ -1661,8 +1669,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if body.retry and history and history[-1]["role"] == "user" and history[-1]["content"].strip() in (q, q_saved):
             history = history[:-1]   # asked already, unanswered: answered now
         else:
-            store.add_message(cid, "user", q_saved, {**controls, "context": ctx})
-        log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]), mentions=keys,
+            store.add_message(cid, "user", q_saved, {**controls, "context": ctx, **({"mentions": keys} if keys else {})})
+        log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]), mentions=keys, added=added,
             no_library=bc["no_library"])
 
         async def stream():
