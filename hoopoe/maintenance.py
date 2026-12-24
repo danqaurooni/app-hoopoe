@@ -25,7 +25,7 @@ from pathlib import Path
 from . import paths
 from .words import count
 
-STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs your library can't open"), ("ocr", "Read the text of scanned PDFs (OCR)"), ("index", "Read new and changed items"),
+STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs that open blank"), ("ocr", "Read the text of scanned PDFs (OCR)"), ("index", "Read new and changed items"),
           ("notes", "Read your notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items with no attachment"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite"),
           ("refresh", "Refresh scopes"), ("health", "Health checks")]
 

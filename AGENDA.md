@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.49, 2026-12-24.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.50, 2026-12-24.)
 
 ## To do
 
@@ -334,6 +334,8 @@ What's still open, newest state on top of each section. Updated with every chang
 237. **0.44.48 — Save Debug Report** (2026-12-24). Help → Save Debug Report (or `hoopoe debug-report`) puts a zip on the Desktop and shows it in Finder: versions, the status line's checks, the Corpus's counts and settings, the last ten updates with the logs of three, and the end of the server's and index's logs. Tokens, passwords and email addresses are replaced by [removed] in every file. And "Mac screens" (GitHub → Actions) runs the Mac app on GitHub's Macs with the bench's library and photographs its windows.
 
 238. **0.44.49 — The one-line bird; status, settings** (2026-12-24). A new hoopoe, drawn as one continuous line the way a broad-nib pen draws (icons3.html): five app icons from it under Settings → Appearance → App icon (Ink, Tips, Wash, Seal, Dark; Tips by default), and a new opener: the crest folded back, breathing open and half shut with each call, a little wider each time, open on the last with its tips turning orange (opener.html's E); the name in Iowan Old Style. The forked feather tips are gone, with the old head and crest icons. The status list at the sidebar's foot (status-sheet.html): five connections (OCR isn't one), each one line, grey when it works and red when broken, its fix in the same line; a connection not in use isn't shown; Esc closes it, as it now does the model cheat sheet. Settings (settings.html, Tabs): a page's sections are tabs (⌘⇧] and ⌘⇧[ move between them); no line under a page's title and almost none under a setting's name; what depends on a switch is greyed in place rather than hidden (nothing jumps), and a tag's name is greyed with its switch; changing a setting sends no notice (it's in Activity).
+
+239. **0.44.50 — Settings search; Activity Log; the basics check** (2026-12-24). Settings has a search field over its list (⌘F): every setting by its name, page and tab, and a few other words it may be looked for by; a result opens its page at its tab and flashes the setting. Every page of Settings now uses tabs, the native ones too (Sound: Sound, Sound when; Hotkeys: one tab per group, Fixed; the filter looks through all). Updates is no longer a page (Hoopoe checks at launch and once a day; Hoopoe → Check for Updates asks at once). Activity is no longer a setting: Help → Activity Log, with Events / With technical over the list and Show File. No line under a page's title in Configure either, and its empty states are one short line. A working Debug Bridge token adds no words under its field (only a problem does), which also stopped the page jumping. `bench/basics.py` checks every page before a release: Esc, greyed dependents, no notice on a setting change, layout shifts, short descriptions, search finds every setting, wording ("1 PDF", no "0 failed"), empty states, keyboard reach.
 
 ## Known limits
 

@@ -467,9 +467,41 @@ struct SettingsPane: Identifiable, Hashable { let id: String; let title: String;
 let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol: "paintpalette"),
                      SettingsPane(id: "corpus", title: "Corpus", symbol: "books.vertical"),   // how the Corpus reads and searches (0.44.27)
                      SettingsPane(id: "sound", title: "Sound", symbol: "speaker.wave.2"),
-                     SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard"),
-                     SettingsPane(id: "updates", title: "Updates", symbol: "arrow.down.circle"),
-                     SettingsPane(id: "activity", title: "Activity", symbol: "waveform.path.ecg")]
+                     SettingsPane(id: "hotkeys", title: "Hotkeys", symbol: "keyboard")]
+// (0.44.50: Updates went (Hoopoe checks by itself; Hoopoe → Check for Updates asks at once), and Activity is a log,
+// not a setting: Help → Activity Log.)
+
+/// What Settings' search looks through: every setting by its name, its page and its tab, and a few other words it
+/// may be looked for by. The web pages' names must match theirs (bench/basics.py checks each one is here).
+struct SettingEntry: Identifiable, Hashable {
+    let label: String, pane: String, tab: String, also: String
+    var id: String { pane + "/" + label }
+}
+enum SettingsIndex {
+    static let entries: [SettingEntry] = {
+        func e(_ pane: String, _ tab: String, _ rows: [(String, String)]) -> [SettingEntry] { rows.map { SettingEntry(label: $0.0, pane: pane, tab: tab, also: $0.1) } }
+        return e("appearance", "Window", [("Light or dark", "dark mode light mode theme"), ("Theme", "colours colors palette"), ("Interface font", "typeface"),
+                                          ("Notifications", "notices toast corner"), ("Usage meter", "plan limit AI usage"), ("Accent", "colour color")])
+            + e("appearance", "Conversations", [("Your questions", "font"), ("Hoopoe's answers", "font"), ("Margin comments", "font"), ("Text size", "font size bigger smaller"),
+                                                ("Margins", "width"), ("Line spacing", "leading"), ("Citations", "references footnotes sidenotes"), ("Citation color", "colour")])
+            + e("appearance", "App icon", [("Dock icon", "app icon hoopoe")])
+            + e("corpus", "Library tags", [("Tag items with no attachment", "zotero tags"), ("Tag items with poor text", "misread zotero tags"),
+                                          ("Tag items your notes cite", "read obsidian zotero tags"), ("Debug Bridge token", "zotero password key")])
+            + e("corpus", "Reading", [("Fix EPUBs that open blank", "ebook XML"), ("OCR scanned PDFs", "text recognition scan"), ("Engine", "OCR apple tesseract"),
+                                     ("Languages", "OCR tesseract persian french"), ("Keep originals", "OCR backup"), ("Originals' folder", "OCR backup folder"),
+                                     ("Read again below", "text quality misread threshold")])
+            + e("corpus", "Search", [("Embedding model", "ollama bge-m3 meaning"), ("Rerank results", "reranker"), ("Reranker", "rerank model")])
+            + e("corpus", "Upkeep", [("Compact after each update", "size disk space"), ("Compact when deleted passages reach", "size disk space")])
+            + e("sound", "Sound", [("Play sounds", "audio mute"), ("Volume", "loud quiet"), ("Only when Hoopoe is in the background", "audio")])
+            + e("sound", "Sound when", Sound.allCases.map { ($0.title, "sound " + $0.detail) })
+            + Hotkeys.commands.map { SettingEntry(label: $0.title, pane: "hotkeys", tab: $0.group, also: "hotkey shortcut key") }
+    }()
+    static func search(_ q: String) -> [SettingEntry] {
+        let words = q.lowercased().split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return [] }
+        return entries.filter { e in let hay = (e.label + " " + e.tab + " " + e.also).lowercased(); return words.allSatisfy { hay.contains($0) } }
+    }
+}
 
 /// One stop in the back/forward history: a conversation (nil = the new one) or a page.
 enum Nav: Equatable {

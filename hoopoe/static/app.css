@@ -600,3 +600,5 @@ body.inpanel #hwView.view{padding-top:34px}
 .srow input:disabled, .srow select:disabled, .srow textarea:disabled, .srow button:disabled{opacity:.45;cursor:default}
 .srow.flash{animation:flash 1.4s ease-out}
 @keyframes flash{0%,30%{background:color-mix(in srgb,var(--accent) 16%,transparent)}100%{background:transparent}}
+.cfglead:empty{display:none}
+#cfgView{width:100%}

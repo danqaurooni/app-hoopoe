@@ -33,7 +33,7 @@ hoopoe update --app-only
 hoopoe update
 ```
 
-fetches the newest Hoopoe from GitHub, reinstalls the server and replaces the app in /Applications, then opens it again. `--server-only` and `--app-only` do one half. Hoopoe also checks for new versions by itself (Settings → Updates).
+fetches the newest Hoopoe from GitHub, reinstalls the server and replaces the app in /Applications, then opens it again. `--server-only` and `--app-only` do one half. Hoopoe also checks for new versions by itself (Hoopoe → Check for Updates).
 
 ## Where Hoopoe keeps things
 
@@ -151,4 +151,4 @@ Conversations, scopes, voices, skills and memory are small files in the synced f
 - Pages the app shows from the server (Settings, Feedback, a voice, a scope): `hoopoe/static/`, chosen by `/?embed=…`.
 - Mac app: `mac/` (see `mac/README.md`). Pushing a change under `mac/` builds it on GitHub and publishes the disk image as a release.
 - Something wrong: Help → Save Debug Report puts a zip on the Desktop (no keys, passwords or email addresses in it) to send along.
-- The bench (`bench/`): Hoopoe running on a made-up library with nothing of yours, for testing without your Mac. `bench/run.sh ~/hoopoe-bench` builds a small library (a book with front matter and blank pages, an article, a scan, a scan whose text was misread, two EPUBs, one Zotero can't open, a Persian PDF, a video, a web snapshot, an item with no file, notes that cite items), stands in for Zotero's local API, Ollama and Obsidian's command line, and starts the server with the test engine. `bench/drive.py update`, `ask "…"`, `settings KEY=value`, `tags` drive it from the command line. Needs zotero-mcp, Node 22, ocrmypdf and Tesseract.
+- The bench (`bench/`): Hoopoe running on a made-up library with nothing of yours, for testing without your Mac. `bench/run.sh ~/hoopoe-bench` builds a small library (a book with front matter and blank pages, an article, a scan, a scan whose text was misread, two EPUBs, one Zotero can't open, a Persian PDF, a video, a web snapshot, an item with no file, notes that cite items), stands in for Zotero's local API, Ollama and Obsidian's command line, and starts the server with the test engine. `bench/drive.py update`, `ask "…"`, `settings KEY=value`, `tags` drive it from the command line. `bench/basics.py` checks every page for the basics (Esc closes popovers, what depends on a switch greys out, no notice on a setting change, no layout shift, short descriptions, every setting findable by Settings' search, wording, empty states, keyboard reach); it runs before each release. Needs zotero-mcp, Node 22, ocrmypdf and Tesseract.

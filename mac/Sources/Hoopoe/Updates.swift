@@ -47,7 +47,7 @@ extension AppModel {
         }
         // download / auto: fetch first, quietly.
         guard (try? await api.call("/api/update/download", body: ["version": latest])) != nil else {
-            notify("Hoopoe \(latest) is out, but the download failed: see Settings → Activity.", .warn,
+            notify("Hoopoe \(latest) is out, but the download failed: see Help → Activity Log.", .warn,
                    action: ("Update Now", { Task { await self.installUpdate() } }), sticky: true)
             return
         }

@@ -145,7 +145,7 @@ const LAG_LABELS = [
   [/^GET \/api\/index\/settings/, "Reading the Corpus settings…"],
   [/^GET \/api\/tags$/, "Reading your library's tags…"],
 ];
-const NO_LAG = /^(GET \/api\/(maintenance|library\/search|creators|appearance|ui|activity|index\/status)|POST \/api\/(tags\/preview|voices\/preview|pick|activity))/;
+const NO_LAG = /^(GET \/api\/(maintenance|library\/search|creators|appearance|ui|activity|index\/status)|POST \/api\/(tags\/preview|voices\/preview|pick|activity|index\/settings|appearance|zotero\/bridge))/;
 let lagCount = 0, stuckT = null;
 function lagStart(label) {
   lagCount++; document.body.classList.add("lagging");
@@ -175,7 +175,7 @@ async function api(path, opts = {}) {
   if (!/status|maintenance|activity/.test(path)) clog("api", {path: path.split("?")[0], status: r.status, ms}, ms > 3000 ? "warn" : "info");
   if (!r.ok) {
     let d = await r.text(); try { d = JSON.parse(d).detail; } catch (e) {}
-    if (r.status >= 500 && /^Internal Server Error/.test(String(d))) d = "Something went wrong inside Hoopoe. Details are in Settings → Activity (technical events).";
+    if (r.status >= 500 && /^Internal Server Error/.test(String(d))) d = "Something went wrong inside Hoopoe. Details are in Help → Activity Log (With technical).";
     clog("api.error", {path, status: r.status, msg: String(d).slice(0, 200)}, "error");
     const err = new Error(d); err.status = r.status; throw err;
   }
@@ -1007,8 +1007,7 @@ function showNothing() {
    part is Settings → Corpus. */
 const PANE_HEAD = {
   appearance: ["Appearance", "How Hoopoe looks: the window, conversations and the app's icon."],
-  updates: ["Updates", "The version you have, and what happens when a new one comes out."],
-  activity: ["Activity", "Everything Hoopoe has told you and done, newest first; kept for two weeks. Problem reports include it."],
+  activity: ["Activity Log", ""],
   feedback: ["Feedback Reports", "Your problem reports, each with the app's logs. Tick the ones to send, then export them as one document and a zip."],
   sources: ["Sources", "What the Corpus holds: your library, your notes and websites, and how up to date it is."],
   snapshots: ["Snapshots", "The Corpus saved to a file: to keep a copy, or to move it to another Mac."],
@@ -1028,50 +1027,7 @@ function showSettings(tab) {
   if (t === "index") { S.askedFailed = false; S.failedCount = null; loadIndexSettings(); loadMaintenance(); loadRepeat(); }
   if (t === "feedback") loadFeedback();
   if (t === "activity") loadActivity();
-  if (t === "updates") checkUpdate(false);
 }
-
-/* ---------- updates ---------- */
-async function checkUpdate(force) {
-  $("btnUpdCheck").disabled = true;
-  if (force) setHTML("updState", `<div class="big">Asking GitHub…</div>`);
-  try {
-    const u = S.update = await api(`/api/update?force=${!!force}&app=${encodeURIComponent(S.appVersion || "")}`, {quiet: true});
-    $("updMode").value = u.mode; updModeSay();
-    $("updDaily").checked = u.check_daily;
-    const when = `Checked at ${new Date(u.checked * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}.`;
-    setHTML("updState", u.error
-      ? `<div class="big"><span class="dot warn">●</span> Hoopoe ${esc(u.current)}</div><div class="err">${esc(u.error)}</div>`
-      : u.newer
-        ? `<div class="big"><span class="dot warn">●</span> Hoopoe ${esc(u.latest)} is out</div><div class="muted">You have ${esc(u.current)}${u.downloaded ? "; the new version is downloaded" : ""}. ${when}</div>`
-        : `<div class="big"><span class="dot ok">●</span> Hoopoe ${esc(u.current)} is up to date</div><div class="muted">${when}</div>`);
-    $("btnUpdInstall").hidden = !u.newer;
-    $("updNotesBox").hidden = !(u.newer && u.notes);
-    $("updNotes").textContent = u.notes || "";
-  } catch (e) { setHTML("updState", `<div class="err">${esc(e.message)}</div>`); }
-  finally { $("btnUpdCheck").disabled = false; }
-}
-async function installUpdate() {
-  if (!S.update || !S.update.newer) return;
-  await once("installUpdate", "btnUpdInstall", async () => {
-    try {
-      await api("/api/update/install", {method: "POST", body: JSON.stringify({version: S.update.latest})});
-      setHTML("updState", `<div class="big">Updating to Hoopoe ${esc(S.update.latest)}…</div><div class="muted">Hoopoe closes and opens again by itself in a minute or two.</div>`);
-    } catch (e) { errN(e.message); }
-  });
-}
-const UPD_SAY = {ask: "A note in the corner, with Update Now.", download: "The new version is fetched first, so Restart to Update is quick.",
-  auto: "Fetched, then installed when Hoopoe has been in the background with nothing running for 10 minutes, or when you quit it."};
-function updModeSay() { $("updModeSay").textContent = UPD_SAY[$("updMode").value] || ""; }
-$("updMode").addEventListener("change", async e => {
-  updModeSay();
-  try { await api("/api/update/settings", {method: "POST", body: JSON.stringify({mode: e.target.value}), quiet: true}); }
-  catch (x) { errN(x.message); }
-});
-$("updDaily").addEventListener("change", async e => {
-  try { await api("/api/update/settings", {method: "POST", body: JSON.stringify({check_daily: e.target.checked}), quiet: true}); }
-  catch (x) { errN(x.message); e.target.checked = !e.target.checked; }
-});
 
 /* ⓘ beside a setting: its explanation, shown while the pointer (or the keyboard) is on it. */
 const info = html => `<span class="info" tabindex="0" aria-label="About this">i<span class="tip" role="tooltip">${html}</span></span>`;
@@ -1169,7 +1125,7 @@ function attachChecks(root = document) {
 
 /* ---------- index settings ---------- */
 async function loadIndexSettings() {
-  $("slist").innerHTML = `<p class="muted">Reading…</p>`;
+  $("slist").innerHTML = "";   // nothing until the settings come (a placeholder's margin moved the page when replaced)
   S.idxOrig = {}; idxDirty();
   try {
     const d = await api("/api/index/settings");
@@ -1250,7 +1206,7 @@ async function loadIndexSettings() {
     document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { revealUnder(c.dataset.reveals); fitPaths($("slist")); }); });
     $("slist").querySelectorAll(".dep").forEach(u => revealUnder(u.id)); greyPairs($("slist"));
     $("slist").addEventListener("change", () => greyPairs($("slist")));
-    tabify($("slist"));
+    tabify($("slist")); const fq = new URLSearchParams(location.search).get("find"); if (fq) showSetting(fq);   // from Settings' search
     S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
     S.idxRb = Object.fromEntries((d.settings || []).map(x => [x.key, x.needs_rebuild]));
     // Saved as you go: a box when you press ↵ or leave it ("change"), a checkbox or menu when you change it.
@@ -1277,8 +1233,8 @@ async function bridgeState(check) {
   try {
     const b = check || await api("/api/zotero/bridge", {quiet: true});
     el.style.color = b.works === false ? "var(--warn)" : "";
-    el.textContent = !b.set ? "No token yet." : b.works === false ? "⚠︎ " + (b.error || "Zotero didn't accept it.")
-      : `Token from ${b.from}${b.works ? ": ✓ Zotero accepts it." : "."}`;
+    // only a problem is worth a word (the status list shows a working bridge); a working one adds nothing, so nothing moves
+    el.textContent = b.works === false ? "⚠︎ " + (b.error || "Zotero didn't accept it.") : "";
     $("bridgeToken").placeholder = b.set ? "•••••• (saved; type a new one to replace it)" : "Paste the token";
   } catch (e) { el.textContent = e.message; }
 }
@@ -1476,7 +1432,7 @@ function renderSnapInfo(s) {
     i.id && rc && rc !== i.id ? [`Hoopoe still searches the copy of ${verTag(rc)}: the newer one comes in when the running update finishes.`, 1] : "",
     i.id && !rc ? ["Hoopoe has no copy of its own yet: searches use the working copy.", 1] : "",
     !i.id && s.stamping ? ["It has none yet: it was built before versions, or its last update stopped early. This takes a minute.", 1] : "",
-    !i.id && !s.stamping ? ["Hoopoe couldn't give the Corpus a version: see Settings → Activity. Update gives it one.", 0] : "",
+    !i.id && !s.stamping ? ["Hoopoe couldn't give the Corpus a version: see Help → Activity Log. Update gives it one.", 0] : "",
   ].filter(Boolean).map(([t, info]) => `<div class="srcstate${info ? " inform" : ""}">${t}</div>`).join(""));   // (verTag's markup; the rest is ours)
   renderCards();
   if (s.busy) showJobs(); else setHTML("jobsBox", "");
@@ -1505,7 +1461,7 @@ function renderSnapFiles(f) {
   const more = (p, partial) => `<button class="more" aria-label="More" title="More" onclick='snapMenu(event, this, ${esc(JSON.stringify(p))}, ${partial ? 1 : 0})'>⋯</button>`;
   // The Show in Finder row: the folder Export… writes to (or the last snapshot's, before one was chosen).
   S.snapDir = f.folder && f.exists ? f.folder : f.last && f.last.file ? f.last.file : "";
-  if ($("snapFolder")) $("snapFolder").textContent = f.folder ? (f.exists ? f.folder : f.folder + " (not found: on a drive that isn't connected?)") : S.snapDir ? "Where the last snapshot is." : "No snapshot yet: Export… asks where to put it.";
+  if ($("snapFolder")) $("snapFolder").textContent = f.folder ? (f.exists ? f.folder : f.folder + " (not found: on a drive that isn't connected?)") : S.snapDir ? "Where the last snapshot is." : "No snapshot yet.";
   if ($("btnSnapFolder")) $("btnSnapFolder").disabled = !S.snapDir;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
@@ -1900,12 +1856,14 @@ function techLine(e) {
   const skip = new Set(["t", "kind", "level", "msg", "trace"]);
   return Object.entries(e).filter(([k]) => !skip.has(k)).map(([k, v]) => `${k}=${typeof v === "object" ? JSON.stringify(v) : v}`).join(" ").slice(0, 300);
 }
-$("actTech").addEventListener("change", () => loadActivity());
+/* Events, or with Hoopoe's technical steps too (the switch over the list) */
+function setActTech(on) { S.actTech = on; $("actEvents").classList.toggle("on", !on); $("actAll").classList.toggle("on", on);
+  $("actEvents").setAttribute("aria-checked", !on); $("actAll").setAttribute("aria-checked", on); loadActivity(); }
 async function loadActivity() {
   try {
-    const d = await api(`/api/activity?limit=500&technical=${$("actTech").checked}`);
+    const d = await api(`/api/activity?limit=500&technical=${!!S.actTech}`);
     $("actlist").innerHTML = d.events.map(e => `<div class="act lv-${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
-      <span dir="auto">${e.msg ? esc(e.msg) : ""}${$("actTech").checked ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>${e.trace ? `<details class="trace"><summary>Traceback</summary><pre>${esc(e.trace)}</pre></details>` : ""}` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+      <span dir="auto">${e.msg ? esc(e.msg) : ""}${S.actTech ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>${e.trace ? `<details class="trace"><summary>Traceback</summary><pre>${esc(e.trace)}</pre></details>` : ""}` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
   } catch (e) { $("actlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -2064,7 +2022,8 @@ function hwInit() {
   // sidebar; Settings → Corpus is the same page's settings part (?part=settings).
   S.part = Q.get("part") || (Q.get("tab") === "index" ? "sources" : "");
   if (S.part) document.body.dataset.part = S.part;
-  if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); }
+  if (embed === "settings") { showSettings(Q.get("tab") || "appearance"); watchJob(); if (Q.get("find")) setTimeout(() => showSetting(Q.get("find")), 60); }
+  else if (embed === "log") showSettings("activity");   // Help → Activity Log
   else if (embed === "feedback") { if (Q.get("new")) openFeedback(); else showSettings("feedback"); }
   else if (embed === "howitworks") { showView("hwView"); hwInit(); hwFlow(""); }
   else if (embed === "voice" && id) openVoice(id);
@@ -2085,10 +2044,10 @@ function hwInit() {
    new one (it asks for this page with open=new); the page tells the app which card is open (cfgopen).
    ===================================================================== */
 const CFG = {
-  principles: {title: "Principles", lead: "Followed in every answer; the first weighs most. Drag one by its grip to change its rank.", empty: "No principles yet: + beside Principles adds one, a stance Hoopoe holds in every answer."},
-  skills: {title: "Skills", lead: "Instructions, written like a SKILL.md, that answers follow: in a conversation they're added to, or when you type their /name.", empty: "No skills yet: + beside Skills writes one or imports a SKILL.md."},
-  contexts: {title: "Scopes", lead: "What a conversation draws on: your library whole or in part, notes, sites, a folder.", empty: "No scopes yet: + beside Scopes makes one."},
-  voices: {title: "Voices", lead: "An author's manner, from their works: an answer in their voice when you type /voice and its name.", empty: "No voices yet: + beside Voices makes one from an author's works."},
+  principles: {title: "Principles", lead: "", empty: "No principles yet."},
+  skills: {title: "Skills", lead: "", empty: "No skills yet."},
+  contexts: {title: "Scopes", lead: "", empty: "No scopes yet."},
+  voices: {title: "Voices", lead: "", empty: "No voices yet."},
 };
 const GRIP = `<svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>`;
 const SKILL_NEW = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- ";

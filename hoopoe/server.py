@@ -334,7 +334,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     def log(event: str, msg: str = "", level: str = "info", **info):
         """One line of the running log: kept in memory for feedback reports and appended to the day's file.
-        `msg` is the human-readable sentence shown in Settings → Activity."""
+        `msg` is the human-readable sentence shown in Help → Activity Log."""
         e = {"t": round(time.time(), 3), **info, "kind": event, "level": level}
         if msg:
             e["msg"] = msg
@@ -2237,7 +2237,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # ---------- updates (Settings → Updates) ----------
     def update_prefs() -> dict:
         mode = settings.get("update_mode") or "ask"
-        return {"mode": mode if mode in updates.MODES else "ask", "check_daily": settings.get("update_check", True) is not False}
+        return {"mode": mode if mode in updates.MODES else "ask", "check_daily": True}   # always (0.44.50: no Updates pane)
 
     @app.get("/api/update")
     async def update_check(app_version: str = Query("", alias="app"), force: bool = False):

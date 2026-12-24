@@ -277,8 +277,10 @@ def ocr(dry: bool = False, limit: int = 0) -> int:
             # (garbled PDFs are read again only with Apple's engine: with Tesseract there's nothing to report)
             redo = (f"; {r['redone']} garbled read again ({r['better']} better, {r['redo_failed']} couldn't be read){later}"
                     if ocr_command(c, "", "")[1] == "Apple" else "")
-            say(f"OCR finished: {nok} done, {nbad} failed, {checked} new PDFs checked{redo}.")
-            ev("ocr", "done", f"{nok} done, {nbad} failed, {checked} new PDFs checked", done=nok, failed=nbad, checked=checked,
+            pl = lambda n, w: f"{n} {w}{'' if n == 1 else 's'}"
+            summary = f"{pl(nok, 'PDF')} read" + (f", {nbad} failed" if nbad else "") + f"; {pl(checked, 'new PDF')} checked"
+            say(f"OCR finished: {summary}{redo}.")
+            ev("ocr", "done", summary, done=nok, failed=nbad, checked=checked,
                redone=r["redone"], better=r["better"], left=r["left"], redo_failed=r["redo_failed"])
         return 0
     finally:

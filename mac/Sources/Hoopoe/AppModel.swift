@@ -152,6 +152,7 @@ final class AppModel {
     @ObservationIgnored private var swiped = false
     var lastCorpus = "sources"
     var settingsTab: String?          // the Settings window is open on this pane
+    var settingsFind: String?         // a setting Settings' search opened: its tab is chosen and its row flashed
     /// Changes in the Settings page not yet saved (the page says how many), and the page itself, to save them from here.
     // Updates (Updates.swift)
     @ObservationIgnored var announcedUpdate: String? = nil   // the newest version a note has offered
@@ -929,6 +930,8 @@ final class AppModel {
     }
     func newVoice() { showForm("newvoice", height: 560) }
     func showHowItWorks() { showForm("howitworks", width: 720, height: 940) }
+    /// Help → Activity Log: everything Hoopoe has told you and done (0.44.50: no longer a page of Settings).
+    func showActivityLog() { showForm("log", width: 760, height: 720) }
     func newContext() { showForm("newcontext", width: 660, height: 720) }
     /// Esc on a page from the server: back to where you were.
     func closePage() {   // (the Corpus, Configure's Comments page: the same as Esc anywhere else)
@@ -1062,7 +1065,7 @@ final class AppModel {
 
     // MARK: - asking
 
-    /// A line in Settings → Activity, from the app (what the server doesn't see: a click that opened nothing).
+    /// A line in Help → Activity Log, from the app (what the server doesn't see: a click that opened nothing).
     func activity(_ kind: String, _ text: String, level: String = "info") {
         Task { _ = try? await api?.call("/api/activity", body: ["kind": kind, "text": text, "level": level]) }
     }

@@ -127,6 +127,7 @@ struct HoopoeCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button("How Hoopoe Works") { model.showHowItWorks() }   // the parts, and what happens when you ask and update (0.44.44)
+            Button("Activity Log") { model.showActivityLog() }
             Divider()
             Button("Send Feedback…") { model.showFeedback(new: true) }.keyboardShortcut(model.hotkeys.shortcut("feedback"))
             Button("Feedback Reports") { model.showFeedback(new: false) }

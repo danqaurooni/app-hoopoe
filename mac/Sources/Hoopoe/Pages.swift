@@ -6,12 +6,27 @@ import SwiftUI
 struct SettingsWindow: View {
     @Environment(AppModel.self) private var model
     @FocusState private var listFocused: Bool
+    @FocusState private var searchFocused: Bool
+    @Local private var query = ""
 
     var body: some View {
         let tab = model.settingsTab ?? "appearance"
+        let q = query.trimmingCharacters(in: .whitespaces)
         HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                // As in System Settings: no title, the list starts just under the traffic lights.
+                // As in System Settings: the search field just under the traffic lights, then the list. ⌘F goes to it.
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search", text: $query).textFieldStyle(.plain).focused($searchFocused)
+                        .onSubmit { if let first = SettingsIndex.search(q).first { open(first) } }
+                        .onExitCommand { if query.isEmpty { model.closeSettings() } else { query = "" } }
+                    if !query.isEmpty {
+                        Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain).help("Clear")
+                    }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 5).fieldBox()
+                .padding(.horizontal, 10).padding(.top, 38).padding(.bottom, 6)
+                Button("") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).hidden().frame(width: 0, height: 0)
                 List(selection: Binding<String?>(get: { model.settingsTab }, set: { t in
                     if let t, t != model.settingsTab { model.leaveSettings { model.settingsTab = t } }
                 })) {
@@ -20,17 +35,19 @@ struct SettingsWindow: View {
                 .listStyle(.sidebar)
                 .scrollContentBackground(.hidden)
                 .focused($listFocused)
-                .padding(.top, 34)
             }
             .frame(width: 200)
             .background(Surface.pane)
             Divider()
             Group {
-                if tab == "hotkeys" {
+                if !q.isEmpty {
+                    SettingsResults(results: SettingsIndex.search(q), query: q, open: open)
+                } else if tab == "hotkeys" {
                     HotkeysPane()   // native: a page in the window couldn't hear keys the menus take first
                 } else if tab == "sound" {
                     SoundPane()     // native: the sounds play in the app
-                } else if let url = model.webURL(tab == "corpus" ? "settings&tab=index&part=settings" : "settings&tab=\(tab)") {
+                } else if let url = model.webURL((tab == "corpus" ? "settings&tab=index&part=settings" : "settings&tab=\(tab)")
+                                                 + (model.settingsFind.map { "&find=" + $0.urlQuery } ?? "")) {
                     WebPane(url: url, model: model, onClose: { model.closeSettings() })
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -43,6 +60,43 @@ struct SettingsWindow: View {
         .background(EscCloses { model.closeSettings() })
         .onAppear { listFocused = true }
         .onExitCommand { model.closeSettings() }
+    }
+
+    /// A search result: its page, its tab chosen and the setting flashed (web pages: &find=; the native ones read it).
+    private func open(_ e: SettingEntry) {
+        query = ""
+        model.settingsFind = e.label
+        if model.settingsTab != e.pane { model.leaveSettings { model.settingsTab = e.pane } }
+    }
+}
+
+/// Settings' search results: each setting found, with where it is; a click opens it there.
+struct SettingsResults: View {
+    let results: [SettingEntry]
+    let query: String
+    let open: (SettingEntry) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Results for “\(query)”").font(.title2.weight(.semibold))
+            if results.isEmpty {
+                Text("No setting matches.").foregroundStyle(.secondary)
+            } else {
+                List(results) { e in
+                    Button { open(e) } label: {
+                        HStack {
+                            Text(e.label)
+                            Spacer()
+                            Text((settingsPanes.first { $0.id == e.pane }?.title ?? e.pane) + " › " + e.tab).foregroundStyle(.secondary).font(.callout)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .listStyle(.inset).scrollContentBackground(.hidden)
+            }
+        }
+        .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

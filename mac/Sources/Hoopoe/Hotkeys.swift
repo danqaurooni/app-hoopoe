@@ -198,6 +198,7 @@ struct HotkeysPane: View {
     @Local private var selection: String? = nil
     @Local private var note = ""
     @Local private var monitor: Any? = nil
+    @Local private var tab = 0
     @FocusState private var listFocused: Bool
 
     private var hk: Hotkeys { model.hotkeys }
@@ -208,10 +209,10 @@ struct HotkeysPane: View {
             q.isEmpty || $0.title.lowercased().contains(q) || $0.group.lowercased().contains(q)
                 || (hk.key($0.id)?.display.lowercased().contains(q) ?? false)
         }
-        VStack(alignment: .leading, spacing: 10) {
+        let all = groups(Hotkeys.commands), titles = all.map(\.0) + ["Fixed"], t = min(tab, titles.count - 1)
+        VStack(alignment: .leading, spacing: 12) {
             Text("Hotkeys").font(.title2.weight(.semibold))
-            Text("Click a key, or choose a row and press ↵, then press the new key. Esc cancels; ⌫ leaves the command without a key. A key taken from another command leaves that one without.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            SettingsTabs(titles: titles, selection: $tab)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Filter by name or key", text: $filter).textFieldStyle(.plain)
@@ -227,13 +228,15 @@ struct HotkeysPane: View {
             if !note.isEmpty {
                 Text(note).font(.callout).foregroundStyle(.orange).transition(.opacity)
             }
+            // One tab's commands; a filter looks through all of them (each under its group)
             List(selection: $selection) {
-                ForEach(groups(shown), id: \.0) { group, rows in
-                    Section(group) {
-                        ForEach(rows) { c in row(c).tag(c.id) }
+                if !q.isEmpty {
+                    ForEach(groups(shown), id: \.0) { group, rows in
+                        Section(group) { ForEach(rows) { c in row(c).tag(c.id) } }
                     }
-                }
-                Section("Fixed") {
+                } else if t < all.count {
+                    ForEach(all[t].1) { c in row(c).tag(c.id) }
+                } else {
                     ForEach(Hotkeys.fixed, id: \.0) { k, what in
                         HStack { Text(what).foregroundStyle(.secondary); Spacer(); KeyCap(text: k, dim: true) }
                     }

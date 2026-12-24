@@ -76,29 +76,29 @@ struct SoundPane: View {
     @AppStorage("sound.on") private var on = true
     @AppStorage("sound.volume") private var volume = 0.6
     @AppStorage("sound.background") private var background = true
+    @Local private var tab = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("Sound").font(.title2.weight(.semibold))
-            Text("The hoopoe's call, “oop-oop-oop”, for the moments you'd want to hear about from another window.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            SettingsTabs(titles: ["Sound", "Sound when"], selection: $tab)
             Form {
-                Section {
-                    Toggle("Play sounds", isOn: $on)
-                    LabeledContent("Volume") {
-                        HStack(spacing: 8) {
-                            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                            Slider(value: $volume, in: 0...1) { editing in if !editing { Sounds.shared.play(.answer, preview: true) } }
-                            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                if tab == 0 {
+                    Section {
+                        Toggle("Play sounds", isOn: $on)
+                        LabeledContent("Volume") {
+                            HStack(spacing: 8) {
+                                Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                                Slider(value: $volume, in: 0...1) { editing in if !editing { Sounds.shared.play(.answer, preview: true) } }
+                                Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+                            }
                         }
+                        .disabled(!on)
+                        Toggle("Only when Hoopoe is in the background", isOn: $background).disabled(!on)
                     }
-                    .disabled(!on)
-                    Toggle("Only when Hoopoe is in the background", isOn: $background).disabled(!on)
+                } else {
+                    Section { ForEach(Sound.allCases) { SoundRow(sound: $0) } }.disabled(!on)
                 }
-                Section("Sound when") {
-                    ForEach(Sound.allCases) { SoundRow(sound: $0) }
-                }
-                .disabled(!on)
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
@@ -106,6 +106,23 @@ struct SoundPane: View {
         }
         .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// A settings page's sections as tabs, centered under its title, as the web pages' (0.44.49, settings.html's Tabs).
+/// ⌘⇧] and ⌘⇧[ move between them.
+struct SettingsTabs: View {
+    let titles: [String]
+    @Binding var selection: Int
+    var body: some View {
+        HStack {
+            Spacer(minLength: 0)
+            Picker("", selection: $selection) { ForEach(titles.indices, id: \.self) { Text(titles[$0]).tag($0) } }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Spacer(minLength: 0)
+            Button("") { selection = (selection + 1) % titles.count }.keyboardShortcut("]", modifiers: [.command, .shift]).hidden().frame(width: 0)
+            Button("") { selection = (selection + titles.count - 1) % titles.count }.keyboardShortcut("[", modifiers: [.command, .shift]).hidden().frame(width: 0)
+        }
     }
 }
 
@@ -118,12 +135,7 @@ private struct SoundRow: View {
     }
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Toggle(isOn: $enabled) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(sound.title)
-                    Text(sound.detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            Toggle(isOn: $enabled) { Text(sound.title) }.help(sound.detail)
             Spacer()
             Button { Sounds.shared.play(sound, preview: true) } label: { Image(systemName: "play.fill") }
                 .buttonStyle(.borderless).help("Play It")
