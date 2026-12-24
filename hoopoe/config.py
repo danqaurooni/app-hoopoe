@@ -34,8 +34,7 @@ DEFAULTS: dict = {
     # Interface accent color.
     "accent": "#2f6fed",
     # The app icon: tile color ("accent" follows the accent color) and the font of its wordmark.
-    "icon_style": "head",       # the app icon: the hoopoe's head (B) or its crest alone (A)
-    "split_tips": True,         # the crest's tips fork into a second curl: in the icon, the opener and the corner crest
+    "icon_style": "tips",       # the app icon: ink, tips (the default), wash, seal or dark (0.44.49)
     "palette": "grey",          # the theme: grey (with blue), patina or sand (Settings → Appearance)
     "question_style": "filled", # your questions' bubbles: filled with the accent, or tinted with it
     "icon_color": "#7a2a24",

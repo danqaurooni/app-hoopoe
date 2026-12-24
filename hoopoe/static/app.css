@@ -588,3 +588,15 @@ body.inpanel #hwView.view{padding-top:34px}
 .hwpanel li{padding:3px 4px;border-radius:6px;cursor:default}
 .hwpanel li:hover,.hwpanel li.on{background:color-mix(in srgb,var(--accent) 12%,transparent)}
 .hwpanel .hint{color:var(--muted)}
+
+/* 0.44.49: sections as tabs; what depends on a switch greyed in place */
+.stabs{display:flex;justify-content:center;margin:2px 0 14px}
+.stabs button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--field);color:var(--text);padding:4px 14px;margin-left:-1px;cursor:pointer}
+.stabs button:first-child{border-radius:6px 0 0 6px;margin-left:0}
+.stabs button:last-child{border-radius:0 6px 6px 0}
+.stabs button.on{background:color-mix(in srgb,var(--text) 9%,var(--field));font-weight:500}
+.stab > h3.sh{display:none}
+.dep.off .sl, .srow.dim .sl{opacity:.45}
+.srow input:disabled, .srow select:disabled, .srow textarea:disabled, .srow button:disabled{opacity:.45;cursor:default}
+.srow.flash{animation:flash 1.4s ease-out}
+@keyframes flash{0%,30%{background:color-mix(in srgb,var(--accent) 16%,transparent)}100%{background:transparent}}

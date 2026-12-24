@@ -13,7 +13,7 @@
 <main id="main">
   <section class="view" id="settings">
     <!-- Every page opens as Configure's do (0.44.38): its name, and a line on what it is for (paneHead). -->
-    <div id="paneHead"><h1 id="paneTitle"></h1><p class="cfglead" id="paneLead"></p></div>
+    <div id="paneHead"><h1 id="paneTitle"></h1></div>
     <div class="pane on" id="pane-appearance">
       <!-- Settings' panes share one look (0.44.28): small headings over rows, what a setting is on the left, its control
            on the right (as Settings → Corpus). -->
@@ -25,8 +25,8 @@
             <button role="radio" data-v="dark" data-tip="Dark"><i data-i="moon"></i></button></div></div></div>
           <div class="srow "><div class="sl"><label for="prefPalette">Theme</label></div><div class="sc"><select id="prefPalette"><option value="grey">Grey and blue</option><option value="patina">Patina</option><option value="sand">Sand</option></select></div></div>
           <div class="srow "><div class="sl"><label for="prefFont">Interface font</label></div><div class="sc"><select id="prefFont"><option value="system">System</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospaced</option></select></div></div>
-          <div class="srow "><div class="sl"><label for="prefNotices">Notifications</label><small>Where Hoopoe's notices appear in the window.</small></div><div class="sc"><select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div></div>
-          <div class="srow "><div class="sl"><label for="prefUsageFrom">AI model usage</label><small>When the meter of your AI plan's use shows, around Send.</small></div><div class="sc"><select id="prefUsageFrom"><option value="0">Always</option><option value="50">From 50% used</option><option value="60">From 60% used</option><option value="75">From 75% used</option><option value="85">From 85% used</option><option value="95">From 95% used</option><option value="101">Never</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefNotices">Notifications</label></div><div class="sc"><select id="prefNotices"><option value="top-right">Top right</option><option value="top-left">Top left</option><option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option></select></div></div>
+          <div class="srow "><div class="sl"><label for="prefUsageFrom">Usage meter</label></div><div class="sc"><select id="prefUsageFrom"><option value="0">Always</option><option value="50">From 50% used</option><option value="60">From 60% used</option><option value="75">From 75% used</option><option value="85">From 85% used</option><option value="95">From 95% used</option><option value="101">Never</option></select></div></div>
           <div class="srow stack"><div class="sl"><b>Accent</b></div><div class="sc"><div class="swatches" id="swatches"></div></div></div>
       </div>
       <h3 class="sh">Conversations</h3>
@@ -42,8 +42,7 @@
       </div>
       <h3 class="sh">App icon</h3>
       <div class="srows">
-          <div class="srow stack"><div class="sl"><small>The Mac app's icon in the Dock: the hoopoe's head, or its crest alone.</small></div><div class="sc"><div class="icons" id="iconStyles"></div></div></div>
-          <div class="srow "><div class="sl"><label for="prefSplit">Forked feather tips</label><small>Each feather's black tip forks into a second, smaller curl, in the icon and the opening animation.</small></div><div class="sc"><input type="checkbox" id="prefSplit"></div></div>
+          <div class="srow stack"><div class="sl"><b>Dock icon</b></div><div class="sc"><div class="icons" id="iconStyles"></div></div></div>
       </div>
     </div>
     <div class="pane" id="pane-index">

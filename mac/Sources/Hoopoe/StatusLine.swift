@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// One of the six things outside Hoopoe that it needs (GET /api/needs): Zotero, its Debug Bridge, Obsidian, Ollama,
-/// Claude and OCR, always in that order. state: "ok", "warn" (needs you) or "off" (not in use).
+/// One of the connections Hoopoe uses (GET /api/needs): Zotero, its Debug Bridge, Obsidian, Ollama, the AI model,
+/// in that order; one not in use isn't sent. state: "ok" or "warn" (broken).
 struct NeedItem: Decodable, Identifiable, Equatable {
     struct Fix: Decodable, Equatable { let label: String; let action: String }
     let id: String
@@ -10,8 +10,9 @@ struct NeedItem: Decodable, Identifiable, Equatable {
     let serves: String
     let state: String
     let says: String
+    let detail: String?
     let fix: Fix?
-
+    var hover: String { [name + ": " + serves, detail].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ". ") }
 }
 
 extension AppModel {
@@ -52,8 +53,8 @@ extension AppModel {
     }
 }
 
-/// The foot of the sidebar, in every space: the six glyphs, faint while fine; one that needs you in amber with a dot
-/// at its corner. Pointing at one names it; a click opens the checklist, each line with its state and its fix.
+/// The foot of the sidebar, in every space: a mark per connection, grey while it works, red when it's broken.
+/// Pointing at one names it; a click opens the list, each line with its state and its fix. Esc closes it.
 struct StatusLine: View {
     @Environment(AppModel.self) private var model
 
@@ -63,7 +64,7 @@ struct StatusLine: View {
             HStack(spacing: 10) {   // centered under the sidebar
                 Spacer(minLength: 0)
                 ForEach(model.needs) { n in
-                    Glyph(item: n).help(n.name + " · " + n.serves + (n.state == "warn" ? ": needs you" : ""))
+                    Glyph(item: n).help(n.hover + (n.state == "warn" ? " · " + n.says : ""))
                 }
                 if model.needs.isEmpty { Text("Checking…").font(.system(size: 11)).foregroundStyle(.tertiary) }
                 Spacer(minLength: 0)
@@ -78,21 +79,16 @@ struct StatusLine: View {
     }
 }
 
-/// The mark of what is checked: each app reduced to one thing, drawn by Hoopoe (not the apps' logos), solid: a Z
-/// (Zotero), a key (the Debug Bridge), a faceted rock (Obsidian), a llama's head (Ollama), a spark (Claude), a scanned
-/// page (OCR). Grey while fine, fainter when not in use, amber with a dot when it needs you. (statusess.html's 2)
+/// The mark of a connection, drawn by Hoopoe (not the apps' logos), solid: a Z (Zotero), a key (the Debug Bridge), a
+/// faceted rock (Obsidian), a llama's head (Ollama), a spark (the AI model). Grey while it works, red when broken.
 struct Glyph: View {
     let item: NeedItem
     var size: CGFloat = 15
 
     var body: some View {
-        let warn = item.state == "warn"
-        let color: Color = warn ? .orange : Color.secondary.opacity(item.state == "off" ? 0.35 : 0.75)
+        let color: Color = item.state == "warn" ? .red : Color.secondary.opacity(0.75)
         Canvas { ctx, sz in NeedMark.draw(item.id, in: &ctx, size: sz, color: color) }
             .frame(width: size, height: size)
-            .overlay(alignment: .topTrailing) {
-                if warn { Circle().fill(Color.orange).frame(width: 6, height: 6).overlay(Circle().stroke(Color(nsColor: .windowBackgroundColor), lineWidth: 1.2)).offset(x: 3, y: -2) }
-            }
             .frame(width: size + 4, height: size + 4)
     }
 }
@@ -150,48 +146,62 @@ enum NeedMark {
     }
 }
 
-/// The checklist: what Hoopoe needs, each line its glyph, name, what it serves, what it says and the one fix.
+/// The list: one line per connection, its mark, name, one short fact on the right and, when broken, its fix in the
+/// same line (status-sheet.html). The time of the last check is the refresh button's hover text. Esc closes it.
 struct NeedsList: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("What Hoopoe needs").font(.system(size: 13, weight: .semibold))
+                Text("Status").font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Button("Check Again") { Task { await model.loadNeeds(fresh: true) } }
-                    .buttonStyle(.link).font(.system(size: 12))
+                Button { Task { await model.loadNeeds(fresh: true) } } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless)
+                    .help(model.needsChecked.map { "Check again (last checked " + Date(timeIntervalSince1970: $0).formatted(date: .omitted, time: .shortened) + ")" } ?? "Check again")
             }
-            .padding(.bottom, 2)
-            if let t = model.needsChecked {
-                Text("Checked at " + Date(timeIntervalSince1970: t).formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 11)).foregroundStyle(.secondary).padding(.bottom, 6)
-            }
+            .frame(height: 22).padding(.bottom, 4)
             ForEach(Array(model.needs.enumerated()), id: \.element.id) { i, n in
                 if i > 0 { Divider() }
-                HStack(alignment: .top, spacing: 10) {
-                    Glyph(item: n, size: 16).padding(.top, 1)
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
-                            Text(n.name).font(.system(size: 12.5, weight: .medium))
-                            Text(n.serves).font(.system(size: 11)).foregroundStyle(.secondary)
-                        }
-                        Text(n.says).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                let warn = n.state == "warn"
+                HStack(spacing: 10) {
+                    Glyph(item: n, size: 16)
+                    Text(n.name).font(.system(size: 12.5, weight: .medium)).foregroundStyle(warn ? Color.red : Color.primary)
                     Spacer(minLength: 8)
-                    if let f = n.fix, n.state != "ok" {
-                        if n.state == "warn" {
-                            Button(f.label) { model.needFix(f.action) }.buttonStyle(.borderedProminent).controlSize(.small)
-                        } else {
-                            Button(f.label) { model.needFix(f.action) }.controlSize(.small)
-                        }
+                    Text(n.says).font(.system(size: 12)).foregroundStyle(warn ? Color.red : Color.secondary).lineLimit(1).truncationMode(.tail)
+                    if let f = n.fix, warn {
+                        Button(f.label) { model.needFix(f.action) }.buttonStyle(.borderedProminent).controlSize(.small)
                     }
                 }
-                .padding(.vertical, 7)
+                .frame(height: 34)
+                .help(n.hover)
             }
         }
-        .padding(14)
-        .frame(width: 380)
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(width: 330)
+        .closesOnEsc { model.needsOpen = false }
     }
+}
+
+/// Esc closes a popover whether or not anything in it has focus: its buttons don't take focus, so Esc went to the
+/// window under it. While shown, a key monitor takes Esc and calls `close`.
+struct ClosesOnEsc: ViewModifier {
+    let close: () -> Void
+    @State private var monitor: Any?
+    func body(content: Content) -> some View {
+        content
+            .onExitCommand(perform: close)
+            .onAppear {
+                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+                    guard e.keyCode == 53 else { return e }
+                    close()
+                    return nil
+                }
+            }
+            .onDisappear { if let m = monitor { NSEvent.removeMonitor(m); monitor = nil } }
+    }
+}
+
+extension View {
+    func closesOnEsc(_ close: @escaping () -> Void) -> some View { modifier(ClosesOnEsc(close: close)) }
 }

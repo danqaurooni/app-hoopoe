@@ -295,13 +295,13 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
                 subprocess.run(["hdiutil", "detach", str(mnt), "-quiet"])
             print(f"Mac app: {re.sub(r'^Hoopoe-', '', dmg.stem)} installed in /Applications.")
             # The icon you chose (saved by the app), on the new copy before it opens: the Dock shows it from launch.
-            # Not the default (the head, split tips): that is the app's own icon, and a saved copy of it would be an
+            # Not the default (Tips): that is the app's own icon, and a saved copy of it would be an
             # earlier version's drawing (0.44.20).
             png = Path.home() / "Library/Application Support/Hoopoe/AppIcon.png"
             try:
                 from .config import Settings
                 st = Settings()
-                default_icon = st.get("icon_style") != "crest" and st.get("split_tips") is not False
+                default_icon = st.get("icon_style") in (None, "tips") or st.get("icon_style") not in ("ink", "wash", "seal", "dark")
             except Exception:
                 default_icon = False
             if default_icon:

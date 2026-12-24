@@ -1191,7 +1191,7 @@ struct ModelInfo: View {
         }
         .popover(isPresented: Binding(get: { shown || model.cheatSheetShown },
                                       set: { shown = $0; if !$0 { pinned = false; model.cheatSheetShown = false } }), arrowEdge: .top) {
-            ModelCheatSheet()
+            ModelCheatSheet().closesOnEsc { shown = false; pinned = false; model.cheatSheetShown = false }
         }
     }
 }

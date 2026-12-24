@@ -86,7 +86,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **New conversation** (⌘N) asks, in order: a name, a voice and a scope. **Bottom bar**: sync, index and Claude status on the left (click for the activity log, where each answer says where its time went: scope, Claude, searches, page reads); how much of your Claude plan is left this session and this week on the right (hover for when each resets; click to refresh). Hoopoe reads this the way Claude Code's `/usage` does, through an Anthropic endpoint that isn't documented and could change.
 
-**The hoopoe**: at each launch, before the window, a small box shows the hoopoe calling and raising its crest; then the box becomes the window (a click skips to it). Settings → Appearance turns its split tips (the forked curls at each feather's end) on or off everywhere it appears.
+**The hoopoe**: drawn as one continuous line. At each launch, before the window, a small box shows it calling, its crest opening with each call; then the box becomes the window (a click skips to it). Settings → Appearance → App icon offers five treatments of the drawing for the Dock.
 
 **Steps**: above each answer, "Worked for 12 s · 7 steps" opens to what Hoopoe did to answer, in order: each search, each reading, each lookup, with sources named by their title. While Hoopoe works, the steps appear as they happen.
 

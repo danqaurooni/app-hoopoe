@@ -1,96 +1,126 @@
-// Hoopoe's hoopoe, drawn in code: the app icons (the head, and the crest alone), and the layers the app moves
-// (the opener's bird). Run `node mac/art/hoopoe.mjs` to write the SVGs into mac/art/out/;
-// mac/art/render.py turns them into the PNGs the app uses. Change the drawing here, never the PNGs.
-//
-// The crest is islimi: long cinnamon feathers with a thin darker edge, a white band, and a black tip that curls
-// outward; with split tips on (the default, Settings → Appearance), each tip forks into a second, smaller curl.
+// Hoopoe's hoopoe, drawn in code (0.44.49, icons3.html): one continuous line, as a broad-nib pen draws it (thick
+// across the stroke, thin along it): up the neck, five crest feathers (each a narrow loop), the round head, out
+// along the bill and back, down the breast. The app icons (five treatments of the same line) and the opener's
+// layers (the body, and each feather and its orange tip apart, so the crest can move).
+// Run `node mac/art/hoopoe.mjs` to write the SVGs into mac/art/out/, then mac/art/render.py for the PNGs.
+// Change the drawing here, never the PNGs.
 import { mkdirSync, writeFileSync } from "node:fs";
 
-const COL = { body: "#d9824a", band: "#fffdf8", tip: "#1b1b1f", tile: "#f3ead9", edge: "#b5642f" };
-const EDGE = 2;   // the darker edge around each feather, in 1024ths
-
-// A feather from (x0,y0), heading `ang` degrees from straight up, `len` long: straight, then its tip curls
-// (`side` +1 clockwise). Its body, white band and black tip are each one outline. Also returns where the tip is,
-// for the split tip.
-function feather({ x0, y0, ang, len, side, w0 }) {
-  const N = 120, pts = []; let x = x0, y = y0, th = (ang - 90) * Math.PI / 180; const ds = len / N;
-  for (let i = 0; i <= N; i++) {
-    const s = i / N; pts.push({ x, y, th, s });
-    th += side * (s < .7 ? 0 : Math.pow((s - .7) / .3, 1.6) * .1 * 300 / len) * ds; x += Math.cos(th) * ds; y += Math.sin(th) * ds;
+/* One continuous line for the hoopoe, drawn as a broad-nib pen would: through points by a Catmull-Rom spline,
+   the width set by the stroke's direction against the nib's angle (thick across, thin along). */
+const W = 1024;
+function spline(pts, per = 24) {   // centripetal-ish Catmull-Rom; a point given as [x, y, 1] is a sharp corner
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] && !pts[i][2] ? pts[i - 1] : pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] && !pts[i + 1][2] ? pts[i + 2] : pts[i + 1];
+    for (let k = 0; k < per; k++) {
+      const t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map(j => .5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 + (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3)));
+    }
   }
-  const W = s => w0 * Math.pow(1 - s, .75) * (s < .06 ? .5 + s / .12 : 1) + w0 * .04, n = p => [-Math.sin(p.th), Math.cos(p.th)];
-  const outline = (seg, extra) => {
-    const L = seg.map(p => { const v = n(p), w = W(p.s) + extra; return (p.x + v[0] * w).toFixed(1) + "," + (p.y + v[1] * w).toFixed(1); });
-    const R = seg.map(p => { const v = n(p), w = W(p.s) + extra; return (p.x - v[0] * w).toFixed(1) + "," + (p.y - v[1] * w).toFixed(1); }).reverse();
-    return `M${L.join(" L")} L${R.join(" L")}Z`;
-  };
-  let svg = `<path d="${outline(pts, EDGE)}" fill="${COL.edge}"/>`;
-  for (const [a, b, c] of [[0, .77, COL.body], [.77, .84, COL.band], [.84, 1.01, COL.tip]])
-    svg += `<path d="${outline(pts.filter(p => p.s >= a - 1 / N && p.s <= b), 0)}" fill="${c}"/>`;
-  const tp = pts[Math.round(N * .88)];
-  return { svg, tip: { x: tp.x, y: tp.y, ang: tp.th * 180 / Math.PI + 90 } };
-}
-
-// A tapering ribbon along a curve (the split tip's second curl).
-function ribbon(x, y, ang, len, dir, curl, w0, w1, col) {
-  const N = 90, ds = len / N, pts = []; let th = (ang - 90) * Math.PI / 180;
-  for (let i = 0; i <= N; i++) { const s = i / N; pts.push({ x, y, th, s }); th += dir * curl(s) * ds; x += Math.cos(th) * ds; y += Math.sin(th) * ds; }
-  const W = s => w0 + (w1 - w0) * s, n = p => [-Math.sin(p.th), Math.cos(p.th)];
-  const L = pts.map(p => { const v = n(p), w = W(p.s); return (p.x + v[0] * w).toFixed(1) + "," + (p.y + v[1] * w).toFixed(1); });
-  const R = pts.map(p => { const v = n(p), w = W(p.s); return (p.x - v[0] * w).toFixed(1) + "," + (p.y - v[1] * w).toFixed(1); }).reverse();
-  return `<path d="M${L.join(" L")} L${R.join(" L")}Z" fill="${col}"/>`;
-}
-
-// A crest's feathers, each with its split tip apart (the app fades the tips in and out on their own).
-function crest({ x0, y0, angs, lens, w0 }) {
-  const mid = angs.reduce((a, b) => a + b, 0) / angs.length;
-  return angs.map((a, i) => {
-    const side = a >= mid ? 1 : -1, f = feather({ x0, y0, ang: a, len: lens[i], side, w0 }), t = f.tip;
-    const split = ribbon(t.x, t.y, t.ang - side * 55, lens[i] * .13, -side, s => .02 + Math.pow(s, 1.4) * .14 * 300 / lens[i], w0 * .16, .8, COL.tip);
-    return { ang: a, feather: f.svg, split };
-  });
-}
-
-// The head icon: the crest rises from behind the head, which faces left. The beak's base follows the head's curve.
-export const HEAD = { x0: 560, y0: 560, angs: [-82, -55, -29, -2, 25, 51, 78], lens: [246, 273, 293, 300, 293, 273, 246].map(l => l * 1.1), w0: 15 };
-function headParts() {
-  const P = a => [560 + 124 * Math.cos(a * Math.PI / 180), 640 + 124 * Math.sin(a * Math.PI / 180)].map(v => v.toFixed(1)).join(",");
-  return `<circle cx="560" cy="640" r="124" fill="${COL.body}"/>`
-    + `<path d="M${P(196)} C392,616 306,664 214,760 C210,765 213,768 218,765 C306,684 386,664 ${P(172)} A124,124 0 0 1 ${P(196)}Z" fill="${COL.tip}"/>`
-    + `<circle cx="508" cy="606" r="15" fill="${COL.tip}"/>`;
-}
-// The crest icon: the crest alone, fanned.
-export const CREST = { x0: 512, y0: 780, angs: [-56, -42, -28, -14, 0, 14, 28, 42, 56], lens: [330, 370, 400, 425, 440, 425, 400, 370, 330].map(l => l * 1.08), w0: 17 };
-
-const svg = (inner, vb = "0 0 1024 1024") => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${inner}</svg>`;
-const tile = inner => `<defs><linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`
-  + `<rect x="100" y="100" width="824" height="824" rx="186" fill="${COL.tile}"/>${inner}`
-  + `<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#sh)"/><rect x="100.5" y="100.5" width="823" height="823" rx="186" fill="none" stroke="#000" stroke-opacity=".08"/>`;
-const all = (parts, split) => parts.map(p => p.feather + (split ? p.split : "")).join("");
-
-export function icons() {
-  const out = {};
-  for (const split of [true, false]) {
-    const k = split ? "" : "-plain";
-    // The head icon (0.44.1, C of the prototypes): the same bird, 1.75× and cropped by the tile, so the face reads
-    // at Dock size; the crest's tips and the beak's point run off the edge.
-    out[`head${k}`] = svg(tile(`<defs><clipPath id="tc"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath></defs>`
-      + `<g clip-path="url(#tc)"><g transform="translate(610,720) scale(1.75) translate(-560,-640)">${all(crest(HEAD), split) + headParts()}</g></g>`));
-    out[`crest${k}`] = svg(tile(all(crest(CREST), split)));
-  }
+  out.push(pts[pts.length - 1].slice(0, 2));
+  out.corners = pts.map((p, i) => p[2] ? i * per : -1).filter(i => i >= 0);   // where the sharp points fell
   return out;
 }
+/* The stroke as a filled outline: each sample offset along the normal by half the nib's width there. The ends taper. */
+function nib(pts, o = {}) {
+  const ang = (o.angle ?? 38) * Math.PI / 180, wMin = o.min ?? 5, wMax = o.max ?? 30, endTaper = o.taper ?? .06;
+  const n = pts.length, L = [], R = [];
+  const len = [0]; for (let i = 1; i < n; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = len[n - 1];
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    const dx = b[0] - a[0], dy = b[1] - a[1], m = Math.hypot(dx, dy) || 1, th = Math.atan2(dy, dx);
+    let w = wMin + (wMax - wMin) * Math.abs(Math.sin(th - ang));
+    const s = len[i] / total, e = Math.min(s, 1 - s) / endTaper;
+    if (e < 1) w *= Math.max(.15, Math.sin(e * Math.PI / 2));
+    for (const c of pts.corners || []) {   // the pen lifts toward a sharp point: thin there, so the point stays clean
+      const d = Math.abs(len[i] - len[c]) / (o.cornerLen ?? 60);
+      if (d < 1) w *= .12 + .88 * Math.sin(d * Math.PI / 2);
+    }
+    L.push([pts[i][0] - dy / m * w / 2, pts[i][1] + dx / m * w / 2]); R.push([pts[i][0] + dy / m * w / 2, pts[i][1] - dx / m * w / 2]);
+  }
+  const q = L.concat(R.reverse());
+  return "M" + q.map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L") + "Z";
+}
+/* The bird, facing right: up the back of the neck, the crest as five tall narrow loops fanning from the crown (each a
+   feather, up one side and down the other, curving back), over the forehead, out along the bill and back under it,
+   down the throat and breast. */
+function loop(rx, ry, ang, len, wid, bend) {   // a feather: root (rx, ry), angle from upright (deg), curving back by bend
+  const r = ang * Math.PI / 180, ux = Math.sin(r), uy = -Math.cos(r), nx = -uy, ny = ux;   // n points forward
+  const at = (t, side) => { const b = -bend * len * Math.sin(Math.PI * t * .9) ;
+    const w = wid * Math.sin(Math.PI * Math.min(1, t * 1.05)) * (1 - .3 * t);
+    return [rx + ux * len * t + nx * (b + side * w), ry + uy * len * t + ny * (b + side * w)]; };
+  return [at(.08, -1), at(.35, -1), at(.65, -1), at(.88, -1), [...at(1, 0), 1], at(.88, 1), at(.65, 1), at(.35, 1), at(.08, 1)];
+}
+function hoopoePts(s = 1, dx = 0, dy = 0, o = {}) {
+  // the head a round crown (centre hx, hy, radius hr); the feathers rooted along it, each leaning back a little
+  const hx = 445, hy = 610, hr = 112, n = o.n || 5, lens = o.lens || [290, 340, 360, 340, 285];
+  const th = i => (-150 + 82 * i / (n - 1)) * Math.PI / 180;
+  let P = [[350, 915], [318, 830], [300, 745], [302, 680], [322, 630]];
+  for (let i = 0; i < n; i++) {
+    const t = th(i), x = hx + hr * Math.cos(t), y = hy + hr * Math.sin(t);
+    P = P.concat(loop(x, y, -48 + 72 * i / (n - 1), lens[i], lens[i] * .075, .1));
+  }
+  P = P.concat([[538, 548], [562, 580], [600, 598], [720, 650], [830, 725], [915, 830, 1], [818, 752], [705, 690], [598, 638],
+                [566, 655], [552, 700], [560, 770], [575, 840], [560, 915]]);
+  return P.map(p => [dx + p[0] * s, dy + p[1] * s, p[2]]);
+}
 
-// The layers the app moves, each on the same square so they line up: one per feather, one per split tip, the head.
+
+export const COL = { ink: "#221d1a", orange: "#e8893a", cream: "#f3e8d6", cream2: "#faf4ea", dark: "#2a2420" };
+
+// The bird in parts (as the opener moves it): the body as one line (neck, crown, bill, breast) and each feather its
+// own loop, drawn open, turning about its root on the crown.
+export const HEAD = { hx: 445, hy: 610, hr: 112 };
+export const LENS = [290, 340, 360, 340, 285];
+export const OPEN = LENS.map((_, i) => -48 + 72 * i / (LENS.length - 1));   // each feather's angle open (0 = up)
+export const FOLD = LENS.map((_, i) => -100 + 6 * i);                        // folded, lying back along the head
+const th = i => (-150 + 82 * i / (LENS.length - 1)) * Math.PI / 180;
+export const ROOTS = LENS.map((_, i) => [HEAD.hx + (HEAD.hr - 6) * Math.cos(th(i)), HEAD.hy + (HEAD.hr - 6) * Math.sin(th(i))]);
+const crownPts = Array.from({ length: 7 }, (_, k) => { const a = (-165 + 135 * k / 6) * Math.PI / 180; return [HEAD.hx + HEAD.hr * Math.cos(a), HEAD.hy + HEAD.hr * Math.sin(a)]; });
+const bodyPts = [[350, 915], [318, 830], [300, 745], [302, 680], [322, 630], ...crownPts,
+  [562, 580], [600, 598], [720, 650], [830, 725], [915, 830, 1], [818, 752], [705, 690], [598, 638], [566, 655], [552, 700], [560, 770], [575, 840], [560, 915]];
+const EYE = c => `<ellipse cx="530" cy="600" rx="14" ry="12" fill="${c}"/>`;
+const BODY = nib(spline(bodyPts));
+const FEATHERS = ROOTS.map(([x, y], i) => { const raw = loop(x, y, OPEN[i], LENS[i], LENS[i] * .075, .1); return { d: nib(spline(raw), { taper: .02 }), tip: raw[4] }; });
+
+// The icon's line: the one continuous stroke (icons3.html), its tips for the orange.
+const RAW = hoopoePts(), LINE = nib(spline(RAW)), TIPS = RAW.filter(p => p[2]).slice(0, 5);
+const tipClip = id => `<clipPath id="${id}">${TIPS.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="78"/>`).join("")}</clipPath>`;
+
+const svg = inner => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">${inner}</svg>`;
+// macOS's icon grid: the tile 824 square at 100, the drawing scaled into it.
+const tile = (bg, inner, defs = "") => `<defs><clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>${defs}</defs>`
+  + `<rect x="100" y="100" width="824" height="824" rx="186" fill="${bg}"/>`
+  + `<g clip-path="url(#tile)"><g transform="translate(100 100) scale(${824 / 1024})">${inner}</g></g>`
+  + `<rect x="100.5" y="100.5" width="823" height="823" rx="186" fill="none" stroke="#000" stroke-opacity=".08"/>`;
+const WASH = `<filter id="wash" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence baseFrequency=".02" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="34"/><feGaussianBlur stdDeviation="5"/></filter>`;
+
+// The five icons (Settings → Appearance → App icon); Tips is the default.
+export const STYLES = {
+  ink:  { name: "Ink",       svg: () => svg(tile(COL.cream, `<path d="${LINE}" fill="${COL.ink}"/>${EYE(COL.ink)}`)) },
+  tips: { name: "Tips",      svg: () => svg(tile(COL.cream, `<path d="${LINE}" fill="${COL.ink}"/><path d="${LINE}" fill="${COL.orange}" clip-path="url(#tc)"/>${EYE(COL.ink)}`, tipClip("tc"))) },
+  wash: { name: "Wash",      svg: () => svg(tile(COL.cream2, `<path d="M 318 900 C 300 780 290 690 330 620 C 360 560 440 520 510 545 C 560 565 575 620 560 660 C 545 720 565 820 580 900Z" fill="${COL.orange}" opacity=".5" filter="url(#wash)"/><path d="${LINE}" fill="${COL.ink}"/>${EYE(COL.ink)}`, WASH)) },
+  seal: { name: "Seal",      svg: () => svg(tile(COL.orange, `<path d="${LINE}" fill="${COL.cream2}"/>${EYE(COL.cream2)}`)) },
+  dark: { name: "Dark",      svg: () => svg(tile(COL.dark, `<path d="${LINE}" fill="${COL.cream2}"/><path d="${LINE}" fill="${COL.orange}" clip-path="url(#tc)"/>${EYE(COL.cream2)}`, tipClip("tc"))) },
+};
+
+// The opener's layers, each on the whole 1024 square so they line up: the body, each feather, each feather's tip.
 export function layers() {
-  const out = {}, OPEN_VB = "160 160 760 760";
-  crest(HEAD).forEach((p, i) => { out[`opener-feather-${i}`] = svg(p.feather, OPEN_VB); out[`opener-tip-${i}`] = svg(p.split, OPEN_VB); });
-  out["opener-head"] = svg(headParts(), OPEN_VB);
+  const out = { "opener-body": svg(`<path d="${BODY}" fill="${COL.ink}"/>${EYE(COL.ink)}`) };
+  FEATHERS.forEach((f, i) => {
+    out[`opener-feather-${i}`] = svg(`<path d="${f.d}" fill="${COL.ink}"/>`);
+    out[`opener-tip-${i}`] = svg(`<defs><clipPath id="t"><circle cx="${f.tip[0]}" cy="${f.tip[1]}" r="80"/></clipPath></defs><path d="${f.d}" fill="${COL.orange}" clip-path="url(#t)"/>`);
+  });
   return out;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const dir = new URL("./out/", import.meta.url).pathname; mkdirSync(dir, { recursive: true });
-  for (const [k, v] of Object.entries({ ...icons(), ...layers() })) writeFileSync(dir + k + ".svg", v);
-  console.log("Wrote", Object.keys({ ...icons(), ...layers() }).length, "SVGs to", dir);
+  const all = { ...Object.fromEntries(Object.entries(STYLES).map(([k, s]) => ["icon-" + k, s.svg()])), ...layers() };
+  for (const [k, v] of Object.entries(all)) writeFileSync(dir + k + ".svg", v);
+  // the geometry the app's opener needs (Hoopoe.swift's HoopoeArt), in 1024ths
+  console.log(JSON.stringify({ roots: ROOTS.map(p => p.map(v => +v.toFixed(1))), open: OPEN, fold: FOLD, bob: [HEAD.hx, HEAD.hy + 40] }));
+  console.log("Wrote", Object.keys(all).length, "SVGs to", dir);
 }

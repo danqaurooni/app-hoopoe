@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.48, 2026-12-24.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.49, 2026-12-24.)
 
 ## To do
 
@@ -332,6 +332,8 @@ What's still open, newest state on top of each section. Updated with every chang
 236. **0.44.47 — The bench, and what it found** (2026-12-24). Hoopoe can now run on a made-up library away from the researcher's Mac (`bench/`, see the README), so updates and answers can be tested without his computer. What the first runs found and fixed: a passage that runs over a page break was cited at the page it starts on, so a sentence on the next page got a link one page early (passages now mark where each page starts, and the link goes to the page of the quoted text); the OCR step said "done" when its tool was missing (a warning now); "garbled read again" was reported where only Apple's engine does that; videos counted as damaged files in the list of items with no text. zotero-mcp 0.18 labels passages differently, and Hoopoe's text quality, misread tags and "gave no text" list come up empty with it: setup installs below 0.18, and an update warns when 0.18 is in use. Still open: a Persian PDF set in an OpenType font gives no text to the index's PDF reader (other readers read it), and OCR skips it because it has a text layer.
 
 237. **0.44.48 — Save Debug Report** (2026-12-24). Help → Save Debug Report (or `hoopoe debug-report`) puts a zip on the Desktop and shows it in Finder: versions, the status line's checks, the Corpus's counts and settings, the last ten updates with the logs of three, and the end of the server's and index's logs. Tokens, passwords and email addresses are replaced by [removed] in every file. And "Mac screens" (GitHub → Actions) runs the Mac app on GitHub's Macs with the bench's library and photographs its windows.
+
+238. **0.44.49 — The one-line bird; status, settings** (2026-12-24). A new hoopoe, drawn as one continuous line the way a broad-nib pen draws (icons3.html): five app icons from it under Settings → Appearance → App icon (Ink, Tips, Wash, Seal, Dark; Tips by default), and a new opener: the crest folded back, breathing open and half shut with each call, a little wider each time, open on the last with its tips turning orange (opener.html's E); the name in Iowan Old Style. The forked feather tips are gone, with the old head and crest icons. The status list at the sidebar's foot (status-sheet.html): five connections (OCR isn't one), each one line, grey when it works and red when broken, its fix in the same line; a connection not in use isn't shown; Esc closes it, as it now does the model cheat sheet. Settings (settings.html, Tabs): a page's sections are tabs (⌘⇧] and ⌘⇧[ move between them); no line under a page's title and almost none under a setting's name; what depends on a switch is greyed in place rather than hidden (nothing jumps), and a tag's name is greyed with its switch; changing a setting sends no notice (it's in Activity).
 
 ## Known limits
 

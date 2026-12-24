@@ -33,8 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let d = UserDefaults.standard, version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
             let last = d.string(forKey: "lastLaunchedVersion")
             d.set(version, forKey: "lastLaunchedVersion")
-            let split = (d.dictionary(forKey: "appearance")?["split_tips"] as? Bool) ?? true
-            Opener.show(splitTips: split, updated: last != nil && last != version)
+            Opener.show(updated: last != nil && last != version)
         }
     }
     func applicationDidFinishLaunching(_ notification: Notification) {

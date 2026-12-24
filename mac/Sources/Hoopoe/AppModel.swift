@@ -13,7 +13,7 @@ final class AppModel {
     // connection
     var api: API?
     var statusBad = false
-    var needs: [NeedItem] = []           // what Hoopoe needs (StatusLine): Zotero, the Bridge, Obsidian, Ollama, Claude, OCR
+    var needs: [NeedItem] = []           // the connections (StatusLine): Zotero, the Bridge, Obsidian, Ollama, the AI model; unused ones left out
     var needsChecked: Double? = nil
     var needsOpen = false                // its checklist, open
     var disconnected = false   // the server stopped answering after the app had connected
@@ -302,8 +302,7 @@ final class AppModel {
     @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
     var citeDots = true                // citations as numbers with sidenotes (Settings → Appearance), or as text
     var transcriptWidth: CGFloat = 660 // the column with its names' margin: wide margins 560, medium 660, narrow 820
-    var iconStyle = "head"     // the app icon: "head" (the hoopoe's head) or "crest"
-    var splitTips = true       // the crest's tips fork, wherever the hoopoe appears (Settings → Appearance)
+    var iconStyle = "tips"     // the app icon (Settings → Appearance → App icon): ink, tips, wash, seal or dark
     var themeName = "grey"     // the theme: "grey" (and blue), "patina" or "sand" (Settings → Appearance; `palette` is the command palette)
     var pageWidth: CGFloat = 900        // the conversation's whole pane, margins included
     /// The text's width: the column the margins setting gives, or less in a narrow window (28 points either side).
@@ -1554,7 +1553,7 @@ final class AppModel {
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "margins", "cite_color", "cite_style", "usage_from", "icon_color", "show_options", "notice_position", "split_tips", "palette"].contains($0.key) }
+        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "margins", "cite_color", "cite_style", "usage_from", "icon_color", "show_options", "notice_position", "palette"].contains($0.key) }
         UserDefaults.standard.set(keep, forKey: "appearance")
         applyAppearance(a)
     }
@@ -1579,8 +1578,7 @@ final class AppModel {
         // Margins (Settings → Appearance): the column, names' margin included; wider margins, a narrower column.
         transcriptWidth = ["wide": 560, "narrow": 820][a["margins"] as? String ?? ""] ?? 660
         lineSpacing = ["compact": 0.2, "medium": 0.45][a["line_spacing"] as? String ?? ""] ?? 0.75
-        iconStyle = a["icon_style"] as? String ?? "head"
-        splitTips = a["split_tips"] as? Bool ?? true
+        iconStyle = Self.iconStyles.contains(a["icon_style"] as? String ?? "") ? a["icon_style"] as! String : "tips"
         applyToApp()
     }
 
@@ -1631,13 +1629,13 @@ final class AppModel {
         if abs(r - trafficRight) > 0.5 { trafficRight = r }
     }
 
-    /// The Dock icon: the drawing chosen in Settings → Appearance (the hoopoe's head, or its crest), from the app's
-    /// own resources.
+    static let iconStyles = ["ink", "tips", "wash", "seal", "dark"]
+    /// The Dock icon: the treatment of the one-line bird chosen in Settings → Appearance, from the app's own resources.
     func applyAppIcon() {
-        let style = iconStyle == "crest" ? "Crest" : "Head"
-        guard let url = Bundle.main.url(forResource: style + (splitTips ? "" : "Plain"), withExtension: "png", subdirectory: "Icons"),
+        let style = iconStyle.prefix(1).uppercased() + iconStyle.dropFirst()
+        guard let url = Bundle.main.url(forResource: style, withExtension: "png", subdirectory: "Icons"),
               let big = NSImage(contentsOf: url), let app = NSApp else { return }
-        // The small sizes never have split tips (they'd only blur): one image with each size drawn for itself.
+        // the small sizes drawn for themselves: one image with each size
         let img = NSImage(size: NSSize(width: 1024, height: 1024))
         big.representations.forEach { img.addRepresentation($0) }
         for px in [16, 32] {
@@ -1651,10 +1649,10 @@ final class AppModel {
             .appendingPathComponent("Hoopoe", isDirectory: true)
         let png = saved.appendingPathComponent("AppIcon.png")
         let has = FileManager.default.fileExists(atPath: bundle + "/Icon\r")
-        // The default (the head, split tips) is the app's own icon: no icon of our own on the app, and none kept for
+        // The default (Tips) is the app's own icon: no icon of our own on the app, and none kept for
         // `hoopoe update` to paste on the next copy (0.44.20: a pasted icon from an earlier version, kept because its
         // setting hadn't changed, showed the old drawing at launch).
-        if iconStyle != "crest" && splitTips {
+        if iconStyle == "tips" {
             if has { NSWorkspace.shared.setIcon(nil, forFile: bundle, options: []); NSWorkspace.shared.noteFileSystemChanged(bundle) }
             try? FileManager.default.removeItem(at: png)
             UserDefaults.standard.removeObject(forKey: "bundleIcon")
@@ -1664,7 +1662,7 @@ final class AppModel {
         // itself gets the chosen icon too (as Finder's Get Info → paste would), so the next launch starts with it;
         // again whenever the choice or the app's version changes (each version may draw it anew).
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
-        let stamp = "hoopoe4|\(iconStyle)|\(splitTips)|\(build)"
+        let stamp = "hoopoe5|\(iconStyle)|\(build)"
         if has, FileManager.default.fileExists(atPath: png.path), UserDefaults.standard.string(forKey: "bundleIcon") == stamp { return }
         try? FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: png)

@@ -15,8 +15,8 @@ rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Hoopoe"
 cp Info.plist "$APP/Contents/Info.plist"
 
-# The icon: the hoopoe's head (from the iconset mac/art/render.py makes); both drawings, with and without split tips,
-# for the choices in Settings → Appearance; and the layers the opener and the corner crest move.
+# The icon: Tips, the one-line bird (from the iconset mac/art/render.py makes); the five treatments for the choice in
+# Settings → Appearance; and the layers the opener moves.
 iconutil -c icns Resources/Hoopoe.iconset -o "$APP/Contents/Resources/Hoopoe.icns"
 cp -R Resources/Icons Resources/Layers "$APP/Contents/Resources/"
 mkdir -p "$APP/Contents/Resources/Sounds" && cp Resources/Sounds/*.wav "$APP/Contents/Resources/Sounds/"

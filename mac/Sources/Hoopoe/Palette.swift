@@ -360,7 +360,7 @@ extension AppModel {
             ("Sound", "speaker.wave.2", { self.showSettings("sound"); return .close }),
             ("Snapshots", "externaldrive", { self.go(.corpus("snapshots")); return .close }),
             ("Corpus settings", "books.vertical", { self.showSettings("corpus"); return .close }),
-            ("What Hoopoe needs", "checklist", { self.needsOpen = true; Task { await self.loadNeeds(fresh: true) }; return .close }),
+            ("Status of Connections", "checklist", { self.needsOpen = true; Task { await self.loadNeeds(fresh: true) }; return .close }),
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
             ("AI model usage", "gauge.with.dots.needle.33percent", {
                 Task { await self.loadUsage(force: true); self.notify(UsageText.summary(self)) }; return .close }),

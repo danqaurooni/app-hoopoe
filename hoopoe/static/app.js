@@ -558,19 +558,16 @@ $("prefSpacing").addEventListener("change", async e => {
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify({line_spacing: e.target.value}), quiet: true}); tell("appearance"); } catch (x) { errN(x.message); }
 });
 /* the app icon: the hoopoe's head (the default) or its crest alone (the Mac app sets its Dock icon from this) */
-const ICON_STYLES = [["head", "Head"], ["crest", "Crest"]];
+const ICON_STYLES = [["ink", "Ink"], ["tips", "Tips"], ["wash", "Wash"], ["seal", "Seal"], ["dark", "Dark"]];
 function renderIconChoices() {
-  const c = S.iconStyle || "head";
-  const plain = S.splitTips === false ? "-plain" : "";
-  $("iconStyles").innerHTML = ICON_STYLES.map(([k, n]) => `<button class="${k === c ? "on" : ""}" aria-label="${n}" aria-pressed="${k === c}" onclick="setIcon({icon_style:'${k}'})"><img class="appicon" src="/static/icons/hoopoe-${k}${plain}.svg?v=${window.V || ""}" alt="">${n}</button>`).join("");
+  const c = S.iconStyle || "tips";
+  $("iconStyles").innerHTML = ICON_STYLES.map(([k, n]) => `<button class="${k === c ? "on" : ""}" aria-label="${n}" aria-pressed="${k === c}" onclick="setIcon({icon_style:'${k}'})"><img class="appicon" src="/static/icons/hoopoe-${k}.svg?v=${window.V || ""}" alt="">${n}</button>`).join("");
 }
 async function setIcon(change) {
   if (change.icon_style) S.iconStyle = change.icon_style;
-  if (change.split_tips !== undefined) S.splitTips = change.split_tips;
   renderIconChoices();
   try { await api("/api/appearance", {method: "POST", body: JSON.stringify(change), quiet: true}); tell("appearance"); } catch (e) { errN(e.message); }
 }
-$("prefSplit").addEventListener("change", e => setIcon({split_tips: e.target.checked}));
 /* Theme: the surfaces, and its own accent with it */
 function applyPalette(p) { if (p && p !== "grey") document.documentElement.dataset.palette = p; else delete document.documentElement.dataset.palette; }
 $("prefPalette").addEventListener("change", async e => {
@@ -1020,11 +1017,11 @@ const PANE_HEAD = {
 };
 function paneHead() {
   const t = S.settingsTab, [title, lead] = PANE_HEAD[t === "index" ? (S.part || "sources") : t] || ["", ""];
-  $("paneTitle").textContent = title; $("paneLead").textContent = lead;
+  $("paneTitle").textContent = title;   // no line under it (0.44.49)
 }
 /* A pane of the Settings window (appearance, index, updates, activity), or the Feedback reports ("feedback"). */
 function showSettings(tab) {
-  showView("settings"); renderSwatches();
+  showView("settings"); renderSwatches(); tabify($("pane-appearance"));
   const t = S.settingsTab = tab || S.settingsTab || "appearance";
   document.body.dataset.tab = t; paneHead();
   document.querySelectorAll(".pane").forEach(p => p.classList.toggle("on", p.id === "pane-" + t));
@@ -1184,7 +1181,8 @@ async function loadIndexSettings() {
     const sw = (k, reveals = "") => `<input type="checkbox" id="set-${k}" data-yn data-reveals="${reveals}" ${val(k) === "yes" ? "checked" : ""}>`;
     const row = (label, small, control, cls = "") => `<div class="srow ${cls}"><div class="sl"><b>${label}</b>${small ? `<small>${small}</small>` : ""}</div><div class="sc">${control}</div></div>`;
     const sec = (title, rows, extra = "") => `<h3 class="sh">${title}</h3>${extra}<div class="srows">${rows}</div>`;
-    const under = (id, shown, rows) => `<div id="${id}" ${shown ? "" : "hidden"}>${rows}</div>`;
+    // what depends on a switch stays in place, greyed and disabled while it's off (no jump when it's turned on)
+    const under = (id, shown, rows) => `<div id="${id}" class="dep ${shown ? "" : "off"}">${rows}</div>`;
     const pathBox = (k, pick = true) => `<textarea class="f path" id="set-${k}" readonly rows="1" wrap="off" title="${esc(val(k))}">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${val(k) ? "Change…" : "Choose…"}</button>` : ""}`;
     const field = (k, ph = "", size = 24, cls = "") => `<input class="f ${cls}" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" size="${size}" spellcheck="false">`;
     const pick = (k, kind, ph) => `<select id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select><input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden size="26">`;
@@ -1193,40 +1191,40 @@ async function loadIndexSettings() {
     // shown only in the Settings window); the snapshots have a part of their own.
     const TABS = {
       Sources: `${sec("Library",
-          row("PDF and EPUB folder", "Where your library keeps its files. Your library app must be open for Update to read it.", pathBox("PDF_DIR"))
-          + row("Read whole books", "Past your library's limit of about 200 pages.", sw("WHOLE_TEXT"))
+          row("PDF and EPUB folder", "", pathBox("PDF_DIR"))
+          + row("Read whole books", "Past Zotero's 200-page limit", sw("WHOLE_TEXT"))
           + `<div id="retryBox"></div>`)}
         ${sec("Notes", `<div id="vaultList" class="srcstate">Asking your notes app…</div>`
-          + `<div id="vaultMore" hidden>${row("Skip folders", "In any vault.", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
-        ${sec("Websites", row("Sites", "Separated by semicolons; a path limits a site to that part of it.", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32, "mono")))}`,
+          + `<div id="vaultMore" hidden>${row("Skip folders", "", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
+        ${sec("Websites", row("Sites", "", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32, "mono")))}`,
       Snapshots: `<div class="srows">${(
-          row("Save the Corpus to a file", "All of it in one file: a backup, or the Corpus for another Mac.", `<button class="btn" id="btnExport" data-cmd="snapshot.export">Export…</button>`)
-          + row("Install a snapshot", "From this Mac or another. This Mac's current Corpus is kept, to go back to.", `<button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
-          + row("Look inside a snapshot", "What it holds, and whether it is newer than this Mac's, before you import it.", `<button class="btn" id="btnInspect" onclick="inspectSnap()">Inspect…</button>`)
+          row("Save the Corpus to a file", "", `<button class="btn" id="btnExport" data-cmd="snapshot.export">Export…</button>`)
+          + row("Install a snapshot", "", `<button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
+          + row("Look inside a snapshot", "", `<button class="btn" id="btnInspect" onclick="inspectSnap()">Inspect…</button>`)
           + `<div id="snapInspect"></div>`
           + row("Snapshot folder", `<span id="snapFolder">The folder Export… last wrote to.</span>`, `<button class="btn" id="btnSnapFolder" onclick="revealSnapFolder()" disabled>Show in Finder</button>`))}</div>
         <div id="snapFiles" class="snapfiles">…</div>`,
       Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
       Settings: `${sec("Library tags",
-          row("Tag items with no attachment", "No PDF, EPUB or other document, no audio, no video. A web snapshot or a link doesn't count.", field("NOTEXT_TAG", "hoopoe_noattachment", 20, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
-          + row("Tag items with poor text", "Their document's text is below the lowest text quality (under Reading): worth replacing with a better copy. Taken off once a new copy reads well.", field("MISREAD_TAG", "hoopoe_misread", 20, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
-          + row("Tag what your notes cite", "Items your notes link to; searches look in them first.", field("READ_TAG", "read", 20, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
-          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero's Debug Bridge plugin: Hoopoe writes the tags through it. Its token is the one set in Zotero → Settings → Advanced → Config Editor, as <code>extensions.zotero.debug-bridge.token</code>. <span id="bridgeState"></span>`, `<input class="f mono" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
+          row("Tag items with no attachment", "Web snapshots and links don't count", field("NOTEXT_TAG", "hoopoe_noattachment", 20, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
+          + row("Tag items with poor text", "", field("MISREAD_TAG", "hoopoe_misread", 20, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
+          + row("Tag items your notes cite", "", field("READ_TAG", "read", 20, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
+          + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero → Settings → Advanced → Config Editor → <code>extensions.zotero.debug-bridge.token</code> <span id="bridgeState"></span>`, `<input class="f mono" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
         ${sec("Reading",
-          row("Fix EPUBs your library can't open", "Those that declare XML 1.1 (they open blank); each original is kept.", sw("FIX_EPUBS"))
-          + row("Read the text of scanned PDFs (OCR)", `<span id="ocrCounts">${esc(S.ocrCounts || "On one Mac only.")}</span>`, sw("OCR_ENABLED", "under-OCR_ENABLED"))
+          row("Fix EPUBs that open blank", "", sw("FIX_EPUBS"))
+          + row("OCR scanned PDFs", "", sw("OCR_ENABLED", "under-OCR_ENABLED"))
           + under("under-OCR_ENABLED", val("OCR_ENABLED") === "yes",
-              row("Engine", "Apple's reads Latin scripts best; Tesseract reads more languages.", `<select id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple (this Mac's own)</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract</option></select>`, "sub")
-              + row("Languages", "Tesseract's codes, joined by +.", field("OCR_LANGS", "eng+fra+fas", 14, "mono"), "sub")
-              + row("Keep each original before OCR", "A copy of each PDF as it was, before OCR added its text.", sw("BACKUP_ENABLED", "under-BACKUP_ENABLED"), "sub")
+              row("Engine", "", `<select id="set-OCR_ENGINE"><option value="apple" ${val("OCR_ENGINE") !== "tesseract" ? "selected" : ""}>Apple · Latin scripts</option><option value="tesseract" ${val("OCR_ENGINE") === "tesseract" ? "selected" : ""}>Tesseract · more languages</option></select>`, "sub")
+              + row("Languages", "", field("OCR_LANGS", "eng+fra+fas", 14, "mono").replace("<input ", '<input data-needs="set-OCR_ENGINE=tesseract" '), "sub")
+              + row("Keep originals", "", sw("BACKUP_ENABLED", "under-BACKUP_ENABLED"), "sub")
               + under("under-BACKUP_ENABLED", val("BACKUP_ENABLED") === "yes", row("Originals' folder", "", pathBox("BACKUP_DIR"), "sub")))
-          + row("Lowest text quality", "An item whose text scores lower is read again at the next update (and tagged, if asked above).", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % of words`))}
+          + row("Read again below", "", `<input class="f num" id="set-MISREAD_BELOW" type="number" min="50" max="100" step="1" value="${esc(val("MISREAD_BELOW") || "92")}"> % text quality`))}
         ${sec("Search",
-          row("Embedding model", `Turns passages into meaning for search. Changing it rebuilds the Corpus. <span id="set-EMBED_MODEL-note"></span>`, pick("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3"))
-          + row("Rerank search results", "A second model rereads what was found and keeps the best: a second or two slower.", sw("RERANK", "under-RERANK"))
+          row("Embedding model", `<span id="set-EMBED_MODEL-note"></span>`, pick("EMBED_MODEL", "embed", "An Ollama model name, e.g. bge-m3"))
+          + row("Rerank results", "", sw("RERANK", "under-RERANK"))
           + under("under-RERANK", val("RERANK") === "yes", row("Reranker", `<span id="set-RERANK_MODEL-note"></span><span id="rerankState"></span>`, pick("RERANK_MODEL", "rerank", "A Hugging Face name, e.g. BAAI/bge-reranker-v2-m3"), "sub")))}
         ${sec("Upkeep",
-          row("Compact after each update", "Rewrites the Corpus without the passages it deleted, so it takes less room: nothing is read again.", sw("COMPACT", "under-COMPACT"))
+          row("Compact after each update", "", sw("COMPACT", "under-COMPACT"))
           + under("under-COMPACT", val("COMPACT") === "yes",
               row("Compact when deleted passages reach", "", `<input class="f num" id="set-COMPACT_SHARE" type="number" min="1" max="90" step="1" value="${esc(val("COMPACT_SHARE") || "15")}" aria-label="Share of the Corpus"> % of the Corpus and <input class="f num" id="set-COMPACT_GB" type="number" min="0.1" max="100" step="0.1" value="${esc(val("COMPACT_GB") || "1")}" aria-label="Size"> GB`, "sub")))}`,
     };
@@ -1250,6 +1248,9 @@ async function loadIndexSettings() {
     if (S.lastJob) { const j = $("job"); if (j) j._job = null; renderJob(S.lastJob); }
     // Ticking a box shows what depends on it.
     document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { revealUnder(c.dataset.reveals); fitPaths($("slist")); }); });
+    $("slist").querySelectorAll(".dep").forEach(u => revealUnder(u.id)); greyPairs($("slist"));
+    $("slist").addEventListener("change", () => greyPairs($("slist")));
+    tabify($("slist"));
     S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
     S.idxRb = Object.fromEntries((d.settings || []).map(x => [x.key, x.needs_rebuild]));
     // Saved as you go: a box when you press ↵ or leave it ("change"), a checkbox or menu when you change it.
@@ -1308,7 +1309,7 @@ async function loadVaults() {
     try {
       await api("/api/vaults/select", {method: "POST", body: JSON.stringify({names})});
       S.vaultSig = JSON.stringify([v.vaults, names]);
-      ok(names.length ? `Notes indexed from ${names.join(", ")}: at the next update.` : "Notes won't be indexed.", true);
+      ok(names.length ? `Notes indexed from ${names.join(", ")}: at the next update.` : "Notes won't be indexed.");
     } catch (x) { errN(x.message); S.vaultSig = null; loadVaults(); }
   };
 }
@@ -1372,7 +1373,8 @@ async function loadModels(sel) {
   labels(false);
   const other = $(sel.id + "-other");
   sel.onchange = () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); idxDirty(); };
-  note.textContent = d.errors && d.errors.length ? d.errors.join(" · ") + ". The list shows what could be found." : "";
+  note.textContent = !d.options.length && d.errors && d.errors.length ? "Couldn't list the models" : "";   // the reasons are in Activity
+  if (d.errors && d.errors.length) activity(d.errors.join(" · "), "info", "technical");
 }
 const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && !isBad($("set-" + k)) && !isBad($("set-" + k + "-other")) && idxVal($("set-" + k)) !== S.idxOrig[k]);
 /* A box with a mistake isn't saved: say so under the settings. */
@@ -1407,7 +1409,7 @@ async function saveIndexSettings() {
   }
   // say what was saved (0.44.44: "Saved." alone in Activity)
   const what = keys.map(k => { const r = $("set-" + k) && $("set-" + k).closest(".srow"); return (r && r.querySelector(".sl b") || {}).textContent || k; });
-  idxDirty(); ok(`Saved: ${[...new Set(what)].join(", ")}.`, true);
+  idxDirty(); ok(`Saved: ${[...new Set(what)].join(", ")}.`);   // in Activity only: a setting change sends no notice
   if (keys.includes("RERANK") || keys.includes("RERANK_MODEL")) setTimeout(rerankState, 500);
   } finally { S.idxSaving = false; }
 }
@@ -1436,8 +1438,7 @@ async function loadMaintenance() {
     }).catch(() => {});
   }
   // Only what OCR did; the text quality is the card's (0.44.41)
-  S.ocrCounts = d.snapshot && d.snapshot.ocr && d.snapshot.ocr.enabled ? `${num(d.snapshot.ocr.done)} PDFs read, ${num(d.snapshot.ocr.failed)} failed.` : "";
-  if ($("ocrCounts")) $("ocrCounts").textContent = S.ocrCounts;
+
   S.exporting = !!(running && d.job.kind === "export");
   renderSnapInfo(d.snapshot); renderSnapFiles(d.files); renderJob(d.job); renderHistory(d.history);
   setButtonsBusy();
@@ -1584,7 +1585,70 @@ async function stopJob(pid) {
   try { await api("/api/index/jobs/stop", {method: "POST", body: JSON.stringify({pid})}); ok("Stopped.", true); setTimeout(loadMaintenance, 1500); } catch (e) { errN(e.message); }
 }
 /* What's under a checkbox shows while any box that reveals it is ticked (the Debug Bridge token: either tag). */
-const revealUnder = id => { const u = $(id); if (u) u.hidden = ![...document.querySelectorAll(`input[data-reveals="${id}"]`)].some(x => x.checked); };
+/* Sections as tabs (0.44.49, settings.html's Tabs): in each block whose sections are small headings over rows, the
+   headings become one segmented bar and only the chosen section shows. The choice is kept per block for the session.
+   ⌘⇧] and ⌘⇧[ move between tabs, as in macOS. A block with one section keeps no bar. */
+function tabify(root) {
+  const blocks = new Set([...root.querySelectorAll("h3.sh")].map(h => h.parentElement));
+  for (const box of blocks) {
+    if (box.querySelector(":scope > .stabs")) continue;
+    const heads = [...box.querySelectorAll(":scope > h3.sh")];
+    if (heads.length < 2) { heads.forEach(h => h.classList.add("solo")); continue; }
+    const key = box.id || box.closest("[data-g]")?.dataset.g || box.closest(".pane")?.id || "x";
+    const panels = heads.map(h => {
+      const p = document.createElement("div"); p.className = "stab"; p.dataset.t = h.textContent.trim();
+      h.before(p); let n = h.nextSibling; p.appendChild(h);
+      while (n && !(n.nodeType === 1 && n.matches("h3.sh"))) { const nx = n.nextSibling; p.appendChild(n); n = nx; }
+      return p;
+    });
+    const bar = document.createElement("div"); bar.className = "stabs"; bar.setAttribute("role", "tablist");
+    bar.innerHTML = panels.map((p, i) => `<button role="tab" type="button" data-i="${i}">${esc(p.dataset.t)}</button>`).join("");
+    panels[0].before(bar);
+    const pick = i => { S.tabSel = S.tabSel || {}; S.tabSel[key] = i;
+      panels.forEach((p, j) => p.hidden = j !== i);
+      bar.querySelectorAll("button").forEach((b, j) => { b.classList.toggle("on", j === i); b.setAttribute("aria-selected", j === i); }); };
+    bar.onclick = e => { const b = e.target.closest("button"); if (b) pick(+b.dataset.i); };
+    box._pickTab = pick; box._panels = panels;
+    pick(Math.min((S.tabSel || {})[key] ?? 0, panels.length - 1));
+  }
+}
+document.addEventListener("keydown", e => {   // ⌘⇧] / ⌘⇧[ : the next or previous tab of the bar on screen
+  if (!(e.metaKey && e.shiftKey) || !["]", "[", "}", "{"].includes(e.key)) return;
+  const bar = [...document.querySelectorAll(".stabs")].find(b => b.offsetParent); if (!bar) return;
+  const box = bar.parentElement, n = box._panels.length, cur = box._panels.findIndex(p => !p.hidden);
+  box._pickTab((cur + (e.key === "]" || e.key === "}" ? 1 : -1) + n) % n); e.preventDefault();
+});
+/* Search's way in: open the tab that holds a setting and flash its row. */
+function showSetting(label) {
+  const row = [...document.querySelectorAll(".srow")].find(r => (r.querySelector(".sl b, .sl label")?.textContent || "").trim() === label);
+  if (!row) return;
+  const panel = row.closest(".stab"), box = panel?.parentElement;
+  if (box?._pickTab) box._pickTab(box._panels.indexOf(panel));
+  row.scrollIntoView({block: "center"}); row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+}
+
+/* What depends on a switch: greyed and disabled while the switch is off, never hidden (the rows below would jump). */
+const revealUnder = id => {
+  const u = $(id); if (!u) return;
+  const on = [...document.querySelectorAll(`input[data-reveals="${id}"]`)].some(x => x.checked);
+  u.classList.toggle("off", !on);
+  u.querySelectorAll("input,select,textarea,button").forEach(c => { c.disabled = !on || c.dataset.offBySelf === "1"; });
+  greyPairs(u);
+};
+/* A row whose switch has a box beside it (a tag's name): the box is greyed while its own switch is off. Also a
+   control marked data-needs="<select id>=<value>" (Tesseract's languages) while that menu says otherwise. */
+function greyPairs(root = document) {
+  root.querySelectorAll(".srow").forEach(r => {
+    const sw = r.querySelector(".sc input[data-yn]"); if (!sw) return;
+    const dep = r.closest(".dep.off");
+    r.querySelectorAll(".sc input:not([data-yn]), .sc select, .sc textarea").forEach(c => { c.disabled = !sw.checked || !!dep || sw.disabled; });
+  });
+  root.querySelectorAll("[data-needs]").forEach(c => {
+    const [id, v] = c.dataset.needs.split("="), m = $(id);
+    const off = !m || m.value !== v || m.disabled;
+    c.disabled = off; c.closest(".srow")?.classList.toggle("dim", off);
+  });
+}
 const ST_ICON = {done: "check", failed: "x", warning: "flag", running: "refresh", pending: "history", skipped: "minus", cancelled: "minus"};
 /* The job's card is built once per job; each poll then moves the bar, rewrites what changed, and adds the log's new
    lines (staying at the bottom only if you were there): no redraw, no jumping scroll bar, the Log stays as you left it. */
@@ -1980,8 +2044,7 @@ function hwInit() {
     applyAccent(a.accent); applyFont(a.font, a.font_size, a.response_font, a.margins); $("prefSpacing").value = a.line_spacing || "airy"; applyTheme(a.theme); applyCiteColor(a.cite_color);
     $("prefEliFont").value = a.eli_font || "helvetica";
     $("prefQFont").value = a.question_font || "newyork";
-    S.iconStyle = a.icon_style; S.splitTips = a.split_tips !== false; renderIconChoices();
-    $("prefSplit").checked = S.splitTips;
+    S.iconStyle = a.icon_style; renderIconChoices();
     applyPalette(a.palette); $("prefPalette").value = a.palette || "grey"; $("prefCiteStyle").value = a.cite_style || "sidenotes"; $("prefUsageFrom").value = String(a.usage_from ?? 75);
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }

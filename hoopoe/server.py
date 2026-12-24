@@ -174,7 +174,6 @@ class Appearance(BaseModel):
     font_size: str | None = None
     icon_color: str | None = None
     icon_style: str | None = None
-    split_tips: bool | None = None     # the crest's tips fork, wherever the hoopoe appears
     palette: str | None = None         # the theme: grey, patina, sand
     response_font: str | None = None
     question_font: str | None = None
@@ -257,7 +256,7 @@ APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_car
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "cite_color", "cite_style", "usage_from",
     "principles",
-    "margins", "line_spacing", "icon_style", "split_tips", "palette", "icon_color", "show_options", "notice_position", "voice_searches",
+    "margins", "line_spacing", "icon_style", "palette", "icon_color", "show_options", "notice_position", "voice_searches",
     "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
     "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
 }
@@ -298,6 +297,9 @@ def sync_prefs(settings: Settings, store: Store) -> None:
     if seed:
         store.append("settings.changed", seed, ts=when)
     pull()
+
+
+ICON_STYLES = ("ink", "tips", "wash", "seal", "dark")   # the app icons (0.44.49): treatments of the one-line bird
 
 
 def create_app(settings: Settings | None = None, token: str | None = None) -> FastAPI:
@@ -1035,101 +1037,91 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/needs")
     async def needs(fresh: bool = False):
-        """Zotero, its Debug Bridge, Obsidian, Ollama, Claude and OCR, in that order: each {id, name, serves, state
-        (ok, warn: needs you, off: not in use), says, fix: {label, action}}. The sidebar's status line shows them as
-        six glyphs; its checklist, with the fixes. Kept 30 seconds unless fresh."""
+        """The connections Hoopoe uses, in this order: Zotero, its Debug Bridge, Obsidian, Ollama, the AI model. Each
+        {id, name, serves (the hover text), state (ok, warn: broken), says (one short fact), detail (more, on hover),
+        fix: {label, action}}; one not in use is left out. Kept 30 seconds unless fresh."""
         if not fresh and needs_cache["out"] and time.time() - needs_cache["t"] < 30:
             return needs_cache["out"]
         import urllib.request
         conf = paths.index_conf_dir() / "index.conf"
         c = await asyncio.to_thread(_read_shell_conf, conf, ["OCR_ENABLED", "OCR_ENGINE", "EMBED_MODEL"]) if conf.exists() else {}
 
-        def item(id_, name, serves, state, says, label="", action=""):
-            return {"id": id_, "name": name, "serves": serves, "state": state, "says": says,
+        def item(id_, name, serves, state, says, label="", action="", detail=""):
+            return {"id": id_, "name": name, "serves": serves, "state": state, "says": says, "detail": detail,
                     "fix": {"label": label, "action": action} if label else None}
 
         def zotero():
             try:
                 urllib.request.urlopen("http://127.0.0.1:23119/connector/ping", timeout=1.5)
-                return item("zotero", "Library", "your library app", "ok", "Running")
+                return item("zotero", "Library", "Zotero", "ok", "")
             except Exception:
-                return item("zotero", "Library", "your library app", "warn", "Not running: Update can't read your library, and citations can't open their PDFs.",
-                            "Open Zotero", "open:org.zotero.zotero|Zotero")
+                return item("zotero", "Library", "Zotero", "warn", "Not open", "Open Zotero", "open:org.zotero.zotero|Zotero")
 
         def bridge(zotero_up: bool):
-            name, serves = "Library tags", "tags written to your library (through Zotero's Debug Bridge)"
+            name, serves = "Debug Bridge", "Writes Hoopoe's tags into Zotero"
             if not any(settings.get(k) for k in ("zotero_tags", "misread_tagging", "read_tagging")):
-                return item("bridge", name, serves, "off", "No tags asked for", "Settings…", "settings:corpus")
+                return item("bridge", name, serves, "off", "")
             tok, _ = zotero_tags.token(settings)
             if not tok:
-                return item("bridge", name, serves, "warn", "No token: Hoopoe can't write its tags.", "Add Token…", "settings:corpus")
+                return item("bridge", name, serves, "warn", "No token", "Add Token…", "settings:corpus")
             if not zotero_up:
-                return item("bridge", name, serves, "off", "Waits for your library app")
+                return item("bridge", name, serves, "warn", "Zotero not open")
             try:
                 ok = zotero_tags.run("return JSON.stringify({ok: 1+1})", tok, 5)
                 if isinstance(ok, dict) and ok.get("ok") == 2:
-                    return item("bridge", name, serves, "ok", "Your library accepts the token")
-                return item("bridge", name, serves, "warn", "Your library gave an odd answer.", "Settings…", "settings:corpus")
+                    return item("bridge", name, serves, "ok", "")
+                return item("bridge", name, serves, "warn", "Odd answer", "Settings…", "settings:corpus")
             except zotero_tags.BridgeError as e:
-                return item("bridge", name, serves, "warn", f"Your library didn't accept the token: {e}"[:160], "New Token…", "settings:corpus")
+                return item("bridge", name, serves, "warn", "Token refused", "New Token…", "settings:corpus", detail=str(e)[:160])
 
         def obsidian():
-            name, serves = "Notes", "your notes app"
+            name, serves = "Notes", "Obsidian"
             chosen = settings.get("vaults") or []
             if not chosen:
-                return item("obsidian", name, serves, "off", "No vault read", "Choose…", "corpus:sources")
+                return item("obsidian", name, serves, "off", "")
             if not vault.cli():
-                return item("obsidian", name, serves, "warn", "Its command line is off: turn it on in Obsidian, Settings → General → Command line interface.",
-                            "Open Obsidian", "open:md.obsidian|Obsidian")
+                return item("obsidian", name, serves, "warn", "Command line off", "Open Obsidian", "open:md.obsidian|Obsidian",
+                            detail="Turn it on in Obsidian: Settings → General → Command line interface.")
             try:
                 vault.vaults()
-                return item("obsidian", name, serves, "ok", " · ".join(chosen))
+                return item("obsidian", name, serves, "ok", ", ".join(chosen))
             except vault.VaultError as e:
                 if re.search(r"unable to find obsidian|not running|ECONNREFUSED", str(e), re.I):
-                    return item("obsidian", name, serves, "warn", "Not running: your notes can't be read.", "Open Obsidian", "open:md.obsidian|Obsidian")
-                return item("obsidian", name, serves, "warn", str(e)[:160], "Open Obsidian", "open:md.obsidian|Obsidian")
+                    return item("obsidian", name, serves, "warn", "Not open", "Open Obsidian", "open:md.obsidian|Obsidian")
+                return item("obsidian", name, serves, "warn", "Can't read", "Open Obsidian", "open:md.obsidian|Obsidian", detail=str(e)[:160])
 
         def ollama():
-            name, serves, model = "Embedding model", "search by meaning", c.get("EMBED_MODEL") or "bge-m3"
+            name, serves, model = "Embeddings", "Ollama: search by meaning", c.get("EMBED_MODEL") or "bge-m3"
             try:
                 tags = json.loads(urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5).read())
             except Exception:
-                return item("ollama", name, serves, "warn", "Not running: searches can't find passages.", "Open Ollama", "open:com.electron.ollama|Ollama")
+                return item("ollama", name, serves, "warn", "Not running", "Open Ollama", "open:com.electron.ollama|Ollama")
             have = {m.get("name", "").split(":")[0] for m in tags.get("models", [])}
             if model.split(":")[0] not in have:
-                return item("ollama", name, serves, "warn", f"Running, but {model} isn't installed: run ollama pull {model}.")
-            return item("ollama", name, serves, "ok", f"Running · {model}")
+                return item("ollama", name, serves, "warn", f"{model} missing", detail=f"Run: ollama pull {model}")
+            return item("ollama", name, serves, "ok", model)
 
         def claude():
-            name, serves = "AI model", "answers"
+            name, serves = "AI model", "Writes the answers"
             if _fake():
-                return item("claude", name, serves, "ok", "The test engine")
+                return item("claude", name, serves, "ok", "Test engine")
             if not settings.claude_cli:
-                return item("claude", name, serves, "warn", "Claude Code isn't installed: no answers can be written.")
+                return item("claude", name, serves, "warn", "Claude Code missing")
             a = auth_state()
             if a["source"] == "claude-code":
-                return item("claude", name, serves, "ok", "Through Claude Code's sign-in")
+                return item("claude", name, serves, "ok", "Claude Code")
             left = a.get("days_left")
             if left is not None and left <= 0:
-                return item("claude", name, serves, "warn", "Signed out: no answers can be written.", "Sign In…", "signin")
+                return item("claude", name, serves, "warn", "Signed out", "Sign In…", "signin")
             if left is not None and left <= 14:
-                return item("claude", name, serves, "warn", f"The sign-in ends in {left} day{'' if left == 1 else 's'}.", "Sign In Again…", "signin")
+                return item("claude", name, serves, "warn", f"Sign-in ends in {left} day{'' if left == 1 else 's'}", "Sign In Again…", "signin")
             until = time.strftime("%b %Y", time.localtime(a["expires"])) if a.get("expires") else ""
-            return item("claude", name, serves, "ok", f"Signed in until {until}" if until else "Signed in")
+            return item("claude", name, serves, "ok", f"Until {until}" if until else "")
 
-        def ocr():
-            name, serves = "OCR", "scanned PDFs"
-            if c.get("OCR_ENABLED", "yes") != "yes":
-                return item("ocr", name, serves, "off", "Off", "Settings…", "settings:corpus")
-            if c.get("OCR_ENGINE") == "tesseract":
-                if not shutil.which("tesseract") and not Path("/opt/homebrew/bin/tesseract").exists():
-                    return item("ocr", name, serves, "warn", "Tesseract isn't installed: brew install tesseract, or use Apple's engine.", "Settings…", "settings:corpus")
-                return item("ocr", name, serves, "ok", "Tesseract")
-            return item("ocr", name, serves, "ok", "Apple's engine")
-
-        z, o, ol, cl, oc = await asyncio.gather(*(asyncio.to_thread(f) for f in (zotero, obsidian, ollama, claude, ocr)))
+        z, o, ol, cl = await asyncio.gather(*(asyncio.to_thread(f) for f in (zotero, obsidian, ollama, claude)))
         b = await asyncio.to_thread(bridge, z["state"] == "ok")
-        out = {"items": [z, b, o, ol, cl, oc], "checked": time.time()}
+        # what isn't used isn't shown (OCR isn't a connection: its problems are in the update's log)
+        out = {"items": [x for x in (z, b, o, ol, cl) if x["state"] != "off"], "checked": time.time()}
         needs_cache.update(t=time.time(), out=out)
         return out
 
@@ -2009,7 +2001,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") or "head", "split_tips": settings.get("split_tips") is not False, "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork"), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "line_spacing": settings.get("line_spacing") or "airy", "margins": settings.get("margins") or "medium", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", }
+        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") if settings.get("icon_style") in ICON_STYLES else "tips", "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork"), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "line_spacing": settings.get("line_spacing") or "airy", "margins": settings.get("margins") or "medium", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", }
 
     @app.post("/api/appearance")
     async def set_appearance(body: Appearance):
@@ -2054,11 +2046,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 raise HTTPException(400, "Line spacing is compact, medium or airy.")
             settings.save(line_spacing=body.line_spacing)
         if body.icon_style is not None:
-            if body.icon_style not in ("head", "crest"):
-                raise HTTPException(400, "The app icon is head or crest.")
+            if body.icon_style not in ICON_STYLES:
+                raise HTTPException(400, "The app icon is ink, tips, wash, seal or dark.")
             settings.save(icon_style=body.icon_style)
-        if body.split_tips is not None:
-            settings.save(split_tips=body.split_tips)
         if body.palette is not None:
             if body.palette not in ("grey", "patina", "sand"):
                 raise HTTPException(400, "The theme is grey, patina or sand.")
