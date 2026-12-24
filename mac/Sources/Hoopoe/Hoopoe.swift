@@ -180,7 +180,7 @@ private struct OpenerView: View {
             TimelineView(.animation(paused: state.morphing)) { tl in
                 let T = reduceMotion ? 3.4 : clock.time(at: tl.date), t = T - 0.6
                 let k = opening(t), bb = bob(t)
-                let bird = Self.easeOut(T / 0.45), name = Self.easeOut((t - 0.55 - last) / 0.45)   // as before: 1.75 s, the end 2.7 s (3 calls), tips = Self.easeOut((t - last - 0.02) / 0.25)
+                let bird = Self.easeOut(T / 0.45), name = Self.easeOut((t - 0.55 - last) / 0.45), tips = Self.easeOut((t - last - 0.02) / 0.25)   // the name as before: 1.75 s, the end 2.7 s (3 calls)
                 VStack(spacing: 0) {
                     ZStack {
                         ForEach(0..<5, id: \.self) { i in
