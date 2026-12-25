@@ -1,4 +1,4 @@
-# Hoopoe's Mac app on GitHub's Mac machines with the bench's made-up library (bench/): screenshots of its own screens,
+# Hoopoe's Mac app on GitHub's Mac machines with the bench's made-up library (bench/): screenshots of its own screens (bench/mac_screens.sh),
 # so the app can be looked at without the researcher's Mac. Run by hand (Actions → Mac screens → Run workflow).
 name: Mac screens
 on:
@@ -28,30 +28,8 @@ jobs:
           python bench/drive.py ask "${{ inputs.question }}" || true
       - name: Open the app and take pictures
         run: |
-          mkdir -p shots
-          shot() { sleep "${2:-4}"; screencapture -x "shots/$1.png" || echo "screencapture failed for $1"; }
-          open mac/build/Hoopoe.app
-          shot 01-window 12
-          # menus and windows by keystroke (needs Accessibility for the runner's shell: tried, and said if refused)
-          key() { osascript -e "tell application \"Hoopoe\" to activate" -e "tell application \"System Events\" to keystroke \"$1\" using {$2}" || echo "keystroke $1 refused"; }
-          key "," "command down"; shot 02-settings
-          osascript -e 'tell application "System Events" to key code 53' || true
-          key "k" "command down"; shot 03-palette
-          osascript -e 'tell application "System Events" to key code 53' || true
-          osascript -e 'tell application "System Events" to tell process "Hoopoe" to click menu item "How Hoopoe Works" of menu "Help" of menu bar 1' || echo "menu refused"
-          shot 04-how-it-works
-          # Settings: each page, a search, and Esc (Settings closes on Esc, the search field clears first)
-          key "," "command down"; shot 05-settings-appearance 3
-          for i in 1 2 3; do osascript -e 'tell application "System Events" to key code 125' || true; shot "06-settings-page-$i" 2; done
-          osascript -e 'tell application "System Events" to keystroke "f" using {command down}' -e 'tell application "System Events" to keystroke "dark"' || true
-          shot 07-settings-search 2
-          osascript -e 'tell application "System Events" to key code 53' -e 'delay 0.5' -e 'tell application "System Events" to key code 53' || true
-          sleep 1
-          n=$(osascript -e 'tell application "System Events" to tell process "Hoopoe" to count (windows whose name is "Settings")' 2>/dev/null || echo "?")
-          [ "$n" = "0" ] && echo "CHECK OK: Esc closes Settings" || echo "CHECK FAILED: Esc left Settings open ($n)"
-          osascript -e 'tell application "System Events" to tell process "Hoopoe" to click menu item "Activity Log" of menu "Help" of menu bar 1' || echo "menu refused"
-          shot 08-activity-log 3
-          ls -la shots
+          brew install -q cliclick || echo "no cliclick: clicks will fail"
+          bash bench/mac_screens.sh
       # Printed into the log as base64 too (smaller JPEGs), so they can be read without artifact storage.
       - name: Pictures in the log
         if: always()
