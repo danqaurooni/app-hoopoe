@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.55, 2026-12-25.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.56, 2026-12-25.)
 
 ## To do
 
@@ -352,6 +352,8 @@ What's still open, newest state on top of each section. Updated with every chang
 246. **A scope without Memory** (2026-12-25, with 0.44.55). A scope's page lost its Memory section (and the code only it used); what answers remember is unchanged, just not listed there.
 
 247. **Ready to be public** (2026-12-25, no new version). The development log and the whole history no longer name or quote the researcher, or name his conversations and notebooks.
+
+248. **0.44.56 — What the app itself showed** (2026-12-25). The Mac app, driven and photographed on GitHub's Mac (bench/mac_screens.sh), had faults the web pages' checks couldn't see: the New Conversation sheet opened at the window's full height (its page filled the sheet that was sized from it); the Hotkeys page's ten tabs were wider than Settings and pushed its list off the left edge (five now, a few menus in each); the Activity Log's switch overlapped its own words; suggestions ran off the sheet's right edge once a site was added; Sound's and Hotkeys' titles sat lower than the other pages'. A Settings search result now opens the tab that holds it on Sound and Hotkeys too, and choosing a page in the list ends the search.
 
 ## Known limits
 
