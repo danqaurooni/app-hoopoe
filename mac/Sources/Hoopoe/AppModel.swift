@@ -289,6 +289,7 @@ final class AppModel {
     var formOpen = false                           // New voice / New context, in a window over the app
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
     var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there
+    var newScopeSheet = false          // New scope, as a sheet over the New Conversation sheet
     var contextSavedThen: ((String) -> Void)? = nil   // New context… from a popover: what to do with the context once saved
     var signIn: SignInState? = nil                 // the Sign In to Claude sheet, while it's open
     var signInRetry: (question: String, conversation: String)? = nil

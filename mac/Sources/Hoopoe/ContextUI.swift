@@ -190,6 +190,15 @@ struct NewConversationSheet: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .frame(width: Self.width)
+        // New scope (+) from here: a sheet on this sheet, so it opens in front (a panel went behind it). Saved, it
+        // closes and the new scope is chosen here.
+        .sheet(isPresented: Binding(get: { model.newScopeSheet }, set: { if !$0 { model.newScopeSheet = false; model.contextSavedThen = nil } })) {
+            if let url = model.webURL("newcontext&return=1&panel=1") {
+                WebPane(url: url, model: model, onClose: { model.newScopeSheet = false; model.contextSavedThen = nil })
+                    .frame(width: 640, height: min(700, (NSScreen.main?.visibleFrame.height ?? 800) - 120))
+                    .closesOnEsc { model.newScopeSheet = false; model.contextSavedThen = nil }
+            }
+        }
         .onAppear {
             env = model.lastNewEnv
             voice = model.controls.voice
@@ -240,6 +249,7 @@ extension AppModel {
     func newContextThen(_ use: @escaping (String) -> Void) {
         guard let url = webURL("newcontext&return=1&panel=1") else { return }
         contextSavedThen = use
+        if newConversationSheet { newScopeSheet = true; return }   // from the New Conversation sheet: a sheet on it
         Panels.shared.show("newcontext", model: self, windowButtons: true, onClose: { [weak self] in self?.contextSavedThen = nil }) {
             WebPane(url: url, model: self, onClose: { Panels.shared.close("newcontext") })
                 .frame(width: 640, height: min(700, (NSScreen.main?.visibleFrame.height ?? 800) - 80))
@@ -253,6 +263,7 @@ extension AppModel {
             if let use = contextSavedThen {
                 contextSavedThen = nil
                 Panels.shared.close("newcontext")
+                newScopeSheet = false
                 use(id)
             }
         }

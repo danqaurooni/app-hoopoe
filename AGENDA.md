@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.50, 2026-12-24.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.51, 2026-12-25.)
 
 ## To do
 
@@ -338,6 +338,8 @@ What's still open, newest state on top of each section. Updated with every chang
 239. **0.44.50 — Settings search; Activity Log; the basics check** (2026-12-24). Settings has a search field over its list (⌘F): every setting by its name, page and tab, and a few other words it may be looked for by; a result opens its page at its tab and flashes the setting. Every page of Settings now uses tabs, the native ones too (Sound: Sound, Sound when; Hotkeys: one tab per group, Fixed; the filter looks through all). Updates is no longer a page (Hoopoe checks at launch and once a day; Hoopoe → Check for Updates asks at once). Activity is no longer a setting: Help → Activity Log, with Events / With technical over the list and Show File. No line under a page's title in Configure either, and its empty states are one short line. A working Debug Bridge token adds no words under its field (only a problem does), which also stopped the page jumping. `bench/basics.py` checks every page before a release: Esc, greyed dependents, no notice on a setting change, layout shifts, short descriptions, search finds every setting, wording ("1 PDF", no "0 failed"), empty states, keyboard reach.
 
 240. **The native basics** (2026-12-24, no new version). `bench/native_basics.py` checks the Mac app's own screens from their source, since they only run on a Mac: popovers and sheets close on Esc, Settings pages use tabs, every native setting is in Settings' search, what follows a page's switch is greyed with it, short descriptions, wording. It runs before every release with the web check; the Mac screens job (run when asked) now also photographs each Settings page, a search and the Activity Log, and checks that Esc closes Settings.
+
+241. **0.44.51 — New scope in front** (2026-12-25). + in the New Conversation sheet opened the scope editor as a panel behind the sheet. It now opens as a sheet on that sheet, in front; saved, it closes and the new scope is chosen in the conversation being started; Esc or Cancel closes it.
 
 ## Known limits
 
