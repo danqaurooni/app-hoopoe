@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.54, 2026-12-25.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.55, 2026-12-25.)
 
 ## To do
 
@@ -346,6 +346,8 @@ What's still open, newest state on top of each section. Updated with every chang
 243. **0.44.53 — Configure, quieter** (2026-12-25). No heading over a section's cards (the window's sidebar names it); a closed card is its name alone, in every section (no grey line of what it holds); Delete is a bin, in principles, skills, scopes and voices. A skill's card lost "Written like a SKILL.md" and "Use in This Conversation". Skills: Import… takes one or more .md files, and a .md dropped on the page imports too; each becomes a skill named by its front matter (or its file).
 
 244. **0.44.54 — Notebooks** (2026-12-25). "Notes" as a source is "Notebooks" everywhere you read it (the status list, the Corpus's Sources, scopes, Settings, How Hoopoe Works, the search's tool lines), and a vault is a notebook. A single note is still a note.
+
+245. **0.44.55 — Scopes in one place** (2026-12-25, newconvo.html's A, scope1x.html's 2). A scope's sources, in Configure → Scopes and in the New Conversation sheet alike: a row each, its icon (click to use it or leave it out) and a field. Empty is all of it ("Library: all", "Websites: any site"); typing narrows it with tokens (tags and items, notebooks and folders, sites), a token clicked switches between taken in and left out (struck through), ✕ removes it, a leading − leaves out; Folder is a button, then its path. The pills (Everything, Some of it, Off) are gone. Websites suggest as you type, by address or name ("www.plato.st" finds the Stanford Encyclopedia of Philosophy): the sites indexed, a list of scholarly sites, then the web's own (a site-name service). The New Conversation sheet is now one page: name, voice and scope, the scope's sources opening in the sheet itself (no window behind it); a saved scope unchanged is used as it is, sources changed are saved as a scope (named as asked, or after the conversation), the library alone needs none.
 
 ## Known limits
 

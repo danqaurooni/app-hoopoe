@@ -104,119 +104,40 @@ struct StripTile<C: View>: View {
     }
 }
 
-/// A labeled step of the New conversation and New project sheets: "1 Name", then what it asks for.
-private struct SheetRow<C: View>: View {
-    let n: Int
-    let label: String
-    var top = false
-    @ViewBuilder let content: () -> C
-    var body: some View {
-        HStack(alignment: top ? .top : .center, spacing: 10) {
-            HStack(spacing: 6) {
-                Text("\(n)").monospacedDigit().frame(width: 10, alignment: .trailing)
-                Text(label)
-            }
-            .font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
-            .padding(.top, top ? 4 : 0)
-            content()
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 7)
-    }
-}
-
-/// A menu drawn as one of the context strip's tiles (as its saved-contexts tile): an icon, a name, a chevron.
-private struct TileMenu<M: View>: View {
-    let on: Bool
-    let symbol: String
-    let title: String
-    let help: String
-    @ViewBuilder let items: () -> M
-    var body: some View {
-        Menu { items() } label: {
-            StripTile(on: on, fit: true) {
-                HStack(spacing: 5) {
-                    Image(systemName: symbol).font(.system(size: 13))
-                    Text(title).lineLimit(1).truncationMode(.tail).frame(maxWidth: 180, alignment: .leading).fixedSize()
-                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
-                }
-            }
-        }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help(help)
-    }
-}
-
-/// New conversation, step by step (prototype newsheets4.html): Name, Project (optional), Voice, Context.
-/// Choosing a project sets the context to the project's; it can still be changed.
-/// Both sheets are as wide as their Context row (label, then the strip's tiles), nothing more.
-let sheetWidth: CGFloat = 362   // 16 + 84 label + 10 + 234 strip (3×38 + 1 + 50 + 1 + 38 + 6×5) + 16
+let sheetWidth: CGFloat = 560   // the New Conversation sheet (its page)
 
 struct NewConversationSheet: View {
     static let width = sheetWidth
     @Environment(AppModel.self) private var model
-    @Local private var name = ""
-    @Local private var voice = ""
-    @Local private var env: [Attachment] = [.library]
-    @FocusState private var nameFocused: Bool
 
+    /// The sheet is a page (0.44.55, newconvo.html's A with scope1x.html's 2): name, voice and the scope in one place,
+    /// the scope's sources opening in the sheet itself (a second window went behind it). The page says how tall it
+    /// is (height:), and Start sends what to make (newconv:).
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SheetRow(n: 1, label: "Name") {
-                TextField("Name the conversation", text: $name)
-                    .textFieldStyle(.plain).font(.system(size: 14, weight: .semibold))
-                    .focused($nameFocused).onSubmit { start() }
-            }
-            Divider()
-            SheetRow(n: 2, label: "Voice") {
-                TileMenu(on: !voice.isEmpty, symbol: "person.wave.2", title: model.voiceName(voice), help: "Voice: " + model.voiceName(voice)) {
-                    Picker("Voice", selection: $voice) {
-                        Text("Neutral").tag("")
-                        ForEach(model.voices) { v in Text(v.name).tag(v.id) }
-                    }
-                    .pickerStyle(.inline).labelsHidden()
-                }
-            }
-            Divider()
-            SheetRow(n: 3, label: "Scope") {
-                ContextStrip(env: env, padded: false) { env = $0 }
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                Button("Cancel") { model.newConversationSheet = false }.keyboardShortcut(.cancelAction)
-                Button("Start") { start() }.keyboardShortcut(.defaultAction)
-            }
-            .padding(.top, 10)
+        let ctx = ContextChoice.context(model.lastNewEnv) ?? ""
+        if let url = model.webURL("newconv&panel=1&voice=\(model.controls.voice.urlQuery)&context=\(ctx.urlQuery)") {
+            WebPane(url: url, model: model, onClose: { model.newConversationSheet = false })
+                .frame(width: Self.width, height: min(model.newConvHeight, (NSScreen.main?.visibleFrame.height ?? 800) - 120))
+                .onExitCommand { model.newConversationSheet = false }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .frame(width: Self.width)
-        // New scope (+) from here: a sheet on this sheet, so it opens in front (a panel went behind it). Saved, it
-        // closes and the new scope is chosen here.
-        .sheet(isPresented: Binding(get: { model.newScopeSheet }, set: { if !$0 { model.newScopeSheet = false; model.contextSavedThen = nil } })) {
-            if let url = model.webURL("newcontext&return=1&panel=1") {
-                WebPane(url: url, model: model, onClose: { model.newScopeSheet = false; model.contextSavedThen = nil })
-                    .frame(width: 640, height: min(700, (NSScreen.main?.visibleFrame.height ?? 800) - 120))
-                    .closesOnEsc { model.newScopeSheet = false; model.contextSavedThen = nil }
-            }
-        }
-        .onAppear {
-            env = model.lastNewEnv
-            voice = model.controls.voice
-            nameFocused = true
-        }
-    }
-
-    private func start() {
-        model.newConversationSheet = false
-        model.lastNewEnv = env
-        model.startConversation(name: name, description: "", voice: voice, env: env)
     }
 }
 
-
 extension AppModel {
     /// The New conversation sheet (⌘N, the New conversation row).
-    func askNewConversation() { newConversationSheet = true }
+    func askNewConversation() { newConvHeight = 300; newConversationSheet = true }
+
+    /// Start, from the sheet's page: {name, voice, context} (context: a scope's id, or none for the library alone).
+    func startFromSheet(_ json: String) {
+        guard let d = json.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+        newConversationSheet = false
+        let ctx = o["context"] as? String ?? ""
+        let env = ctx.isEmpty ? lastNewEnv.filter { $0.type != "context" } + (lastNewEnv.contains { $0.type == "library" } ? [] : [.library])
+                              : ContextChoice.use(lastNewEnv, context: ctx)
+        lastNewEnv = env
+        Task { await reloadAll() }   // a scope made in the sheet: in the lists
+        startConversation(name: o["name"] as? String ?? "", description: "", voice: o["voice"] as? String ?? "", env: env)
+    }
 
     /// Start: a conversation made with its name, description, voice and context, opened, the question box ready.
     /// The sheet's conversation is made on the server, which takes a moment. A question asked in that moment used to
@@ -249,7 +170,6 @@ extension AppModel {
     func newContextThen(_ use: @escaping (String) -> Void) {
         guard let url = webURL("newcontext&return=1&panel=1") else { return }
         contextSavedThen = use
-        if newConversationSheet { newScopeSheet = true; return }   // from the New Conversation sheet: a sheet on it
         Panels.shared.show("newcontext", model: self, windowButtons: true, onClose: { [weak self] in self?.contextSavedThen = nil }) {
             WebPane(url: url, model: self, onClose: { Panels.shared.close("newcontext") })
                 .frame(width: 640, height: min(700, (NSScreen.main?.visibleFrame.height ?? 800) - 80))
@@ -263,7 +183,6 @@ extension AppModel {
             if let use = contextSavedThen {
                 contextSavedThen = nil
                 Panels.shared.close("newcontext")
-                newScopeSheet = false
                 use(id)
             }
         }

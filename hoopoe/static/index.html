@@ -104,6 +104,17 @@
     <div id="cfgCards"></div>
   </section>
 
+  <!-- New Conversation (0.44.55): the whole sheet, the scope expanding in place (newconvo.html's A, scope1x.html's 2) -->
+  <section class="view" id="ncView">
+    <div class="ncrow"><span class="nck">Name</span><input id="ncName" class="ncname" placeholder="Name the conversation" spellcheck="false" autocomplete="off"></div>
+    <div class="ncrow"><span class="nck">Voice</span><select id="ncVoice" class="f"></select></div>
+    <div class="ncrow ncscope" id="ncScope"><span class="nck">Scope</span>
+      <div class="ncsc"><select id="ncSaved" class="f"></select><button class="ncsum" id="ncFold" aria-expanded="false"><span id="cxSum" class="ncsumtx"></span><span class="ncchev">›</span></button></div></div>
+    <div id="ncEdit" hidden><div id="cxSrcs"></div>
+      <label class="ncsave"><input type="checkbox" id="ncSave"> Save as <input id="ncSaveName" class="f" placeholder="Name" disabled spellcheck="false"></label></div>
+    <div class="ncfoot"><button class="btn" id="ncCancel">Cancel</button><button class="btn primary" id="ncStart">Start</button></div>
+  </section>
+
   <section class="view" id="ctxView">
     <h1 id="cxTitle">Scope</h1>
     <div id="cxBody"></div>

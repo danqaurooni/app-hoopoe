@@ -708,12 +708,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     for sub in folder_source.subfolders(root, q, depth=2)[:30] if root else []:
                         out.append({"kind": "folder", "value": f"{n}/{sub}", "label": f"{n}/{sub}", "count": ""})
             elif source == "web":
+                # the sites indexed, then scholarly sites by address or name, then the web's own (sites.py)
+                from . import sites as site_list
                 conf = paths.index_conf_dir() / "index.conf"
-                sites = _read_shell_conf(conf, ["WEB_DOMAINS"]).get("WEB_DOMAINS", "") if conf.exists() else ""
-                known = [x.strip() for x in sites.split(";") if x.strip()]
-                if q and re.fullmatch(r"[\w.-]+\.[a-z]{2,}(/\S*)?", q, re.I) and q not in known:
-                    out.append({"kind": "site", "value": q, "label": q, "count": ""})
-                out += [{"kind": "site", "value": s, "label": s, "count": "indexed"} for s in known if q.lower() in s.lower()]
+                listed = _read_shell_conf(conf, ["WEB_DOMAINS"]).get("WEB_DOMAINS", "") if conf.exists() else ""
+                known = [x.strip() for x in listed.split(";") if x.strip()]
+                c = site_list.clean(q)
+                out += [{"kind": "site", "value": s, "label": s, "count": "indexed"} for s in known if c and c in s.lower()]
+                out += site_list.suggest(q, {o["value"] for o in out})
             elif source == "folder":
                 out += [{"kind": "subfolder", "value": d, "label": d, "count": ""} for d in folder_source.subfolders(path, q)[:30]]
                 out += [{"kind": "kind", "value": k, "label": k, "count": ""} for k in folder_source.KINDS if q.lower() in k]

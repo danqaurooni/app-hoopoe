@@ -109,6 +109,9 @@ struct WebPane: NSViewRepresentable {
                 case "idle": model.webTyping = false
                 case let s where s.hasPrefix("usevoice:"): model.talk(withVoice: String(s.dropFirst(9)))
                 case let s where s.hasPrefix("contextSaved:"): model.contextSaved(String(s.dropFirst(13)))
+                case let s where s.hasPrefix("newconv:"): model.startFromSheet(String(s.dropFirst(8)))
+                case let s where s.hasPrefix("height:"):   // the New Conversation page's height, for its sheet
+                    if let h = Double(s.dropFirst(7)), abs(CGFloat(h) - model.newConvHeight) > 1 { model.newConvHeight = CGFloat(h) }
                 case let s where s.hasPrefix("ctxnewconv:"): model.newConversation(inProject: String(s.dropFirst(11)))
                 case let s where s.hasPrefix("ctxdelete:"):   // a context deleted from its card: the page again, without it
                     let id = String(s.dropFirst(10))

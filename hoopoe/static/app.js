@@ -674,31 +674,85 @@ async function memDel(id) {
   if (!confirm("Delete this memory entry?\n\nAnswers in this scope stop drawing on it.")) return;
   try { await api(`/api/memory/${id}`, {method: "DELETE"}); memReload(); } catch (e) { errN(e.message); }
 }
-function cxMode(k) { const s = S.cx.sources[k]; return !s.on ? "off" : (s.rules.length || (S.cx.some || {})[k]) ? "some" : "all"; }
+/* The sources (0.44.55, scope1x.html's 2): a row each, its icon (click: use it or leave it out) and a field. An empty
+   field is all of it ("Library: all"); what's typed narrows it: a tag or item, a notebook or folder, a site, as a
+   token. Click a token to switch it between taken in and left out (struck through); ✕ removes it; a leading − leaves
+   out. The folder: a button that asks for it, then the path. */
+const CX_PH = {library: "Library: all", vault: "Notebooks: all", web: "Websites: any site", folder: "Narrow to a subfolder or kind of file"};
+function cxOnOff(k) {
+  const s = S.cx.sources[k];
+  if (k === "folder" && !s.on && !s.path) { cxPickFolder(); return; }
+  s.on = !s.on; cxDraw(); cxChanged();
+}
 function cxDraw() {
   const d = S.cx;
   $("cxSrcs").innerHTML = CX_SRC.map(([k, n, ic]) => {
-    const s = d.sources[k], mode = cxMode(k);
-    // Folder: Off | On like the other rows; On asks for the folder, which then shows with Change… (0.44.41: "Choose…"
-    // sat among the choices and opened a picker)
-    const modes = k === "folder" ? [["off", "Off"], ["some", "On"]]
-      : [["all", k === "web" ? "Any site" : "Everything"], ["some", k === "web" ? "Some sites" : "Some of it"], ["off", "Off"]];
-    const pills = modes.map(([m, t]) => `<button class="cxpill ${mode === m || (k === "folder" && m === "some" && s.on) ? "on" : ""}" onclick="cxMode_('${k}','${m}')">${t}</button>`).join("");
-    const chips = s.rules.map((r, i) => `<span class="cxchip ${r[0] === "+" ? "" : "out"}" title="${esc(r[4] || r[3] || r[2])}"><button class="sg" onclick="cxFlip('${k}',${i})" title="${r[0] === "+" ? "Taken in only: click to leave it out instead" : "Left out: click to take it in only instead"}">${r[0] === "+" ? "+" : "−"}</button><span class="kd">${esc(r[1])}</span>${esc(r[3] || r[2])}<button class="x" onclick="cxDrop('${k}',${i})" title="Remove">✕</button></span>`).join("");
-    const open = mode === "some" || (k === "folder" && s.on);
-    return `<div class="cxrow" data-k="${k}"><span class="cxk">${icon(ic, 15)}${n}</span><div class="cxv">${pills}</div>
-      ${open ? `<span></span><div class="cxv">${k === "folder" && s.path ? `<span class="cxpath"><code>${esc(s.path)}</code><button class="btn" onclick="cxPickFolder()">Change…</button></span>` : ""}${chips}
-        <span class="cxadd"><input data-k="${k}" spellcheck="false" placeholder="${CX_HINT[k]}"><span class="cxac" id="cxac-${k}" hidden></span></span></div>` : ""}</div>`;
+    const s = d.sources[k];
+    const chips = s.rules.map((r, i) => `<span class="cxchip ${r[0] === "+" ? "" : "out"}"><button class="sg" onclick="cxFlip('${k}',${i})" title="${r[0] === "+" ? "Leave it out" : "Take it in"}">${r[1] === "item" ? `<span class="kd">item</span>` : ""}${esc(r[3] || r[2])}</button><button class="x" onclick="cxDrop('${k}',${i})" title="Remove" aria-label="Remove">✕</button></span>`).join("");
+    const btn = `<button class="cxib" onclick="cxOnOff('${k}')" title="${s.on ? "Leave out " : "Use "}${n}" aria-label="${n}" aria-pressed="${s.on}">${icon(ic, 16)}</button>`;
+    if (k === "folder") {
+      return `<div class="cxrow2 ${s.on ? "" : "off"}" data-k="folder">${btn}<div class="cxfolder">${s.on && s.path
+        ? `<span class="cxchip path"><button class="sg" onclick="cxPickFolder()" title="Change…">${esc(s.path)}</button><button class="x" onclick="S.cx.sources.folder.on=false;cxDraw();cxChanged()" title="Remove" aria-label="Remove">✕</button></span>
+           <span class="cxfield inline">${chips}<span class="cxadd"><input data-k="folder" spellcheck="false" placeholder="${s.rules.length ? "" : CX_PH.folder}"><span class="cxac" id="cxac-folder" hidden></span></span></span>`
+        : `<button class="btn" onclick="cxPickFolder()">Choose…</button>`}</div></div>`;
+    }
+    return `<div class="cxrow2 ${s.on ? "" : "off"}" data-k="${k}">${btn}<div class="cxfield" onclick="if(!event.target.closest('button'))cxFocus('${k}')">${chips}
+      <span class="cxadd"><input data-k="${k}" spellcheck="false" autocomplete="off" placeholder="${s.rules.length ? "" : CX_PH[k]}" ${s.on ? "" : "disabled"}><span class="cxac" id="cxac-${k}" hidden></span></span></div></div>`;
   }).join("");
-  document.querySelectorAll(".cxadd input").forEach(inp => {
+  document.querySelectorAll("#cxSrcs .cxadd input").forEach(inp => {
     inp.addEventListener("input", () => cxSuggest(inp));
-    inp.addEventListener("focus", () => cxSuggest(inp));
     inp.addEventListener("keydown", e => cxKey(e, inp));
     inp.addEventListener("blur", () => setTimeout(() => { const b = $("cxac-" + inp.dataset.k); if (b) b.hidden = true; }, 150));
   });
   iconize($("cxSrcs"));
   cxSum();
 }
+/* ---------- New Conversation (0.44.55): name, voice and scope in one sheet. The scope: a saved one, or sources set
+   here (the same rows as a scope's page); folded, one line says what it draws on. Start: a saved scope unchanged is
+   used as it is; sources changed are saved as a scope (named as asked, or after the conversation); the library alone,
+   as at first, needs none. The app makes the conversation (newconv:{json}). ---------- */
+const NC_DEFAULT = () => ({library: {on: true, rules: []}, vault: {on: false, rules: []}, web: {on: false, rules: []}, folder: {on: false, rules: [], path: ""}});
+async function openNewConv(voice, context) {
+  showView("ncView");
+  document.body.classList.add("ncpage");
+  S.cx = {id: "new", title: "", sources: NC_DEFAULT()}; S.nc = {saved: "", touched: false};
+  let voices = [], scopes = [];
+  try { [voices, scopes] = await Promise.all([api("/api/voices", {quiet: true}), api("/api/contexts", {quiet: true})]); } catch (e) {}
+  $("ncVoice").innerHTML = `<option value="">Neutral</option>` + voices.map(v => `<option value="${esc(v.id)}" ${v.id === voice ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+  $("ncSaved").innerHTML = `<option value="">Custom</option>` + scopes.map(w => `<option value="${esc(w.id)}">${esc(w.title)}</option>`).join("");
+  $("ncSaved").onchange = () => ncUse($("ncSaved").value);
+  $("ncFold").onclick = () => ncFold(!$("ncEdit").hidden ? false : true);
+  $("ncSave").onchange = () => { $("ncSaveName").disabled = !$("ncSave").checked; if ($("ncSave").checked) { $("ncSaveName").value ||= $("ncName").value; $("ncSaveName").focus(); } };
+  $("ncCancel").onclick = () => tell("close");
+  $("ncStart").onclick = ncStart;
+  $("ncName").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); ncStart(); } });
+  document.addEventListener("keydown", e => {
+    if (!document.body.classList.contains("ncpage")) return;
+    if (e.key === "Escape" && ![...document.querySelectorAll(".cxac")].some(b => !b.hidden)) { e.preventDefault(); tell("close"); }
+  });
+  if (context && scopes.some(w => w.id === context)) { $("ncSaved").value = context; await ncUse(context); } else cxDraw();
+  new ResizeObserver(() => tell("height:" + Math.ceil($("ncView").getBoundingClientRect().height + 28))).observe($("ncView"));
+  $("ncName").focus();
+}
+async function ncUse(id) {
+  S.nc.saved = id; S.nc.touched = false;
+  if (id) { try { S.cx.sources = (await api(`/api/contexts/${id}`, {quiet: true})).sources; } catch (e) {} }
+  else S.cx.sources = NC_DEFAULT();
+  cxDraw();
+}
+function ncFold(open) { $("ncEdit").hidden = !open; $("ncFold").setAttribute("aria-expanded", open); $("ncScope").classList.toggle("open", open); }
+async function ncStart() {
+  const name = $("ncName").value.trim(), voice = $("ncVoice").value, src = S.cx.sources;
+  const plain = JSON.stringify(src) === JSON.stringify(NC_DEFAULT());
+  let context = S.nc.saved && !S.nc.touched ? S.nc.saved : "";
+  if (!context && ($("ncSave").checked || !plain)) {
+    const title = ($("ncSave").checked && $("ncSaveName").value.trim()) || name || "Untitled scope";
+    try { context = (await api("/api/contexts", {method: "POST", body: JSON.stringify({title, sources: src})})).id; tell("contexts"); }
+    catch (e) { errN(e.message); return; }
+  }
+  tell("newconv:" + JSON.stringify({name, voice, context}));
+}
+
 /* What a conversation in this context searches, in words; the library's part counted (POST /api/contexts/size). */
 let cxSizeT;
 /* What a scope draws on, as one plain phrase (raw text: escape it where it's shown): the New Scope sentence and the
@@ -733,15 +787,6 @@ function cxSum() {
     } catch (e) {}
   }, 300);
 }
-function cxMode_(k, m) {
-  const s = S.cx.sources[k]; S.cx.some = S.cx.some || {};
-  if (m === "off") { s.on = false; S.cx.some[k] = false; }
-  else if (m === "all") { s.on = true; s.rules = []; S.cx.some[k] = false; }
-  else if (k === "folder") { if (!s.path) { cxPickFolder(); return; } s.on = true; }
-  else { s.on = true; S.cx.some[k] = true; }
-  cxDraw(); cxChanged();
-  if (m === "some") cxFocus(k);
-}
 function cxFlip(k, i) { const r = S.cx.sources[k].rules[i]; r[0] = r[0] === "+" ? "-" : "+"; cxDraw(); cxChanged(); }
 function cxDrop(k, i) { S.cx.sources[k].rules.splice(i, 1); cxDraw(); cxChanged(); }
 async function cxPickFolder() {
@@ -758,13 +803,15 @@ async function cxSuggest(inp) {
     const have = new Set(S.cx.sources[k].rules.map(r => r[1] + "|" + r[2]));
     list = list.filter(o => !have.has(o.kind + "|" + o.value)).slice(0, 12);
     cxAC = {k, i: 0, list};
-    box.innerHTML = list.map((o, i) => `<div class="o ${i ? "" : "hi"}" onmousedown="event.preventDefault();cxPick(${i})"><span class="k">${esc(o.kind)}</span><span class="v">${esc(o.label)}${o.title ? ` <span class="muted">${esc(o.title)}</span>` : ""}</span><span class="c">${esc(String(o.count || ""))}</span></div>`).join("") || (q ? `<div class="hd">Nothing matches.</div>` : "");
+    if (!q) { box.hidden = true; return; }   // suggestions while typing
+    box.innerHTML = list.map((o, i) => `<div class="o ${i ? "" : "hi"}" onmousedown="event.preventDefault();cxPick(${i})"><span class="k">${esc(o.kind)}</span><span class="v">${esc(o.label)}${o.title ? ` <span class="muted">${esc(o.title)}</span>` : ""}</span><span class="c">${esc(String(o.count || ""))}</span></div>`).join("") || `<div class="hd">Nothing matches.</div>`;
     box.hidden = !box.innerHTML;
   }, 120);
 }
 function cxKey(e, inp) {
   const k = inp.dataset.k, box = $("cxac-" + k);
   if (e.key === "Backspace" && !inp.value && S.cx.sources[k].rules.length) { S.cx.sources[k].rules.pop(); cxDraw(); cxChanged(); cxFocus(k); return; }
+  if (e.key === "Tab" && !box.hidden && cxAC.list.length && inp.value) { e.preventDefault(); cxPick(cxAC.i); return; }
   if (box.hidden) return;
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (!cxAC.list.length) return; cxAC.i = (cxAC.i + (e.key === "ArrowDown" ? 1 : cxAC.list.length - 1)) % cxAC.list.length; box.querySelectorAll(".o").forEach((o, i) => o.classList.toggle("hi", i === cxAC.i)); }
   else if (e.key === "Enter") { e.preventDefault(); cxPick(cxAC.i); }
@@ -780,6 +827,7 @@ function cxPick(i) {
 function cxFocus(k) { const i = document.querySelector(`.cxadd input[data-k="${k}"]`); if (i) i.focus(); }
 let cxSaveT;
 function cxChanged() {
+  if (S.nc && document.body.classList.contains("ncpage") && S.nc.saved && !S.nc.touched) { S.nc.touched = true; $("ncSaved").value = ""; }
   if (S.cx.id === "new") return;   // a new context: Save
   clearTimeout(cxSaveT);
   cxSaveT = setTimeout(async () => {
@@ -995,8 +1043,8 @@ function useVoice() { tell("usevoice:" + S.voiceEdit.id); }
    ===================================================================== */
 function showView(id) {
   if (S.cfg && S.cfg.inCard && (id === "voiceView" || id === "ctxView")) return;   // shown in a Configure card instead
-  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : id === "nvView" ? "newvoice" : id === "fbView" ? "newreport" : id === "hwView" ? "howitworks" : "none";
-  ["settings", "voiceView", "ctxView", "cfgView", "nvView", "fbView", "hwView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
+  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : id === "nvView" ? "newvoice" : id === "fbView" ? "newreport" : id === "hwView" ? "howitworks" : id === "ncView" ? "newconv" : "none";
+  ["settings", "voiceView", "ctxView", "cfgView", "nvView", "fbView", "hwView", "ncView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
 }
 /* Nothing left to show on this page (its voice was deleted): the Mac app goes back to where you were. */
 function showNothing() {
@@ -2030,6 +2078,7 @@ function hwInit() {
   else if (embed === "context" && id) openCtxView(id);
   else if (embed === "newvoice") openVoiceSheet();
   else if (embed === "newcontext") openCtxView("new");
+  else if (embed === "newconv") openNewConv(Q.get("voice") || "", Q.get("context") || "");
   else if (embed === "configure") openConfigure(Q.get("section") || "principles", (Q.get("open") || "").split("~")[0]);
   S.embedReady = true;   // from here on, a sheet closing over nothing means "go back" in the Mac app
   if (Q.get("panel")) document.body.classList.add("inpanel");   // shown in a window of its own over the app (a form)
