@@ -340,7 +340,7 @@ def import_(file: str, force: bool = False) -> int:
         cd.mkdir(parents=True, exist_ok=True)
         if (stage / "files.manifest").exists():
             shutil.copy2(stage / "files.manifest", cd / "files.manifest")
-        for d, mf, label in ((notes.db(), notes.manifest(), "Notes"), (web.db(), web.manifest(), "Websites")):
+        for d, mf, label in ((notes.db(), notes.manifest(), "Notebooks"), (web.db(), web.manifest(), "Websites")):
             if (stage / d.name).is_dir():
                 old = Path(str(d) + ".previous")
                 shutil.rmtree(old, ignore_errors=True)

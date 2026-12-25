@@ -299,7 +299,7 @@ final class AppModel {
     var questionTops: [String: CGFloat] = [:]      // where each question starts (the turns' rail)
     static weak var live: AppModel?      // for the app delegate (quitting)
     var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
-    var vaultProblem = "Tick a vault first: the Corpus → Sources."
+    var vaultProblem = "Tick a notebook first: the Corpus → Sources."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
     var citeDots = true                // citations as numbers with sidenotes (Settings → Appearance), or as text
@@ -1227,7 +1227,7 @@ final class AppModel {
         switch a.type {
         case "library": return ("Library", "Your whole library", "building.columns")
         case "web": return ("Web", "Hoopoe may search the web", "globe")
-        case "vault": return ("Notes", "Your notes, searched as needed", "note.text")
+        case "vault": return ("Notebooks", "Your notebooks, searched as needed", "note.text")
         case "collection": return (a.id ?? "Collection", "Collection (library tag)", "tag")
         case "context":
             let w = contexts.first { $0.id == a.id }
@@ -1542,7 +1542,7 @@ final class AppModel {
         let cli = v["cli"] as? Bool ?? false, names = v["vaults"] as? [String] ?? [], err = v["error"] as? String
         vaultReady = cli && err == nil && !names.isEmpty
         vaultProblem = !cli ? "Turn on Obsidian's command line first (in Obsidian: Settings → General → Command line interface)."
-            : err ?? (names.isEmpty ? "Your notes app doesn't know any vault yet." : "")
+            : err ?? (names.isEmpty ? "Your notebook app doesn't know any notebook yet." : "")
     }
 
     /// Library (Zotero running) and Web (online): checked at start, then every 30 seconds.

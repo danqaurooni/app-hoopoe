@@ -42,7 +42,7 @@ enum ContextChoice {
     static func context(_ env: [Attachment]) -> String? { env.first { $0.type == "context" }?.id }
 }
 
-/// The strip: [saved context ▾] | [+]. Your notes and library are always there (0.36); the web is switched under
+/// The strip: [saved context ▾] | [+]. Your notebooks and library are always there (0.36); the web is switched under
 /// the question box.
 struct ContextStrip: View {
     @Environment(AppModel.self) private var model

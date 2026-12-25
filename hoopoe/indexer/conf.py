@@ -24,7 +24,7 @@ DESCRIBE = {
     "COMPACT": "After an update, compact the index when deleted passages take enough room (no re-embedding): yes or no",
     "COMPACT_SHARE": "Compact when dead passages are at least this share of the index (in %)",
     "COMPACT_GB": "and take at least this much room (in GB)",
-    "NOTES_ENABLED": "Index the Obsidian notes too: yes or no (Hoopoe sets it from the vaults ticked)",
+    "NOTES_ENABLED": "Index the Obsidian notebooks too: yes or no (Hoopoe sets it from the vaults ticked)",
     "VAULT_DIR": "Vault folders, joined by | (Hoopoe sets them from the vaults ticked)",
     "NOTES_EXCLUDE": "Vault folders to skip, comma-separated",
     "WEB_DOMAINS": "Websites to index, separated by ;",
@@ -181,5 +181,5 @@ def set_key(key: str, value: str) -> tuple[bool, str]:
     elif key == "VAULT_DIR":
         msgs += [f"Warning: folder does not exist: {x}" for x in value.split("|") if x and not Path(x).is_dir()]
     elif key == "NOTES_ENABLED" and value == "yes":
-        msgs.append("Notes are indexed with the next update (or now: hoopoe notes update).")
+        msgs.append("Notebooks are indexed with the next update (or now: hoopoe notes update).")
     return True, "\n".join(msgs)

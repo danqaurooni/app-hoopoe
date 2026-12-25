@@ -213,7 +213,7 @@ function registerCommands() {
   cmd("sources.open", "Sources: search, add, remove, open", "books", "⌘R", () => openPalette(sourcesProvider()),
     {when: () => (S.screen === "voice" && S.voiceEdit) || (S.screen === "ctxview" && S.cxView)});
   cmd("feedback.new", "Report a problem", "flag", "", () => openFeedback());
-  cmd("index.update", "Update the Corpus (OCR, items, notes)", "refresh", "", () => startUpdate());
+  cmd("index.update", "Update the Corpus (OCR, items, notebooks)", "refresh", "", () => startUpdate());
   cmd("snapshot.export", "Export snapshot…", "export", "", () => exportSnap());
   cmd("snapshot.import", "Import snapshot…", "import", "", () => importSnap());
 }
@@ -627,8 +627,8 @@ async function ctxItems(wid, force) {
    from a list as chips; a chip's sign says how it counts: + takes in only such things, − leaves them out (click the
    sign to flip it). On with no chips: all of it. An existing context saves as you change it; a new one with Save (or
    Save and Use, when it was opened from the New conversation sheet, which then gets it). ---------- */
-const CX_SRC = [["library", "Library", "library"], ["vault", "Notes", "vault"], ["web", "Websites", "globe"], ["folder", "Folder", "folder"]];
-const CX_HINT = {library: "Add a tag or an item…", vault: "Add a vault or a folder…", web: "Add a site…", folder: "Narrow to a subfolder or a kind of file…"};
+const CX_SRC = [["library", "Library", "library"], ["vault", "Notebooks", "vault"], ["web", "Websites", "globe"], ["folder", "Folder", "folder"]];
+const CX_HINT = {library: "Add a tag or an item…", vault: "Add a notebook or a folder…", web: "Add a site…", folder: "Narrow to a subfolder or a kind of file…"};
 async function openCtxView(wid) {
   S.cxView = wid; showView("ctxView");
   let d;
@@ -712,7 +712,7 @@ function cxPhrase(src, z) {
       const size = z && z.key === JSON.stringify(src) ? (z.whole ? "" : ` (${num(z.items)} item${z.items === 1 ? "" : "s"})`) : "";
       return (plus.length ? `${plus.join(", ")} in your library` : "all your library") + not + size;
     }
-    if (k === "vault") return (plus.length ? `your notes in ${plus.join(", ")}` : "all your notes") + not;
+    if (k === "vault") return (plus.length ? `your notebooks ${plus.join(", ")}` : "all your notebooks") + not;
     if (k === "web") return (plus.length ? plus.join(", ") : "any website") + not;
     return x.path ? `the folder ${x.path.split("/").pop()}${plus.length ? ` (${plus.join(", ")})` : ""}${not}` : "a folder, once you choose it";
   };
@@ -1009,7 +1009,7 @@ const PANE_HEAD = {
   appearance: ["Appearance", "How Hoopoe looks: the window, conversations and the app's icon."],
   activity: ["Activity Log", ""],
   feedback: ["Feedback Reports", "Your problem reports, each with the app's logs. Tick the ones to send, then export them as one document and a zip."],
-  sources: ["Sources", "What the Corpus holds: your library, your notes and websites, and how up to date it is."],
+  sources: ["Sources", "What the Corpus holds: your library, your notebooks and websites, and how up to date it is."],
   snapshots: ["Snapshots", "The Corpus saved to a file: to keep a copy, or to move it to another Mac."],
   log: ["Log", "Every update and task, newest first: open one for its steps and its log."],
   settings: ["Corpus", "How the Corpus is read and kept: your library's tags, reading files, search and upkeep."],
@@ -1150,7 +1150,7 @@ async function loadIndexSettings() {
           row("PDF and EPUB folder", "", pathBox("PDF_DIR"))
           + row("Read whole books", "Past Zotero's 200-page limit", sw("WHOLE_TEXT"))
           + `<div id="retryBox"></div>`)}
-        ${sec("Notes", `<div id="vaultList" class="srcstate">Asking your notes app…</div>`
+        ${sec("Notebooks", `<div id="vaultList" class="srcstate">Asking your notebook app…</div>`
           + `<div id="vaultMore" hidden>${row("Skip folders", "", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
         ${sec("Websites", row("Sites", "", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32, "mono")))}`,
       Snapshots: `<div class="srows">${(
@@ -1164,7 +1164,7 @@ async function loadIndexSettings() {
       Settings: `${sec("Library tags",
           row("Tag items with no attachment", "Web snapshots and links don't count", field("NOTEXT_TAG", "hoopoe_noattachment", 20, "tagname") + sw("ZOTERO_TAGS", "under-ZOTERO_TAGS"))
           + row("Tag items with poor text", "", field("MISREAD_TAG", "hoopoe_misread", 20, "tagname") + sw("MISREAD_TAGGING", "under-ZOTERO_TAGS"))
-          + row("Tag items your notes cite", "", field("READ_TAG", "read", 20, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
+          + row("Tag items your notebooks cite", "", field("READ_TAG", "read", 20, "tagname") + sw("READ_TAGGING", "under-ZOTERO_TAGS"))
           + under("under-ZOTERO_TAGS", tags, row("Debug Bridge token", `Zotero → Settings → Advanced → Config Editor → <code>extensions.zotero.debug-bridge.token</code> <span id="bridgeState"></span>`, `<input class="f mono" type="password" id="bridgeToken" autocomplete="off" placeholder="…" size="18" title="Saved when you paste it or press ↵">`, "sub")))}
         ${sec("Reading",
           row("Fix EPUBs that open blank", "", sw("FIX_EPUBS"))
@@ -1250,7 +1250,7 @@ async function loadVaults() {
   const box = $("vaultList"); if (!box) return;
   let v; try { v = await api("/api/vaults", {quiet: true}); } catch (e) { v = {error: e.message, vaults: []}; }
   const problem = !v.cli ? "Obsidian's command line is off. Turn it on in Obsidian: Settings → General → Command line interface."
-    : v.error ? v.error : !v.vaults.length ? "Your notes app knows no vault." : "";
+    : v.error ? v.error : !v.vaults.length ? "Your notebook app knows no notebook." : "";
   const sig = problem || JSON.stringify([v.vaults, v.chosen]);
   if (sig === S.vaultSig) return;   // unchanged: leave the boxes alone
   S.vaultSig = sig;
@@ -1265,7 +1265,7 @@ async function loadVaults() {
     try {
       await api("/api/vaults/select", {method: "POST", body: JSON.stringify({names})});
       S.vaultSig = JSON.stringify([v.vaults, names]);
-      ok(names.length ? `Notes indexed from ${names.join(", ")}: at the next update.` : "Notes won't be indexed.");
+      ok(names.length ? `Notebooks indexed from ${names.join(", ")}: at the next update.` : "Notebooks won't be indexed.");
     } catch (x) { errN(x.message); S.vaultSig = null; loadVaults(); }
   };
 }
@@ -1723,7 +1723,7 @@ function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: 
   const gb = b => b == null ? "" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   const sites = (v.web || "").split(";").filter(x => x.trim()).length;
   const oq = s.ocr && s.ocr.quality;
-  const facts = [i.items != null ? `${num(i.items)} items` : "", i.notes ? (i.notes.notes != null ? `${num(i.notes.notes)} notes` : "") : "no notes",   // a count not known: left out (0.44.41)
+  const facts = [i.items != null ? `${num(i.items)} items` : "", i.notes ? (i.notes.notes != null ? `${num(i.notes.notes)} notes` : "") : "no notebooks",   // a count not known: left out (0.44.41)
     i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "websites at the next update" : "no websites",
     s.size ? gb(s.size) : "", oq && oq.median != null ? `text quality ${oq.median}%` : ""].filter(Boolean).join(" · ");
   if (j || ($("ixCard") && $("ixCard").dataset.state === "pause")) return ixControls();   // the card's second line says how far
@@ -1915,12 +1915,12 @@ const HW_PARTS = {
   server: ["The server", "Hoopoe's engine: a Python program that runs on this Mac only and answers only it. The app starts it when it opens and stops it when it quits. It keeps your conversations, scopes, skills and voices, prepares each question for the AI model, and runs its searches.", "~/.local/share/hoopoe · log: ~/Library/Logs/Hoopoe-server.log"],
   claude: ["The AI model", "Writes the answers, through your signed-in Claude Code and your Claude plan. The AI model never sees your library whole: it asks the server to search and read, and gets back only the passages found.", "In the status line: the spark. When the sign-in lapses, Hoopoe asks you to sign in again."],
   records: ["Records", "Your conversations, scopes and memory. Each change is a small file in iCloud Drive, so your other Mac gets it; each Mac keeps its own cache to read them fast. Update starts by fetching what the other Mac wrote.", "iCloud Drive › Hoopoe · cache: ~/Library/Application Support/Hoopoe"],
-  corpus: ["The Corpus", "Everything Hoopoe can search: your library's items, your notes and the websites you list, cut into passages, each stored with its meaning (an embedding) so a search can find it by sense, not only by its words. It stays on this Mac. Saved whole to a file, it is a snapshot.", "The Corpus space: Sources, Snapshots, Log."],
+  corpus: ["The Corpus", "Everything Hoopoe can search: your library's items, your notebooks and the websites you list, cut into passages, each stored with its meaning (an embedding) so a search can find it by sense, not only by its words. It stays on this Mac. Saved whole to a file, it is a snapshot.", "The Corpus space: Sources, Snapshots, Log."],
   copy: ["Hoopoe's copy", "What every search reads: an instant clone of the working copy, swapped in when an update finishes, so an update never gets in the way of a search.", "~/.local/share/hoopoe/index/read-index"],
-  working: ["The working copy", "What Update writes to: it reads new and changed items, cuts their text into passages and stores each with its meaning.", "~/.config/zotero-mcp (your library) · ~/.config/hoopoe/index (your notes)"],
+  working: ["The working copy", "What Update writes to: it reads new and changed items, cuts their text into passages and stores each with its meaning.", "~/.config/zotero-mcp (your library) · ~/.config/hoopoe/index (your notebooks)"],
   models: ["Models on this Mac", "Ollama turns passages and questions into meanings (bge-m3 by default). If you turn it on, a second model, the reranker, rereads what a search found and keeps the best.", "Settings → Corpus → Search."],
   zotero: ["Your library", "Your library: items with their PDFs, EPUBs and other files. Update reads them through your library app's connection for other apps (in Zotero: Settings → Advanced → Allow other applications), so it must be open. Hoopoe writes its tags back through Zotero's Debug Bridge plugin.", "The Corpus → Sources; tags in Settings → Corpus."],
-  obsidian: ["Your notes", "Your notes, read through your notes app's command line (in Obsidian: Settings → General → Command line interface; it must be running). The AI model can also open a whole note when it needs one.", "The Corpus → Sources → Notes."],
+  obsidian: ["Your notebooks", "Your notebooks, read through your notebook app's command line (in Obsidian: Settings → General → Command line interface; it must be running). The AI model can also open a whole note when it needs one.", "The Corpus → Sources → Notebooks."],
   websites: ["Websites", "The sites you list, read into the Corpus like your library.", "The Corpus → Sources → Websites."],
   folder: ["A folder", "A folder of files that a scope can include. It isn't in the Corpus: the server searches it by its words when you ask, and the AI model can read a file from it.", "Configure → Scopes → Folder."],
 };
@@ -1936,10 +1936,10 @@ const HW_FLOWS = {
   update: [
     ["Fetch what your other Mac wrote: its conversations, scopes and memory.", ["records", "server"], ["server-records"]],
     ["Fix the EPUBs your library can't open, and read the text of scanned PDFs (OCR).", ["zotero"], []],
-    ["Read new and changed items, your notes and the websites you list into the working copy; Ollama stores each passage's meaning.", ["zotero", "obsidian", "websites", "working", "models"], ["sources-working", "models-working"]],
+    ["Read new and changed items, your notebooks and the websites you list into the working copy; Ollama stores each passage's meaning.", ["zotero", "obsidian", "websites", "working", "models"], ["sources-working", "models-working"]],
     ["Compact the working copy if enough of it is deleted passages.", ["working"], []],
     ["Swap the working copy in as Hoopoe's copy: from now on, searches read the new one.", ["working", "copy"], ["working-copy"]],
-    ["Tag items in your library (no attachment, poor text, what your notes cite), refresh scopes, and check that all is well.", ["zotero", "server"], []],
+    ["Tag items in your library (no attachment, poor text, what your notebooks cite), refresh scopes, and check that all is well.", ["zotero", "server"], []],
   ],
 };
 let hwCur = null, hwMode = "";
@@ -2104,7 +2104,7 @@ function cfgDraw(openId) {
 function cfgBody(x) {
   const s = S.cfg.section, body = $("cfgBody"), name = $("cfgName");
   if (s === "principles") {
-    body.innerHTML = `<textarea class="f" id="cfgText" rows="3" dir="auto" placeholder="The stance, e.g. Search my notes first, then what I've read, then the rest">${esc(x.text || "")}</textarea>
+    body.innerHTML = `<textarea class="f" id="cfgText" rows="3" dir="auto" placeholder="The stance, e.g. Search my notebooks first, then what I've read, then the rest">${esc(x.text || "")}</textarea>
       <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved"></span><span class="sp"></span><button class="btn danger ib" id="cfgDel" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button></div>`;
     const changed = () => { x.name = name.value; x.text = $("cfgText").value; cfgSavePrinciples(); };
     name.addEventListener("input", changed); $("cfgText").addEventListener("input", changed);

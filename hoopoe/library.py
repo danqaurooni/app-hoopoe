@@ -427,7 +427,7 @@ class Library:
     def notes_search(self, query: str, limit: int = 8) -> list[dict]:
         path = self.notes_dir()
         if not path:
-            raise LibraryError("No notes index yet. Tick a vault in the Corpus → Sources, then Update.")
+            raise LibraryError("No notebooks index yet. Tick a notebook in the Corpus → Sources, then Update.")
         if getattr(self, "_notes_path", None) != path:
             import chromadb
             self._notes_col = chromadb.PersistentClient(path=path).get_collection("obsidian_notes")

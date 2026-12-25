@@ -26,7 +26,7 @@ from . import paths
 from .words import count
 
 STAGES = [("sync", "Sync records"), ("epubs", "Fix EPUBs that open blank"), ("ocr", "Read the text of scanned PDFs (OCR)"), ("index", "Read new and changed items"),
-          ("notes", "Read your notes"), ("compact", "Compact the Corpus"), ("tags", "Tag items with no attachment"), ("misread", "Tag items with poor text"), ("read", "Tag what your notes cite"),
+          ("notes", "Read your notebooks"), ("compact", "Compact the Corpus"), ("tags", "Tag items with no attachment"), ("misread", "Tag items with poor text"), ("read", "Tag what your notebooks cite"),
           ("refresh", "Refresh scopes"), ("health", "Health checks")]
 
 _PROGRESS = re.compile(r"\[\s*(\d+)%\]\s+(\d+)/(\d+)")
@@ -611,7 +611,7 @@ class Maintenance:
         conf = indexconf.read(["VAULT_DIR", "NOTES_EXCLUDE"])
         folders = vault.all_folders() or [v for v in (conf.get("VAULT_DIR") or "").split("|") if v.strip()]
         if not folders:
-            return say("skipped", "no vaults of notes found")
+            return say("skipped", "no notebooks found")
         skip = tuple({".obsidian", ".trash"} | {x.strip() for x in (conf.get("NOTES_EXCLUDE") or "").split(",") if x.strip()})
         if stage:
             self._set("read", "running")
@@ -626,10 +626,10 @@ class Maintenance:
             new = sorted(cited - done)   # only what wasn't tagged by an earlier update
             r = zotero_tags.add_tag(new, tok, tag) if new else {"added": [], "had": 0, "missing": 0}
         except (zotero_tags.BridgeError, OSError) as e:
-            self.log("zotero.read", f"Couldn't tag what your notes cite: {e}", "warn")
+            self.log("zotero.read", f"Couldn't tag what your notebooks cite: {e}", "warn")
             return say("warning", str(e))
         path.write_text(json.dumps(sorted(done | set(new))))
-        msg = (f"Your notes ({count(len(folders), 'vault')}) link to {count(len(cited), 'item')}; {count(len(r['added']), 'item')} newly tagged {tag}"
+        msg = (f"Your notebooks ({count(len(folders), 'notebook')}) link to {count(len(cited), 'item')}; {count(len(r['added']), 'item')} newly tagged {tag}"
                + (f", {r['had']} had it already" if r["had"] else "") + (f", {r['missing']} not found" if r["missing"] else ""))
         self.log("zotero.read", msg, "info", cited=len(cited), added=len(r["added"]))
         return say("done", msg, cited=len(cited), added=len(r["added"]))
@@ -879,7 +879,7 @@ class Maintenance:
                 if ev.get("message"):
                     self._progress(0 if status == "start" else None,
                                    "Comparing your library with the Corpus" if st == "index" and status == "start"
-                                   else {"ocr": "OCR", "index": "Library", "compact": "Compacting", "notes": "Notes", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
+                                   else {"ocr": "OCR", "index": "Library", "compact": "Compacting", "notes": "Notebooks", "web": "Websites", "publish": "Hoopoe's copy"}.get(st, st) + ": " + ev["message"])
                 if st == "ocr":
                     self._set("ocr", {"start": "running", "progress": "running", "done": "done",
                                       "skipped": "skipped", "failed": "warning"}.get(status, "running"), ev.get("message", ""),
@@ -952,7 +952,7 @@ class Maintenance:
             self.tag_misread(stage=True)
             if self.cancelled:
                 return
-            # 4b. The read tag on what your notes cite with zotero:// links (added, never taken off)
+            # 4b. The read tag on what your notebooks cite with zotero:// links (added, never taken off)
             self.tag_read(stage=True)
             if self.cancelled:
                 return

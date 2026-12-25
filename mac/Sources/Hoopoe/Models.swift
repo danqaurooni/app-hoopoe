@@ -326,7 +326,7 @@ struct Step: Decodable, Hashable, Identifiable {
                 return ends.count == 2 && ends[0] == ends[1] ? ", p. \(ends[0])" : ", pp. " + p.replacingOccurrences(of: "-", with: "–")
             } ?? "")
         case "metadata": return "Checked the record of \(source)"
-        case "notes": return "Searched your notes for \(quoted(query))"
+        case "notes": return "Searched your notebooks for \(quoted(query))"
         case "note": return "Read the note " + ((path as NSString?)?.lastPathComponent.replacingOccurrences(of: ".md", with: "") ?? "")
         case "sites": return "Searched the web for \(quoted(query))"
         case "folder": return "Searched the folder for \(quoted(query))"
@@ -486,7 +486,7 @@ enum SettingsIndex {
                                                 ("Margins", "width"), ("Line spacing", "leading"), ("Citations", "references footnotes sidenotes"), ("Citation color", "colour")])
             + e("appearance", "App icon", [("Dock icon", "app icon hoopoe")])
             + e("corpus", "Library tags", [("Tag items with no attachment", "zotero tags"), ("Tag items with poor text", "misread zotero tags"),
-                                          ("Tag items your notes cite", "read obsidian zotero tags"), ("Debug Bridge token", "zotero password key")])
+                                          ("Tag items your notebooks cite", "read obsidian zotero tags"), ("Debug Bridge token", "zotero password key")])
             + e("corpus", "Reading", [("Fix EPUBs that open blank", "ebook XML"), ("OCR scanned PDFs", "text recognition scan"), ("Engine", "OCR apple tesseract"),
                                      ("Languages", "OCR tesseract persian french"), ("Keep originals", "OCR backup"), ("Originals' folder", "OCR backup folder"),
                                      ("Read again below", "text quality misread threshold")])

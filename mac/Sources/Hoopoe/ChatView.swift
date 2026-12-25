@@ -362,10 +362,10 @@ struct ConversationHead: View {
 
     private var dot: some View { Circle().fill(.tertiary).frame(width: 3, height: 3) }
 
-    /// "Scope A + web": the context it started in, or the library and notes; and the web while its switch is on.
+    /// "Scope A + web": the context it started in, or the library and notebooks; and the web while its switch is on.
     private var drawsOn: String {
         let ctx = ContextChoice.context(model.env).flatMap { id in model.contexts.first { $0.id == id }?.title }
-        return (ctx ?? "Library and notes") + (model.has("web") ? " + web" : "")
+        return (ctx ?? "Library and notebooks") + (model.has("web") ? " + web" : "")
     }
     private var started: String {
         let d = Date(timeIntervalSince1970: c.created), cal = Calendar.current
@@ -1113,7 +1113,7 @@ struct SourceToggles: View {
                 .help(saved.flatMap { id in model.contexts.first { $0.id == id }.map { "Starts in the scope “\($0.title)”" } } ?? "Start in a scope")
                 .optionRing("context")
             }
-            // Your notes and your library are always there; the web is the one switch.
+            // Your notebooks and your library are always there; the web is the one switch.
             let why = model.sourceProblems["web"]
             let on = model.has("web") && why == nil
             Button { model.toggle(.web) } label: { ToggleTile(on: on) { Symbol(model.label(.web).symbol) } }
@@ -1666,7 +1666,7 @@ struct TimeBreakdown: View {
     var body: some View {
         let rows: [(String, Double, String)] = [
             ("AI model", t.claude ?? 0, "thinking and writing" + (t.turns.map { ", over \($0) turn\($0 == 1 ? "" : "s")" } ?? "")),
-            ("Searching", t.search ?? 0, (t.searches ?? 0) > 0 ? n(t.searches, "search", "searches") + " in your library and notes" : "no searches"),
+            ("Searching", t.search ?? 0, (t.searches ?? 0) > 0 ? n(t.searches, "search", "searches") + " in your library and notebooks" : "no searches"),
             ("Reading", t.read ?? 0, (t.reads ?? 0) > 0 ? n(t.reads, "reading", "readings") + " of pages and notes" : "nothing read in full"),
             ("Starting", t.start ?? 0, "The AI model getting ready"),
             ("Preparing", t.prepare ?? 0, "Hoopoe gathering what the scope draws on and the conversation so far"),

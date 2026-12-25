@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.53, 2026-12-25.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.54, 2026-12-25.)
 
 ## To do
 
@@ -344,6 +344,8 @@ What's still open, newest state on top of each section. Updated with every chang
 242. **0.44.52 — Margins as a share** (2026-12-25, margins.html's A). The margins were fixed columns (wide 560, medium 660, narrow 820 points) cut to the pane: with the right sidebar open both Medium and Narrow were cut to the same width, and the sidenotes, which wanted 212 points each side, went. Now each margin is a share of the pane (wide 18%, medium 12%, narrow 6%), with each setting's own longest line in a wide pane (580, 700, 860), so the three differ at any width. The sidenotes take the side's room when there is enough; when there isn't, the text narrows (still by the margins' share: narrow keeps all of its room, medium 88%, wide 76%) and moves left to make it. Only below 380 points of text do the notes go, the numbers staying with the source on hover.
 
 243. **0.44.53 — Configure, quieter** (2026-12-25). No heading over a section's cards (the window's sidebar names it); a closed card is its name alone, in every section (no grey line of what it holds); Delete is a bin, in principles, skills, scopes and voices. A skill's card lost "Written like a SKILL.md" and "Use in This Conversation". Skills: Import… takes one or more .md files, and a .md dropped on the page imports too; each becomes a skill named by its front matter (or its file).
+
+244. **0.44.54 — Notebooks** (2026-12-25). "Notes" as a source is "Notebooks" everywhere you read it (the status list, the Corpus's Sources, scopes, Settings, How Hoopoe Works, the search's tool lines), and a vault is a notebook. A single note is still a note.
 
 ## Known limits
 

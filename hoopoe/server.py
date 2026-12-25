@@ -54,11 +54,11 @@ INDEX_KEYS = {
     "MISREAD_TAGGING": ("Tag items with poor text", "choice", ["yes", "no"], False),
     "MISREAD_TAG": ("The tag for items with poor text", "text", None, False),
     "FIX_EPUBS": ("Fix EPUBs Zotero can't open", "choice", ["yes", "no"], False),
-    "READ_TAGGING": ("Tag what your notes cite", "choice", ["yes", "no"], False),
-    "READ_TAG": ("The tag for what your notes cite", "text", None, False),
+    "READ_TAGGING": ("Tag what your notebooks cite", "choice", ["yes", "no"], False),
+    "READ_TAG": ("The tag for what your notebooks cite", "text", None, False),
     "RERANK_MODEL": ("Reranker", "model", None, False),
-    "NOTES_ENABLED": ("Read notes (set by the vaults ticked)", "choice", ["yes", "no"], False),
-    "VAULT_DIR": ("Vaults (set by the vaults ticked)", "path", None, False),
+    "NOTES_ENABLED": ("Read notebooks (set by the notebooks ticked)", "choice", ["yes", "no"], False),
+    "VAULT_DIR": ("Notebooks (set by the notebooks ticked)", "path", None, False),
     "NOTES_EXCLUDE": ("Skip folders", "text", None, False),
     "WEB_DOMAINS": ("Sites", "text", None, False),
     "OCR_ENABLED": ("Read the text of scanned PDFs (OCR)", "choice", ["yes", "no"], False),
@@ -1075,7 +1075,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 return item("bridge", name, serves, "warn", "Token refused", "New Token…", "settings:corpus", detail=str(e)[:160])
 
         def obsidian():
-            name, serves = "Notes", "Obsidian"
+            name, serves = "Notebooks", "Obsidian"
             chosen = settings.get("vaults") or []
             if not chosen:
                 return item("obsidian", name, serves, "off", "")
@@ -1383,7 +1383,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         """Turns a conversation's attachments into what the engine gets: scope, items, text, tools."""
         items, mems, extra, readers, labels = {}, [], [], {}, []
         ctx_ids = [a["id"] for a in ctx if a["type"] == "context"]
-        # Your notes and your library are always there (0.36); a saved context, chosen when the conversation starts,
+        # Your notebooks and your library are always there (0.36); a saved context, chosen when the conversation starts,
         # decides them instead. Only the web is turned on or off.
         has = {a["type"] for a in ctx} | (set() if ctx_ids else {"library", "vault"})
         others = [c for c in store.all_conversations() if c["id"] != cid]
@@ -1551,7 +1551,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if not passages:
             err = "Nothing to relate yet: ask a question first."
         else:
-            yield _sse({"type": "status", "text": f"Relating {len(passages)} passages to your notes…"})
+            yield _sse({"type": "status", "text": f"Relating {len(passages)} passages to your notebooks…"})
             try:
                 found = await note_relate(settings, library, passages, [v for v in (settings.get("vaults") or []) if v],
                                           settings.get("vault_name") or "")
@@ -1561,13 +1561,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if err:
             answer = err
         elif not found:
-            answer = "No strong connections between this conversation and your notes yet."
+            answer = "No strong connections between this conversation and your notebooks yet."
         else:
             lines = []
             for f in found:
                 q = f["quote"] if len(f["quote"]) <= 160 else f["quote"][:157].rsplit(" ", 1)[0] + "…"
                 lines.append(f"- “{q}” *{f['verb']}* [[{f['note']['title']}]]. {f['why']}".rstrip())
-            answer = ("Where this conversation meets your notes (read each as: the passage *verb* the note):\n\n"
+            answer = ("Where this conversation meets your notebooks (read each as: the passage *verb* the note):\n\n"
                       + "\n".join(lines))
         notes = list({f["note"]["path"]: {"path": f["note"]["path"], "title": f["note"]["title"]} for f in found}.values())
         run = {"sources": [], "notes": notes, "log": [], "skill": "note-relate", "duration_s": round(time.time() - t0, 1)}
@@ -1611,7 +1611,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             q = q[sm.end():].strip() or skill.get("ask") or ""
             if skill.get("kind") in ("relate", "annotate"):
                 if not cid:
-                    raise HTTPException(400, f"/{skill_slug(skill['name'])} relates a conversation to your notes: use it in one.")
+                    raise HTTPException(400, f"/{skill_slug(skill['name'])} relates a conversation to your notebooks: use it in one.")
                 return StreamingResponse(relate_turn(cid, skill, q_raw), media_type="text/event-stream",
                                          headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
             if not q:
@@ -1861,7 +1861,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except HTTPException as e:
             log("vault.select", f"Couldn't point the Corpus at the vaults: {e.detail}", level="warn")
             raise
-        log("vault.select", f"Notes indexed from: {', '.join(names) or 'no vault'}")
+        log("vault.select", f"Notebooks indexed from: {', '.join(names) or 'no notebook'}")
         return {"ok": True, "chosen": names, "paths": folders}   # (was `paths`, the module: every save failed with a 500)
 
     # ---------- memory ----------
