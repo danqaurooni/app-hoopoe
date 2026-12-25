@@ -351,6 +351,8 @@ What's still open, newest state on top of each section. Updated with every chang
 
 246. **A scope without Memory** (2026-12-25, with 0.44.55). A scope's page lost its Memory section (and the code only it used); what answers remember is unchanged, just not listed there.
 
+247. **Ready to be public** (2026-12-25, no new version). The development log and the whole history no longer name or quote the researcher, or name his conversations and notebooks.
+
 ## Known limits
 
 37. Zotero's own word search still stops at Zotero's limit; only Hoopoe's Corpus reads whole books.
