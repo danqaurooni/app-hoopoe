@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.51, 2026-12-25.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.52, 2026-12-25.)
 
 ## To do
 
@@ -340,6 +340,8 @@ What's still open, newest state on top of each section. Updated with every chang
 240. **The native basics** (2026-12-24, no new version). `bench/native_basics.py` checks the Mac app's own screens from their source, since they only run on a Mac: popovers and sheets close on Esc, Settings pages use tabs, every native setting is in Settings' search, what follows a page's switch is greyed with it, short descriptions, wording. It runs before every release with the web check; the Mac screens job (run when asked) now also photographs each Settings page, a search and the Activity Log, and checks that Esc closes Settings.
 
 241. **0.44.51 — New scope in front** (2026-12-25). + in the New Conversation sheet opened the scope editor as a panel behind the sheet. It now opens as a sheet on that sheet, in front; saved, it closes and the new scope is chosen in the conversation being started; Esc or Cancel closes it.
+
+242. **0.44.52 — Margins as a share** (2026-12-25, margins.html's A). The margins were fixed columns (wide 560, medium 660, narrow 820 points) cut to the pane: with the right sidebar open both Medium and Narrow were cut to the same width, and the sidenotes, which wanted 212 points each side, went. Now each margin is a share of the pane (wide 18%, medium 12%, narrow 6%), with each setting's own longest line in a wide pane (580, 700, 860), so the three differ at any width. The sidenotes take the side's room when there is enough; when there isn't, the text narrows (still by the margins' share: narrow keeps all of its room, medium 88%, wide 76%) and moves left to make it. Only below 380 points of text do the notes go, the numbers staying with the source on hover.
 
 ## Known limits
 

@@ -303,24 +303,33 @@ final class AppModel {
     var citeColor: Color? = nil        // Citation color; nil: the accent
     @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
     var citeDots = true                // citations as numbers with sidenotes (Settings → Appearance), or as text
-    var transcriptWidth: CGFloat = 660 // the column with its names' margin: wide margins 560, medium 660, narrow 820
+    var marginShare: CGFloat = 0.12    // each margin as a share of the pane: wide 0.18, medium 0.12, narrow 0.06 (margins.html's A)
     var iconStyle = "tips"     // the app icon (Settings → Appearance → App icon): ink, tips, wash, seal or dark
     var themeName = "grey"     // the theme: "grey" (and blue), "patina" or "sand" (Settings → Appearance; `palette` is the command palette)
     var pageWidth: CGFloat = 900        // the conversation's whole pane, margins included
-    /// The text's width: the column the margins setting gives, or less in a narrow window (28 points either side).
-    var textWidth: CGFloat { min(transcriptWidth, max(340, pageWidth - 56)) }
-
-    /// Room for the sidenotes right of the column: their width (0: none, the numbers alone, the source on hover) and
-    /// how far the column moves left to make it. Centered when both sides have the room; moved left when only the two
-    /// together have it (keeping 16 points on the left); none in a narrower window.
-    var sidenotes: (width: CGFloat, shift: CGFloat) {
-        guard citeDots, messages.contains(where: { !($0.run?.sources.isEmpty ?? true) }) else { return (0, 0) }
-        let side = (pageWidth - textWidth) / 2, gap: CGFloat = 28, edge: CGFloat = 34, least: CGFloat = 150   // edge: the turns' rail
-        if side >= gap + least + edge { return (min(210, side - gap - edge), 0) }
-        let need = gap + least + edge - side
-        if side - need >= edge { return (least, -need) }
-        return (0, 0)
+    /// The text's width and the sidenotes' room (margins.html's A, 0.44.52). The margins are a share of the pane, not
+    /// a fixed column, so Narrow, Medium and Wide differ at any width (with the right sidebar open, fixed columns both
+    /// clamped to the pane and looked the same). The sidenotes take the side's room when there is enough; when there
+    /// isn't, the text narrows, still by the margins' share, and moves left to make it, rather than the notes going.
+    /// Only below 380 points of text do they go (the numbers stay, the source on hover).
+    private var layout: (text: CGFloat, notes: CGFloat, shift: CGFloat) {
+        // in a wide pane each setting keeps its own longest line (wide 580, medium 700, narrow 860), so they differ there too
+        let cap: CGFloat = marginShare > 0.15 ? 580 : marginShare > 0.09 ? 700 : 860
+        let full = min(cap, max(340, pageWidth * (1 - 2 * marginShare)))
+        guard citeDots, messages.contains(where: { !($0.run?.sources.isEmpty ?? true) }) else { return (full, 0, 0) }
+        let gap: CGFloat = 28, edge: CGFloat = 34, least: CGFloat = 170   // edge: the turns' rail
+        let side = (pageWidth - full) / 2
+        if side >= gap + least + edge { return (full, min(210, side - gap - edge), 0) }
+        let room = pageWidth - 2 * edge - least - gap               // for the text, the notes beside it
+        let text = min(full, room * (1 - (marginShare - 0.06) * 2)) // narrow keeps all of it, medium 88%, wide 76%
+        guard text >= 380 else { return (full, 0, 0) }
+        let left = edge + (room - text) / 2                         // centred in its room, the notes right of it
+        return (text, least, left - (pageWidth - text) / 2)
     }
+    var textWidth: CGFloat { layout.text }
+    /// Room for the sidenotes right of the column: their width (0: none, the numbers alone, the source on hover) and
+    /// how far the column moves from the centre to make it.
+    var sidenotes: (width: CGFloat, shift: CGFloat) { let l = layout; return (l.notes, l.shift) }
     /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
     /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
     let ribbon: CGFloat = 52
@@ -1580,7 +1589,7 @@ final class AppModel {
         citeDots = (a["cite_style"] as? String ?? "sidenotes") != "text"
         usageFrom = a["usage_from"] as? Int ?? 75
         // Margins (Settings → Appearance): the column, names' margin included; wider margins, a narrower column.
-        transcriptWidth = ["wide": 560, "narrow": 820][a["margins"] as? String ?? ""] ?? 660
+        marginShare = ["wide": 0.18, "narrow": 0.06][a["margins"] as? String ?? ""] ?? 0.12
         lineSpacing = ["compact": 0.2, "medium": 0.45][a["line_spacing"] as? String ?? ""] ?? 0.75
         iconStyle = Self.iconStyles.contains(a["icon_style"] as? String ?? "") ? a["icon_style"] as! String : "tips"
         applyToApp()

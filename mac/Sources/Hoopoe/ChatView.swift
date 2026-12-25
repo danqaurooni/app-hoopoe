@@ -127,7 +127,7 @@ struct ChatView: View {
                 .offset(x: model.sidenotes.shift)   // under the column, wherever it is
                 .padding(.horizontal, 20)
                 .padding(.bottom, 14)
-                .frame(maxWidth: model.transcriptWidth + 40)
+                .frame(maxWidth: model.textWidth + 40)
                 .frame(maxWidth: .infinity)
         }
         .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
