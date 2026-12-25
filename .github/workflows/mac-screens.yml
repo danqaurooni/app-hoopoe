@@ -6,7 +6,7 @@ on:
     inputs:
       question:
         description: A question to ask (the test engine answers)
-        default: Were the designs treated without hindsight about which would win?
+        default: Were the designs in @Bijker 1995 treated without hindsight about which would win?
 jobs:
   screens:
     runs-on: macos-15

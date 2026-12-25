@@ -821,9 +821,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         """After launch: the cache against the saved records. What's missing is rebuilt from them (never the other way)."""
         try:
             v = store.verify()
-            if v["messages_missing"] or v["conversations_missing"]:
+            if v["messages_missing"] or v["conversations_missing"] or v["stale"]:
                 log("cache.repair", f"The conversations' cache was missing {v['messages_missing']} message(s) and "
-                    f"{v['conversations_missing']} conversation(s) that are saved; rebuilding it from the saved records", "warn")
+                    f"{v['conversations_missing']} conversation(s) that are saved, and showed {v['stale']} that had been deleted; "
+                    "rebuilding it from the saved records", "warn")
                 n = store.rebuild()
                 after = store.verify()
                 log("cache.repair", f"Rebuilt from {n} record(s); missing now: {after['messages_missing']} message(s), "

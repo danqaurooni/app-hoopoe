@@ -152,11 +152,11 @@ struct LinkText: NSViewRepresentable {
             }
             out.append(NSAttributedString(string: String(text[run.range].characters), attributes: attrs))
         }
-        // A question's items named with @ ("@Winner 1993"), drawn as the question box draws them (0.42.5).
+        // A question's items named with @ ("@Winner 1993"), in the accent.
         if question, let rx = try? NSRegularExpression(pattern: #"@\p{Lu}[^\n@]{0,80}?(?:\b\d{4}[a-z]?|n\.d\.)(?:\s\[[A-Z0-9]{8}\])?"#) {
             let accent = NSColor(linkColor)
             for m in rx.matches(in: out.string, range: NSRange(location: 0, length: out.length)) {
-                out.addAttributes([.foregroundColor: accent, .backgroundColor: accent.withAlphaComponent(0.15)], range: m.range)
+                out.addAttribute(.foregroundColor, value: accent, range: m.range)   // its color alone: a tint filled the line's spacing too
             }
         }
         return out
@@ -225,6 +225,14 @@ struct LinkText: NSViewRepresentable {
         if let i = views.first(where: { $0.value.view === tv })?.key { last = (i, tv.selectedRange()) }
     }
     func forget() { last = nil }
+    /// One selection in the conversation: a new one in `tv` ends any left in another message or question.
+    func only(_ tv: NSTextView) {
+        for w in views.values {
+            if let v = w.view, v !== tv, v.window === tv.window, v.selectedRange().length > 0 {
+                v.setSelectedRange(NSRange(location: v.selectedRange().location, length: 0))
+            }
+        }
+    }
 
     // ⌘F (0.42.1): what was found, by message, and the hit in front; drawn over the text like the comments' tints.
     private var found: [Int: [NSRange]] = [:]
@@ -375,8 +383,14 @@ final class PencilLayout: NSLayoutManager {
     override func fillBackgroundRectArray(_ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
         let selection = color == .selectedTextBackgroundColor || color == .unemphasizedSelectedTextBackgroundColor
             || (color.type == .catalog && color.colorNameComponent.hasSuffix("electedTextBackgroundColor"))
-        if selection || (color.type == .componentBased && color.alphaComponent == 0) { return }
+        if selection || (color.type == .componentBased && color.alphaComponent == 0) || Self.isSelectionGrey(color) { return }
         super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: color)
+    }
+    /// The grey of a selection left without the keyboard, when it comes as plain numbers instead of by its name.
+    private static func isSelectionGrey(_ c: NSColor) -> Bool {
+        guard let a = c.usingColorSpace(.sRGB), let b = NSColor.unemphasizedSelectedTextBackgroundColor.usingColorSpace(.sRGB) else { return false }
+        return abs(a.redComponent - b.redComponent) < 0.02 && abs(a.greenComponent - b.greenComponent) < 0.02
+            && abs(a.blueComponent - b.blueComponent) < 0.02 && abs(a.alphaComponent - b.alphaComponent) < 0.02
     }
 }
 
@@ -502,6 +516,7 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
         needsDisplay = true   // the line follows the selection as it is made
+        if ranges.contains(where: { $0.rangeValue.length > 0 }) { Transcript.shared.only(self) }
     }
 
     /// The word at or after `i` (letters or figures; punctuation and spaces are passed over), or before it.

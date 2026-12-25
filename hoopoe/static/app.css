@@ -550,7 +550,6 @@ body.inpanel #fbView.view{padding-top:34px}
 /* #1: a card's actions are the small row buttons; Delete… stays red text */
 .memacts .btn.danger,.cfgfoot .btn.danger{background:transparent;box-shadow:none;color:var(--err)}
 .cfgempty{text-align:left;padding:14px 0}
-.cfgslash{font-weight:600;color:var(--muted);margin-right:1px}
 /* Help → How Hoopoe Works (0.44.44) */
 #hwView>*{max-width:640px;margin-left:auto;margin-right:auto}
 body.inpanel #hwView.view{padding-top:34px}
@@ -604,7 +603,7 @@ body.inpanel #hwView.view{padding-top:34px}
 #cfgView{width:100%}
 
 /* 0.44.53: Configure without headings or grey lines; Delete is a bin; skills import */
-.cfgtools{display:flex;justify-content:flex-end;min-height:0;margin:0 0 8px}
+.cfgtools{display:flex;justify-content:flex-start;min-height:0;margin:12px 0 8px}
 .cfgtools:empty{display:none}
 .btn.ib.danger{color:var(--err)}
 body.dropping #cfgCards{outline:2px dashed var(--accent);outline-offset:6px;border-radius:10px}
@@ -660,3 +659,8 @@ body.ncpage .cxac{max-height:176px}
 /* suggestions hang from the whole field, not from where the typing is: past a few chips they ran off the sheet */
 .cxfield{position:relative}.cxfield .cxadd{position:static}.cxfield .cxac{width:auto;right:0;max-width:420px}
 #ncVoice,#ncSaved{width:170px}   /* the same before and after their names load */
+
+/* 0.44.58: the window's ribbon names the Corpus's part, as it names a conversation: no second heading on the page */
+body[data-part]:not([data-part=settings]) #paneHead{display:none}
+.srow.wide .sc,.srow.wide .vf{width:100%}
+textarea.f.lines{width:100%;min-height:132px;resize:vertical;font-size:13.5px;line-height:1.6;padding:8px 10px;white-space:pre}

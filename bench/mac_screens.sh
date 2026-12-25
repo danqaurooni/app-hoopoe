@@ -25,6 +25,14 @@ ffmpeg -loglevel error -i shots/opener.mov -vf "fps=1/0.35,crop=iw*0.34:ih*0.5:i
 rm -f shots/opener.mov
 shot 01-window 10
 
+# each space's ribbon; then a conversation: a selection left in its question when another is made in the answer
+key 2 "control down"; shot 01a-configure 2; key 3 "control down"; shot 01b-corpus 3; key 1 "control down"; sleep 1.5
+click 110 300; shot 01c-conversation 3
+click 470 460   # the question box folds, and the page settles
+QY="${QY:-364}"; AY="${AY:-433}"
+cliclick "dd:405,$QY" "dm:440,$QY" "dm:560,$QY" "du:560,$QY"; sleep 1; shot 01d-question-selected 1
+cliclick "dd:300,$AY" "dm:340,$AY" "dm:500,$AY" "du:500,$AY"; sleep 1; shot 01e-answer-selected 1; esc
+
 # New Conversation: one sheet, its scope opening in it
 key n "command down"; sleep 3
 S="$(sheet)"; echo "sheet: $S"; read -r X Y W H <<< "$S"

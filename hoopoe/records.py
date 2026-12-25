@@ -130,14 +130,43 @@ class Store:
             self._download(waiting)
             for rec in sorted(todo, key=lambda r: (r["ts"], r["id"])):
                 self._apply(rec)
+            if done:
+                self._catch_up(todo, done)
             self.db.commit()
             return len(todo)
 
+    def _catch_up(self, late: list, done: set) -> None:
+        """A thing's first record can arrive after later ones about it (iCloud keeps no order). Those had nothing to act
+        on, so a conversation renamed, trashed or purged on one Mac came back on the other as it first was (0.44.58).
+        The later records about whatever `late` creates are applied again; each keeps its own time, so none undoes a
+        newer change."""
+        born = {}
+        for r in late:
+            if r["type"].endswith((".created", ".added")):
+                for i in (r["data"].get("id"), r["data"].get("conversation_id")):
+                    if i:
+                        born[i] = min(born.get(i, r["ts"]), r["ts"])
+        if not born:
+            return
+        since, again = min(born.values()), []
+        for f in self.records_dir.rglob("*.json"):
+            try:
+                if f.name.startswith(".tmp-") or float(f.name.split("_", 1)[0]) < since or f.stem.rsplit("_", 1)[-1] not in done:
+                    continue
+                r = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if r["data"].get("id") in born:
+                again.append(r)
+        for r in sorted(again, key=lambda r: (r["ts"], r["id"])):
+            self._apply(r)
+
     def verify(self) -> dict:
         """Whether the cache holds what the saved records say: every conversation and message added, and not removed or
-        purged since. Reads every record (a second or so); run once after launch. The cache is made from the records,
+        purged since; and nothing shown that was trashed, purged or deleted (stale: conversations and scopes). Reads every record (a second or so); run once after launch. The cache is made from the records,
         so where they differ the records are right."""
         added, gone, convs, purged = {}, set(), set(), set()
+        binned, scopes_gone = {}, set()   # a conversation's latest move to or from the trash: {id: (time, when trashed)}
         for f in self.records_dir.rglob("*.json"):
             if f.name.startswith(".tmp-"):
                 continue
@@ -154,13 +183,20 @@ class Store:
                 convs.add(d.get("id"))
             elif t == "conversation.purged":
                 purged.add(d.get("id"))
+            elif t == "conversation.updated" and "deleted" in d:
+                binned[d.get("id")] = max(binned.get(d.get("id"), (0, 0)), (rec["ts"], float(d["deleted"] or 0)))
+            elif t == "workspace.deleted":
+                scopes_gone.add(d.get("id"))
         want_msgs = {m for m, c in added.items() if m not in gone and c not in purged}
         want_convs = convs - purged
         with self._lock:
             have_msgs = {r[0] for r in self.db.execute("SELECT id FROM messages")}
-            have_convs = {r[0] for r in self.db.execute("SELECT id FROM conversations")}
+            shown = {r[0]: r[1] for r in self.db.execute("SELECT id, deleted FROM conversations")}
+            scopes = {r[0] for r in self.db.execute("SELECT id FROM workspaces WHERE deleted=0")}
+        have_convs = set(shown)
+        stale = {c for c in shown if c in purged or (c in binned and (binned[c][1] > 0) != ((shown[c] or 0) > 0))} | (scopes & scopes_gone)
         return {"messages_missing": len(want_msgs - have_msgs), "conversations_missing": len(want_convs - have_convs),
-                "messages": len(want_msgs), "conversations": len(want_convs)}
+                "stale": len(stale), "messages": len(want_msgs), "conversations": len(want_convs)}
 
     _asked: dict = {}
 

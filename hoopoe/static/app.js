@@ -636,19 +636,25 @@ async function openCtxView(wid) {
   else { try { d = await api(`/api/contexts/${wid}`); } catch (e) { $("cxTitle").textContent = "This scope is gone"; $("cxBody").innerHTML = ""; return; } }
   S.cx = d;
   $("cxTitle").textContent = d.title || "New scope";
-  let convs = [];
-  if (wid !== "new") {
-    try { S.convs = await api("/api/conversations", {quiet: true}); } catch (e) {}
-    convs = (S.convs || []).filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
-  }
   const back = new URLSearchParams(location.search).get("return");
   $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the scope" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
     ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Create and Use" : "Create"}</button></div>` : ""}
-    ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`}`}`;
+    ${wid === "new" ? "" : `<div id="cxConvs"></div>`}`;
   $("cxName").addEventListener("input", () => cxChanged());
-  cxDraw();
+  cxDraw(); await cxConvs();
   if (wid === "new") $("cxName").focus();
 }
+/* The conversations that use the scope on screen; read again when the app's list changes (it calls this) and when the
+   window comes back to the front. */
+async function cxConvs() {
+  const wid = S.cxView, box = $("cxConvs");
+  if (!box || !wid || wid === "new") return;
+  let all; try { all = await api("/api/conversations", {quiet: true}); } catch (e) { return; }
+  if (S.cxView !== wid) return;
+  const convs = all.filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
+  box.innerHTML = `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`}`;
+}
+window.addEventListener("focus", () => cxConvs());
 /* The sources (0.44.55, scope1x.html's 2): a row each, its icon (click: use it or leave it out) and a field. An empty
    field is all of it ("Library: all"); what's typed narrows it: a tag or item, a notebook or folder, a site, as a
    token. Click a token to switch it between taken in and left out (struck through); ✕ removes it; a leading − leaves
@@ -1091,7 +1097,7 @@ const eachEntry = (sep, test, many) => v => {
 };
 const wholeBox = test => v => { const why = test(v); return why ? [{start: 0, end: v.length || 0, why}] : []; };
 const RULES = {
-  "set-WEB_DOMAINS": eachEntry(";", s => okSite(s) ? "" : `“${s}” isn't a site: use a domain like iep.utm.edu, optionally with a path.`,
+  "set-WEB_DOMAINS": eachEntry("\n", s => okSite(s) ? "" : `“${s}” isn't a site: use a domain like iep.utm.edu, optionally with a path.`,
                                l => `${l} aren't sites: use domains like iep.utm.edu, optionally with a path.`),
   "set-NOTES_EXCLUDE": eachEntry(",", s => s.includes("/") ? `“${s}” has a /: give folder names, not paths.` : "",
                                  l => `${l} have a /: give folder names, not paths.`),
@@ -1130,13 +1136,13 @@ function attachChecks(root = document) {
       let html = "", at = 0;
       for (const b of bad) { html += esc(v.slice(at, b.start)) + `<u>${esc(v.slice(b.start, b.end)) || "&nbsp;&nbsp;"}</u>`; at = b.end; }
       mirror.innerHTML = html + esc(v.slice(at));
-      mirror.scrollLeft = el.scrollLeft;
+      mirror.scrollLeft = el.scrollLeft; mirror.scrollTop = el.scrollTop;
       el.setAttribute("aria-invalid", bad.length ? "true" : "false");
       if (typeof idxDirty === "function") idxDirty();
     };
     el.addEventListener("input", run);
-    el.addEventListener("scroll", () => { mirror.scrollLeft = el.scrollLeft; });
-    el.addEventListener("keyup", () => { mirror.scrollLeft = el.scrollLeft; });
+    el.addEventListener("scroll", () => { mirror.scrollLeft = el.scrollLeft; mirror.scrollTop = el.scrollTop; });
+    el.addEventListener("keyup", () => { mirror.scrollLeft = el.scrollLeft; mirror.scrollTop = el.scrollTop; });
     // Esc in a box with a mistake: its saved value back (and Settings stays open).
     el.addEventListener("keydown", e => {
       if (e.key === "Escape" && isBad(el)) { e.preventDefault(); e.stopPropagation(); el.value = el.dataset.good || ""; run(); }
@@ -1164,6 +1170,8 @@ async function loadIndexSettings() {
     const under = (id, shown, rows) => `<div id="${id}" class="dep ${shown ? "" : "off"}">${rows}</div>`;
     const pathBox = (k, pick = true) => `<textarea class="f path" id="set-${k}" readonly rows="1" wrap="off" title="${esc(val(k))}">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${val(k) ? "Change…" : "Choose…"}</button>` : ""}`;
     const field = (k, ph = "", size = 24, cls = "") => `<input class="f ${cls}" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" size="${size}" spellcheck="false">`;
+    // a list kept as "a; b": a line each, as tall as the list (0.44.58)
+    const linesBox = (k, ph) => `<textarea class="f mono lines" id="set-${k}" data-lines rows="6" wrap="off" placeholder="${esc(ph)}" spellcheck="false">${esc(toLines(val(k)))}</textarea>`;
     const pick = (k, kind, ph) => `<select id="set-${k}" data-models="${kind}" data-cur="${esc(val(k))}"><option value="${esc(val(k))}" selected>${esc(val(k))}</option><option value="" disabled>Looking up the models…</option></select><input class="f" id="set-${k}-other" placeholder="${esc(ph)}" hidden size="26">`;
     const tags = ["ZOTERO_TAGS", "MISREAD_TAGGING", "READ_TAGGING"].some(k => val(k) === "yes");
     // 0.44.27: what is read stays in the Corpus (Sources); how it is read is Settings → Corpus (the Settings part,
@@ -1175,7 +1183,7 @@ async function loadIndexSettings() {
           + `<div id="retryBox"></div>`)}
         ${sec("Notebooks", `<div id="vaultList" class="srcstate">Asking your notebook app…</div>`
           + `<div id="vaultMore" hidden>${row("Skip folders", "", field("NOTES_EXCLUDE", ".obsidian, .trash, Templates", 26))}</div>`)}
-        ${sec("Websites", row("Sites", "", field("WEB_DOMAINS", "iep.utm.edu; plato.stanford.edu/entries/", 32, "mono")))}`,
+        ${sec("Websites", row("Sites", "", linesBox("WEB_DOMAINS", "iep.utm.edu\nplato.stanford.edu/entries/"), "stack wide"))}`,
       Snapshots: `<div class="srows">${(
           row("Save the Corpus to a file", "", `<button class="btn" id="btnExport" data-cmd="snapshot.export">Export…</button>`)
           + row("Install a snapshot", "", `<button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
@@ -1230,7 +1238,7 @@ async function loadIndexSettings() {
     $("slist").querySelectorAll(".dep").forEach(u => revealUnder(u.id)); greyPairs($("slist"));
     $("slist").addEventListener("change", () => greyPairs($("slist")));
     tabify($("slist")); const fq = new URLSearchParams(location.search).get("find"); if (fq) showSetting(fq);   // from Settings' search
-    S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, x.value ?? ""]));
+    S.idxOrig = Object.fromEntries((d.settings || []).filter(x => $("set-" + x.key)).map(x => [x.key, $("set-" + x.key).dataset.lines !== undefined ? toLines(x.value).split("\n").join("; ") : x.value ?? ""]));
     S.idxRb = Object.fromEntries((d.settings || []).map(x => [x.key, x.needs_rebuild]));
     // Saved as you go: a box when you press ↵ or leave it ("change"), a checkbox or menu when you change it.
     tell("settings");   // the app saves the box being typed in before the pane closes
@@ -1329,7 +1337,8 @@ async function pickInto(id, kind) {
   } catch (e) { errN(e.message); }
 }
 /* A setting's value as the index tool writes it: a checkbox is yes or no. */
-const idxVal = el => el.dataset.yn !== undefined ? (el.checked ? "yes" : "no")
+const toLines = v => (v || "").split(/\s*[;\n]\s*/).filter(Boolean).join("\n");
+const idxVal = el => el.dataset.lines !== undefined ? toLines(el.value).split("\n").join("; ") : el.dataset.yn !== undefined ? (el.checked ? "yes" : "no")
   : el.dataset.models && el.value === "__other" ? $(el.id + "-other").value.trim() || el.dataset.cur : el.value;
 
 /* Fill a model dropdown from the live list (Ollama's or Hugging Face's), keeping the current choice. */
@@ -1369,7 +1378,7 @@ function idxRevert(key) {
   const el = $("set-" + key), v = S.idxOrig[key]; if (!el) return;
   if (el.dataset.yn !== undefined) el.checked = v === "yes";
   else if (el.dataset.models) { el.value = [...el.options].some(o => o.value === v) ? v : "__other"; const o = $(el.id + "-other"); if (o) { o.value = el.value === "__other" ? v : ""; o.hidden = el.value !== "__other"; } }
-  else el.value = v;
+  else el.value = el.dataset.lines !== undefined ? toLines(v) : v;
   if (el.dataset.reveals) revealUnder(el.dataset.reveals);
 }
 async function saveIndexSettings() {
@@ -1383,7 +1392,7 @@ async function saveIndexSettings() {
   }
   for (const key of keys) {
     const value = idxVal($("set-" + key));
-    try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; $("set-" + key).dataset.good = value; }
+    try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; $("set-" + key).dataset.good = $("set-" + key).value; }
     catch (e) { errN(`${key}: ${e.message}`); break; }
   }
   // say what was saved (0.44.44: "Saved." alone in Activity)
@@ -2078,16 +2087,19 @@ const SKILL_NEW = "---\nname: \ndescription: When these instructions apply\n---\
 // Its description; with none, the first line of its body that isn't front matter or a heading (0.44.44)
 const skillDesc = b => ((b || "").match(/^description:\s*(.+)$/m) || [])[1]
   || ((b || "").replace(/^---[\s\S]*?\n---\s*\n/, "").split("\n").map(l => l.trim()).find(l => l && !l.startsWith("#")) || "").slice(0, 160);
-const slugOf = n => (n || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 async function openConfigure(section, openId) {
   if (!CFG[section]) section = "principles";
   S.cfg = {section, open: null, list: [], lines: {}, inCard: false};
   showView("cfgView");
+  $("cfgTools").innerHTML = "";
+  await cfgLoad();
+  const tools = () => {
   // Skills: Import… (a .md file, or several); a .md dropped anywhere on the page imports too
   $("cfgTools").innerHTML = section === "skills" ? `<button class="btn" onclick="$('cfgFile').click()">${icon("download", 14)}Import…</button><input type="file" id="cfgFile" accept=".md,text/markdown" multiple hidden onchange="cfgImport(this.files);this.value=''">` : "";
-  await cfgLoad();
-  if (openId === "new") return cfgNew();
+  };
+  if (openId === "new") { tools(); return cfgNew(); }
   cfgDraw(openId && S.cfg.list.some(x => x.id === openId) ? openId : null);
+  tools();   // under the list: drawn with it, so it never moves
 }
 async function cfgLoad() {
   const s = S.cfg.section;
@@ -2110,8 +2122,8 @@ function cfgDraw(openId) {
   $("cfgCards").innerHTML = list.map((x, i) => {
     const open = x.id === S.cfg.open;
     const lead = s === "principles" ? `<span class="cfggrip" draggable="true" title="Drag to change its rank">${GRIP}</span><span class="cfgrk">${i + 1}</span>` : "";
-    const name = open ? (s === "skills" ? `<span class="cfgslash">/</span>` : "") + `<input class="cfgname" id="cfgName" value="${esc(s === "skills" ? (x.slug || slugOf(x.name)) : cfgName(x))}" spellcheck="false" placeholder="Name it">`
-                      : `<span class="cfgnm">${s === "skills" ? "/" + esc(x.slug || slugOf(x.name)) : esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span>`;   // the name alone (0.44.53: no grey line)
+    const name = open ? `<input class="cfgname" id="cfgName" value="${esc(cfgName(x))}" spellcheck="false" placeholder="Name it">`
+                      : `<span class="cfgnm">${esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span>`;   // the name alone (0.44.53: no grey line)
     return `<div class="cfgcard${open ? " open" : ""}" data-id="${esc(x.id)}"><div class="cfghd">${lead}${name}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span></div>${open ? `<div class="cfgbd" id="cfgBody"></div>` : ""}</div>`;
   }).join("");
   document.querySelectorAll(".cfgcard .cfghd").forEach(h => h.addEventListener("click", e => {
@@ -2152,7 +2164,7 @@ function cfgBody(x) {
     S.cfg.inCard = true; S.cfg.parked = "ctx";
     body.appendChild($("cxBody"));
     const foot = document.createElement("div"); foot.className = "cfgfoot";
-    foot.innerHTML = `<button class="btn" onclick="tell('ctxnewconv:${x.id}')">New Conversation</button><span class="sp"></span><button class="btn danger ib" onclick="tell('ctxdelete:${x.id}')" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button>`;
+    foot.innerHTML = `<span class="sp"></span><button class="btn danger ib" onclick="tell('ctxdelete:${x.id}')" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button>`;
     body.appendChild(foot);
     openCtxView(x.id).then(() => {
       // the card's name is the context's: what's typed there goes where the page keeps it (cxName), and saves

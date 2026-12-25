@@ -396,7 +396,11 @@ final class AppModel {
 
     func loadConversations() async {
         guard let api else { return }
-        if let list = try? await api.get("/api/conversations", as: [Conversation].self) { conversations = list }
+        if let list = try? await api.get("/api/conversations", as: [Conversation].self) {
+            let changed = list != conversations
+            conversations = list
+            if changed, case .configure = screen { pageWeb?.evaluateJavaScript("cxConvs()", completionHandler: nil) }   // a scope's own list
+        }
     }
     func loadContexts() async {
         guard let api else { return }
@@ -1012,8 +1016,8 @@ final class AppModel {
             return e == "newvoice" ? "New voice" : e == "newcontext" ? "New scope" : ""
         case .allConversations: return "All conversations"
         case .project(let id): return contexts.first { $0.id == id }?.title ?? "Scope"
-        case .configure: return "Configure"
-        case .corpus: return "Corpus"
+        case .configure(let tab): return ConfigureList.sections.first { $0.id == tab }?.title ?? "Configure"
+        case .corpus(let part): return Self.corpusParts.first { $0.id == part }?.title ?? "Corpus"
         }
     }
 

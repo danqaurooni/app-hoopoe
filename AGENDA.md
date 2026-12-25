@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.57, 2026-12-25.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.58, 2026-12-26.)
 
 ## To do
 
@@ -356,6 +356,8 @@ What's still open, newest state on top of each section. Updated with every chang
 248. **0.44.56 — What the app itself showed** (2026-12-25). The Mac app, driven and photographed on GitHub's Mac (bench/mac_screens.sh), had faults the web pages' checks couldn't see: the New Conversation sheet opened at the window's full height (its page filled the sheet that was sized from it); the Hotkeys page's ten tabs were wider than Settings and pushed its list off the left edge (five now, a few menus in each); the Activity Log's switch overlapped its own words; suggestions ran off the sheet's right edge once a site was added; Sound's and Hotkeys' titles sat lower than the other pages'. A Settings search result now opens the tab that holds it on Sound and Hotkeys too, and choosing a page in the list ends the search.
 
 249. **0.44.57 — The Activity Log's switch** (2026-12-25). It opened with neither side marked as on. The basics checks now fail any switch that does.
+
+250. **0.44.58 — Deleted things stay deleted, and small fixes** (2026-12-26). A record can reach the other Mac before the one that created what it is about (iCloud keeps no order); it was lost, so a conversation trashed on one Mac came back on the other, and in its scope's list. Later records are now applied again once their first one arrives, and the check at launch also finds what shows though deleted, and rebuilds. A scope's list of conversations follows the app's. A scope has no New Conversation button; Import… is under the skills; skills are titled by name, without the slash (typed in a question it is still /name). The Corpus's sites have a box as wide as the page, one site a line. The ribbon names the section or part on screen. A selection left in one message ends when another is made, and is never grey; an item named with @ in a question has its color, no tint.
 
 ## Known limits
 
