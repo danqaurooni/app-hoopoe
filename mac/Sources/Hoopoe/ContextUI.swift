@@ -132,7 +132,8 @@ extension AppModel {
         guard let d = json.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
         newConversationSheet = false
         let ctx = o["context"] as? String ?? ""
-        let env = ctx.isEmpty ? lastNewEnv.filter { $0.type != "context" } + (lastNewEnv.contains { $0.type == "library" } ? [] : [.library])
+        let plain: [Attachment] = lastNewEnv.filter { $0.type != "context" }
+        let env: [Attachment] = ctx.isEmpty ? plain + (plain.contains { $0.type == "library" } ? [] : [Attachment.library])
                               : ContextChoice.use(lastNewEnv, context: ctx)
         lastNewEnv = env
         Task { await reloadAll() }   // a scope made in the sheet: in the lists
