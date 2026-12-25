@@ -13,6 +13,7 @@ Each page of the web interface is opened as the Mac app opens it. A page fails o
   8. wording: "1 PDFs"-style plurals, or "0 failed"
   9. an empty state longer than one short line (8 words)
  10. a visible control taken out of the keyboard's reach (tabindex="-1")
+ 11. a switch between choices that opens with none marked
 Prints each failure; exits 1 if there are any.
 """
 import json
@@ -67,6 +68,10 @@ def check(pg, name, emb):
     for s in pg.evaluate("window.__shifts"):
         if s["v"] > 0.002:
             fail(name, 2, f"layout shift {s['v']:.3f}: {s['src'][:120]}")
+    # 11: a switch between choices shows which is on
+    for g in pg.evaluate("""() => [...document.querySelectorAll('[role=radiogroup]')].filter(g => g.offsetParent && g.querySelector('[role=radio]') && !g.querySelector('[role=radio][aria-checked=true]'))
+      .map(g => g.getAttribute('aria-label') || g.className)"""):
+        fail(name, 11, f"nothing marked as chosen in: {g}")
     # 3: descriptions, in every tab (tabs shown in turn)
     tabs = pg.locator(".stabs button:visible")
     rows = []

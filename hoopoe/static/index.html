@@ -76,8 +76,8 @@
     <div class="pane" id="pane-activity">
       <!-- Help → Activity Log (0.44.50): a switch for Hoopoe's own steps over the list, the file and a refresh beside it -->
       <div class="lhead"><div class="seg actseg" role="radiogroup" aria-label="Which events">
-          <button role="radio" id="actEvents" class="on" onclick="setActTech(false)">Events</button>
-          <button role="radio" id="actAll" onclick="setActTech(true)">With technical</button></div>
+          <button role="radio" id="actEvents" class="on" aria-checked="true" onclick="setActTech(false)">Events</button>
+          <button role="radio" id="actAll" aria-checked="false" onclick="setActTech(true)">With technical</button></div>
         <span class="sp"></span>
         <button class="btn" onclick="api('/api/activity/reveal',{method:'POST'})">Show File</button>
         <button class="btn ib" onclick="loadActivity()" title="Refresh" aria-label="Refresh"><i data-i="refresh"></i></button></div>
