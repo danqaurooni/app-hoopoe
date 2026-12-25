@@ -636,43 +636,18 @@ async function openCtxView(wid) {
   else { try { d = await api(`/api/contexts/${wid}`); } catch (e) { $("cxTitle").textContent = "This scope is gone"; $("cxBody").innerHTML = ""; return; } }
   S.cx = d;
   $("cxTitle").textContent = d.title || "New scope";
-  let convs = [], mems = [];
+  let convs = [];
   if (wid !== "new") {
     try { S.convs = await api("/api/conversations", {quiet: true}); } catch (e) {}
     convs = (S.convs || []).filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
-    try { mems = await api(`/api/contexts/${wid}/memory`, {quiet: true}); } catch (e) {}
   }
   const back = new URLSearchParams(location.search).get("return");
   $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the scope" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
     ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Create and Use" : "Create"}</button></div>` : ""}
-    ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`}
-    <h2>Memory (${mems.filter(m => m.state !== "archived").length}) ${info("What answers in this scope remember. Approve what the AI model proposed, edit or delete any entry.")}</h2><div id="cxMem">${memRows(mems)}</div>`}`;
+    ${wid === "new" ? "" : `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`}`}`;
   $("cxName").addEventListener("input", () => cxChanged());
   cxDraw();
   if (wid === "new") $("cxName").focus();
-}
-/* A scope's memory: each entry with Approve (while proposed), Edit and Delete… (0.44.44: the page said to do this in a
-   conversation's Memory tab, which didn't exist; a flagged entry says why). */
-function memRows(mems) {
-  const live = mems.filter(m => m.state !== "archived");
-  return live.map(m => `<div class="mem" data-id="${esc(m.id)}"><div class="tx" dir="auto">${esc(m.text)}</div>
-    ${m.flagged ? `<div class="muted memflag">Flagged: ${esc(m.flag_reason || "for review")}</div>` : ""}
-    <div class="memacts">${m.state === "proposed" ? `<span class="muted">Proposed</span><button class="btn" onclick="memSet('${esc(m.id)}', {state: 'approved', flagged: false})">Approve</button>` : m.flagged ? `<button class="btn" onclick="memSet('${esc(m.id)}', {flagged: false})">Keep</button>` : ""}
-      <button class="btn" onclick="memEdit('${esc(m.id)}')">Edit</button><button class="btn danger" onclick="memDel('${esc(m.id)}')">Delete…</button></div></div>`).join("")
-    || `<p class="muted">No memory yet.</p>`;
-}
-async function memReload() { try { $("cxMem").innerHTML = memRows(await api(`/api/contexts/${S.cx.id}/memory`, {quiet: true})); } catch (e) {} }
-async function memSet(id, fields) { try { await api(`/api/memory/${id}`, {method: "PATCH", body: JSON.stringify(fields)}); memReload(); } catch (e) { errN(e.message); } }
-function memEdit(id) {
-  const row = document.querySelector(`.mem[data-id="${CSS.escape(id)}"]`), tx = row.querySelector(".tx");
-  const t = document.createElement("textarea"); t.className = "f"; t.rows = 3; t.dir = "auto"; t.value = tx.textContent;
-  tx.replaceWith(t); t.focus();
-  row.querySelector(".memacts").innerHTML = `<button class="btn" onclick="memReload()">Cancel</button><button class="btn primary" id="memSave">Save</button>`;
-  $("memSave").onclick = () => t.value.trim() ? memSet(id, {text: t.value}) : null;
-}
-async function memDel(id) {
-  if (!confirm("Delete this memory entry?\n\nAnswers in this scope stop drawing on it.")) return;
-  try { await api(`/api/memory/${id}`, {method: "DELETE"}); memReload(); } catch (e) { errN(e.message); }
 }
 /* The sources (0.44.55, scope1x.html's 2): a row each, its icon (click: use it or leave it out) and a field. An empty
    field is all of it ("Library: all"); what's typed narrows it: a tag or item, a notebook or folder, a site, as a

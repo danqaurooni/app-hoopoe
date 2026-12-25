@@ -349,6 +349,8 @@ What's still open, newest state on top of each section. Updated with every chang
 
 245. **0.44.55 — Scopes in one place** (2026-12-25, newconvo.html's A, scope1x.html's 2). A scope's sources, in Configure → Scopes and in the New Conversation sheet alike: a row each, its icon (click to use it or leave it out) and a field. Empty is all of it ("Library: all", "Websites: any site"); typing narrows it with tokens (tags and items, notebooks and folders, sites), a token clicked switches between taken in and left out (struck through), ✕ removes it, a leading − leaves out; Folder is a button, then its path. The pills (Everything, Some of it, Off) are gone. Websites suggest as you type, by address or name ("www.plato.st" finds the Stanford Encyclopedia of Philosophy): the sites indexed, a list of scholarly sites, then the web's own (a site-name service). The New Conversation sheet is now one page: name, voice and scope, the scope's sources opening in the sheet itself (no window behind it); a saved scope unchanged is used as it is, sources changed are saved as a scope (named as asked, or after the conversation), the library alone needs none.
 
+246. **A scope without Memory** (2026-12-25, with 0.44.55). A scope's page lost its Memory section (and the code only it used); what answers remember is unchanged, just not listed there.
+
 ## Known limits
 
 37. Zotero's own word search still stops at Zotero's limit; only Hoopoe's Corpus reads whole books.
