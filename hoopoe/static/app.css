@@ -602,3 +602,9 @@ body.inpanel #hwView.view{padding-top:34px}
 @keyframes flash{0%,30%{background:color-mix(in srgb,var(--accent) 16%,transparent)}100%{background:transparent}}
 .cfglead:empty{display:none}
 #cfgView{width:100%}
+
+/* 0.44.53: Configure without headings or grey lines; Delete is a bin; skills import */
+.cfgtools{display:flex;justify-content:flex-end;min-height:0;margin:0 0 8px}
+.cfgtools:empty{display:none}
+.btn.ib.danger{color:var(--err)}
+body.dropping #cfgCards{outline:2px dashed var(--accent);outline-offset:6px;border-radius:10px}

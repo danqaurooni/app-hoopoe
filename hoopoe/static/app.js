@@ -2059,8 +2059,8 @@ async function openConfigure(section, openId) {
   if (!CFG[section]) section = "principles";
   S.cfg = {section, open: null, list: [], lines: {}, inCard: false};
   showView("cfgView");
-  $("cfgTitle").textContent = CFG[section].title;
-  $("cfgLead").textContent = CFG[section].lead;
+  // Skills: Import… (a .md file, or several); a .md dropped anywhere on the page imports too
+  $("cfgTools").innerHTML = section === "skills" ? `<button class="btn" onclick="$('cfgFile').click()">${icon("download", 14)}Import…</button><input type="file" id="cfgFile" accept=".md,text/markdown" multiple hidden onchange="cfgImport(this.files);this.value=''">` : "";
   await cfgLoad();
   if (openId === "new") return cfgNew();
   cfgDraw(openId && S.cfg.list.some(x => x.id === openId) ? openId : null);
@@ -2073,23 +2073,10 @@ async function cfgLoad() {
     else if (s === "voices") S.cfg.list = await api("/api/voices", {quiet: true});
     else {
       await loadContexts(); S.cfg.list = (S.wss || []).map(w => ({id: w.id, name: w.title}));
-      // a closed card says what the context takes in, as its sources read
-      await Promise.all(S.cfg.list.map(async w => { try { S.cfg.lines[w.id] = cxTakes((await api(`/api/contexts/${w.id}`, {quiet: true})).sources); } catch (e) {} }));
     }
   } catch (e) { $("cfgCards").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
-function cxTakes(src) {   // a closed card's line: the sentence New Scope shows, without "Draws on" (0.44.44)
-  const t = cxPhrase(src);
-  return t ? t[0].toUpperCase() + t.slice(1) + "." : "Nothing: answers come from the AI model alone.";
-}
 const cfgName = x => x.name || x.title || "";
-function cfgLine(x) {
-  const s = S.cfg.section;
-  if (s === "principles") return esc(x.text || "");
-  if (s === "skills") return esc(skillDesc(x.body));   // its /name is the card's name (0.44.41: "compass /compass")
-  if (s === "voices") return `<span class="cfgslug">/voice ${esc(x.slug || "")}</span>${(x.authors || []).length ? " · " + esc(x.authors.join("; ")) : ""}`;
-  return esc(S.cfg.lines[x.id] || "");
-}
 function cfgDraw(openId) {
   cfgPark();   // a voice's or a scope's page, back where it lives before the cards are drawn again
   const s = S.cfg.section, list = S.cfg.list;
@@ -2100,7 +2087,7 @@ function cfgDraw(openId) {
     const open = x.id === S.cfg.open;
     const lead = s === "principles" ? `<span class="cfggrip" draggable="true" title="Drag to change its rank">${GRIP}</span><span class="cfgrk">${i + 1}</span>` : "";
     const name = open ? (s === "skills" ? `<span class="cfgslash">/</span>` : "") + `<input class="cfgname" id="cfgName" value="${esc(s === "skills" ? (x.slug || slugOf(x.name)) : cfgName(x))}" spellcheck="false" placeholder="Name it">`
-                      : `<span class="cfgnm">${s === "skills" ? "/" + esc(x.slug || slugOf(x.name)) : esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span><span class="cfgln">${cfgLine(x)}</span>`;
+                      : `<span class="cfgnm">${s === "skills" ? "/" + esc(x.slug || slugOf(x.name)) : esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span>`;   // the name alone (0.44.53: no grey line)
     return `<div class="cfgcard${open ? " open" : ""}" data-id="${esc(x.id)}"><div class="cfghd">${lead}${name}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span></div>${open ? `<div class="cfgbd" id="cfgBody"></div>` : ""}</div>`;
   }).join("");
   document.querySelectorAll(".cfgcard .cfghd").forEach(h => h.addEventListener("click", e => {
@@ -2118,15 +2105,14 @@ function cfgBody(x) {
   const s = S.cfg.section, body = $("cfgBody"), name = $("cfgName");
   if (s === "principles") {
     body.innerHTML = `<textarea class="f" id="cfgText" rows="3" dir="auto" placeholder="The stance, e.g. Search my notes first, then what I've read, then the rest">${esc(x.text || "")}</textarea>
-      <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved"></span><span class="sp"></span><button class="btn danger" id="cfgDel">Delete…</button></div>`;
+      <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved"></span><span class="sp"></span><button class="btn danger ib" id="cfgDel" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button></div>`;
     const changed = () => { x.name = name.value; x.text = $("cfgText").value; cfgSavePrinciples(); };
     name.addEventListener("input", changed); $("cfgText").addEventListener("input", changed);
     $("cfgDel").onclick = () => { if (!(x.text || "").trim() || confirm(`Delete the principle “${x.name || x.text}”?\n\nAnswers stop following it.`)) { S.cfg.list = S.cfg.list.filter(p => p !== x); cfgSavePrinciples(true); cfgDraw(null); } };
     (x.name ? $("cfgText") : name).focus();
   } else if (s === "skills") {
     body.innerHTML = `<textarea class="f cfgmono" id="cfgText" rows="12" spellcheck="false">${esc(x.body || "")}</textarea>
-      <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved">Written like a SKILL.md.</span><span class="sp"></span>
-        <button class="btn" id="cfgUse">Use in This Conversation</button><button class="btn danger" id="cfgDel">Delete…</button></div>`;
+      <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved"></span><span class="sp"></span><button class="btn danger ib" id="cfgDel" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button></div>`;
     let t;
     const changed = () => { $("cfgSaved").textContent = "Edited"; clearTimeout(t); t = setTimeout(async () => {
       if (!name.value.trim()) { $("cfgSaved").textContent = "A skill needs a name."; return; }
@@ -2134,7 +2120,6 @@ function cfgBody(x) {
       catch (e) { $("cfgSaved").textContent = "Not saved: " + e.message; }
     }, 700); };
     name.addEventListener("input", changed); $("cfgText").addEventListener("input", changed);
-    $("cfgUse").onclick = () => tell("useskill:" + x.id);
     $("cfgDel").onclick = async () => {
       if (!confirm(`Delete the skill “${x.name}”?\n\nConversations that use it stop following it.`)) return;
       try { await api(`/api/prompts/${x.id}`, {method: "DELETE"}); S.cfg.list = S.cfg.list.filter(p => p !== x); tell("changed"); cfgDraw(null); } catch (e) { errN(e.message); }
@@ -2143,7 +2128,7 @@ function cfgBody(x) {
     S.cfg.inCard = true; S.cfg.parked = "ctx";
     body.appendChild($("cxBody"));
     const foot = document.createElement("div"); foot.className = "cfgfoot";
-    foot.innerHTML = `<button class="btn" onclick="tell('ctxnewconv:${x.id}')">New Conversation</button><span class="sp"></span><button class="btn danger" onclick="tell('ctxdelete:${x.id}')">Delete…</button>`;
+    foot.innerHTML = `<button class="btn" onclick="tell('ctxnewconv:${x.id}')">New Conversation</button><span class="sp"></span><button class="btn danger ib" onclick="tell('ctxdelete:${x.id}')" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button>`;
     body.appendChild(foot);
     openCtxView(x.id).then(() => {
       // the card's name is the context's: what's typed there goes where the page keeps it (cxName), and saves
@@ -2208,6 +2193,27 @@ function cfgDrag() {
     });
   });
 }
+/* Skills from .md files (Import…, or dropped on the page): each becomes a skill, named by its front matter's name, or
+   else by the file's name; its whole text is the skill. */
+async function cfgImport(files) {
+  const md = [...files].filter(f => /\.(md|markdown)$/i.test(f.name) || f.type === "text/markdown");
+  if (!md.length) { errN("Only .md files become skills."); return; }
+  let last = null;
+  for (const f of md) {
+    const body = await f.text(), name = ((body.match(/^name:\s*(.+)$/m) || [])[1] || f.name.replace(/\.(md|markdown)$/i, "").replace(/^SKILL$/i, "skill")).trim();
+    try { last = await api("/api/prompts", {method: "POST", body: JSON.stringify({name, body}), quiet: true}); S.cfg.list.push(last); }
+    catch (e) { errN(`${f.name}: ${e.message}`); }
+  }
+  if (last) { tell("changed"); cfgDraw(last.id); }
+}
+document.addEventListener("dragover", e => { if (S.cfg && S.cfg.section === "skills" && $("cfgView").classList.contains("on") && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); document.body.classList.add("dropping"); } });
+document.addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dropping"); });
+document.addEventListener("drop", e => {
+  document.body.classList.remove("dropping");
+  if (!(S.cfg && S.cfg.section === "skills" && $("cfgView").classList.contains("on")) || !e.dataTransfer.files.length) return;
+  e.preventDefault(); cfgImport(e.dataTransfer.files);
+});
+
 /* + in the sidebar: a new item, opened, its name ready to type. */
 async function cfgNew() {
   const s = S.cfg.section;

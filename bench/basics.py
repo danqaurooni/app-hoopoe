@@ -54,7 +54,13 @@ def check(pg, name, emb):
     pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "favicon" not in m.text else None)
     pg.add_init_script(SHIFTS)
     pg.on("dialog", lambda d: d.dismiss())   # a confirm (a setting that needs a rebuild): answered No
-    pg.goto(f"{BASE}/?t={TOKEN}&app=bench&embed={emb}")
+    for attempt in (1, 2):   # the bench's server can be slow to answer while it loads a model: once more before failing
+        try:
+            pg.goto(f"{BASE}/?t={TOKEN}&app=bench&embed={emb}", timeout=60000)
+            break
+        except Exception:
+            if attempt == 2:
+                raise
     pg.wait_for_timeout(2500)
     for e in errs:
         fail(name, 1, e[:160])
