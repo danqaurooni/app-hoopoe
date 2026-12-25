@@ -40,6 +40,17 @@ jobs:
           osascript -e 'tell application "System Events" to key code 53' || true
           osascript -e 'tell application "System Events" to tell process "Hoopoe" to click menu item "How Hoopoe Works" of menu "Help" of menu bar 1' || echo "menu refused"
           shot 04-how-it-works
+          # Settings: each page, a search, and Esc (Settings closes on Esc, the search field clears first)
+          key "," "command down"; shot 05-settings-appearance 3
+          for i in 1 2 3; do osascript -e 'tell application "System Events" to key code 125' || true; shot "06-settings-page-$i" 2; done
+          osascript -e 'tell application "System Events" to keystroke "f" using {command down}' -e 'tell application "System Events" to keystroke "dark"' || true
+          shot 07-settings-search 2
+          osascript -e 'tell application "System Events" to key code 53' -e 'delay 0.5' -e 'tell application "System Events" to key code 53' || true
+          sleep 1
+          n=$(osascript -e 'tell application "System Events" to tell process "Hoopoe" to count (windows whose name is "Settings")' 2>/dev/null || echo "?")
+          [ "$n" = "0" ] && echo "CHECK OK: Esc closes Settings" || echo "CHECK FAILED: Esc left Settings open ($n)"
+          osascript -e 'tell application "System Events" to tell process "Hoopoe" to click menu item "Activity Log" of menu "Help" of menu bar 1' || echo "menu refused"
+          shot 08-activity-log 3
           ls -la shots
       # Printed into the log as base64 too (smaller JPEGs), so they can be read without artifact storage.
       - name: Pictures in the log
