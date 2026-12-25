@@ -203,13 +203,24 @@ struct HotkeysPane: View {
 
     private var hk: Hotkeys { model.hotkeys }
 
+    /// Five tabs, a few menus in each (0.44.56): one per menu made ten, too wide for the window, which pushed
+    /// Settings' own list off its left edge.
+    static let tabs: [(String, [String])] = [("App", ["Hoopoe", "File", "Window", "Help"]), ("Edit", ["Edit", "Format"]),
+                                             ("Navigate", ["View", "Go"]), ("Conversation", ["Conversation"]), ("Fixed", [])]
+    static func tab(of group: String) -> Int { tabs.firstIndex { $0.1.contains(group) } ?? 0 }
+    /// From Settings' search: its tab, its row chosen.
+    private func find() {
+        guard let l = model.settingsFind, let c = Hotkeys.commands.first(where: { $0.title == l }) else { return }
+        tab = Self.tab(of: c.group); selection = c.id; model.settingsFind = nil
+    }
+
     var body: some View {
         let q = filter.trimmingCharacters(in: .whitespaces).lowercased()
         let shown = Hotkeys.commands.filter {
             q.isEmpty || $0.title.lowercased().contains(q) || $0.group.lowercased().contains(q)
                 || (hk.key($0.id)?.display.lowercased().contains(q) ?? false)
         }
-        let all = groups(Hotkeys.commands), titles = all.map(\.0) + ["Fixed"], t = min(tab, titles.count - 1)
+        let titles = Self.tabs.map(\.0), t = min(tab, titles.count - 1), inTab = Self.tabs[t].1
         VStack(alignment: .leading, spacing: 12) {
             Text("Hotkeys").font(.title2.weight(.semibold))
             SettingsTabs(titles: titles, selection: $tab)
@@ -234,8 +245,11 @@ struct HotkeysPane: View {
                     ForEach(groups(shown), id: \.0) { group, rows in
                         Section(group) { ForEach(rows) { c in row(c).tag(c.id) } }
                     }
-                } else if t < all.count {
-                    ForEach(all[t].1) { c in row(c).tag(c.id) }
+                } else if !inTab.isEmpty {
+                    let gs = groups(Hotkeys.commands).filter { inTab.contains($0.0) }
+                    ForEach(gs, id: \.0) { group, rows in
+                        Section { ForEach(rows) { c in row(c).tag(c.id) } } header: { if gs.count > 1 { Text(group) } }
+                    }
                 } else {
                     ForEach(Hotkeys.fixed, id: \.0) { k, what in
                         HStack { Text(what).foregroundStyle(.secondary); Spacer(); KeyCap(text: k, dim: true) }
@@ -251,8 +265,10 @@ struct HotkeysPane: View {
                 hk.set(s, nil); return .handled
             }
         }
-        .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 20)
+        .padding(.horizontal, 28).padding(.top, 25).padding(.bottom, 20)   // 25: level with the web pages' titles
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { find() }
+        .onChange(of: model.settingsFind) { find() }
         .onDisappear { stopRecording() }
         .animation(.easeOut(duration: 0.15), value: note)
     }

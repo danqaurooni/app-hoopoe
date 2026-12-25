@@ -28,7 +28,8 @@ struct SettingsWindow: View {
                 .padding(.horizontal, 10).padding(.top, 38).padding(.bottom, 6)
                 Button("") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).hidden().frame(width: 0, height: 0)
                 List(selection: Binding<String?>(get: { model.settingsTab }, set: { t in
-                    if let t, t != model.settingsTab { model.leaveSettings { model.settingsTab = t } }
+                    query = ""   // a page chosen in the list shows, not the search's results
+                    if let t, t != model.settingsTab { model.settingsFind = nil; model.leaveSettings { model.settingsTab = t } }
                 })) {
                     ForEach(settingsPanes) { p in Label(p.title, systemImage: p.symbol).chosen(model.settingsTab == p.id, model.accent).tag(p.id) }
                 }
@@ -95,7 +96,7 @@ struct SettingsResults: View {
                 .listStyle(.inset).scrollContentBackground(.hidden)
             }
         }
-        .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 20)
+        .padding(.horizontal, 28).padding(.top, 25).padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

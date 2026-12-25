@@ -16,9 +16,13 @@ sheet(){ osa -e "$SE to tell process \"Hoopoe\"" -e 'repeat with w in windows' -
 check(){ if [ "$2" = 1 ]; then echo "CHECK OK: $1"; else echo "CHECK FAILED: $1 ($3)"; fi; }
 click(){ cliclick "c:$1,$2"; sleep 0.7; }
 
-# the opener, photographed as it plays
-open mac/build/Hoopoe.app
-for i in 01 02 03 04 05 06 07 08 09 10; do screencapture -x "shots/00-opener-$i.png"; sleep 0.15; done
+# macOS asks whether the bench's Python may look at the local network: answered first, or its box covers the app
+for i in 1 2 3; do osa -e "$SE to tell process \"UserNotificationCenter\" to click button 1 of window 1" >/dev/null; sleep 0.5; done
+# the opener, filmed (one picture takes about as long as the opener), then a frame every 0.35 s
+screencapture -v -V 7 -x shots/opener.mov & sleep 1.2
+open mac/build/Hoopoe.app; wait
+ffmpeg -loglevel error -i shots/opener.mov -vf "fps=1/0.35,crop=iw*0.34:ih*0.5:iw*0.33:ih*0.18" shots/00-opener-%02d.png || echo "no film of the opener"
+rm -f shots/opener.mov
 shot 01-window 10
 
 # New Conversation: one sheet, its scope opening in it
@@ -44,6 +48,8 @@ for i in 1 2 3; do osa -e "$SE to key code 125" >/dev/null; shot "08-settings-pa
 key f "command down"; type_ "dark"; shot 09-settings-search 2
 esc; esc
 n=$(osa -e "$SE to tell process \"Hoopoe\" to count (windows whose name is \"Settings\")"); check "Esc closes Settings" "$([ "$n" = 0 ] && echo 1)" "$n"
+# a result opened: a native page, at the tab that holds it
+key "," "command down"; sleep 1.5; key f "command down"; type_ "rename"; sleep 0.6; osa -e "$SE to key code 36" >/dev/null; shot 09b-settings-result 2; esc; esc
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"

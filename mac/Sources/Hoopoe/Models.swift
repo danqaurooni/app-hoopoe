@@ -494,7 +494,7 @@ enum SettingsIndex {
             + e("corpus", "Upkeep", [("Compact after each update", "size disk space"), ("Compact when deleted passages reach", "size disk space")])
             + e("sound", "Sound", [("Play sounds", "audio mute"), ("Volume", "loud quiet"), ("Only when Hoopoe is in the background", "audio")])
             + e("sound", "Sound when", Sound.allCases.map { ($0.title, "sound " + $0.detail) })
-            + Hotkeys.commands.map { SettingEntry(label: $0.title, pane: "hotkeys", tab: $0.group, also: "hotkey shortcut key") }
+            + Hotkeys.commands.map { SettingEntry(label: $0.title, pane: "hotkeys", tab: HotkeysPane.tabs[HotkeysPane.tab(of: $0.group)].0, also: "hotkey shortcut key") }
     }()
     static func search(_ q: String) -> [SettingEntry] {
         let words = q.lowercased().split(separator: " ").map(String.init)

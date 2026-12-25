@@ -73,10 +73,17 @@ final class Sounds {
 
 /// Settings → Sound: whether Hoopoe sounds, how loud, when, and for which moments.
 struct SoundPane: View {
+    @Environment(AppModel.self) private var model
     @AppStorage("sound.on") private var on = true
     @AppStorage("sound.volume") private var volume = 0.6
     @AppStorage("sound.background") private var background = true
     @Local private var tab = 0
+
+    /// From Settings' search: the tab that holds it.
+    private func find() {
+        guard let l = model.settingsFind, let e = SettingsIndex.entries.first(where: { $0.pane == "sound" && $0.label == l }) else { return }
+        tab = e.tab == "Sound" ? 0 : 1; model.settingsFind = nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -104,8 +111,10 @@ struct SoundPane: View {
             .scrollContentBackground(.hidden)
             .padding(.horizontal, -20)
         }
-        .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 20)
+        .padding(.horizontal, 28).padding(.top, 25).padding(.bottom, 20)   // 25: level with the web pages' titles
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear { find() }
+        .onChange(of: model.settingsFind) { find() }
     }
 }
 
