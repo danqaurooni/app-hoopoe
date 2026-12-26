@@ -37,7 +37,7 @@ struct ChatView: View {
                 .frame(width: model.textWidth, alignment: .leading)
                 .padding(.top, 40)
             } else {
-                Text("No questions yet.").foregroundStyle(.secondary).padding(.top, 40)
+                Text("No questions yet").foregroundStyle(.secondary).padding(.top, 40)
             }
         }
         // (the rows keep to the text's width; an answer's sidenotes go right of it)
@@ -832,7 +832,6 @@ struct Composer: View {
         if let v = item.voice {   // a voice: the conversation's from now on, and the box is empty again
             model.setControl("voice", v)
             model.draft = ""
-            model.notify("Voice → \(model.voiceName(v)) for this conversation")
         } else {
             model.draft = item.label + " "   // a skill (or /voice, whose voices then show)
         }
@@ -1508,7 +1507,7 @@ struct CitePreviewView: View {
         }
         if let loc = d["loc"] as? Int { passagePage = loc }
         if let of = d["of"] as? Int { locations = of }
-        passage = (d["text"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Nothing more here."
+        passage = (d["text"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Nothing more here"
     }
 }
 
@@ -1576,31 +1575,7 @@ struct AnswerFoot: View {
         let sources = run?.sources ?? [], steps = (run?.log ?? []).filter { !$0.isThought }
         let last = model.messages.last?.id == message.id
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                if !sources.isEmpty { opener("sources", count(sources.count, "source", "sources")) }
-                if !sources.isEmpty && !steps.isEmpty { dot }
-                if !steps.isEmpty { opener("steps", count(steps.count, "step", "steps")) }
-                if let d = run?.duration, d >= 1 {
-                    dot
-                    let said = d < 60 ? count(Int(d.rounded()), "second", "seconds")
-                        : count(Int(d) / 60, "minute", "minutes") + (Int(d) % 60 > 0 ? " " + count(Int(d) % 60, "second", "seconds") : "")
-                    if run?.timing?.claude != nil { opener("time", said) } else { Text(said) }
-                }
-                Spacer(minLength: 12)
-                IconButton(copied ? "checkmark" : "hoopoe.copy", help: "Copy the answer") {
-                    copyText(message.content)
-                    copied = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
-                }
-                if last && !model.busy {
-                    IconButton("arrow.triangle.2.circlepath", help: "Regenerate") { model.regenerate(message.id) }
-                }
-                TimelineView(.periodic(from: .now, by: 60)) { _ in
-                    Text(Self.ago(message.created))
-                        .padding(.leading, 4)
-                        .help(Date(timeIntervalSince1970: message.created).formatted(date: .complete, time: .shortened))
-                }
-            }
+            ViewThatFits(in: .horizontal) { row(sources, steps, last, ago: true); row(sources, steps, last, ago: false) }
             if open == "sources" {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(sources) { s in
@@ -1628,6 +1603,36 @@ struct AnswerFoot: View {
         .font(.system(size: 12.5))
         .foregroundStyle(.secondary)
         .padding(.top, 2)
+    }
+
+    private func row(_ sources: [Source], _ steps: [Step], _ last: Bool, ago: Bool) -> some View {
+        let run = message.run
+        return HStack(spacing: 4) {
+            if !sources.isEmpty { opener("sources", count(sources.count, "source", "sources")) }
+            if !sources.isEmpty && !steps.isEmpty { dot }
+            if !steps.isEmpty { opener("steps", count(steps.count, "step", "steps")) }
+            if let d = run?.duration, d >= 1 {
+                dot
+                let said = d < 60 ? count(Int(d.rounded()), "second", "seconds")
+                    : count(Int(d) / 60, "minute", "minutes") + (Int(d) % 60 > 0 ? " " + count(Int(d) % 60, "second", "seconds") : "")
+                if run?.timing?.claude != nil { opener("time", said) } else { Text(said) }
+            }
+            Spacer(minLength: 12)
+            IconButton(copied ? "checkmark" : "hoopoe.copy", help: "Copy the answer") {
+                copyText(message.content)
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
+            }
+            if last && !model.busy {
+                IconButton("arrow.triangle.2.circlepath", help: "Regenerate") { model.regenerate(message.id) }
+            }
+            if ago { TimelineView(.periodic(from: .now, by: 60)) { _ in
+                Text(Self.ago(message.created))
+                    .padding(.leading, 4)
+                    .help(Date(timeIntervalSince1970: message.created).formatted(date: .complete, time: .shortened))
+            } }
+        }
+        .lineLimit(1)
     }
 
     private var dot: some View { Text("·").foregroundStyle(.tertiary) }

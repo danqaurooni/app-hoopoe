@@ -48,25 +48,25 @@ INDEX_KEYS = {
     "COMPACT": ("Compact after each update", "choice", ["yes", "no"], False),
     "COMPACT_SHARE": ("Compact when deleted passages are at least (% of the Corpus)", "text", None, False),
     "COMPACT_GB": ("Compact when deleted passages take at least (GB)", "text", None, False),
-    "RERANK": ("Rerank search results", "choice", ["yes", "no"], False),
+    "RERANK": ("Rerank results", "choice", ["yes", "no"], False),
     "ZOTERO_TAGS": ("Tag items with no attachment", "choice", ["yes", "no"], False),
     "NOTEXT_TAG": ("The tag for items with no attachment", "text", None, False),
     "MISREAD_TAGGING": ("Tag items with poor text", "choice", ["yes", "no"], False),
     "MISREAD_TAG": ("The tag for items with poor text", "text", None, False),
-    "FIX_EPUBS": ("Fix EPUBs Zotero can't open", "choice", ["yes", "no"], False),
-    "READ_TAGGING": ("Tag what your notebooks cite", "choice", ["yes", "no"], False),
-    "READ_TAG": ("The tag for what your notebooks cite", "text", None, False),
+    "FIX_EPUBS": ("Fix EPUBs that open blank", "choice", ["yes", "no"], False),
+    "READ_TAGGING": ("Tag items your notebooks cite", "choice", ["yes", "no"], False),
+    "READ_TAG": ("The tag for items your notebooks cite", "text", None, False),
     "RERANK_MODEL": ("Reranker", "model", None, False),
-    "NOTES_ENABLED": ("Read notebooks (set by the notebooks ticked)", "choice", ["yes", "no"], False),
-    "VAULT_DIR": ("Notebooks (set by the notebooks ticked)", "path", None, False),
+    "NOTES_ENABLED": ("Notebooks", "choice", ["yes", "no"], False),
+    "VAULT_DIR": ("Notebooks' folder", "path", None, False),
     "NOTES_EXCLUDE": ("Skip folders", "text", None, False),
     "WEB_DOMAINS": ("Sites", "text", None, False),
-    "OCR_ENABLED": ("Read the text of scanned PDFs (OCR)", "choice", ["yes", "no"], False),
+    "OCR_ENABLED": ("OCR scanned PDFs", "choice", ["yes", "no"], False),
     "OCR_ENGINE": ("OCR engine", "choice", ["apple", "tesseract"], False),
     "OCR_LANGS": ("OCR languages", "text", None, False),
-    "MISREAD_BELOW": ("Lowest text quality (% of words)", "text", None, False),
-    "BACKUP_ENABLED": ("Keep each original before OCR", "choice", ["yes", "no"], False),
-    "BACKUP_DIR": ("Folder for originals", "path", None, False),
+    "MISREAD_BELOW": ("Read again below (% text quality)", "text", None, False),
+    "BACKUP_ENABLED": ("Keep originals", "choice", ["yes", "no"], False),
+    "BACKUP_DIR": ("Originals' folder", "path", None, False),
 }
 
 
@@ -1000,7 +1000,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         def done():
             settings.save(claude_token_at=int(time.time()))
             usage_cache["t"] = 0; usage_cache["until"] = 0; usage_cache["refusals"] = 0
-            log("claude.signin", "Signed in to the AI model: Hoopoe's own token, good for a year.")
+            log("claude.signin", "Signed in to the AI model")
         return signin.start(settings.claude_cli, done)
 
     @app.get("/api/claude/signin")
@@ -1697,10 +1697,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                         parts += [f"{names.get(k, k)} {v[1]} s ×{v[0]}" for k, v in sorted((tm.get("tools") or {}).items(), key=lambda kv: -kv[1][1])
                                   if k != "propose_memory"]
                         log("ask.done", f"Answered in {round(time.time() - t0)} s ({ev['run'].get('searches', 0)} searches, "
-                            f"{len(ev['run'].get('sources', []))} sources): " + ", ".join(parts) + ("" if ev["answer"] else " — no answer"),
+                            f"{len(ev['run'].get('sources', []))} sources)" + ("" if ev["answer"] else ": no answer"),
                             "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1),
                             chars=len(ev["answer"] or ""), searches=ev["run"].get("searches"), stop=ev["run"].get("stop"),
-                            context_s=ctx_s, timing=tm, model=controls["model"], effort=controls["effort"], depth=controls.get("depth"))
+                            context_s=ctx_s, timing=tm, took=", ".join(parts), model=controls["model"], effort=controls["effort"], depth=controls.get("depth"))
                         if ev["answer"]:
                             mid = store.add_message(cid, "assistant", ev["answer"], ev["run"])["id"]
                             ev["message_id"] = mid

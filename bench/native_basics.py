@@ -9,7 +9,8 @@ It fails on:
   3. a setting on a native Settings page that Settings' search can't find (SettingsIndex in Models.swift)
   4. a control on a Settings page that depends on a switch but isn't greyed with it (.disabled)
   5. a description under a setting longer than 8 words (a caption Text on a Settings page)
-  6. wording: "0 failed", or a count followed by a plural without a check for one
+  6. a notice longer than 9 words, or ending with a full stop
+  7. wording: "0 failed", or a count followed by a plural without a check for one
 What it can't see (how a screen looks, whether it jumps, what Esc really does on screen) is for the Mac screens job
 on GitHub (Actions → Mac screens), run when asked.
 """
@@ -131,16 +132,23 @@ for page, (file, name) in PAGES.items():
         if len(m.group(1).split()) > 8:
             fail(page, 5, f"a description of {len(m.group(1).split())} words: “{m.group(1)[:60]}…”")
 
-# 6: wording, in every string the app shows
+# 6: notices: one short line, no full stop (what's in a \\(…) counts as one word)
+for f, t in list(FILES.items()) + [("app.js", (SRC.parents[2] / "hoopoe/static/app.js").read_text())]:
+    for m in re.finditer(r'\b(?:notify|notice|errN|ok)\((?:[^"`\n]{0,60}\? )?(["`])((?:\\\([^\n]*?\)|(?!\1).)*)\1', t):
+        s = re.sub(r"\\\((?:[^()]|\([^()]*\))*\)|\$\{[^}]*\}", "X", m.group(2))
+        if len(s.split()) > 9 or (s.endswith(".") and not s.endswith("..")):
+            fail(f"{f}:{line_of(t, m.start())}", 6, f"a notice too long, or with a full stop: “{s[:70]}”")
+
+# 7: wording, in every string the app shows
 for f, t in FILES.items():
     for m in re.finditer(r'"([^"\n]*)"', t):
         s = m.group(1)
         if re.search(r"\b0 failed\b", s):
-            fail(f"{f}:{line_of(t, m.start())}", 6, f"“{s[:60]}”")
+            fail(f"{f}:{line_of(t, m.start())}", 7, f"“{s[:60]}”")
         if re.search(r"\\\((\w+)\) (items|notes|files|PDFs|passages|days|hours|minutes|conversations)\b", s):
             near = t[max(0, m.start() - 160):m.end() + 40]
             if not re.search(r"== 1|!= 1|plural|\^\[", near):
-                fail(f"{f}:{line_of(t, m.start())}", 6, f"a count without a check for one: “{s[:60]}”")
+                fail(f"{f}:{line_of(t, m.start())}", 7, f"a count without a check for one: “{s[:60]}”")
 
 print("\n".join(fails) if fails else "The native screens keep the basics (as far as their source shows).")
 print(f"{len(fails)} failure(s).")

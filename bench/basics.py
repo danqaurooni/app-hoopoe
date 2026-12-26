@@ -14,6 +14,8 @@ Each page of the web interface is opened as the Mac app opens it. A page fails o
   9. an empty state longer than one short line (8 words)
  10. a visible control taken out of the keyboard's reach (tabindex="-1")
  11. a switch between choices that opens with none marked
+ 12. two elements with the same id (the second is never filled: New Scope came up empty, 0.44.59)
+ 13. a page's tabs, or its first line of settings, at another height than on the other pages of its kind
 Prints each failure; exits 1 if there are any.
 """
 import json
@@ -25,6 +27,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = f"http://127.0.0.1:{os.environ.get('BENCH_PORT', '8790')}"
 TOKEN = os.environ.get("BENCH_TOKEN", "bench")
+MEASURES = {}
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = [
     ("Settings · Appearance", "settings&tab=appearance"), ("Settings · Corpus", "settings&tab=index&part=settings"),
@@ -68,6 +71,15 @@ def check(pg, name, emb):
     for s in pg.evaluate("window.__shifts"):
         if s["v"] > 0.002:
             fail(name, 2, f"layout shift {s['v']:.3f}: {s['src'][:120]}")
+    # 12: ids are one of a kind
+    for d in pg.evaluate("() => { const n = {}; document.querySelectorAll('[id]').forEach(e => n[e.id] = (n[e.id] || 0) + 1); return Object.keys(n).filter(k => n[k] > 1); }"):
+        fail(name, 12, f"two elements are #{d}")
+    # 13: the same measures on every page of a kind
+    if name.startswith("Settings"):
+        m = pg.evaluate("() => ['.stabs', '.srows'].map(s => { const e = [...document.querySelectorAll(s)].find(x => x.offsetParent); return e ? Math.round(e.getBoundingClientRect().top) : null; })")
+        MEASURES.setdefault("settings", (name, m))
+        if MEASURES["settings"][1] != m:
+            fail(name, 13, f"tabs and first row at {m}, on {MEASURES['settings'][0]} at {MEASURES['settings'][1]}")
     # 11: a switch between choices shows which is on
     for g in pg.evaluate("""() => [...document.querySelectorAll('[role=radiogroup]')].filter(g => g.offsetParent && g.querySelector('[role=radio]') && !g.querySelector('[role=radio][aria-checked=true]'))
       .map(g => g.getAttribute('aria-label') || g.className)"""):

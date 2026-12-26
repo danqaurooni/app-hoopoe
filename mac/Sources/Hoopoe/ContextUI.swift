@@ -162,7 +162,7 @@ extension AppModel {
                 if sendWhenStarted { sendWhenStarted = false; send() }
             } catch {
                 makingConversation = false; sendWhenStarted = false
-                notify("Couldn't start the conversation: \(error.localizedDescription)", .error)
+                notify("Couldn't start the conversation: \(AppModel.said(error))", .error)
             }
         }
     }
@@ -238,7 +238,7 @@ extension AppModel {
                 panel.message = "Export the conversation as Markdown"
                 guard panel.runModal() == .OK, let url = panel.url else { return }
                 try md.write(to: url, atomically: true, encoding: .utf8)
-                notify("Exported “\(c.title)” to \(url.lastPathComponent)", .ok)
+                notify("Exported", .ok, action: ("Show in Finder", { NSWorkspace.shared.activateFileViewerSelecting([url]) }))
             } catch { fail(error) }
         }
     }

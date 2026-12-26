@@ -31,7 +31,7 @@ struct SettingsWindow: View {
                     query = ""   // a page chosen in the list shows, not the search's results
                     if let t, t != model.settingsTab { model.settingsFind = nil; model.leaveSettings { model.settingsTab = t } }
                 })) {
-                    ForEach(settingsPanes) { p in Label(p.title, systemImage: p.symbol).chosen(model.settingsTab == p.id, model.accent).tag(p.id) }
+                    ForEach(settingsPanes) { p in Label(p.title, systemImage: p.symbol).chosen(model.settingsTab == p.id && q.isEmpty, model.accent).tag(p.id) }
                 }
                 .listStyle(.sidebar)
                 .scrollContentBackground(.hidden)
@@ -78,9 +78,9 @@ struct SettingsResults: View {
     let open: (SettingEntry) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Results for “\(query)”").font(.title2.weight(.semibold))
+            Text("Results").font(.title2.weight(.semibold))
             if results.isEmpty {
-                Text("No setting matches.").foregroundStyle(.secondary)
+                Text("No match").foregroundStyle(.secondary)
             } else {
                 List(results) { e in
                     Button { open(e) } label: {
@@ -172,7 +172,7 @@ struct ProjectPage: View {
                         .contentShape(Rectangle())
                         .simultaneousGesture(TapGesture().onEnded { model.open(c.id) })
                 }
-                if convs.isEmpty { Text("No conversations use this scope yet.").foregroundStyle(.secondary) }
+                if convs.isEmpty { Text("No conversations use this scope yet").foregroundStyle(.secondary) }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
@@ -266,7 +266,7 @@ struct AllConversationsPage: View {
                         if !title.isEmpty { Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
                     }
                 }
-                if all.isEmpty, !query.isEmpty { Text("Nothing has every word of “\(query)”.").foregroundStyle(.secondary) }
+                if all.isEmpty, !query.isEmpty { Text("Nothing has every word of “\(query)”").foregroundStyle(.secondary) }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)

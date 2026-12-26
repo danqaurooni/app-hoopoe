@@ -326,7 +326,7 @@ extension AppModel {
             return found.filter { !$0.archived }.prefix(30).map { self.convItem($0, section: "Conversations") }
                 + found.filter(\.archived).prefix(15).map { self.convItem($0, section: "Archived conversations") }
                 + voices + contexts
-        }, empty: { q in q.isEmpty ? "No conversations yet." : "Nothing matches “\(q)”." })
+        }, empty: { q in q.isEmpty ? "No conversations yet" : "Nothing matches “\(q)”" })
     }
 
     func commandsSpec() -> PalSpec {
@@ -463,7 +463,7 @@ extension AppModel {
             if !rem.isEmpty { acts.append(PalAction(label: "Remove \(n(rem))", symbol: "minus") { self.setEnv(self.env.filter { e in !rem.contains { $0.same(e) } }); return .keep }) }
             if rem.count > add.count { acts.reverse() }
             return acts
-        }, empty: { q in "Nothing in your scope matches “\(q)”." })
+        }, empty: { q in "Nothing in your scope matches “\(q)”" })
     }
 
     /// Sources: Zotero search with /author: /year: /title: /context: /type:. In a context, its own items come
@@ -549,9 +549,9 @@ extension AppModel {
             } else if on {
                 await self.addSources(keys)
             } else {
-                self.notify("These come from a library tag or a scope this conversation uses. Remove that from the conversation (Conversation → Add Scope…), or edit the scope.", .warn)
+                self.notify("Set by a tag or scope: change that instead", .warn)
             }
-        }, empty: { q in q.isEmpty ? "Type to search your library. Narrow it with /author: /year: /title: /scope: /type:, e.g. “/author: guattari /year: 1980”." : "No items match “\(q)”." })
+        }, empty: { q in q.isEmpty ? "Type to search, or narrow with /author: /year: /title:" : "No items match “\(q)”." })
     }
 }
 

@@ -472,50 +472,34 @@ final class AppModel {
             catch { fail(error) }
         }
     }
-    private var jobSeen: (id: String, phase: String, step: Int, stages: [String: String], done: Bool)?
-    /// Notifications for a long task, spaced out: every 10% of a phase, each step finished, and the end. Not when
-    /// the app first sees a task (it was started earlier, or before the app opened).
+    private var jobSeen: (id: String, done: Bool)?
+    /// Notifications for a long task: how it ended, and nothing on the way (the Corpus's ring and page show that). Not
+    /// when the app first sees a task (it was started earlier, or before the app opened).
     private func followJob(_ job: [String: Any]?) {
         let stopped = job?["stopped"] as? String
         if stopped != jobStopped, let stopped, jobSeen != nil {
-            notify(stopped == "paused" ? "The update is paused. Continue it from the Corpus or the command palette, now or after a restart."
-                   : "The update stopped. Continue it from the Corpus.", stopped == "paused" ? .info : .warn)
+            if stopped != "paused" { notify("The update stopped", .warn, action: ("Continue", { [weak self] in self?.pauseJob(false) })) }
         }
         jobStopped = stopped
-        guard let job, stopped == nil, let id = job["id"] as? String else { jobRunning = false; if stopped != nil { jobSeen = ("stopped", "", 0, [:], true) }; return }
+        guard let job, stopped == nil, let id = job["id"] as? String else { jobRunning = false; if stopped != nil || jobSeen == nil { jobSeen = ("", true) }; return }
         let title = job["title"] as? String ?? "Task"
-        let doing = job["doing"] as? String ?? title
         let done = job["finished"] as? Double != nil
-        let text = job["text"] as? String ?? ""
-        let phase = String(text.split(separator: ":").first ?? "")
-        let step = (job["pct"] as? Double).map { Int($0 / 10) } ?? 0
-        var stages: [String: String] = [:]
-        for st in job["stages"] as? [[String: Any]] ?? [] { stages[st["name"] as? String ?? ""] = st["status"] as? String ?? "" }
         let wasRunning = jobRunning
         jobRunning = !done
         jobKind = job["kind"] as? String ?? ""
         if wasRunning != jobRunning {
             Task { try? await Task.sleep(for: .seconds(1)); await refreshStatus() }   // the faster pace starts at once
         }
-        defer { jobSeen = (id, phase, step, stages, done) }
-        guard let seen = jobSeen, seen.id == id else { return }
-        if done {
-            if !seen.done, job["result"] as? String != "paused" {
-                let result = job["result"] as? String ?? ""
-                let took = (job["finished"] as? Double ?? 0) - (job["started"] as? Double ?? 0)
-                notify("\(title) finished\(result == "ok" ? "" : ": " + result) (\(Self.duration(took))).", result == "ok" ? .ok : result == "failed" ? .error : .warn)
-                Sounds.shared.play(result == "failed" ? .needs : .index)
-            }
-            return
-        }
-        for (name, status) in stages where seen.stages[name] != status && ["done", "warning", "failed"].contains(status) {
-            notify("\(doing): \(name) \(status == "done" ? "done" : status == "warning" ? "done, with warnings" : "failed")",
-                   status == "done" ? .info : status == "warning" ? .warn : .error)
-        }
-        if phase == seen.phase, step > seen.step, step < 10 {
-            let eta = (job["eta"] as? Double).map { " · about \(Self.duration($0)) left" } ?? ""
-            notify("\(doing): \(phase.isEmpty ? "" : phase.lowercased() + " ")\(step * 10)%\(eta)")
-        }
+        defer { jobSeen = (id, done) }
+        guard let seen = jobSeen, done, !(seen.id == id && seen.done) else { return }   // one that began and ended between two looks counts too
+        let result = job["result"] as? String ?? ""
+        guard result != "paused", result != "cancelled" else { return }
+        let took = (job["finished"] as? Double ?? 0) - (job["started"] as? Double ?? 0)
+        let log = (label: "Show Log", run: { [weak self] in _ = self?.go(.corpus("log")) } as () -> Void)
+        if result == "ok" { notify("\(title) finished in \(Self.duration(took))", .ok) }
+        else if result == "failed" { notify("\(title) failed", .error, action: log) }
+        else { notify("\(title) finished, with warnings", .warn, action: log) }
+        Sounds.shared.play(result == "failed" ? .needs : .index)
     }
 
     func loadUsage(force: Bool = false) async {
@@ -526,7 +510,7 @@ final class AppModel {
             let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
             if UserDefaults.standard.double(forKey: "signInWarned") < day {
                 UserDefaults.standard.set(day, forKey: "signInWarned")
-                notify(left == 0 ? "Hoopoe's sign-in to the AI model has run out." : "Hoopoe's sign-in to the AI model runs out in \(left) day\(left == 1 ? "" : "s").",
+                notify(left == 0 ? "The AI model's sign-in has run out" : "The AI model's sign-in runs out in \(left) day\(left == 1 ? "" : "s")",
                        .info, action: (label: "Sign In", run: { [weak self] in self?.needSignIn() }), sticky: true)
             }
         }
@@ -534,13 +518,17 @@ final class AppModel {
 
     // MARK: - notices
 
-    /// A note in the app's corner. It goes by itself after a few seconds (longer with an Undo; errors stay until
+    /// A note in the app's corner: only for what the window doesn't show already, in one short line without a full stop,
+    /// with at most one button (0.44.60). The same words twice are one note. It goes by itself after a few seconds (longer with an Undo; errors stay until
     /// clicked), and stays while the pointer is on it.
     func notify(_ text: String, _ level: Notice.Level = .info, undo: (() -> Void)? = nil) {
         notify(text, level, action: undo.map { ("Undo", $0) })
     }
     /// `sticky`: stays until clicked or acted on (like an error).
     func notify(_ text: String, _ level: Notice.Level = .info, action: (label: String, run: () -> Void)?, sticky: Bool = false) {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasSuffix("."), !text.dropLast().contains(". "), !text.hasSuffix("..") { text.removeLast() }
+        notices.removeAll { $0.text == text }
         let n = Notice(text: text, level: level, action: action)
         notices.append(n)
         if level == .info || level == .ok { Sounds.shared.play(.calm) }
@@ -554,7 +542,12 @@ final class AppModel {
         }
     }
     var hoveredNotice: UUID? = nil
-    func fail(_ error: Error) { notify(error.localizedDescription, .error) }
+    func fail(_ error: Error) { notify(Self.said(error), .error) }
+    /// An error in plain words: macOS's own for a server that doesn't answer name neither the server nor what to do.
+    static func said(_ error: Error) -> String {
+        guard let e = error as? URLError else { return error.localizedDescription }
+        return e.code == .timedOut ? "Hoopoe's server is taking too long" : "Can't reach Hoopoe's server"
+    }
 
     // MARK: - conversation list
 
@@ -792,8 +785,8 @@ final class AppModel {
     /// File → Rebuild from Saved Records: the conversations' cache made again from the records in iCloud Drive.
     func rebuildRecords() {
         let a = NSAlert.plain()
-        a.messageText = "Rebuild the conversations from the saved records?"
-        a.informativeText = "Hoopoe reads every record saved in iCloud Drive and makes its list of conversations and messages again. Nothing saved changes. It takes a few seconds. Hoopoe also checks this by itself at every launch."
+        a.messageText = "Rebuild the conversations?"
+        a.informativeText = "Hoopoe reads your saved records again. Nothing is deleted."
         a.addButton(withTitle: "Rebuild"); a.addButton(withTitle: "Cancel")
         guard a.runModal() == .alertFirstButtonReturn, let api else { return }
         Task {
@@ -801,9 +794,10 @@ final class AppModel {
                 let r = try await api.call("/api/records/rebuild", method: "POST")
                 await loadConversations()
                 if let id = currentID { open(id, record: false) }
-                notify("Rebuilt: \(r["conversations"] as? Int ?? 0) conversations, \(r["messages"] as? Int ?? 0) messages.", .ok)
+                let n = r["conversations"] as? Int ?? 0
+                notify("\(n) conversation\(n == 1 ? "" : "s") rebuilt", .ok)
             } catch {
-                notify("Couldn't rebuild: \(error.localizedDescription)", .error)
+                notify("Couldn't rebuild: \(Self.said(error))", .error)
             }
         }
     }
@@ -1028,7 +1022,7 @@ final class AppModel {
             let c = conversations.first { $0.id == id }
             let was = c?.archived ?? false, pinned = c?.pinned ?? false
             await patch(id, ["archived": !was, "pinned": false])
-            notify(was ? "Back in your conversations." : "Archived. Scroll up past the top of the list to see the archive.",
+            notify(was ? "Unarchived" : "Archived",
                    undo: { Task { await self.patch(id, ["archived": was, "pinned": pinned]) } })
         }
     }
@@ -1038,7 +1032,7 @@ final class AppModel {
             let title = c?.title ?? "Conversation", pinned = c?.pinned ?? false, wasOpen = id == currentID
             await patch(id, ["deleted": true, "pinned": false])
             if wasOpen { clearConversation() }
-            notify("Moved “\(title)” to the trash. It's deleted for good after 30 days.", .ok, undo: {
+            notify("“\(title)” moved to the trash", .ok, undo: {
                 Task {
                     await self.patch(id, ["deleted": false, "pinned": pinned])
                     if wasOpen { self.open(id) }
@@ -1046,7 +1040,7 @@ final class AppModel {
             })
         }
     }
-    func restore(_ id: String) { Task { await patch(id, ["deleted": false]); notify("Restored.", .ok) } }
+    func restore(_ id: String) { Task { await patch(id, ["deleted": false]); notify("Restored", .ok) } }
     func purge(_ id: String) {
         Task {
             guard let api else { return }
@@ -1060,7 +1054,6 @@ final class AppModel {
             guard let api else { return }
             do {
                 try await api.call("/api/trash/empty")
-                notify("Trash emptied.", .ok)
             } catch { fail(error) }
             await loadConversations()
         }
@@ -1085,7 +1078,6 @@ final class AppModel {
         guard busy, let t = askTask else { return }
         stopped = true
         t.cancel()
-        notify("Stopped. The question stays; ask again or change it.")
     }
 
     /// Asks the question in the box; or, with `again`, the question that failed for want of Claude's sign-in, which is
@@ -1130,11 +1122,8 @@ final class AppModel {
                     case "controls":
                         // The saved settings change only for an explicit /voice; "elaborate" and the like change this answer only.
                         if let c: Controls = decodeJSON(ev["controls"]), currentID == convID { controls = c }
-                        if let changed = ev["changed"] as? [String], changed.contains("voice") {
-                            notify("Voice → \(voiceName(controls.voice)) for this conversation")
-                        }
                         if let once = ev["once"] as? [String], !once.isEmpty, let answer = ev["answer"] as? [String: Any] {
-                            notify("This answer: " + once.map { k in "\(Controls.choices.first { $0.id == k }?.title ?? k.capitalized) → \(Controls.label(k, answer[k] as? String ?? ""))" }.joined(separator: ", "))
+                            notify("This answer only: " + once.map { k in "\(Controls.choices.first { $0.id == k }?.title ?? k.capitalized) \(Controls.label(k, answer[k] as? String ?? ""))" }.joined(separator: ", "))
                         }
                     case "tool":
                         step = stepText(ev)
@@ -1147,7 +1136,7 @@ final class AppModel {
                         if ev["kind"] as? String == "auth" {   // Claude's sign-in lapsed: sign in, then this question again
                             needSignIn(retry: (q, convID), detail: ev["detail"] as? String ?? "")
                         } else {
-                            notify("The answer failed: \(ev["text"] as? String ?? "")", .error)
+                            notify("No answer: \(ev["text"] as? String ?? "the AI model stopped")", .error)
                         }
                         Sounds.shared.play(.needs)
                     case "done":
@@ -1171,7 +1160,7 @@ final class AppModel {
                 if !stopped {
                     fail(error)
                     Sounds.shared.play(.needs)
-                    if (currentID ?? "") == convID { messages.append(ChatMessage(role: "assistant", content: "No answer: \(error.localizedDescription)")) }
+                    if (currentID ?? "") == convID { messages.append(ChatMessage(role: "assistant", content: "No answer: \(Self.said(error))")) }
                 }
             }
             // The stream ended without its answer (unreadable, or cut): the server saved it, so it's fetched from there.
@@ -1179,7 +1168,7 @@ final class AppModel {
                let msgs = try? await api.get("/api/conversations/\(convID)/messages", as: [ChatMessage].self),
                (currentID ?? "") == convID {
                 if msgs.last?.role == "assistant" { messages = msgs }
-                else { notify("No answer came back for this question. Ask it again.", .warn) }
+                else { notify("No answer came back: ask again", .warn) }
             }
             askTask = nil
             busy = false; busyIn = nil; step = ""
@@ -1269,7 +1258,6 @@ final class AppModel {
             let r = try await api.call("/api/files", body: body)
             guard let id = r["id"] as? String else { return }
             add(Attachment(type: "file", id: id, name: r["name"] as? String ?? url.lastPathComponent))
-            notify("Attached “\(url.lastPathComponent)” (\(r["chars"] as? Int ?? 0) characters).", .ok)
         } catch { fail(error) }
     }
 
@@ -1300,13 +1288,12 @@ final class AppModel {
     /// Saves a skill (a new one when `id` is nil) and returns its id. A conversation uses a skill once it is added to it
     /// (Conversation → Add Skill…).
     @discardableResult
-    func saveSkill(_ id: String?, name: String, body: String, quiet: Bool = false) async -> String? {
+    func saveSkill(_ id: String?, name: String, body: String) async -> String? {
         guard let api else { return nil }
         do {
             let fields: [String: Any] = ["name": name, "body": body]
             let r = try await api.call(id.map { "/api/prompts/\($0)" } ?? "/api/prompts", method: id == nil ? "POST" : "PUT", body: fields)
             await loadPrompts()
-            if !quiet { notify(id == nil ? "Skill “\(name)” made. Add it to a conversation from Conversation → Add Skill…" : "“\(name)” saved.", .ok) }
             return id ?? r["id"] as? String
         } catch { fail(error); return nil }
     }
@@ -1331,7 +1318,8 @@ final class AppModel {
             let r = try await api.call("/api/contexts/\(wid)/sources", method: "PUT", body: change)
             await loadContexts(); await loadContextItems(wid, force: true)
             let title = contexts.first { $0.id == wid }?.title ?? "The scope"
-            notify("“\(title)” now has \(r["n_items"] as? Int ?? 0) sources.", .ok)
+            let n = r["n_items"] as? Int ?? 0
+            notify("“\(title)” now has \(n) source\(n == 1 ? "" : "s")", .ok)
         } catch { fail(error) }
     }
 
@@ -1344,13 +1332,13 @@ final class AppModel {
             let r = try await api.call("/api/contexts/from-picks", body: ["title": name, "tags": [String](), "items": keys])
             await loadContexts()
             if let id = r["id"] as? String { add(Attachment(type: "context", id: id)); await loadContextItems(id, force: true) }
-            notify("Made the scope “\(name)” for this conversation's sources. Rename it any time.", .ok)
+            notify("Saved as the scope “\(name)”", .ok)
         } catch { fail(error) }
     }
 
     func deleteContext(_ wid: String, then done: (() -> Void)? = nil) {
         guard let w = contexts.first(where: { $0.id == wid }),
-              confirm("Delete the scope “\(w.title)”?", "Its memory goes with it; conversations that used it keep their messages.") else { return }
+              confirm("Delete the scope “\(w.title)”?", "Conversations keep their messages.") else { return }
         Task {
             do { try await api?.call("/api/contexts/\(wid)", method: "DELETE") } catch { fail(error) }
             if env.contains(where: { $0.type == "context" && $0.id == wid }) { setEnv(env.filter { !($0.type == "context" && $0.id == wid) }) }
@@ -1430,7 +1418,7 @@ final class AppModel {
             setControl(k, step(ids, controls[k]))
         case "model": setControl("model", step(Controls.models.map(\.id), controls.model))
         case "effort":
-            if controls.model == "haiku" { notify("Haiku has no effort setting.", .warn); return }
+            if controls.model == "haiku" { notify("Haiku has no effort setting", .warn); return }
             setControl("effort", step(Controls.efforts.map(\.id), controls.effort))
         default: NSSound.beep()
         }
@@ -1488,7 +1476,7 @@ final class AppModel {
         Task {
             let f = await itemInfo(key, page: page)
             if let p = f.path { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
-            else { notify("This item has no PDF or EPUB on this Mac.", .warn) }
+            else { notify("No PDF or EPUB on this Mac", .warn) }
         }
     }
     /// Opens the item in Zotero's reader, at the cited page when there is one (a PDF); else selects it in Zotero.
@@ -1516,7 +1504,7 @@ final class AppModel {
     func openNote(_ title: String) {
         let path = messages.compactMap { $0.run?.notes.first { $0.title == title }?.path }.first
             ?? env.first { $0.type == "note" && ($0.title == title) }?.path
-        guard let path else { notify("“\(title)” isn't among the notes this conversation used.", .warn); return }
+        guard let path else { notify("This conversation didn't use “\(title)”", .warn); return }
         openNotePath(path)
     }
 
@@ -1858,7 +1846,6 @@ extension AppModel {
     private func signedIn() {
         signIn = nil
         signedInAt = Date()
-        notify("Signed in. Hoopoe's sign-in lasts a year.")
         Task { await loadUsage(force: true) }
         guard let r = signInRetry else { return }
         signInRetry = nil
@@ -1890,7 +1877,7 @@ extension AppModel {
                 messages.removeAll { $0.id == mid }
                 if let q = r["question"] as? String, !q.isEmpty { send(again: q) }
             } catch {
-                notify("Couldn't regenerate: \(error.localizedDescription)", .error)
+                notify("Couldn't regenerate: \(Self.said(error))", .error)
             }
         }
     }

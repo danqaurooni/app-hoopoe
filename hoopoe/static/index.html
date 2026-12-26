@@ -84,14 +84,13 @@
       <div id="actlist"></div>
     </div>
     <div class="pane" id="pane-feedback">
-      <div class="srows">
-        <div class="srow"><div class="sl"><b>New report</b></div><div class="sc"><button class="btn" data-cmd="feedback.new">New Report…</button></div></div>
+      <div class="srows fbany" hidden>
         <div class="srow"><div class="sl"><label for="fbLogs">Include logs when exporting</label></div><div class="sc"><input type="checkbox" id="fbLogs" checked></div></div>
       </div>
-      <div class="lhead"><h3 class="sh">Reports</h3>
-        <button class="btn" id="fbExport" onclick="exportFeedback()" disabled>Export Selected</button>
-        <button class="btn danger" id="fbDelete" onclick="deleteFeedback()" disabled>Delete Selected…</button></div>
-      <label class="fbr fball"><input type="checkbox" id="fbAll"><span class="muted">Select all</span></label>
+      <div class="lhead"><button class="btn" data-cmd="feedback.new">New Report…</button><span class="sp"></span>
+        <button class="btn fbany" hidden id="fbExport" onclick="exportFeedback()" disabled>Export Selected</button>
+        <button class="btn danger fbany" hidden id="fbDelete" onclick="deleteFeedback()" disabled>Delete Selected…</button></div>
+      <label class="fbr fball fbany" hidden><input type="checkbox" id="fbAll"><span class="muted">Select all</span></label>
       <div id="fblist"></div>
     </div>
   </section>
@@ -107,10 +106,10 @@
   <!-- New Conversation (0.44.55): the whole sheet, the scope expanding in place (newconvo.html's A, scope1x.html's 2) -->
   <section class="view" id="ncView">
     <div class="ncrow"><span class="nck">Name</span><input id="ncName" class="ncname" placeholder="Name the conversation" spellcheck="false" autocomplete="off"></div>
-    <div class="ncrow"><span class="nck">Voice</span><select id="ncVoice" class="f"><option value="">Neutral</option></select></div>
+    <div class="ncrow"><span class="nck">Voice</span><select id="ncVoice"><option value="">Neutral</option></select></div>
     <div class="ncrow ncscope" id="ncScope"><span class="nck">Scope</span>
-      <div class="ncsc"><select id="ncSaved" class="f"><option value="">Custom</option></select><button class="ncsum" id="ncFold" aria-expanded="false"><span id="cxSum" class="ncsumtx"></span><span class="ncchev">›</span></button></div></div>
-    <div id="ncEdit" hidden><div id="cxSrcs"></div>
+      <div class="ncsc"><select id="ncSaved"><option value="">Custom</option></select><button class="ncsum" id="ncFold" aria-expanded="false"><span id="cxSum" class="ncsumtx"></span><span class="ncchev">›</span></button></div></div>
+    <div id="ncEdit" hidden><div class="ncsrcs"></div>
       <label class="ncsave"><input type="checkbox" id="ncSave"> Save as <input id="ncSaveName" class="f" placeholder="Name" disabled spellcheck="false"></label></div>
     <div class="ncfoot"><button class="btn" id="ncCancel">Cancel</button><button class="btn primary" id="ncStart">Start</button></div>
   </section>
@@ -122,20 +121,18 @@
 
   <!-- Report a problem: a page like New Scope and New Voice (0.44.44: a sheet with an icon, a ⌘↵ hint and Save Report) -->
   <section class="view" id="fbView">
-    <textarea class="f fbtext" id="fbText" rows="6" dir="auto" placeholder="What happened? e.g. “text doesn't appear until I switch conversations”, “the app is slow”"></textarea>
-    <div class="cxsum"><span class="tx">The app's recent logs, timings and errors are attached. Nothing is sent anywhere: it's saved under Help → Feedback Reports.</span></div>
+    <textarea class="f fbtext" id="fbText" rows="6" dir="auto" placeholder="What happened?"></textarea>
+    <div class="cxsum"><span class="tx">Saved on this Mac, with the app's logs. Nothing is sent.</span></div>
     <div class="cxfoot"><button class="btn" onclick="fbCancel()">Cancel</button><button class="btn primary" onclick="sendFeedback()">Create</button></div>
   </section>
 
   <!-- Help → How Hoopoe Works: the parts and two walkthroughs (0.44.44, howitworks.html) -->
   <section class="view" id="hwView">
   <h1>How Hoopoe Works</h1>
-  <p class="cfglead">The parts of Hoopoe and how they work together. Click a part to read about it, or follow what happens when you ask and when the Corpus updates.</p>
-
-  <div class="hwtabs" role="tablist">
-    <button class="cxpill on" data-flow="" onclick="hwFlow('')">The parts</button>
-    <button class="cxpill" data-flow="ask" onclick="hwFlow('ask')">When you ask</button>
-    <button class="cxpill" data-flow="update" onclick="hwFlow('update')">When the Corpus updates</button>
+  <div class="stabs hwtabs" role="tablist">
+    <button class="on" data-flow="" onclick="hwFlow('')">The parts</button>
+    <button data-flow="ask" onclick="hwFlow('ask')">When you ask</button>
+    <button data-flow="update" onclick="hwFlow('update')">When the Corpus updates</button>
   </div>
 
   <svg id="dia" viewBox="0 0 640 480" role="img" aria-labelledby="diaT">
@@ -168,7 +165,7 @@
     <g class="part" data-part="models" tabindex="0"><rect x="512" y="284" width="120" height="64" rx="10"/><text x="572" y="310" class="pt sm">Models</text><text x="572" y="327" class="ps">Ollama, reranker</text></g>
     <g class="part" data-part="folder" tabindex="0"><rect x="8" y="410" width="144" height="56" rx="10"/><text x="80" y="434" class="pt sm">A folder</text><text x="80" y="451" class="ps">in a scope</text></g>
     <g class="part" data-part="zotero" tabindex="0"><rect x="168" y="410" width="144" height="56" rx="10"/><text x="240" y="434" class="pt sm">Library</text><text x="240" y="451" class="ps">items and files</text></g>
-    <g class="part" data-part="obsidian" tabindex="0"><rect x="328" y="410" width="144" height="56" rx="10"/><text x="400" y="434" class="pt sm">Notebooks</text><text x="400" y="451" class="ps">your notebooks</text></g>
+    <g class="part" data-part="obsidian" tabindex="0"><rect x="328" y="410" width="144" height="56" rx="10"/><text x="400" y="434" class="pt sm">Notebooks</text><text x="400" y="451" class="ps">notes</text></g>
     <g class="part" data-part="websites" tabindex="0"><rect x="488" y="410" width="144" height="56" rx="10"/><text x="560" y="434" class="pt sm">Websites</text><text x="560" y="451" class="ps">the sites you list</text></g>
 
     <!-- arrow words, where they help -->
@@ -190,7 +187,7 @@
     <div class="cfgrow"><label>Authors</label><div class="ac" id="vAuthorsAC"></div></div>
     <div class="cfgrow"><label>Works</label><div><div class="works" id="vWorks"></div><button class="btn" onclick="run('sources.open')">Add…</button></div></div>
     <div class="cfgrow"><label for="vProfile">Profile</label><div><textarea class="f" id="vProfile" dir="auto" spellcheck="false" rows="4"></textarea>
-      <button class="btn" id="vDraft" onclick="draftVoice()" title="Reads a spread of the works and writes a first profile to edit. Uses your AI plan; a few minutes."><i data-i="sparkle"></i>Draft from the Texts</button></div></div>
+      <button class="btn" id="vDraft" onclick="draftVoice()" title="Uses your AI plan; takes a few minutes"><i data-i="sparkle"></i>Draft from the Texts</button></div></div>
     <div class="cfgrow"><label for="vNotes">Notes</label><textarea class="f" id="vNotes" dir="auto" rows="2" placeholder="Yours; not given to the voice"></textarea></div>
     <div class="cfgfoot"><span class="muted cfgsaved" id="vSaved"></span><span class="sp"></span><button class="btn danger ib" onclick="deleteVoice()" title="Delete…" aria-label="Delete…"><i data-i="trash"></i></button></div>
   </section>

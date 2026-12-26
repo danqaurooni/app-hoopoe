@@ -105,7 +105,7 @@ private struct AbstractTab: View {
             UpdatedLine(text: model.summarizing ? "Writing the abstract…" : "No abstract yet", refresh: { model.resummarize() }, busy: model.summarizing)
         } else {
             UpdatedLine()
-            NotYet(text: "The abstract comes after three turns: three questions and their answers.")
+            NotYet(text: "Appears after three questions")
         }
     }
 }
@@ -117,7 +117,7 @@ private struct AttachmentsList: View {
         let files = model.env.filter { $0.type == "file" || $0.type == "note" }
         if files.isEmpty {
             UpdatedLine()
-            NotYet(text: "No files or notes yet. Drop a file on the conversation, or use + by the question box.")
+            NotYet(text: "No files or notes yet")
         } else {
             UpdatedLine(text: "\(files.count) attached")
             ScrollView {
@@ -158,7 +158,7 @@ private struct CommentaryTab: View {
         let shown = model.comments.sorted { (order[$0.message_id] ?? 0, $0.start) < (order[$1.message_id] ?? 0, $1.start) }
         if shown.isEmpty && model.commentDraft == nil {
             UpdatedLine()
-            NotYet(text: "No comments yet. Select words in an answer and choose Comment to ask about them.")
+            NotYet(text: "Select words in an answer to comment")
         } else {
             UpdatedLine(text: model.openCommentCount == 0 ? "All resolved" : "\(model.openCommentCount) open")
             ScrollView {

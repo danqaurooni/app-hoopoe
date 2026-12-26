@@ -296,7 +296,7 @@ struct MainView: View {
         VStack(spacing: 0) {
             PaneHeader()
             Divider()
-            HStack(spacing: 0) {
+            GeometryReader { g in HStack(spacing: 0) {
                 // Changing page crossfades (0.15 s): the old page fades out as the new one fades in. Moving
                 // between conversations doesn't (the conversation's own loading is its change).
                 VStack(spacing: 0) {
@@ -313,9 +313,9 @@ struct MainView: View {
                 // The conversation's own sidebar: Abstract, Commentary, Attachments (see ConversationSidebar.swift).
                 if model.screen == .chat, model.rightOpen, !model.idle {
                     SidebarEdge()   // the line between, dragged to resize the sidebar
-                    RightSidebar().frame(width: model.rightWidth).transition(.move(edge: .trailing))
+                    RightSidebar().frame(width: max(200, min(model.rightWidth, g.size.width - Self.middleMin))).transition(.move(edge: .trailing))   // a narrow window takes from it, not from the left one
                 }
-            }
+            } }
         }
         .ignoresSafeArea(.container, edges: .top)
         // New conversation: the window in miniature (see ContextUI.swift).

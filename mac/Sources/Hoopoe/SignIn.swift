@@ -11,16 +11,15 @@ struct SignInSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Image(systemName: "person.badge.key").font(.system(size: 26)).foregroundStyle(model.accent)
-                Text("Sign in to the AI model again").font(.headline)
+                Text("Sign in to the AI model").font(.headline)
             }
-            Text("The AI model's sign-in has expired. " + (model.signInRetry == nil ? "" : "Your question is kept and sent once you're signed in. ")
-                 + "Hoopoe then keeps its own sign-in, good for a year.")
+            Text(model.signInRetry == nil ? "The sign-in has expired." : "The sign-in has expired. Your question is sent once you're in.")
                 .fixedSize(horizontal: false, vertical: true)
             switch s.phase {
             case .waiting:
                 if s.needsCode {
                     // Claude's page ends with a code instead of coming back by itself: it goes here.
-                    Text("Claude's page shows a code. Copy it and paste it here:").fontWeight(.medium)
+                    Text("Paste the code from Claude's page:").fontWeight(.medium)
                     HStack(spacing: 6) {
                         TextField("Code", text: $code)
                             .textFieldStyle(.roundedBorder)
@@ -30,17 +29,17 @@ struct SignInSheet: View {
                 } else {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("Waiting for your browser: approve on Claude's page.").foregroundStyle(.secondary)
+                        Text("Approve in your browser…").foregroundStyle(.secondary)
                     }
                     HStack(spacing: 6) {
-                        TextField("If Claude's page shows a code, paste it here", text: $code)
+                        TextField("Code, if the page shows one", text: $code)
                             .textFieldStyle(.roundedBorder)
                             .onSubmit { model.sendSignInCode(code); code = "" }
                         Button("Send") { model.sendSignInCode(code); code = "" }.disabled(code.isEmpty)
                     }
                 }
                 if let url = URL(string: s.url), !s.url.isEmpty {
-                    Link("Browser didn't open? Open Claude's page", destination: url).font(.callout)
+                    Link("Open the Page Again", destination: url).font(.callout)
                 }
             case .failed:
                 Label(s.error, systemImage: "exclamationmark.triangle.fill")

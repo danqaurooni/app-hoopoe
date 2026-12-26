@@ -494,8 +494,8 @@ enum SettingsIndex {
                                      ("Read again below", "text quality misread threshold")])
             + e("corpus", "Search", [("Embedding model", "ollama bge-m3 meaning"), ("Rerank results", "reranker"), ("Reranker", "rerank model")])
             + e("corpus", "Upkeep", [("Compact after each update", "size disk space"), ("Compact when deleted passages reach", "size disk space")])
-            + e("sound", "Sound", [("Play sounds", "audio mute"), ("Volume", "loud quiet"), ("Only when Hoopoe is in the background", "audio")])
-            + e("sound", "Sound when", Sound.allCases.map { ($0.title, "sound " + $0.detail) })
+            + e("sound", "General", [("Play sounds", "audio mute"), ("Volume", "loud quiet"), ("Only when Hoopoe is in the background", "audio")])
+            + e("sound", "Events", Sound.allCases.map { ($0.title, "sound " + $0.detail) })
             + Hotkeys.commands.map { SettingEntry(label: $0.title, pane: "hotkeys", tab: HotkeysPane.tabs[HotkeysPane.tab(of: $0.group)].0, also: "hotkey shortcut key") }
     }()
     static func search(_ q: String) -> [SettingEntry] {
@@ -639,7 +639,7 @@ struct PalSpec {
     var many: (@MainActor ([PalItem]) -> [PalAction])? = nil
     /// Set: the boxes show membership (checked = in it). Space checks or unchecks, ⌫ unchecks, ↵ runs the first action.
     var setChecked: (@MainActor ([PalItem], Bool) async -> Void)? = nil
-    var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet." : "Nothing matches “\(q)”." }
+    var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet" : "Nothing matches “\(q)”" }
 }
 
 /// An item as the preview shows it: its file, the link that opens it in Zotero, and who wrote what when.

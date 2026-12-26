@@ -231,7 +231,7 @@ struct HotkeysPane: View {
                     .onSubmit { selection = shown.first?.id; listFocused = true }
                 Spacer()
                 Button("Reset All") {
-                    if NSAlert.confirm("Reset all hotkeys?", "Every command gets its original key back.") { hk.resetAll(); note = "" }
+                    if NSAlert.confirm("Reset all hotkeys?") { hk.resetAll(); note = "" }
                 }
                 .disabled(hk.overrides.isEmpty)
             }

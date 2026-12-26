@@ -23,41 +23,41 @@ extension AppModel {
     func checkUpdates(manual: Bool) async {
         guard let api else { return }
         guard let u = try? await api.json("/api/update?force=\(manual)&app=\(Self.appVersion)") as? [String: Any] else {
-            if manual { notify("Couldn't reach Hoopoe's server to check for updates.", .warn) }
+            if manual { notify("Can't reach Hoopoe's server", .warn) }
             return
         }
         if !manual && (u["check_daily"] as? Bool) == false { return }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
-        if let err = u["error"] as? String {
-            if manual { notify(err, .warn) }
+        if u["error"] is String {   // what GitHub said is in Help → Activity Log
+            if manual { notify("Can't check for updates", .warn, action: ("Show Log", { [weak self] in self?.showActivityLog() })) }
             return
         }
         let latest = u["latest"] as? String ?? "", current = u["current"] as? String ?? Self.appVersion
         guard u["newer"] as? Bool == true, !latest.isEmpty else {
-            if manual { notify("Hoopoe \(current) is up to date.", .ok) }
+            if manual { notify("Hoopoe \(current) is up to date", .ok) }
             return
         }
         if !manual && announcedUpdate == latest { return }   // one note per version, unless asked
         announcedUpdate = latest
         let mode = u["mode"] as? String ?? "ask"
         if mode == "ask" {
-            notify("Hoopoe \(latest) is out (you have \(current)).", .info,
-                   action: ("Update Now", { Task { await self.installUpdate() } }), sticky: true)
+            notify("Hoopoe \(latest) is out", .info,
+                   action: ("Update", { Task { await self.installUpdate() } }), sticky: true)
             return
         }
         // download / auto: fetch first, quietly.
         guard (try? await api.call("/api/update/download", body: ["version": latest])) != nil else {
-            notify("Hoopoe \(latest) is out, but the download failed: see Help → Activity Log.", .warn,
-                   action: ("Update Now", { Task { await self.installUpdate() } }), sticky: true)
+            notify("Hoopoe \(latest) didn't download", .warn,
+                   action: ("Try Again", { Task { await self.installUpdate() } }), sticky: true)
             return
         }
         if mode == "auto" {
             updateReady = latest
-            if manual { notify("Hoopoe \(latest) is downloaded. It installs when Hoopoe is idle or when you quit.", .ok,
-                               action: ("Restart Now", { Task { await self.installUpdate() } })) }
+            if manual { notify("Hoopoe \(latest) installs when you quit", .ok,
+                               action: ("Restart", { Task { await self.installUpdate() } })) }
         } else {
-            notify("Hoopoe \(latest) is downloaded.", .info,
-                   action: ("Restart to Update", { Task { await self.installUpdate() } }), sticky: true)
+            notify("Hoopoe \(latest) is ready", .info,
+                   action: ("Restart", { Task { await self.installUpdate() } }), sticky: true)
         }
     }
 
@@ -67,7 +67,7 @@ extension AppModel {
         do {
             _ = try await api.call("/api/update/install", body: ["version": updateReady ?? announcedUpdate ?? "", "reopen": reopen, "background": background])
             updateReady = nil
-            if reopen { notify("Updating Hoopoe: it closes and opens again by itself in a minute or two.", .info, action: nil, sticky: true) }
+            if reopen { notify("Updating: Hoopoe reopens in a minute or two", .info, action: nil, sticky: true) }
         } catch { fail(error) }
     }
 

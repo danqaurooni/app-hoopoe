@@ -477,7 +477,7 @@ function sourcesProvider() {
   };
 }
 async function openPdf(key) {
-  try { const d = await api(`/api/items/${key}/open`, {quiet: true}); location.href = d.zotero; if (!d.kind) notice("This item has no PDF or EPUB on this Mac; showing it in your library.", {level: "warn"}); }
+  try { const d = await api(`/api/items/${key}/open`, {quiet: true}); location.href = d.zotero; if (!d.kind) notice("No PDF or EPUB on this Mac", {level: "warn"}); }
   catch (e) { errN(e.message); }
 }
 
@@ -637,7 +637,7 @@ async function openCtxView(wid) {
   S.cx = d;
   $("cxTitle").textContent = d.title || "New scope";
   const back = new URLSearchParams(location.search).get("return");
-  $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the scope" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div><div class="cxsum" id="cxSum"></div>
+  $("cxBody").innerHTML = `<input class="cxname" id="cxName" placeholder="Name the scope" value="${esc(d.title)}" spellcheck="false"><div id="cxSrcs"></div>
     ${wid === "new" ? `<div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="cxSave" onclick="cxSave()">${back ? "Create and Use" : "Create"}</button></div>` : ""}
     ${wid === "new" ? "" : `<div id="cxConvs"></div>`}`;
   $("cxName").addEventListener("input", () => cxChanged());
@@ -694,6 +694,7 @@ function cxDraw() {
    as at first, needs none. The app makes the conversation (newconv:{json}). ---------- */
 const NC_DEFAULT = () => ({library: {on: true, rules: []}, vault: {on: false, rules: []}, web: {on: false, rules: []}, folder: {on: false, rules: [], path: ""}});
 async function openNewConv(voice, context) {
+  document.querySelector("#ncEdit .ncsrcs").id = "cxSrcs";
   showView("ncView");
   document.body.classList.add("ncpage");
   S.cx = {id: "new", title: "", sources: NC_DEFAULT()}; S.nc = {saved: "", touched: false};
@@ -712,7 +713,7 @@ async function openNewConv(voice, context) {
     if (e.key === "Escape" && ![...document.querySelectorAll(".cxac")].some(b => !b.hidden)) { e.preventDefault(); tell("close"); }
   });
   if (context && scopes.some(w => w.id === context)) { $("ncSaved").value = context; await ncUse(context); } else cxDraw();
-  new ResizeObserver(() => tell("height:" + Math.ceil($("ncView").getBoundingClientRect().height + 28))).observe($("ncView"));
+  new ResizeObserver(() => tell("height:" + Math.ceil($("ncView").getBoundingClientRect().height + 4))).observe($("ncView"));
   $("ncName").focus();
 }
 async function ncUse(id) {
@@ -757,7 +758,7 @@ function cxPhrase(src, z) {
 function cxSum() {
   // One plain sentence (0.44.41: "Library everything" on the left, "all your library" on the right)
   const d = S.cx, z = S.cxSize, and = cxPhrase(d.sources, z);
-  $("cxSum").innerHTML = `<span class="tx">${and ? `Draws on ${esc(and)}.` : "Draws on nothing: answers come from the AI model alone."}</span>`;
+  $("cxSum").innerHTML = `<span class="tx">${and ? esc(and[0].toUpperCase() + and.slice(1)) : "Nothing: the AI model alone"}</span>`;
   clearTimeout(cxSizeT);
   const key = JSON.stringify(d.sources);
   if (!d.sources.library.on || (z && z.key === key)) return;
@@ -824,7 +825,7 @@ async function cxFlush() {
 }
 async function cxSave() {
   const title = $("cxName").value.trim();
-  if (!title) { $("cxName").focus(); errN("Give the scope a name."); return; }
+  if (!title) { $("cxName").focus(); return; }
   try {
     const d = await api("/api/contexts", {method: "POST", body: JSON.stringify({title, sources: S.cx.sources})});
     tell("contextSaved:" + d.id);   // the New conversation sheet takes it; the app's lists read it again
@@ -839,8 +840,8 @@ async function wsSources(change, wid) {
   try {
     const r = await api(`/api/contexts/${wid}/sources`, {method: "PUT", body: JSON.stringify(change)});
     const what = change.tags ? (change.tags.length > before ? `Library tag “${change.tags[change.tags.length - 1]}” added` : "Library tag removed") : change.add ? (change.add.length > 1 ? `${change.add.length} sources added` : "Source added") : (change.remove.length > 1 ? `${change.remove.length} sources removed` : "Source removed");
-    ok(`${what}. “${w.title}” now has ${r.n_items} source${r.n_items === 1 ? "" : "s"}.`);
-    if (r.flagged) notice(`${r.flagged} memory entr${r.flagged === 1 ? "y cites" : "ies cite"} a removed source and ${r.flagged === 1 ? "is" : "are"} flagged for review.`, {level: "warn"});
+    ok(`“${w.title}”: ${what[0].toLowerCase() + what.slice(1)}`);
+    if (r.flagged) notice(`${r.flagged} memor${r.flagged === 1 ? "y cites" : "ies cite"} a removed source`, {level: "warn"});
     await loadContexts(); await ctxItems(wid, true);
     if (S.screen === "ctxview" && S.cxView === wid) openCtxView(wid);
   } catch (e) { errN(e.message); }
@@ -897,7 +898,7 @@ async function openVoice(id) {
 }
 function renderVoiceWorks() {
   const v = S.voiceEdit, all = [...v.works.map(w => ({...w, inc: true})), ...v.excluded_works.map(w => ({...w, inc: false}))];
-  $("vWorks").innerHTML = all.map(w => `<label class="${w.inc ? "" : "out"}"><input type="checkbox" data-k="${w.key}" ${w.inc ? "checked" : ""}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.coauthors && w.coauthors.length ? ` <span class="muted">· with ${esc(w.coauthors.join(", "))}</span>` : ""}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}${w.added ? ` <span class="via">added</span>` : ""}</span></label>`).join("") || `<div class="note" style="padding:6px">No works yet.</div>`;
+  $("vWorks").innerHTML = all.map(w => `<label class="${w.inc ? "" : "out"}"><input type="checkbox" data-k="${w.key}" ${w.inc ? "checked" : ""}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.coauthors && w.coauthors.length ? ` <span class="muted">· with ${esc(w.coauthors.join(", "))}</span>` : ""}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}${w.added ? ` <span class="via">added</span>` : ""}</span></label>`).join("") || `<div class="note" style="padding:6px">No works yet</div>`;
 }
 $("vWorks").addEventListener("change", e => { const k = e.target.dataset.k; if (k) voiceWork(k, e.target.checked); });
 async function patchVoice(fields) {
@@ -948,20 +949,20 @@ document.addEventListener("mousedown", e => {
   if (pop && !pop.hidden && !pop.contains(e.target) && !e.target.closest("#btnRepeat")) pop.hidden = true;
 });
 async function draftVoice() {
-  if ($("vProfile").value.trim() && !confirm("Replace the profile with a new draft?\n\nThe new draft is written from the texts. Copy the current profile first if you want to keep it.")) return;
+  if ($("vProfile").value.trim() && !confirm("Replace the profile with a new draft?")) return;
   const b = $("vDraft"); b.disabled = true;
   try {
     // The server reads on, round after round, until every work has been read (or five rounds).
     const r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({})});
     $("vProfile").value = r.profile; cfgGrow($("vProfile")); await patchVoice({profile: r.profile});
-    ok(r.exhausted ? "Draft saved. Some works are still unread: Draft again to go on from it." : "Profile drafted and saved. Edit it as you like.", true);
+    if (r.exhausted) ok("Draft saved; some works are still unread", true);
   }
   catch (e) { errN(e.message); }
   b.disabled = false;
 }
 async function deleteVoice() {
   const v = S.voiceEdit; if (!v || !confirm(`Delete the voice “${v.name}”?\n\nConversations keep their answers.`)) return;
-  try { await api(`/api/voices/${v.id}`, {method: "DELETE", quiet: true}); ok(`Voice “${v.name}” deleted.`, true); showNothing(); } catch (e) { errN(e.message); }
+  try { await api(`/api/voices/${v.id}`, {method: "DELETE", quiet: true}); showNothing(); } catch (e) { errN(e.message); }
 }
 
 /* =====================================================================
@@ -1211,7 +1212,7 @@ async function bridgeState(check) {
     el.style.color = b.works === false ? "var(--warn)" : "";
     // only a problem is worth a word (the status list shows a working bridge); a working one adds nothing, so nothing moves
     el.textContent = b.works === false ? "⚠︎ " + (b.error || "Zotero didn't accept it.") : "";
-    $("bridgeToken").placeholder = b.set ? "•••••• (saved; type a new one to replace it)" : "Paste the token";
+    $("bridgeToken").placeholder = b.set ? "••••••" : "Paste the token";
   } catch (e) { el.textContent = e.message; }
 }
 async function saveBridgeToken() {
@@ -1241,7 +1242,7 @@ async function loadVaults() {
     try {
       await api("/api/vaults/select", {method: "POST", body: JSON.stringify({names})});
       S.vaultSig = JSON.stringify([v.vaults, names]);
-      ok(names.length ? `Notebooks indexed from ${names.join(", ")}: at the next update.` : "Notebooks won't be indexed.");
+      ok(names.length ? `Indexes ${names.join(", ")} at the next update` : "Notebooks won't be indexed");
     } catch (x) { errN(x.message); S.vaultSig = null; loadVaults(); }
   };
 }
@@ -1307,7 +1308,7 @@ async function loadModels(sel) {
   const other = $(sel.id + "-other");
   sel.onchange = () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); idxDirty(); };
   note.textContent = !d.options.length && d.errors && d.errors.length ? "Couldn't list the models" : "";   // the reasons are in Activity
-  if (d.errors && d.errors.length) activity(d.errors.join(" · "), "info", "technical");
+  if (d.errors && d.errors.length) clog("models.unreachable", {errors: d.errors.join(" · ")});   // technical
 }
 const idxChanged = () => Object.keys(S.idxOrig || {}).filter(k => $("set-" + k) && !isBad($("set-" + k)) && !isBad($("set-" + k + "-other")) && idxVal($("set-" + k)) !== S.idxOrig[k]);
 /* A box with a mistake isn't saved: say so under the settings. */
@@ -1330,7 +1331,7 @@ async function saveIndexSettings() {
   let keys = idxChanged(); if (!keys.length) return;
   if (S.idxSaving) return; S.idxSaving = true;
   try {
-  if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nThis only affects existing passages after a full rebuild of the Corpus, which takes many hours.")) {
+  if (keys.some(k => S.idxRb[k]) && !confirm("Save anyway?\n\nIt applies after a full rebuild of the Corpus, which takes many hours.")) {
     keys.filter(k => S.idxRb[k]).forEach(idxRevert);
     keys = keys.filter(k => !S.idxRb[k]);
     if (!keys.length) return;
@@ -1340,9 +1341,7 @@ async function saveIndexSettings() {
     try { await api("/api/index/settings", {method: "POST", body: JSON.stringify({key, value})}); S.idxOrig[key] = value; $("set-" + key).dataset.good = $("set-" + key).value; }
     catch (e) { errN(`${key}: ${e.message}`); break; }
   }
-  // say what was saved (0.44.44: "Saved." alone in Activity)
-  const what = keys.map(k => { const r = $("set-" + k) && $("set-" + k).closest(".srow"); return (r && r.querySelector(".sl b") || {}).textContent || k; });
-  idxDirty(); ok(`Saved: ${[...new Set(what)].join(", ")}.`);   // in Activity only: a setting change sends no notice
+  idxDirty();   // the server logs each change; no notice
   if (keys.includes("RERANK") || keys.includes("RERANK_MODEL")) setTimeout(rerankState, 500);
   } finally { S.idxSaving = false; }
 }
@@ -1399,7 +1398,7 @@ function renderSnapInfo(s) {
   const rc = s.read_copy && s.read_copy.id;
   // Items whose text extraction failed are skipped until they change; ticking this makes the next Update try
   // them again, once (worth it after turning OCR on, or adding an OCR language). Off unless you tick it.
-  setHTML("retryBox", `<div class="srow"><div class="sl"><b>Retry the items that gave no text${S.skippedFailed ? ` (${S.skippedFailed})` : ""}</b><small>In the next update only.</small></div>
+  setHTML("retryBox", `<div class="srow"><div class="sl"><b>Retry the items that gave no text${S.skippedFailed ? ` (${S.skippedFailed})` : ""}</b><small>In the next update only</small></div>
       <div class="sc"><input type="checkbox" id="retryChk" ${retryOn() ? "checked" : ""} ${S.idxBusy ? "disabled" : ""} onchange="setRetry(this.checked)"></div></div>`);
   // The card's first line: the version (its dot: green, the accent while an update runs, amber while one is paused);
   // what to know about it is a notice under the card.
@@ -1438,7 +1437,7 @@ function renderSnapFiles(f) {
   const more = (p, partial) => `<button class="more" aria-label="More" title="More" onclick='snapMenu(event, this, ${esc(JSON.stringify(p))}, ${partial ? 1 : 0})'>⋯</button>`;
   // The Show in Finder row: the folder Export… writes to (or the last snapshot's, before one was chosen).
   S.snapDir = f.folder && f.exists ? f.folder : f.last && f.last.file ? f.last.file : "";
-  if ($("snapFolder")) $("snapFolder").textContent = f.folder ? (f.exists ? f.folder : f.folder + " (not found: on a drive that isn't connected?)") : S.snapDir ? "Where the last snapshot is." : "No snapshot yet.";
+  if ($("snapFolder")) $("snapFolder").textContent = f.folder ? (f.exists ? f.folder : f.folder + " (not found: on a drive that isn't connected?)") : S.snapDir ? "Where the last snapshot is." : "No snapshot yet";
   if ($("btnSnapFolder")) $("btnSnapFolder").disabled = !S.snapDir;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
@@ -1455,7 +1454,7 @@ function renderSnapFiles(f) {
           x.path === writing ? `being exported · ${mb(x.bytes)} so far`
           : `${x.partial ? '<span class="err">stopped before the end</span> · ' : ""}${mb(x.bytes)} · saved ${esc(fmtFull(x.modified))}`,
           x.path === writing ? "" : more(x.path, x.partial))).join("")}</div>`
-      : `<p class="muted">No snapshot file in this folder.</p>`);
+      : `<p class="muted">No snapshot file in this folder</p>`);
   }
   if (f.last && f.last.result !== "ok") {
     const why = f.last.detail ? `: ${esc(f.last.detail)}` : "";
@@ -1514,8 +1513,8 @@ function fmtElapsed(e) {  // ps etime: [[dd-]hh:]mm:ss
   return d ? `${d} day${d > 1 ? "s" : ""} ${h} h` : h ? `${h} h ${min} min` : `${min} min`;
 }
 async function stopJob(pid) {
-  if (!confirm("Stop this process?\n\nYou can start an update again from here afterwards.")) return;
-  try { await api("/api/index/jobs/stop", {method: "POST", body: JSON.stringify({pid})}); ok("Stopped.", true); setTimeout(loadMaintenance, 1500); } catch (e) { errN(e.message); }
+  if (!confirm("Stop this process?")) return;
+  try { await api("/api/index/jobs/stop", {method: "POST", body: JSON.stringify({pid})}); setTimeout(loadMaintenance, 1500); } catch (e) { errN(e.message); }
 }
 /* What's under a checkbox shows while any box that reveals it is ticked (the Debug Bridge token: either tag). */
 /* Sections as tabs (0.44.49, settings.html's Tabs): in each block whose sections are small headings over rows, the
@@ -1653,7 +1652,7 @@ function renderHistory(h) {
   S.lastHistory = h;
   renderCards();
   const box = $("hist"); if (!box) return;
-  if (!h || !h.length) { box.textContent = "No tasks yet."; box._ids = ""; return; }
+  if (!h || !h.length) { box.textContent = "No tasks yet"; box._ids = ""; return; }
   const ids = h.map(r => r.id).join();
   if (box._ids === ids) return;
   const open = new Set([...box.querySelectorAll("details[open]")].map(d => d.dataset.id));
@@ -1701,8 +1700,8 @@ function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: 
   const sites = (v.web || "").split(";").filter(x => x.trim()).length;
   const oq = s.ocr && s.ocr.quality;
   const facts = [i.items != null ? `${num(i.items)} items` : "", i.notes ? (i.notes.notes != null ? `${num(i.notes.notes)} notes` : "") : "no notebooks",   // a count not known: left out (0.44.41)
-    i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "websites at the next update" : "no websites",
-    s.size ? gb(s.size) : "", oq && oq.median != null ? `text quality ${oq.median}%` : ""].filter(Boolean).join(" · ");
+    i.web && i.web.pages ? `${num(i.web.pages)} web pages` : sites ? "websites at the next update" : "no websites"].filter(Boolean).join(" · ");
+  box.title = [s.size ? gb(s.size) : "", oq && oq.median != null ? `text quality ${oq.median}%` : ""].filter(Boolean).join(" · ");
   if (j || ($("ixCard") && $("ixCard").dataset.state === "pause")) return ixControls();   // the card's second line says how far
   setHTML(box, facts || "&nbsp;");   // (unchanged: left alone)
 }
@@ -1727,7 +1726,7 @@ async function watchJob() {
 }
 async function pauseJob() {
   await once("pauseJob", "btnUpdate", async () => {
-    try { await api("/api/maintenance/pause", {method: "POST", quiet: true}); notice("Pausing: the update stops after what it's doing now…"); loadMaintenance(); }
+    try { await api("/api/maintenance/pause", {method: "POST", quiet: true}); notice("Pausing…"); loadMaintenance(); }
     catch (e) { errN(e.message); }
   });
 }
@@ -1761,7 +1760,9 @@ function ixControls() {
     const hm = d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
     return d.toDateString() === n.toDateString() ? `today at ${hm}` : d.toDateString() === y.toDateString() ? `yesterday at ${hm}`
       : `${d.toLocaleDateString([], {month: "short", day: "numeric"})} at ${hm}`; };
-  const lastLine = S.lastDone ? `Last update ${day(S.lastDone.finished)}` : known ? "No update yet" : "";
+  // the version's date says it already, to a few minutes
+  const ver = ((S.lastSnap || {}).index || {}).id, same = ver && S.lastDone && [0, 60, 120, 180].some(x => shortVer(ver) === fmtFull(S.lastDone.finished - x));
+  const lastLine = same ? "" : S.lastDone ? `Last update ${day(S.lastDone.finished)}` : known ? "No update yet" : "";
   setHTML("ixLast", lastLine);
   if (st === "run" || st === "task") {
     setHTML("idxFacts", `<span class="ink">${j.kind === "update" ? "" : esc(j.title) + " · "}${pct != null ? Math.floor(pct) + "%" : "Starting"}${p.eta != null ? ` · about ${fmtDur(p.eta)} left` : ""}</span>`);
@@ -1784,7 +1785,7 @@ async function continueUpdate() {
   });
 }
 async function startOver() {
-  if (!confirm("Start the update over?\n\nEvery file is compared again; items already indexed stay indexed.")) return;
+  if (!confirm("Start the update over?\n\nItems already indexed stay.")) return;
   await once("startOver", null, async () => {
     try { await api("/api/maintenance/update", {method: "POST", body: updateBody(), quiet: true}); loadMaintenance(); }
     catch (e) { errN(e.message); }
@@ -1792,9 +1793,9 @@ async function startOver() {
 }
 async function cancelJob() {
   const stopped = $("ixCard") && $("ixCard").dataset.state === "pause";
-  if (!confirm(stopped ? "Drop the stopped update?\n\nThe Corpus keeps what it already did; the next update compares every file again."
-                       : "Stop the running task?\n\nThe Corpus keeps what it already did. To carry on later from here, use Pause instead.")) return;
-  try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Cancelling…", {level: "warn"}); } catch (e) { errN(e.message); }
+  if (!confirm(stopped ? "Drop the stopped update?\n\nThe Corpus keeps what it already did."
+                       : "Stop the running task?\n\nThe Corpus keeps what it already did. Pause to carry on later instead.")) return;
+  try { await api("/api/maintenance/cancel", {method: "POST", quiet: true}); notice("Stopping…"); } catch (e) { errN(e.message); }
 }
 async function pickPath(kind, ask, start = "") {
   // In the Mac app: its own open panel, attached to this window (starting in `start` when given).
@@ -1821,9 +1822,9 @@ async function importSnap(file) {
   const sn = info.snapshot, cur = info.current || {};
   const what = `Snapshot of ${shortVer(sn.id)}, made on ${sn.host}\n${sn.items ?? "?"} items, ${sn.passages ?? "?"} passages, ${Math.round((sn.size_kb || 0) / 1024)} MB\n\nThis Mac: ${cur.id ? "Corpus of " + shortVer(cur.id) : "no version yet"}`;
   let force = false;
-  if (info.relation === "older") { if (!confirm(`Install an older snapshot?\n\nThis snapshot is older than this Mac's index.\n\n${what}\n\nInstalling it replaces the newer version, which is kept for rollback.`)) return; force = true; }
+  if (info.relation === "older") { if (!confirm(`Install an older snapshot?\n\n${what}\n\nThe newer version is kept.`)) return; force = true; }
   else if (info.relation === "same") { if (!confirm(`Reinstall this snapshot?\n\nThis Mac already has this version.\n\n${what}`)) return; force = true; }
-  else if (!confirm(`Install this snapshot?\n\n${what}\n\nThis Mac's current version is kept for rollback.`)) return;
+  else if (!confirm(`Install this snapshot?\n\n${what}\n\nThis Mac's current version is kept.`)) return;
   try { await api("/api/snapshot/import", {method: "POST", body: JSON.stringify({path: file, force}), quiet: true}); watchJob(); if (S.settingsTab === "index") loadMaintenance();
     } catch (e) { errN(e.message); }
 }
@@ -1839,8 +1840,10 @@ function setActTech(on) { S.actTech = on; $("actEvents").classList.toggle("on", 
 async function loadActivity() {
   try {
     const d = await api(`/api/activity?limit=500&technical=${!!S.actTech}`);
-    $("actlist").innerHTML = d.events.map(e => `<div class="act lv-${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
-      <span dir="auto">${e.msg ? esc(e.msg) : ""}${S.actTech ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>${e.trace ? `<details class="trace"><summary>Traceback</summary><pre>${esc(e.trace)}</pre></details>` : ""}` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet.</p>`;
+    const seen = [];
+    d.events.forEach(e => { const l = seen[seen.length - 1]; if (!S.actTech && l && l.msg === e.msg && l.level === e.level) l.times++; else seen.push({...e, times: 1}); });
+    $("actlist").innerHTML = seen.map(e => `<div class="act lv-${esc(e.level || "info")}"><span class="muted">${esc(fmtFull(e.t))}</span><span class="lv"></span>
+      <span dir="auto">${e.msg ? esc(e.msg) : ""}${e.times > 1 ? ` <span class="muted">×${e.times}</span>` : ""}${S.actTech ? `<div class="tech">${esc(e.kind)} ${esc(techLine(e))}</div>${e.trace ? `<details class="trace"><summary>Traceback</summary><pre>${esc(e.trace)}</pre></details>` : ""}` : ""}</span></div>`).join("") || `<p class="muted">Nothing yet</p>`;
   } catch (e) { $("actlist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
@@ -1860,7 +1863,7 @@ async function sendFeedbackNow() {
   const text = $("fbText").value.trim(); if (!text) return $("fbText").focus();
   try { await api("/api/feedback", {method: "POST", body: JSON.stringify({text, client_log: LOG, view: viewState()})});
     $("fbText").value = "";
-    notice("Saved, with the app's logs. Find it under Help → Feedback Reports.", {level: "ok", important: true});
+    notice("Report saved", {level: "ok", important: true});
     if (S.fbBack) { showSettings(S.fbBack); loadFeedback(); }
     else setTimeout(cxCancel, 1400);   // a moment to read the notice before the window closes
   }
@@ -1868,7 +1871,8 @@ async function sendFeedbackNow() {
 }
 async function loadFeedback() {
   try { const l = await api("/api/feedback", {quiet: true});
-    $("fblist").innerHTML = l.length ? l.map(f => `<label class="fbr"><input type="checkbox" class="fbsel" value="${esc(f.id)}"><span><span class="muted" style="font-size:11.5px">${esc(f.heading)}${f.logs ? " · logs attached" : ""}</span><br><span dir="auto">${esc(f.text)}</span></span></label>`).join("") : `<p class="muted">No reports yet.</p>`;
+    $("fblist").innerHTML = l.length ? l.map(f => `<label class="fbr"><input type="checkbox" class="fbsel" value="${esc(f.id)}"><span><span class="muted" style="font-size:11.5px">${esc(f.heading)}${f.logs ? " · logs attached" : ""}</span><br><span dir="auto">${esc(f.text)}</span></span></label>`).join("") : `<p class="muted">No reports yet</p>`;
+    document.querySelectorAll(".fbany").forEach(x => x.hidden = !l.length);
     $("fbAll").checked = false; fbButtons(); }
   catch (e) { $("fblist").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -1878,11 +1882,11 @@ $("fblist").addEventListener("change", fbButtons);
 $("fbAll").addEventListener("change", () => { document.querySelectorAll(".fbsel").forEach(x => x.checked = $("fbAll").checked); fbButtons(); });
 async function exportFeedback() {
   try { const r = await api("/api/feedback/export", {method: "POST", body: JSON.stringify({ids: fbChosen(), logs: $("fbLogs").checked})});
-    notice(`${r.entries} report${r.entries === 1 ? "" : "s"} exported: ${r.zip}`, {level: "ok", important: true}); tell("reveal:" + r.zip); } catch (e) { errN(e.message); }
+    notice(`${r.entries} report${r.entries === 1 ? "" : "s"} exported`, {level: "ok", important: true}); tell("reveal:" + r.zip); } catch (e) { errN(e.message); }
 }
 async function deleteFeedback() {
-  const ids = fbChosen(); if (!ids.length || !confirm(`Delete ${ids.length} report${ids.length === 1 ? "" : "s"}?\n\nTheir logs are deleted with them.`)) return;
-  try { const r = await api("/api/feedback/delete", {method: "POST", body: JSON.stringify({ids})}); ok(`${r.deleted} report${r.deleted === 1 ? "" : "s"} deleted.`, true); loadFeedback(); } catch (e) { errN(e.message); }
+  const ids = fbChosen(); if (!ids.length || !confirm(`Delete ${ids.length} report${ids.length === 1 ? "" : "s"}?`)) return;
+  try { await api("/api/feedback/delete", {method: "POST", body: JSON.stringify({ids})}); loadFeedback(); } catch (e) { errN(e.message); }
 }
 
 /* ---------- Help → How Hoopoe Works (0.44.44): the parts; when you ask; when the Corpus updates ---------- */
@@ -1946,14 +1950,14 @@ function hwBadges(steps, only) {
 }
 function hwFlow(f) {
   hwMode = f;
-  document.querySelectorAll(".hwtabs .cxpill").forEach(b => b.classList.toggle("on", b.dataset.flow === f));
+  document.querySelectorAll(".hwtabs button").forEach(b => b.classList.toggle("on", b.dataset.flow === f));
   if (!f) { hwLight([], []); hwBadges(null); hwShow(hwCur || "server"); return; }
   const steps = HW_FLOWS[f];
   hwLight([...new Set(steps.flatMap(s => s[1]))], [...new Set(steps.flatMap(s => s[2]))]); hwBadges(steps);
   document.querySelectorAll("#dia .part").forEach(g => g.classList.remove("sel"));
   $("hwPanel").innerHTML = `<h3>${f === "ask" ? "When you ask" : "When the Corpus updates"}</h3>
     <ol>${steps.map(([t], i) => `<li data-i="${i}">${t}</li>`).join("")}</ol>
-    <p class="hint" style="margin-top:8px">Point at a step to see its parts.${f === "update" ? " Each step is a line in the Corpus → Log." : ""}</p>`;
+    <p class="hint" style="margin-top:8px">Point at a step to see its parts</p>`;
   $("hwPanel").querySelectorAll("li").forEach(li => {
     li.onmouseenter = () => { const s = steps[+li.dataset.i]; hwLight(s[1], s[2]); hwBadges(steps, +li.dataset.i); li.classList.add("on"); };
     li.onmouseleave = () => { hwLight([...new Set(steps.flatMap(s => s[1]))], [...new Set(steps.flatMap(s => s[2]))]); hwBadges(steps); li.classList.remove("on"); };
@@ -2020,10 +2024,10 @@ function hwInit() {
    new one (it asks for this page with open=new); the page tells the app which card is open (cfgopen).
    ===================================================================== */
 const CFG = {
-  principles: {title: "Principles", one: "principle", empty: "No principles yet."},
-  skills: {title: "Skills", one: "skill", empty: "No skills yet."},
-  contexts: {title: "Scopes", one: "scope", empty: "No scopes yet."},
-  voices: {title: "Voices", one: "voice", empty: "No voices yet."},
+  principles: {title: "Principles", one: "principle"},
+  skills: {title: "Skills", one: "skill"},
+  contexts: {title: "Scopes", one: "scope"},
+  voices: {title: "Voices", one: "voice"},
 };
 /* How much slower than usual Hoopoe's motions are, as --slow in app.css and Motion.slow in the Mac app (0.44.59). */
 const SLOW = matchMedia("(prefers-reduced-motion: reduce)").matches ? .01 : 2.5;
@@ -2070,7 +2074,7 @@ function cfgDraw() {
   cfgPark(); S.cfg.open = null;
   const {section, list} = S.cfg, box = $("cfgCards");
   box.dataset.s = section; box.classList.remove("has");
-  box.innerHTML = list.length ? list.map(cfgCardHTML).join("") : `<p class="muted cfgempty">${CFG[section].empty}</p>`;
+  box.innerHTML = list.length ? list.map(cfgCardHTML).join("") : "";
   cfgRanks();
 }
 $("cfgCards").addEventListener("click", e => {
@@ -2149,7 +2153,7 @@ async function cfgBody(x) {
     body.innerHTML = cfgRow("Stance", `<textarea class="f" id="cfgText" rows="2" dir="auto" placeholder="What every answer should do">${esc(x.text || "")}</textarea>`) + CFGFOOT;
     const text = $("cfgText"), changed = () => { x.name = name.value; x.text = text.value; cfgSavePrinciples(); };
     name.addEventListener("input", changed); text.addEventListener("input", changed);
-    $("cfgDel").onclick = () => { if (!(x.text || "").trim() || confirm(`Delete the principle “${x.name || x.text}”?\n\nAnswers stop following it.`)) { cfgGone(x.id); cfgSavePrinciples(true); } };
+    $("cfgDel").onclick = () => { if (!(x.text || "").trim() || confirm(`Delete the principle “${x.name || x.text}”?`)) { cfgGone(x.id); cfgSavePrinciples(true); } };
     return x.name ? text : name;
   }
   if (s === "skills") {
@@ -2165,7 +2169,7 @@ async function cfgBody(x) {
     const changed = () => { said.textContent = "Edited"; if (name.value.trim()) x.name = name.value.trim(); clearTimeout(t); S.cfg.flush = save; t = setTimeout(save, 700); };
     name.addEventListener("input", changed); text.addEventListener("input", changed);
     $("cfgDel").onclick = async () => {
-      if (!confirm(`Delete the skill “${x.name}”?\n\nConversations that use it stop following it.`)) return;
+      if (!confirm(`Delete the skill “${x.name}”?`)) return;
       clearTimeout(t); S.cfg.flush = null;
       try { await api(`/api/prompts/${x.id}`, {method: "DELETE"}); tell("changed"); cfgGone(x.id); } catch (e) { errN(e.message); }
     };
@@ -2260,7 +2264,7 @@ $("cfgCards").addEventListener("pointerdown", e => {
    else by the file's name; its whole text is the skill. */
 async function cfgImport(files) {
   const md = [...files].filter(f => /\.(md|markdown)$/i.test(f.name) || f.type === "text/markdown");
-  if (!md.length) { errN("Only .md files become skills."); return; }
+  if (!md.length) { errN("Only .md files become skills"); return; }
   let last = null;
   for (const f of md) {
     const body = await f.text(), name = ((body.match(/^name:\s*(.+)$/m) || [])[1] || f.name.replace(/\.(md|markdown)$/i, "").replace(/^SKILL$/i, "skill")).trim();

@@ -275,7 +275,7 @@ class Maintenance:
         (self.dir / "logs" / f"{job['id']}.raw").unlink(missing_ok=True)   # the tool's own output: its log says it all
         self._prune()
         took = round(job["finished"] - job["started"])
-        self.log("maintenance.end", f"{job['title']} finished: {job['result']} ({took // 60} min {took % 60} s)",
+        self.log("maintenance.end", f"{job['title']} " + {"ok": "finished", "warnings": "finished, with warnings"}.get(job["result"], job["result"]) + f" ({_took(took)})",
                  {"ok": "info", "warnings": "warn", "cancelled": "warn", "paused": "info"}.get(job["result"], "error"),
                  id=job["id"], result=job["result"])
 

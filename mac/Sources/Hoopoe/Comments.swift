@@ -150,7 +150,7 @@ extension AppModel {
                     case "text": commentAnswering[commentID, default: ""] += ev["text"] as? String ?? ""
                     case "error":
                         if (ev["text"] as? String)?.hasPrefix(AppModel.signedOut) == true { needSignIn() }   // ask the comment again after
-                        else { notify(ev["text"] as? String ?? "Couldn't answer the comment.", .error) }
+                        else { notify(ev["text"] as? String ?? "Couldn't answer the comment", .error) }
                     default: break
                     }
                 }
@@ -170,7 +170,7 @@ extension AppModel {
     }
 
     func deleteComment(_ id: String) {
-        guard let api, confirm("Delete this comment?", "Its whole thread goes, Hoopoe's answers too.") else { return }
+        guard let api, confirm("Delete this comment?", "Its replies go too.") else { return }
         comments.removeAll { $0.id == id }
         if focusedComment == id { focusedComment = nil }
         Task { do { _ = try await api.call("/api/comments/\(id)", method: "DELETE") } catch { fail(error) } }

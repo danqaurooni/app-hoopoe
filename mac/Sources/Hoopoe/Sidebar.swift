@@ -233,7 +233,7 @@ struct SidebarList: View {
                         }
                     }
                     ForEach(model.trashed) { c in TrashRow(c: c) }
-                    if model.trashed.isEmpty { Text("The trash is empty.").foregroundStyle(.secondary) }
+                    if model.trashed.isEmpty { Text("The trash is empty").foregroundStyle(.secondary) }
                     FootRow { Text("Deleted for good after 30 days.").font(.caption).foregroundStyle(.secondary) }
                 }
             } else if model.archiveMode {
@@ -243,7 +243,7 @@ struct SidebarList: View {
                             .help("Back to your conversations")
                     }
                     ForEach(model.visible()) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
-                    if model.visible().isEmpty { Text("Nothing archived.").foregroundStyle(.secondary) }
+                    if model.visible().isEmpty { Text("Nothing archived").foregroundStyle(.secondary) }
                 }
             } else {
                 if model.archiveRowShown && model.archivedCount > 0 {
@@ -306,7 +306,7 @@ struct SidebarList: View {
                         if model.recents.isEmpty {
                             // filtered to nothing: the menu stays, to take the filter off
                             HeadingRow { HStack { Text("Recents"); Spacer(); ViewMenu(sorting: false) } }
-                            Text(model.view.filters ? "No conversations match the filter." : "No conversations yet.").foregroundStyle(.secondary)
+                            Text(model.view.filters ? "No conversations match the filter" : "No conversations yet").foregroundStyle(.secondary)
                         }
                         if model.recentsOverflow { Button { model.go(.allConversations) } label: {
                             HStack(spacing: 6) { Text("View all"); Image(systemName: "chevron.right").font(.caption2) }

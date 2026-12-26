@@ -82,34 +82,32 @@ struct SoundPane: View {
     /// From Settings' search: the tab that holds it.
     private func find() {
         guard let l = model.settingsFind, let e = SettingsIndex.entries.first(where: { $0.pane == "sound" && $0.label == l }) else { return }
-        tab = e.tab == "Sound" ? 0 : 1; model.settingsFind = nil
+        tab = e.tab == "General" ? 0 : 1; model.settingsFind = nil
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Sound").font(.title2.weight(.semibold))
-            SettingsTabs(titles: ["Sound", "Sound when"], selection: $tab)
-            Form {
-                if tab == 0 {
-                    Section {
-                        Toggle("Play sounds", isOn: $on)
-                        LabeledContent("Volume") {
+            SettingsTabs(titles: ["General", "Events"], selection: $tab)
+            ScrollView {
+                VStack(spacing: 0) {   // rows between lines, as the web pages'
+                    Divider()
+                    if tab == 0 {
+                        SettingRow("Play sounds") { Toggle("Play sounds", isOn: $on) }
+                        SettingRow("Volume") {
                             HStack(spacing: 8) {
                                 Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                                Slider(value: $volume, in: 0...1) { editing in if !editing { Sounds.shared.play(.answer, preview: true) } }
+                                Slider(value: $volume, in: 0...1) { editing in if !editing { Sounds.shared.play(.answer, preview: true) } }.frame(width: 200)
                                 Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
                             }
                         }
                         .disabled(!on)
-                        Toggle("Only when Hoopoe is in the background", isOn: $background).disabled(!on)
+                        SettingRow("Only when Hoopoe is in the background") { Toggle("Only when Hoopoe is in the background", isOn: $background).disabled(!on) }.disabled(!on)
+                    } else {
+                        ForEach(Sound.allCases) { SoundRow(sound: $0) }.disabled(!on)
                     }
-                } else {
-                    Section { ForEach(Sound.allCases) { SoundRow(sound: $0) } }.disabled(!on)
                 }
             }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .padding(.horizontal, -20)
         }
         .padding(.horizontal, 28).padding(.top, 25).padding(.bottom, 20)   // 25: level with the web pages' titles
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -126,12 +124,42 @@ struct SettingsTabs: View {
     var body: some View {
         HStack {
             Spacer(minLength: 0)
-            Picker("", selection: $selection) { ForEach(titles.indices, id: \.self) { Text(titles[$0]).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            HStack(spacing: 0) {
+                ForEach(titles.indices, id: \.self) { i in
+                    if i > 0 { Rectangle().fill(Color.primary.opacity(0.12)).frame(width: 1) }
+                    Button { selection = i } label: {
+                        Text(titles[i]).font(.system(size: 12.5, weight: selection == i ? .medium : .regular)).padding(.horizontal, 14)
+                            .frame(maxHeight: .infinity).background(selection == i ? Color.primary.opacity(0.09) : .clear).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(selection == i ? .isSelected : [])
+                }
+            }
+            .frame(height: 26).fixedSize(horizontal: true, vertical: false)
+            .background(Surface.field)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.12)))
             Spacer(minLength: 0)
             Button("") { selection = (selection + 1) % titles.count }.keyboardShortcut("]", modifiers: [.command, .shift]).hidden().frame(width: 0)
             Button("") { selection = (selection + titles.count - 1) % titles.count }.keyboardShortcut("[", modifiers: [.command, .shift]).hidden().frame(width: 0)
         }
+    }
+}
+
+/// A setting: its name, its control at the right, a line under it.
+struct SettingRow<Control: View>: View {
+    let name: String
+    let control: Control
+    @Environment(\.isEnabled) private var enabled
+    init(_ name: String, @ViewBuilder control: () -> Control) { self.name = name; self.control = control() }
+    var body: some View {
+        HStack(spacing: 18) {
+            Text(name).font(.system(size: 13, weight: .medium)).opacity(enabled ? 1 : 0.45)
+            Spacer()
+            control.labelsHidden().toggleStyle(.switch).controlSize(.mini)
+        }
+        .frame(minHeight: 40)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
@@ -143,11 +171,13 @@ private struct SoundRow: View {
         _enabled = AppStorage(wrappedValue: sound.initiallyOn, "sound." + sound.rawValue)
     }
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Toggle(isOn: $enabled) { Text(sound.title) }.help(sound.detail)
-            Spacer()
-            Button { Sounds.shared.play(sound, preview: true) } label: { Image(systemName: "play.fill") }
-                .buttonStyle(.borderless).help("Play It")
+        SettingRow(sound.title) {
+            HStack(spacing: 12) {
+                Button { Sounds.shared.play(sound, preview: true) } label: { Image(systemName: "play.fill").font(.system(size: 11)) }
+                    .buttonStyle(.borderless).help("Play")
+                Toggle(sound.title, isOn: $enabled)
+            }
         }
+        .help(sound.detail)
     }
 }

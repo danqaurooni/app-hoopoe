@@ -44,7 +44,7 @@ extension AppModel {
                FileManager.default.fileExists(atPath: url.path) {
                 ws.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
             } else {
-                notify("Couldn't find \(parts.dropFirst().first ?? parts[0]) on this Mac.", .warn)
+                notify("\(parts.dropFirst().first ?? parts[0]) isn't on this Mac", .warn)
             }
         } else if action.hasPrefix("settings:") {
             needsOpen = false

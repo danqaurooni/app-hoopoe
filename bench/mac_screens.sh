@@ -80,6 +80,13 @@ esc; esc
 n=$(osa -e "$SE to tell process \"Hoopoe\" to count (windows whose name is \"Settings\")"); check "Esc closes Settings" "$([ "$n" = 0 ] && echo 1)" "$n"
 # a result opened: a native page, at the tab that holds it
 key "," "command down"; sleep 1.5; key f "command down"; type_ "rename"; sleep 0.6; osa -e "$SE to key code 36" >/dev/null; shot 09b-settings-result 2; esc; esc
+# notices: made by the app itself (archive, then trash, the conversation on screen), and an update's end
+key 1 "control down"; sleep 1.5; click 110 300; sleep 1.5
+menu Hoopoe "Check for Updates…"; sleep 2; shot 09c-notice 1; sleep 6
+curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/maintenance/update -d '{}' >/dev/null
+for i in $(seq 12); do sleep 2; screencapture -x "/tmp/n$i.png"; done   # the app looks every 20 s: the picture with its notice is kept
+for i in 1 3 5 7 9 11; do cp "/tmp/n$i.png" "shots/09d-update-end-$(printf %02d $i).png"; done
+menu Conversation "Move to Trash"; shot 09f-trash 1.5; menu Edit "Undo" >/dev/null; sleep 1
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"
