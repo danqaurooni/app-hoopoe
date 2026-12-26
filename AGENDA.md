@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.60, 2026-12-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.61, 2026-12-26.)
 
 ## To do
 
@@ -362,6 +362,8 @@ What's still open, newest state on top of each section. Updated with every chang
 251. **0.44.59 — Configure as one, and slower** (2026-12-26, configure-unified.html, sidebar.html, motion-speeds.html). Principles, skills, scopes and voices are the same card: fields under one another, each named at its left; opening one folds the other, the rest dimmed, the row clicked holding still. New is the list's last row in every section (Import… beside it for skills), and makes a card in place: a scope and a skill are saved at once, a principle once it has a stance, a voice once it has an author (the New Voice form is gone; New Scope's stays for the question box). An edit made just before a card closes is saved (it could be lost). Principles are dragged with the others moving aside. The three spaces are a wide named button and two icons, dragged into any order; ⌃1 ⌃2 ⌃3 go by place. The marks at the sidebar's foot are what each connection is to you; their list says nothing about what works, and what you've lost when something doesn't; a conversation whose sources leave the notebooks out doesn't show them. Every motion is 2.5 times slower (Motion in the Mac app, --slow and SLOW in the pages), except the opener and progress; Reduce Motion is followed.
 
 252. **0.44.60 — The whole app reviewed: notices, text, measures** (2026-12-26). A notice is only for what the window doesn't show already: one short line, no full stop, at most one button, never twice at once. Gone: a long update's every step and every 10% (its end stays, with Show Log if something went wrong), and the ones for a voice chosen, an answer stopped, a file attached, a skill saved, the trash emptied, a sign-in done. macOS's own words for a server that doesn't answer are plain ones. Dialogs, empty states and hints are shorter. New Scope had come up without its rows (0.44.55: two elements with one id). The conversation's sidebar gives way in a narrow window, where the left one was cut off; the line under an answer never breaks in two. Sound and Hotkeys have the web pages' tabs, Sound its rows; tabs and rows sit at the same height on every page of Settings; Configure is as wide as the Corpus. The Corpus's date is said once; its size and text quality on hover. Feedback Reports shows what acts on reports when there are some. The Activity Log puts a line that repeats on one (×n), names settings as Settings does, and leaves an answer's timings to its technical view. The checks have three more rules: ids, measures, notices.
+
+253. **0.44.61 — Suggestions within the New Conversation sheet** (2026-12-26). The sheet lost its empty foot in 0.44.60, and the list of sites ran past its new edge; the list is shorter now, and scrolls.
 
 ## Known limits
 

@@ -600,7 +600,7 @@ body.ncpage{background:var(--field)}
    sheet, sized from it, grew to the window's height); its suggestions scroll within the sheet; the log's switch
    has room for its words */
 #ncView.view{flex:none;overflow:visible}
-body.ncpage .cxac{max-height:176px}
+body.ncpage .cxac{max-height:132px}
 .actseg button{width:auto;height:24px;padding:0 10px;white-space:nowrap;font:inherit;font-size:12.5px}
 .actseg{flex:none}
 #pane-activity .lhead .sp{flex:1}
