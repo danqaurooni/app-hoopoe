@@ -120,17 +120,6 @@
     <div id="cxBody"></div>
   </section>
 
-  <!-- New voice: a page like New context (0.44.41: a floating dialog) -->
-  <section class="view" id="nvView">
-    <input class="cxname" id="nvName" placeholder="Name the voice" spellcheck="false">
-    <div class="cxrow"><span class="cxk"><i data-i="user"></i>Authors</span><div class="cxv"><div class="ac" id="nvAuthorsAC"></div></div></div>
-    <div class="cxrow"><span class="cxk"><i data-i="books"></i>Works</span><div class="cxv">
-      <button class="cxpill on" id="nvAll" onclick="nvMode(false)">All of them</button><button class="cxpill" id="nvSome" onclick="nvMode(true)">Some of them</button></div>
-      <span id="nvWorksGap" hidden></span><div class="works" id="nvWorks" hidden></div></div>
-    <div class="cxsum"><span class="tx" id="nvSum">Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like.</span></div>
-    <div class="cxfoot"><button class="btn" onclick="cxCancel()">Cancel</button><button class="btn primary" id="nvCreate" onclick="createVoice()" disabled>Create</button></div>
-  </section>
-
   <!-- Report a problem: a page like New Scope and New Voice (0.44.44: a sheet with an icon, a ⌘↵ hint and Save Report) -->
   <section class="view" id="fbView">
     <textarea class="f fbtext" id="fbText" rows="6" dir="auto" placeholder="What happened? e.g. “text doesn't appear until I switch conversations”, “the app is slow”"></textarea>
@@ -196,21 +185,14 @@
 
   <section class="view" id="voiceView">
     <h1 id="vTitle">Voice</h1>
-    <div class="muted" style="margin:2px 0 12px;font-size:12.5px">A voice answers in the first person, in the author's manner, from the author's works, with citations. Edit any part of it, like a skill.</div>
-    <div class="vform">
-      <label for="vName">Name</label><input class="f" id="vName">
-      <label for="vSlug">Command</label><div style="display:flex;align-items:center;gap:6px"><code>/voice</code><input class="f" id="vSlug" style="width:200px"><span class="muted" style="font-size:12px">type it before a question</span></div>
-      <label>Authors</label><div class="ac" id="vAuthorsAC"></div>
-    </div>
-    <div style="display:flex;gap:8px;margin:12px 0;flex-wrap:wrap"><span class="muted" id="vSaved" style="align-self:center;font-size:12px;min-width:5em">Saved</span><button class="btn" onclick="useVoice()"><i data-i="voice"></i>Talk with This Voice</button><span style="flex:1"></span><button class="btn danger ib" onclick="deleteVoice()" title="Delete Voice…" aria-label="Delete Voice…"><i data-i="trash"></i></button></div>
-    <h2 id="vWorksHead">Works</h2>
-    <div class="note" style="margin:-4px 0 8px">Untick a work to leave it out. Add other works with <kbd data-key="sources.open"></kbd>.</div>
-    <div class="works" id="vWorks" style="max-width:860px;max-height:none"></div>
-    <h2>Profile <span class="muted" style="font-weight:400">(Markdown: concepts, style, moves, periods, speaking rules)</span></h2>
-    <div style="display:flex;gap:8px;margin-bottom:6px;align-items:center"><button class="btn" id="vDraft" onclick="draftVoice()"><i data-i="sparkle"></i>Draft from the Texts</button><span class="muted" style="font-size:12px">Reads a spread of the works and writes a first profile to edit. Uses your AI plan; a few minutes.</span></div>
-    <textarea class="f" id="vProfile" dir="auto" spellcheck="false"></textarea>
-    <h2>Notes <span class="muted" style="font-weight:400">(yours; not given to the voice)</span></h2>
-    <textarea class="f" id="vNotes" dir="auto" rows="4"></textarea>
+    <input class="f" id="vName" hidden>
+    <div class="cfgrow"><label for="vSlug">Command</label><div class="vcmd"><code>/voice</code><input class="f" id="vSlug"></div></div>
+    <div class="cfgrow"><label>Authors</label><div class="ac" id="vAuthorsAC"></div></div>
+    <div class="cfgrow"><label>Works</label><div><div class="works" id="vWorks"></div><button class="btn" onclick="run('sources.open')">Add…</button></div></div>
+    <div class="cfgrow"><label for="vProfile">Profile</label><div><textarea class="f" id="vProfile" dir="auto" spellcheck="false" rows="4"></textarea>
+      <button class="btn" id="vDraft" onclick="draftVoice()" title="Reads a spread of the works and writes a first profile to edit. Uses your AI plan; a few minutes."><i data-i="sparkle"></i>Draft from the Texts</button></div></div>
+    <div class="cfgrow"><label for="vNotes">Notes</label><textarea class="f" id="vNotes" dir="auto" rows="2" placeholder="Yours; not given to the voice"></textarea></div>
+    <div class="cfgfoot"><span class="muted cfgsaved" id="vSaved"></span><span class="sp"></span><button class="btn danger ib" onclick="deleteVoice()" title="Delete…" aria-label="Delete…"><i data-i="trash"></i></button></div>
   </section>
 </main>
 <!-- the sources palette (⌘R on a voice, a context, or the new-context sheet) -->

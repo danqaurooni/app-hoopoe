@@ -109,7 +109,7 @@ struct ChatView: View {
                 }
                 .defaultScrollAnchor(.bottom)
                 .id(model.currentID ?? "new")   // each conversation its own scroll view, laid out afresh
-                .onChange(of: model.messages.count) { withAnimation { proxy.scrollTo("bottom", anchor: .bottom) } }
+                .onChange(of: model.messages.count) { withAnimation(Motion.smooth()) { proxy.scrollTo("bottom", anchor: .bottom) } }
                 // A conversation opens at its end, at once; again once long answers have been laid out.
                 .onChange(of: model.conversationLoaded) {
                     proxy.scrollTo("bottom", anchor: .bottom)
@@ -119,7 +119,7 @@ struct ChatView: View {
                 // ⌥⌘] ⌥⌘[: the answer with the comment now in front comes into view.
                 .onChange(of: model.scrollToComment) {
                     if let id = model.focusedComment, let c = model.comments.first(where: { $0.id == id }) {
-                        withAnimation(.snappy) { proxy.scrollTo(c.message_id, anchor: .center) }
+                        withAnimation(Motion.snappy()) { proxy.scrollTo(c.message_id, anchor: .center) }
                     }
                 }
             }
@@ -212,12 +212,12 @@ struct TurnRail: View {
                     if i != now { go(qs[i].id) }
                 })
             }
-            .onHover { h in withAnimation(.easeOut(duration: 0.15)) { open = h } }
-            .animation(.snappy(duration: 0.2), value: now)
+            .onHover { h in withAnimation(Motion.easeOut(0.15)) { open = h } }
+            .animation(Motion.snappy(0.2), value: now)
         }
     }
 
-    private func go(_ id: String) { withAnimation(.snappy) { proxy.scrollTo(id, anchor: .top) } }
+    private func go(_ id: String) { withAnimation(Motion.snappy()) { proxy.scrollTo(id, anchor: .top) } }
 }
 
 /// Scroll-wheel and trackpad scrolling over a view, as steps: one per notch, or per 40 points of a trackpad's glide
@@ -300,7 +300,7 @@ struct OpeningChat: View {
         .opacity(shown ? 1 : 0)
         .task {
             try? await Task.sleep(for: .milliseconds(150))
-            withAnimation(.easeOut(duration: 0.2)) { shown = true }
+            withAnimation(Motion.easeOut(0.2)) { shown = true }
         }
     }
 }
@@ -500,7 +500,7 @@ struct MessageRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
-            .onHover { h in withAnimation(.easeOut(duration: h ? 0.12 : 0.3)) { hover = h } }
+            .onHover { h in withAnimation(Motion.easeOut(h ? 0.12 : 0.3)) { hover = h } }
         }
     }
 
@@ -911,10 +911,10 @@ struct Composer: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: model.optionsShown)
+        .animation(Motion.easeOut(0.18), value: model.optionsShown)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.composerFrame = $0 }
         .onChange(of: model.draft) { if !model.draft.isEmpty && model.composerFocused { model.composerOpen = true } }
-        .animation(.easeOut(duration: 0.15), value: model.optionsFocused)
+        .animation(Motion.easeOut(0.15), value: model.optionsFocused)
     }
 
     private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -977,7 +977,7 @@ struct ComposerOptions: View {
                                     .onEnded { _ in
                                         if let t = target { model.moveOptionGroup(g, before: t.isEmpty ? nil : t) }
                                         NSCursor.pop()
-                                        withAnimation(.snappy(duration: 0.2)) { dragging = nil; dragX = 0; target = nil }
+                                        withAnimation(Motion.snappy(0.2)) { dragging = nil; dragX = 0; target = nil }
                                     })
                         }
                     }
@@ -1314,7 +1314,7 @@ struct AnswerChip: View {
         }
         .padding(2)
         .background(open ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 7))
-        .animation(.snappy(duration: 0.18), value: open)
+        .animation(Motion.snappy(0.18), value: open)
         .onHover { hover = $0 }
         .focusable()
         .focused($focused)
@@ -1634,7 +1634,7 @@ struct AnswerFoot: View {
 
     /// An item that opens: its words, and a › that turns down while it is open.
     private func opener(_ key: String, _ label: String) -> some View {
-        Button { withAnimation(.snappy(duration: 0.15)) { open = open == key ? nil : key } } label: {
+        Button { withAnimation(Motion.snappy(0.15)) { open = open == key ? nil : key } } label: {
             HStack(spacing: 3) {
                 Text(label)
                 Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold)).rotationEffect(.degrees(open == key ? 90 : 0))

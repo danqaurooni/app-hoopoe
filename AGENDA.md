@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.58, 2026-12-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.59, 2026-12-26.)
 
 ## To do
 
@@ -358,6 +358,8 @@ What's still open, newest state on top of each section. Updated with every chang
 249. **0.44.57 — The Activity Log's switch** (2026-12-25). It opened with neither side marked as on. The basics checks now fail any switch that does.
 
 250. **0.44.58 — Deleted things stay deleted, and small fixes** (2026-12-26). A record can reach the other Mac before the one that created what it is about (iCloud keeps no order); it was lost, so a conversation trashed on one Mac came back on the other, and in its scope's list. Later records are now applied again once their first one arrives, and the check at launch also finds what shows though deleted, and rebuilds. A scope's list of conversations follows the app's. A scope has no New Conversation button; Import… is under the skills; skills are titled by name, without the slash (typed in a question it is still /name). The Corpus's sites have a box as wide as the page, one site a line. The ribbon names the section or part on screen. A selection left in one message ends when another is made, and is never grey; an item named with @ in a question has its color, no tint.
+
+251. **0.44.59 — Configure as one, and slower** (2026-12-26, configure-unified.html, sidebar.html, motion-speeds.html). Principles, skills, scopes and voices are the same card: fields under one another, each named at its left; opening one folds the other, the rest dimmed, the row clicked holding still. New is the list's last row in every section (Import… beside it for skills), and makes a card in place: a scope and a skill are saved at once, a principle once it has a stance, a voice once it has an author (the New Voice form is gone; New Scope's stays for the question box). An edit made just before a card closes is saved (it could be lost). Principles are dragged with the others moving aside. The three spaces are a wide named button and two icons, dragged into any order; ⌃1 ⌃2 ⌃3 go by place. The marks at the sidebar's foot are what each connection is to you; their list says nothing about what works, and what you've lost when something doesn't; a conversation whose sources leave the notebooks out doesn't show them. Every motion is 2.5 times slower (Motion in the Mac app, --slow and SLOW in the pages), except the opener and progress; Reduce Motion is followed.
 
 ## Known limits
 

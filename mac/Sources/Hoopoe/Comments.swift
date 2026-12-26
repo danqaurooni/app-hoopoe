@@ -161,7 +161,7 @@ extension AppModel {
 
     func resolveComment(_ id: String, _ resolved: Bool = true) {
         guard let api, let i = comments.firstIndex(where: { $0.id == id }) else { return }
-        withAnimation(.smooth(duration: 0.32)) {   // resolved: it folds to its question; reopened: it unfolds
+        withAnimation(Motion.smooth(0.32)) {   // resolved: it folds to its question; reopened: it unfolds
             comments[i].resolved = resolved
             commentFolded[id] = nil
             if resolved, focusedComment == id { focusedComment = nil }
@@ -279,7 +279,7 @@ struct CommentCard: View {
         .shadow(color: .black.opacity(focused ? 0.14 : 0), radius: 10, y: 3)
         .opacity(comment.resolved && !focused ? 0.7 : 1)
 
-        .animation(.snappy(duration: 0.18), value: focused)
+        .animation(Motion.snappy(0.18), value: focused)
         .contentShape(Rectangle())
         .onTapGesture { model.focusedComment = comment.id }
         .onHover { hovering = $0 }
@@ -323,7 +323,7 @@ struct CommentCard: View {
                 HStack(spacing: 2) {
                     if foldable {
                         IconButton(compact ? "chevron.down" : "chevron.up", help: compact ? "Unfold" : "Fold") {
-                            withAnimation(.smooth(duration: 0.32)) { model.commentFolded[comment.id] = !compact }
+                            withAnimation(Motion.smooth(0.32)) { model.commentFolded[comment.id] = !compact }
                         }
                     }
                     if comment.resolved {

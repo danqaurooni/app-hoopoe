@@ -194,7 +194,7 @@ extension View {
         cover.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.12).cgColor
         cover.alphaValue = 0
         content.addSubview(cover, positioned: .above, relativeTo: nil)
-        NSAnimationContext.runAnimationGroup { c in c.duration = 0.22; c.timingFunction = CAMediaTimingFunction(name: .easeOut); cover.animator().alphaValue = 1 }
+        NSAnimationContext.runAnimationGroup { c in c.duration = Motion.t(0.22); c.timingFunction = CAMediaTimingFunction(name: .easeOut); cover.animator().alphaValue = 1 }
         return cover
     }
     /// The red button asks the panel's guard (unsaved changes) before the panel goes.
@@ -258,7 +258,7 @@ extension View {
             let small = full.insetBy(dx: full.width * 0.02, dy: full.height * 0.02)
             panel.setFrame(small, display: false)
             NSAnimationContext.runAnimationGroup { c in
-                c.duration = 0.22
+                c.duration = Motion.t(0.22)
                 c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1.0)
                 panel.animator().setFrame(full, display: true)
                 panel.animator().alphaValue = 1
@@ -300,7 +300,7 @@ extension View {
         if let b = o.backdrop {   // fade out together: panel and backdrop
             let panel = o.panel
             NSAnimationContext.runAnimationGroup({ c in
-                c.duration = 0.15; c.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                c.duration = Motion.t(0.15); c.timingFunction = CAMediaTimingFunction(name: .easeIn)
                 panel.animator().alphaValue = 0
                 b.animator().alphaValue = 0
             }, completionHandler: {

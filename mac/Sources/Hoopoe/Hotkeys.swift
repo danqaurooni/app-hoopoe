@@ -90,9 +90,9 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "previousComment", group: "View", title: "Previous Comment", initial: .cmd("[", option: true)),
         .init(id: "back", group: "Go", title: "Back", initial: .cmd("[")),
         .init(id: "forward", group: "Go", title: "Forward", initial: .cmd("]")),
-        .init(id: "spaceConversations", group: "Go", title: "Conversations Space", initial: Hotkey(key: "1", control: true)),
-        .init(id: "spaceConfigure", group: "Go", title: "Configure Space", initial: Hotkey(key: "2", control: true)),
-        .init(id: "spaceCorpus", group: "Go", title: "Corpus Space", initial: Hotkey(key: "3", control: true)),
+        .init(id: "spaceConversations", group: "Go", title: "First Space", initial: Hotkey(key: "1", control: true)),
+        .init(id: "spaceConfigure", group: "Go", title: "Second Space", initial: Hotkey(key: "2", control: true)),
+        .init(id: "spaceCorpus", group: "Go", title: "Third Space", initial: Hotkey(key: "3", control: true)),
         .init(id: "nextSpace", group: "Go", title: "Next Space", initial: .cmd("right", option: true)),
         .init(id: "previousSpace", group: "Go", title: "Previous Space", initial: .cmd("left", option: true)),
         .init(id: "goConversations", group: "Go", title: "Conversations", initial: .cmd("1", option: true)),
@@ -270,7 +270,7 @@ struct HotkeysPane: View {
         .onAppear { find() }
         .onChange(of: model.settingsFind) { find() }
         .onDisappear { stopRecording() }
-        .animation(.easeOut(duration: 0.15), value: note)
+        .animation(Motion.easeOut(0.15), value: note)
     }
 
     private func groups(_ cs: [Hotkeys.Command]) -> [(String, [Hotkeys.Command])] {

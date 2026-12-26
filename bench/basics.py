@@ -32,7 +32,7 @@ PAGES = [
     ("Corpus · Log", "settings&tab=index&part=log"), ("Activity Log", "log&panel=1"), ("Feedback Reports", "feedback&panel=1"),
     ("Configure · Principles", "configure&section=principles"), ("Configure · Skills", "configure&section=skills"),
     ("Configure · Scopes", "configure&section=contexts"), ("Configure · Voices", "configure&section=voices"),
-    ("New Scope", "newcontext&panel=1"), ("New Conversation", "newconv&panel=1"), ("New Voice", "newvoice&panel=1"), ("How Hoopoe Works", "howitworks&panel=1"),
+    ("New Scope", "newcontext&panel=1"), ("New Conversation", "newconv&panel=1"), ("How Hoopoe Works", "howitworks&panel=1"),
 ]
 SHIFTS = """window.__shifts=[];new PerformanceObserver(l=>{for(const e of l.getEntries()) if(!e.hadRecentInput) window.__shifts.push({v:e.value,
   src:(e.sources||[]).map(s=>s.node&&s.node.nodeType===1?(s.node.tagName.toLowerCase()+(s.node.id?'#'+s.node.id:'')+(typeof s.node.className=='string'&&s.node.className?'.'+s.node.className.split(' ')[0]:'')):'text').join(', ')})}).observe({type:'layout-shift',buffered:true});"""

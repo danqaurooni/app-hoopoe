@@ -183,6 +183,11 @@ struct RootView: View {
         .onAppear {
             model.applyToApp()   // color mode and Dock icon, now that the application exists
             SelectionMenu.shared.model = model
+            // macOS lays the title bar out again when it likes (the window shown late, made key, resized), and puts the
+            // traffic lights back in its own place: they are returned to the ribbon's middle each time.
+            NotificationCenter.default.addObserver(forName: NSWindow.didUpdateNotification, object: nil, queue: .main) { n in
+                MainActor.assumeIsolated { if let w = n.object as? NSWindow, w === model.mainWindow { model.measureTitleBar(w) } }
+            }
             _ = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { e in
                 model.cmdChanged(e.modifierFlags.contains(.command))
                 return e
@@ -300,7 +305,7 @@ struct MainView: View {
                             .id(pageKey)
                             .transition(.opacity)
                     }
-                    .animation(.easeInOut(duration: 0.15), value: pageKey)
+                    .animation(Motion.easeInOut(0.15), value: pageKey)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
@@ -393,10 +398,10 @@ struct PaneHeader: View {
             }
             .font(.system(size: 15, weight: .semibold))
             .opacity(!chat || model.transcriptScroll.offset > 70 ? 1 : 0)
-            .animation(.easeOut(duration: 0.15), value: model.transcriptScroll.offset > 70)
+            .animation(Motion.easeOut(0.15), value: model.transcriptScroll.offset > 70)
             Spacer(minLength: 8)
             if chat && !model.idle {
-                Button { withAnimation(.easeOut(duration: 0.2)) { model.rightOpen.toggle() } } label: {
+                Button { withAnimation(Motion.easeOut(0.2)) { model.rightOpen.toggle() } } label: {
                     Image(systemName: "sidebar.right").font(.system(size: 15))
                 }
                 .buttonStyle(HoverStyle(width: 32, height: 30))
@@ -439,7 +444,7 @@ struct NoticesView: View {
                 .transition(.move(edge: top ? .top : .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: model.notices)
+        .animation(Motion.snappy(), value: model.notices)
     }
 }
 

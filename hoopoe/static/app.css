@@ -1,4 +1,4 @@
-:root{
+:root{--slow:2.5;   /* how much slower than usual every motion is (0.44.59); SLOW in app.js, Motion.slow in the Mac app */
   --accent:#2f6fed;--on-accent:#fff;
   --bg:#ffffff;--side:#f5f5f7;--text:#1d1d1f;--muted:#86868b;--line:#e5e5ea;--hover:rgba(0,0,0,.065);--sel:rgba(0,0,0,.08);
   --them:#e9e9eb;--them-text:#1d1d1f;--field:#ffffff;--warn:#d9480f;--err:#d70015;--ok:#248a3d;
@@ -103,7 +103,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bor
 
 /* ---------- overlays: palettes and sheets blur what is behind them ---------- */
 .overlay{position:fixed;inset:0;z-index:50;display:none;align-items:flex-start;justify-content:center;padding-top:12vh;
-  background:rgba(0,0,0,.18);backdrop-filter:blur(6px) saturate(1.1);-webkit-backdrop-filter:blur(6px) saturate(1.1);animation:fadein .12s ease-out}
+  background:rgba(0,0,0,.18);backdrop-filter:blur(6px) saturate(1.1);-webkit-backdrop-filter:blur(6px) saturate(1.1);animation:fadein calc(.12s*var(--slow)) ease-out}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 .overlay.open{display:flex}
 .sheet{background:var(--bg);border-radius:14px;box-shadow:var(--shadow);width:500px;max-width:92vw;padding:18px;display:grid;gap:10px;border:1px solid var(--line)}
@@ -145,16 +145,12 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bor
 .acl.open{display:block}
 .acl div{padding:5px 9px;display:flex;justify-content:space-between;gap:10px;cursor:pointer;font-size:13px;border-radius:6px}
 .acl div.on{background:var(--sel)}
-.works{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:2px 8px}
-.works label{display:flex;gap:8px;align-items:flex-start;padding:4px 0;border-bottom:1px solid var(--line);font-size:12.5px;cursor:pointer}
-.works label:last-child{border-bottom:0}
-.works label.out{opacity:.5;text-decoration:line-through}
 
 /* ---------- notices (Obsidian-like) ---------- */
 #notices{position:fixed;top:12px;right:14px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:80;pointer-events:none;max-width:min(400px,80vw)}
-.notice{pointer-events:auto;background:rgba(32,32,34,.95);color:#f5f5f7;border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:9px 12px;font-size:13px;line-height:1.4;box-shadow:0 8px 28px rgba(0,0,0,.28);cursor:pointer;animation:nin .18s ease-out;display:flex;gap:9px;align-items:flex-start}
+.notice{pointer-events:auto;background:rgba(32,32,34,.95);color:#f5f5f7;border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:9px 12px;font-size:13px;line-height:1.4;box-shadow:0 8px 28px rgba(0,0,0,.28);cursor:pointer;animation:nin calc(.18s*var(--slow)) ease-out;display:flex;gap:9px;align-items:flex-start}
 .notice .x{opacity:.55;margin-left:4px;flex:none}
-.notice.out{animation:nout .2s ease-in forwards}
+.notice.out{animation:nout calc(.2s*var(--slow)) ease-in forwards}
 .notice .spin{width:12px;height:12px;margin-top:3px;border-radius:50%;border:2px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin .8s linear infinite;flex:none}
 .notice.warn{box-shadow:inset 3px 0 0 #ff9f0a,0 8px 28px rgba(0,0,0,.28)}
 .notice.error{box-shadow:inset 3px 0 0 #ff5f57,0 8px 28px rgba(0,0,0,.28)}
@@ -164,7 +160,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bor
 @keyframes spin{to{transform:rotate(360deg)}}
 
 /* ---------- waiting: blur in, pulse if it drags on (never fully clear), blur out when done ---------- */
-#main{transition:filter .35s ease}
+#main{transition:filter calc(.35s*var(--slow)) ease}
 body.lagging #main{filter:blur(2px);pointer-events:none}
 body.lagging.stuck #main{animation:stuck 1.6s ease-in-out infinite}
 @keyframes stuck{0%,100%{filter:blur(1.4px)}50%{filter:blur(3.2px)}}
@@ -194,8 +190,6 @@ table.t th{color:var(--muted);font-weight:600}
 .act.lv-warn .lv{background:#ff9f0a}.act.lv-error .lv{background:var(--err)}
 .act .tech{color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:11.5px;word-break:break-all}
 .fbr{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
-.vform{display:grid;grid-template-columns:120px 1fr;gap:8px 12px;align-items:center;max-width:860px}
-#vProfile{min-height:340px;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
 
 /* progress bars (index tasks) */
 .bar{height:5px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden;position:relative}
@@ -298,7 +292,7 @@ details.run{border-top:1px solid var(--line,rgba(127,127,127,.18));padding:8px 0
 details.run:first-child{border-top:none}
 details.run>summary{display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none}
 details.run>summary::-webkit-details-marker{display:none}
-details.run>summary::before{content:"›";color:var(--muted);transition:transform .15s;display:inline-block;width:10px}
+details.run>summary::before{content:"›";color:var(--muted);transition:transform calc(.15s*var(--slow));display:inline-block;width:10px}
 details.run[open]>summary::before{transform:rotate(90deg)}
 details.run .rt{flex:1;min-width:0}
 details.run .pill{font-size:11.5px;padding:1px 7px;border-radius:6px;background:color-mix(in srgb,currentColor 8%,transparent);color:var(--muted)}
@@ -372,43 +366,10 @@ body[data-part] .ipanel { margin-top: 0; border: 0; background: transparent; pad
 #cfgView{max-width:640px;margin:0 auto}
 #cfgView h1,#paneHead h1{margin:0 0 2px}
 /* Every page 640 px wide, in the middle (0.44.41: Configure, Activity and Feedback were 860 px, at the left) */
-#paneHead,#ctxView>*,#voiceView>*,#nvView>*,#fbView>*{max-width:640px;margin-left:auto;margin-right:auto}
-.cfglead{color:var(--muted);margin:0 0 14px}
+#paneHead,#ctxView>*,#voiceView>*,#fbView>*{max-width:640px;margin-left:auto;margin-right:auto}
 /* Configure (0.44.14, calm.html): borderless rows, as a list in Things; the open one lifted into a card. */
 /* Each item a card of its own (0.44.25): a fill, a hairline, a lift under the pointer, a › at its right */
-.cfgcard{background:var(--field);border:0;border-radius:10px;margin:0 0 8px;box-shadow:0 0 0 .5px var(--line),0 1px 2px rgba(0,0,0,.06);transition:box-shadow .15s,transform .15s}
-.cfgcard:hover:not(.open):not(.dragging){box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 22%,transparent),0 4px 12px rgba(0,0,0,.1);transform:translateY(-1px)}
-.cfgcard.open{box-shadow:0 0 0 .5px color-mix(in srgb,var(--accent) 55%,transparent),0 8px 24px rgba(0,0,0,.1)}
-.cfgcard.dragging{opacity:.35}
-.cfghd{display:flex;align-items:center;gap:8px;padding:10px 14px 10px 8px;min-height:44px;cursor:pointer}
-#cfgCards:not([data-s=principles]) .cfghd{padding-left:14px}
-.cfgcard.open .cfghd{cursor:default}
-.cfggrip{width:16px;height:22px;display:grid;place-items:center;color:var(--muted);opacity:.55;cursor:grab;border-radius:4px;flex:none;visibility:hidden}
-.cfgcard:hover .cfggrip,.cfgcard.open .cfggrip{visibility:visible}
-.cfggrip svg{fill:currentColor}.cfggrip:hover{opacity:1;background:var(--hover)}.cfggrip:active{cursor:grabbing}
-.cfgrk{width:16px;text-align:right;color:var(--muted);opacity:.7;font-variant-numeric:tabular-nums;flex:none}
-.cfgchev{width:14px;color:var(--muted);opacity:.6;flex:none;text-align:center;transition:transform .15s,opacity .15s;cursor:pointer;font-size:16px;line-height:1;margin-left:auto}
-.cfgcard:hover .cfgchev,.cfgcard.open .cfgchev{opacity:1}
-.cfgcard.open .cfgchev{transform:rotate(90deg)}
-.cfgnm{font-weight:500;white-space:nowrap}
-.cfgln{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
-input.cfgname{font:inherit;font-weight:600;border:1px solid transparent;border-radius:6px;padding:4px 6px;margin:-4px 0 -4px -7px;background:transparent;color:var(--text);flex:1;min-width:0}
-input.cfgname:hover{border-color:var(--line)}input.cfgname:focus{outline:none;border-color:var(--accent);background:var(--bg)}
-.cfgbd{padding:0 14px 14px 14px}   /* its text under the name */
-#cfgCards[data-s=principles] .cfgbd{padding-left:56px}   /* under the name: the row's padding (8), the grip and the rank (16 each) and their gaps */
-.cfgbd textarea.f{width:100%;resize:none;border:0;background:transparent;box-shadow:none;outline:none;padding:2px 0;min-height:64px;font-size:14px;line-height:1.55}
-.cfgbd textarea.f:focus{border:0;box-shadow:none;outline:none}
-.cfgfoot .btn.danger{border-color:transparent;background:transparent}.cfgfoot .btn.danger:hover{background:var(--hover)}
-.cfgmono{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;min-height:220px}
-.cfgsub{color:var(--muted);font-size:12px;margin:0 0 8px}
-.cfgslug{font-family:ui-monospace,Menlo,monospace;color:var(--accent);font-size:12px}
-.cfgfoot{display:flex;gap:8px;align-items:center;margin-top:12px}.cfgfoot .sp{flex:1}
-.cfgsaved{font-size:12px}
-.cfgdrop{height:2px;background:var(--accent);border-radius:1px;margin:-5px 0 3px}
 /* a context's or a voice's own page, in its card: the card's name is its name; the page's own heading goes */
-.cfgbd #cxName,.cfgbd .cxsum,.cfgbd label[for="vName"],.cfgbd #vName{display:none}
-.cfgbd > div.muted:first-child{display:none}
-.cfgbd #cxBody h2,.cfgbd h2{font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin:16px 0 4px}
 /* a context in its card: a row per source, its switch and name at the left, what it takes in at the right; off, just the name */
 
 /* ===== The Corpus (0.44.21, layouts.html: rows with hairlines; the state's buttons stacked, small push buttons) =====
@@ -446,8 +407,8 @@ h3.sh{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:upperca
 .sc textarea.path{width:200px;flex:1 1 auto;min-width:80px;min-height:0;height:24px;resize:none;border:0;background:transparent;color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .snapfiles{margin-top:14px}
 /* on and off: a switch */
-body[data-part] input[type=checkbox],.srow .sc input[type=checkbox]{appearance:none;-webkit-appearance:none;width:28px;height:16px;border-radius:9px;background:color-mix(in srgb,var(--text) 16%,transparent);position:relative;flex:none;cursor:pointer;transition:background .15s;margin:0}
-body[data-part] input[type=checkbox]::after,.srow .sc input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 .5px 1.5px rgba(0,0,0,.3);transition:transform .15s}
+body[data-part] input[type=checkbox],.srow .sc input[type=checkbox]{appearance:none;-webkit-appearance:none;width:28px;height:16px;border-radius:9px;background:color-mix(in srgb,var(--text) 16%,transparent);position:relative;flex:none;cursor:pointer;transition:background calc(.15s*var(--slow));margin:0}
+body[data-part] input[type=checkbox]::after,.srow .sc input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 .5px 1.5px rgba(0,0,0,.3);transition:transform calc(.15s*var(--slow))}
 body[data-part] input[type=checkbox]:checked,.srow .sc input[type=checkbox]:checked{background:var(--accent)}
 body[data-part] input[type=checkbox]:checked::after,.srow .sc input[type=checkbox]:checked::after{transform:translateX(12px)}
 body[data-part] input[type=checkbox]:disabled{opacity:.5;cursor:default}
@@ -530,17 +491,12 @@ body[data-part] .srcstate.inform:not(:empty)::before{background:color-mix(in srg
 .lhead{display:flex;align-items:center;gap:8px;margin-top:22px}.lhead .sh{margin:0;flex:1}
 .lhead+#actlist,.lhead+.fball{border-top:1px solid var(--line);margin-top:6px}
 .fbr.fball{grid-template-columns:22px 1fr;font-size:12.5px}
-body.inpanel #nvView.view{padding-top:34px}
-#nvView .cxv .ac{flex:1;min-width:200px}
-#nvView .works{margin-top:4px}
-#nvView>.cxname{display:block;width:100%}
 /* A menu in a row never runs over its label: it shrinks and ends in "…" (0.44.42); no box when focused, as Appearance's */
 .srow .sc select:not(.f){max-width:100%;min-width:0;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;outline:none;box-shadow:none}
 .srow .sc select:not(.f):focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
 #ixCard .ixctl .tb:disabled:not(.big){display:none}   /* only what can be used now (0.44.44): Stop and Start Over were greyed glyphs while idle */
 body.inpanel #fbView.view{padding-top:34px}
 #fbView>.fbtext{display:block;width:100%;resize:vertical;font-size:15px;line-height:1.45;min-height:120px}
-#nvView>.cxname+.cxrow{border-top:0}   /* as New Scope: no line under the name (0.44.44) */
 /* A scope's memory entries and their actions (0.44.44) */
 .mem .memacts{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:4px}
 .mem .memflag{font-size:12px;margin-top:2px}
@@ -549,7 +505,6 @@ body.inpanel #fbView.view{padding-top:34px}
 .memacts .btn.primary{background:var(--accent);color:var(--on-accent)}
 /* #1: a card's actions are the small row buttons; Delete… stays red text */
 .memacts .btn.danger,.cfgfoot .btn.danger{background:transparent;box-shadow:none;color:var(--err)}
-.cfgempty{text-align:left;padding:14px 0}
 /* Help → How Hoopoe Works (0.44.44) */
 #hwView>*{max-width:640px;margin-left:auto;margin-right:auto}
 body.inpanel #hwView.view{padding-top:34px}
@@ -599,12 +554,9 @@ body.inpanel #hwView.view{padding-top:34px}
 .srow input:disabled, .srow select:disabled, .srow textarea:disabled, .srow button:disabled{opacity:.45;cursor:default}
 .srow.flash{animation:flash 1.4s ease-out}
 @keyframes flash{0%,30%{background:color-mix(in srgb,var(--accent) 16%,transparent)}100%{background:transparent}}
-.cfglead:empty{display:none}
 #cfgView{width:100%}
 
 /* 0.44.53: Configure without headings or grey lines; Delete is a bin; skills import */
-.cfgtools{display:flex;justify-content:flex-start;min-height:0;margin:12px 0 8px}
-.cfgtools:empty{display:none}
 .btn.ib.danger{color:var(--err)}
 body.dropping #cfgCards{outline:2px dashed var(--accent);outline-offset:6px;border-radius:10px}
 
@@ -639,7 +591,7 @@ body.ncpage{background:var(--field)}
 .ncsum{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;cursor:pointer;color:var(--muted);font:inherit;font-size:12.5px;text-align:left;padding:4px 0}
 .ncsumtx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ncsumtx .tx{background:none;padding:0}
-.ncchev{transition:transform .15s;font-size:14px}
+.ncchev{transition:transform calc(.15s*var(--slow));font-size:14px}
 .ncscope.open .ncchev{transform:rotate(90deg)}
 .ncscope.open{border-bottom:0}
 #ncEdit{padding:2px 0 8px 88px;border-bottom:1px solid var(--line)}
@@ -664,3 +616,48 @@ body.ncpage .cxac{max-height:176px}
 body[data-part]:not([data-part=settings]) #paneHead{display:none}
 .srow.wide .sc,.srow.wide .vf{width:100%}
 textarea.f.lines{width:100%;min-height:132px;resize:vertical;font-size:13.5px;line-height:1.6;padding:8px 10px;white-space:pre}
+
+/* 0.44.59: Configure's four sections as one (configure-unified.html's Cards; Grow, the others dimmed; New as the last
+   row): a card's fields one under another, each named at its left. Slow, as every motion here (--slow). */
+.cfgcard{position:relative;background:var(--field);border-radius:10px;margin:0 0 8px;box-shadow:0 0 0 .5px var(--line),0 1px 2px rgba(0,0,0,.06);
+  transition:opacity calc(.25s*var(--slow)),box-shadow calc(.22s*var(--slow))}
+.cfgcard.open{box-shadow:0 0 0 .5px var(--accent),0 8px 24px rgba(0,0,0,.1)}
+#cfgCards.has .cfgcard:not(.open):not(:hover){opacity:.5}
+.cfghd{display:flex;align-items:center;gap:9px;height:44px;padding:0 14px;cursor:pointer}
+.cfgcard.open .cfghd{cursor:default}
+.cfggrip{width:12px;height:22px;display:grid;place-items:center;color:var(--muted);opacity:0;cursor:grab;flex:none;touch-action:none}.cfggrip svg{fill:currentColor}
+.cfgcard:hover .cfggrip{opacity:.7}
+.cfgrk{width:14px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.cfgnm,input.cfgname{flex:1;min-width:0;font:inherit;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+input.cfgname{border:0;background:none;padding:4px 0;font-weight:600;color:var(--text);outline:none;box-shadow:none}
+.cfgchev{width:14px;text-align:center;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;flex:none;transition:transform calc(.22s*var(--slow))}
+.cfgcard.open .cfgchev{transform:rotate(90deg)}
+.cfgfold{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows calc(.24s*var(--slow)) cubic-bezier(.2,.8,.2,1),visibility 0s calc(.24s*var(--slow))}
+.cfgcard.open .cfgfold{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows calc(.28s*var(--slow)) cubic-bezier(.2,.8,.2,1),visibility 0s}
+.cfgfold>div{min-height:0;overflow:hidden}
+.cfgcard.open.still .cfgfold>div{overflow:visible}   /* once open: a list of suggestions may hang past the card */
+.cfgbd{padding:2px 14px 10px;opacity:0;transition:opacity calc(.14s*var(--slow))}
+.cfgcard.open .cfgbd{opacity:1;transition:opacity calc(.22s*var(--slow)) calc(.08s*var(--slow))}
+.cfgcard.born{animation:cfgborn calc(.28s*var(--slow)) cubic-bezier(.2,.8,.2,1)}@keyframes cfgborn{from{opacity:0;transform:translateY(-10px)}}
+.cfgcard.gone{pointer-events:none;overflow:hidden;animation:cfggone calc(.3s*var(--slow)) ease forwards}@keyframes cfggone{from{height:var(--h)}50%{opacity:0}to{opacity:0;height:0;margin-bottom:0}}
+.cfgcard.dragging{z-index:5;opacity:1!important;box-shadow:0 10px 28px rgba(0,0,0,.22)}.cfgcard.dragging .cfggrip{cursor:grabbing}
+.cfgrow{display:grid;grid-template-columns:92px minmax(0,1fr);gap:0 12px;padding:6px 0;align-items:start}
+.cfgrow>label{color:var(--muted);font-size:12.5px;padding-top:6px}
+.cfgrow textarea.f{display:block;width:100%;resize:none;overflow:hidden;padding:6px 9px;font-size:13.5px;line-height:1.55}
+.cfgrow textarea.cfgmono{font:12px/1.6 ui-monospace,Menlo,monospace}
+.cfgrow .f,.cfgrow .acbox{background:var(--bg);border:0;box-shadow:inset 0 0 0 1px var(--line);border-radius:7px;min-height:32px;outline:none}
+.cfgrow .f:focus,.cfgrow .acbox:focus-within{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.cfgrow .btn{margin-top:6px;font-size:12.5px;padding:3px 10px;border-radius:6px}
+.vcmd{display:flex;align-items:center;gap:7px}.vcmd code{color:var(--muted);font-size:12.5px}.vcmd .f{flex:1}
+.works label{display:flex;gap:9px;align-items:flex-start;padding:4px 1px;font-size:13px;cursor:pointer}.works label.out{opacity:.5}
+.cfgrow .row-i.conv{padding:5px 2px;margin:0;font-size:13px}
+.cxlb{display:none}
+.cfgbd .cxlb{display:block;width:73px;flex:none;color:var(--muted);font-size:12.5px;padding-top:6px}.cfgbd .cxrow2{padding:6px 0;gap:7px}.cfgbd .cxib{margin-left:-5px;padding:5px 3px 5px 5px}
+.cfgbd .cxfield:not(.inline){background:var(--bg);min-height:32px}
+.cfgbd #cxName,.cfgbd .cxsum,.cfgbd #vName{display:none}
+.cfgfoot{display:flex;gap:8px;align-items:center;min-height:28px}.cfgfoot .sp{flex:1}.cfgfoot .btn.danger{border:0;background:none;box-shadow:none;color:var(--muted);padding:4px}.cfgfoot .btn.danger:hover{color:var(--err);background:var(--hover)}
+.cfgsaved{font-size:12px}.cfgempty{padding:6px 4px 12px;margin:0}
+.cfgtools{display:flex;gap:8px;align-items:center;margin:10px 0 24px}
+.cfgnew{flex:1;display:flex;align-items:center;gap:9px;height:44px;padding:0 14px;border:0;background:none;border-radius:10px;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);text-align:left}
+.cfgnew:hover{color:var(--text);background:var(--hover)}
+@media (prefers-reduced-motion:reduce){:root{--slow:.01}}

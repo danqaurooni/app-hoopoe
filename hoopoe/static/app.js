@@ -75,7 +75,7 @@ function iconize(root = document) {
   });
 }
 
-/* ---------- messages to the Mac app: "close", "typing"/"idle", "nav:<kind>:<id>", "usevoice:<id>" and others (WebPane.swift);
+/* ---------- messages to the Mac app: "close", "typing"/"idle", "nav:<kind>:<id>" and others (WebPane.swift);
    anything else means "something changed, refresh your lists" ---------- */
 /* Replace an element's content only when it changed: a poll that redraws the same thing leaves the page still. */
 function setHTML(el, html) { if (typeof el === "string") el = $(el); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
@@ -652,7 +652,7 @@ async function cxConvs() {
   let all; try { all = await api("/api/conversations", {quiet: true}); } catch (e) { return; }
   if (S.cxView !== wid) return;
   const convs = all.filter(c => !c.deleted && (c.context || []).some(a => a.type === "context" && a.id === wid));
-  box.innerHTML = `<h2>Conversations (${convs.length})</h2>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("") || `<p class="muted">No conversations yet.</p>`}`;
+  box.innerHTML = !convs.length ? "" : `<div class="cfgrow"><label>Conversations</label><div>${convs.map(c => `<div class="row-i conv" role="button" tabindex="0" onclick="tell('nav:conversation:${c.id}')"><span class="t">${esc(c.title)}</span><span class="n">${esc(fmtTime(c.last || c.created))}</span></div>`).join("")}</div></div>`;
 }
 window.addEventListener("focus", () => cxConvs());
 /* The sources (0.44.55, scope1x.html's 2): a row each, its icon (click: use it or leave it out) and a field. An empty
@@ -670,7 +670,7 @@ function cxDraw() {
   $("cxSrcs").innerHTML = CX_SRC.map(([k, n, ic]) => {
     const s = d.sources[k];
     const chips = s.rules.map((r, i) => `<span class="cxchip ${r[0] === "+" ? "" : "out"}"><button class="sg" onclick="cxFlip('${k}',${i})" title="${r[0] === "+" ? "Leave it out" : "Take it in"}">${r[1] === "item" ? `<span class="kd">item</span>` : ""}${esc(r[3] || r[2])}</button><button class="x" onclick="cxDrop('${k}',${i})" title="Remove" aria-label="Remove">✕</button></span>`).join("");
-    const btn = `<button class="cxib" onclick="cxOnOff('${k}')" title="${s.on ? "Leave out " : "Use "}${n}" aria-label="${n}" aria-pressed="${s.on}">${icon(ic, 16)}</button>`;
+    const btn = `<button class="cxib" onclick="cxOnOff('${k}')" title="${s.on ? "Leave out " : "Use "}${n}" aria-label="${n}" aria-pressed="${s.on}">${icon(ic, 16)}</button><span class="cxlb">${n}</span>`;
     if (k === "folder") {
       return `<div class="cxrow2 ${s.on ? "" : "off"}" data-k="folder">${btn}<div class="cxfolder">${s.on && s.path
         ? `<span class="cxchip path"><button class="sg" onclick="cxPickFolder()" title="Change…">${esc(s.path)}</button><button class="x" onclick="S.cx.sources.folder.on=false;cxDraw();cxChanged()" title="Remove" aria-label="Remove">✕</button></span>
@@ -806,17 +806,21 @@ function cxPick(i) {
   const k = cxAC.k; cxDraw(); cxChanged(); cxFocus(k);
 }
 function cxFocus(k) { const i = document.querySelector(`.cxadd input[data-k="${k}"]`); if (i) i.focus(); }
-let cxSaveT;
+let cxSaveT = null;
 function cxChanged() {
   if (S.nc && document.body.classList.contains("ncpage") && S.nc.saved && !S.nc.touched) { S.nc.touched = true; $("ncSaved").value = ""; }
   if (S.cx.id === "new") return;   // a new context: Save
-  clearTimeout(cxSaveT);
-  cxSaveT = setTimeout(async () => {
-    try {
-      S.cx = {...S.cx, ...(await api(`/api/contexts/${S.cx.id}`, {method: "PUT", body: JSON.stringify({title: $("cxName").value.trim() || S.cx.title, sources: S.cx.sources}), quiet: true}))};
-      tell("contexts");   // the app's lists and title bar read it again
-    } catch (e) { errN(e.message); }
-  }, 500);
+  clearTimeout(cxSaveT); cxSaveT = setTimeout(cxFlush, 500);
+}
+/* Save the scope now: after a pause in changing it, or as its card closes. */
+async function cxFlush() {
+  clearTimeout(cxSaveT); cxSaveT = null;
+  const id = S.cx.id, body = {title: $("cxName").value.trim() || S.cx.title, sources: S.cx.sources};
+  try {
+    const d = await api(`/api/contexts/${id}`, {method: "PUT", body: JSON.stringify(body), quiet: true});
+    if (S.cx.id === id && !cxSaveT) S.cx = {...S.cx, ...d};
+    tell("contexts");   // the app's lists and title bar read it again
+  } catch (e) { errN(e.message); }
 }
 async function cxSave() {
   const title = $("cxName").value.trim();
@@ -880,76 +884,19 @@ function makeAC(container, o) {
    voices
    ===================================================================== */
 async function loadVoices() { try { S.voices = await api("/api/voices", {quiet: true}); } catch (e) { S.voices = []; } }
-/* new voice: authors autocomplete from the library; works with checkboxes to leave some out */
-let NV = {authors: [], exclude: new Set(), works: []};
 const creatorFetch = async q => { try { return (await api(`/api/creators?q=${encodeURIComponent(q)}`)).map(c => ({value: c.name, label: c.name, sub: `${c.count} item${c.count === 1 ? "" : "s"}${c.roles.includes("author") ? "" : " · " + c.roles.join(", ")}`})); } catch (e) { return []; } };
-function openVoiceSheet() {
-  NV = {authors: [], exclude: new Set(), works: [], some: false};
-  showView("nvView");
-  $("nvName").value = ""; nvMode(false); $("nvCreate").disabled = true;
-  makeAC($("nvAuthorsAC"), {placeholder: "Type an author's name", chipIcon: "user", chips: () => NV.authors, debounce: 200, fetch: creatorFetch,
-    add: v => { if (!NV.authors.includes(v)) NV.authors.push(v); nvPreview(); }, remove: i => { NV.authors.splice(i, 1); nvPreview(); }, free: v => v});
-  iconize($("nvView"));
-  const inp = $("nvAuthorsAC").querySelector("input"); if (inp) inp.focus();
-}
-/* All of an author's works, or some: the list to untick shows only for some. */
-function nvMode(some) {
-  NV.some = some; if (!some) NV.exclude.clear();
-  $("nvAll").classList.toggle("on", !some); $("nvSome").classList.toggle("on", some);
-  $("nvWorks").hidden = $("nvWorksGap").hidden = !some || !NV.works.length;
-  nvDrawWorks(); nvSay();
-}
-function nvDrawWorks() {
-  $("nvWorks").innerHTML = NV.works.map(w => `<label class="${NV.exclude.has(w.key) ? "out" : ""}"><input type="checkbox" data-k="${w.key}" ${NV.exclude.has(w.key) ? "" : "checked"}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}</span></label>`).join("");
-}
-/* The sentence under the rows: whose manner, from how many works, and the command. */
-function nvSay(msg) {
-  if (msg) { $("nvSum").innerHTML = msg; return; }
-  if (!NV.authors.length) { $("nvSum").textContent = "Type an author's name; pick from your library with ↑↓ and ↵. Add more than one if you like."; return; }
-  const n = NV.works.length - NV.exclude.size, who = NV.authors.map(a => esc(a.includes(",") ? a.split(",").slice(1).join(",").trim() + " " + a.split(",")[0] : a)).join(" and ");   // "Deleuze, Gilles" → Gilles Deleuze
-  const name = $("nvName").value.trim() || NV.authors[0].split(",")[0];
-  $("nvSum").innerHTML = NV.works.length ? `Answers in the manner of ${who}, from ${NV.some ? n + " of the " + NV.works.length : "all " + NV.works.length} work${NV.works.length === 1 ? "" : "s"} in your library. Type <b>/voice ${esc(nvSlug(name))}</b> before a question.`
-    : `No works by ${who} in your library.`;
-}
-// The command the server will give it (server.slugify: letters of any script kept)
-const nvSlug = n => n.trim().toLowerCase().replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "") || "voice";
-let nvSeq = 0;
-async function nvPreview() {
-  $("nvCreate").disabled = !NV.authors.length;
-  const seq = ++nvSeq;   // only the latest answer is shown (adding and removing authors quickly)
-  if (!NV.authors.length) { NV.works = []; nvMode(NV.some); return; }
-  nvSay("Finding works…");
-  try {
-    const p = await api("/api/voices/preview", {method: "POST", body: JSON.stringify({authors: NV.authors})});
-    if (seq !== nvSeq) return;
-    NV.works = p.works; nvMode(NV.some);
-  } catch (e) { if (seq === nvSeq) nvSay(`<span class="err">${esc(e.message)}</span>`); }
-}
-$("nvWorks").addEventListener("change", e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? NV.exclude.delete(k) : NV.exclude.add(k); e.target.closest("label").classList.toggle("out", !e.target.checked); nvSay(); });
-$("nvName").addEventListener("input", () => nvSay());
-function createVoice() { return once("createVoice", "nvCreate", createVoiceNow); }
-async function createVoiceNow() {
-  if (!NV.authors.length) return;
-  const name = $("nvName").value.trim() || NV.authors[0].split(",")[0];
-  try { const v = await api("/api/voices", {method: "POST", body: JSON.stringify({name, authors: NV.authors, exclude: [...NV.exclude]})});
-    ok(`Voice “${v.name}” built from ${v.n_works} work${v.n_works === 1 ? "" : "s"}. Draft a profile from the texts, or write one.`, true);
-    S.screen = "leaving";
-    if (!tell("nav:voice:" + v.id)) openVoice(v.id); }
-  catch (e) { nvSay(`<span class="err">${esc(e.message)}</span>`); if (/already/.test(e.message)) $("nvName").focus(); }
-}
 let vAC;
 async function openVoice(id) {
   let v; try { v = await api(`/api/voices/${id}`); } catch (e) { return errN(e.message); }
   S.voiceEdit = v; showView("voiceView"); clog("view.voice", {id});
   $("vTitle").textContent = v.name; $("vName").value = v.name; $("vSlug").value = v.slug;
-  $("vProfile").value = v.profile || ""; $("vNotes").value = v.notes || ""; $("vSaved").textContent = "Saved";
+  $("vProfile").value = v.profile || ""; $("vNotes").value = v.notes || ""; $("vSaved").textContent = "";
   vAC = makeAC($("vAuthorsAC"), {placeholder: "Add an author", chipIcon: "user", chips: () => S.voiceEdit.authors, debounce: 200, fetch: creatorFetch,
     add: val => patchVoice({authors: [...S.voiceEdit.authors, val]}), remove: i => patchVoice({authors: S.voiceEdit.authors.filter((x, j) => j !== i)}), free: x => x});
   renderVoiceWorks(); paintKeys($("voiceView"));
 }
 function renderVoiceWorks() {
   const v = S.voiceEdit, all = [...v.works.map(w => ({...w, inc: true})), ...v.excluded_works.map(w => ({...w, inc: false}))];
-  $("vWorksHead").textContent = `Works (${v.works.length} in, ${v.excluded_works.length} left out)`;
   $("vWorks").innerHTML = all.map(w => `<label class="${w.inc ? "" : "out"}"><input type="checkbox" data-k="${w.key}" ${w.inc ? "checked" : ""}><span dir="auto">${esc(w.authors)} (${esc(w.year)}) ${esc(w.title)}${w.coauthors && w.coauthors.length ? ` <span class="muted">· with ${esc(w.coauthors.join(", "))}</span>` : ""}${w.language ? ` <span class="muted">· ${esc(w.language)}</span>` : ""}${w.added ? ` <span class="via">added</span>` : ""}</span></label>`).join("") || `<div class="note" style="padding:6px">No works yet.</div>`;
 }
 $("vWorks").addEventListener("change", e => { const k = e.target.dataset.k; if (k) voiceWork(k, e.target.checked); });
@@ -1006,7 +953,7 @@ async function draftVoice() {
   try {
     // The server reads on, round after round, until every work has been read (or five rounds).
     const r = await api(`/api/voices/${S.voiceEdit.id}/draft`, {method: "POST", body: JSON.stringify({})});
-    $("vProfile").value = r.profile; await patchVoice({profile: r.profile});
+    $("vProfile").value = r.profile; cfgGrow($("vProfile")); await patchVoice({profile: r.profile});
     ok(r.exhausted ? "Draft saved. Some works are still unread: Draft again to go on from it." : "Profile drafted and saved. Edit it as you like.", true);
   }
   catch (e) { errN(e.message); }
@@ -1016,20 +963,18 @@ async function deleteVoice() {
   const v = S.voiceEdit; if (!v || !confirm(`Delete the voice “${v.name}”?\n\nConversations keep their answers.`)) return;
   try { await api(`/api/voices/${v.id}`, {method: "DELETE", quiet: true}); ok(`Voice “${v.name}” deleted.`, true); showNothing(); } catch (e) { errN(e.message); }
 }
-/* "Talk with this voice": the Mac app gives the voice to the conversation and goes there. */
-function useVoice() { tell("usevoice:" + S.voiceEdit.id); }
 
 /* =====================================================================
    views: one at a time — a Settings pane (or the Feedback reports), a voice, a context; or none (only a sheet)
    ===================================================================== */
 function showView(id) {
-  if (S.cfg && S.cfg.inCard && (id === "voiceView" || id === "ctxView")) return;   // shown in a Configure card instead
-  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : id === "nvView" ? "newvoice" : id === "fbView" ? "newreport" : id === "hwView" ? "howitworks" : id === "ncView" ? "newconv" : "none";
-  ["settings", "voiceView", "ctxView", "cfgView", "nvView", "fbView", "hwView", "ncView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
+  if (S.cfg && S.cfg.inCard && (id === "voiceView" || id === "ctxView")) { S.screen = id === "voiceView" ? "voice" : "ctxview"; return; }   // shown in a Configure card instead
+  S.screen = id === "settings" ? "settings" : id === "voiceView" ? "voice" : id === "ctxView" ? "ctxview" : id === "cfgView" ? "configure" : id === "fbView" ? "newreport" : id === "hwView" ? "howitworks" : id === "ncView" ? "newconv" : "none";
+  ["settings", "voiceView", "ctxView", "cfgView", "fbView", "hwView", "ncView"].forEach(x => $(x).style.display = x === id ? "block" : "none");
 }
 /* Nothing left to show on this page (its voice was deleted): the Mac app goes back to where you were. */
 function showNothing() {
-  if (S.cfg && S.cfg.inCard) { cfgPark(); cfgLoad().then(() => cfgDraw(null)); return; }   // deleted from its card: the list again
+  if (S.cfg && S.cfg.inCard) { cfgGone(S.cfg.open); return; }   // deleted from its card: the list again
   showView(null); tell("close");
 }
 /* Each page's name and its line (0.44.38: only Configure's pages had them). The Corpus's parts by part; its settings
@@ -1906,7 +1851,6 @@ function openFeedback() {
 }
 function fbCancel() { if (S.fbBack) showSettings(S.fbBack); else cxCancel(); }
 // ↵ in the new voice's name creates it (when there's something to create).
-$("nvName").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!$("nvCreate").disabled) createVoice(); } });
 $("fbText").addEventListener("keydown", e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendFeedback(); } });
 function viewState() {
   return {screen: "the Mac app · " + (S.embedKind || ""), modals: S.modals.map(m => m.id), window: [innerWidth, innerHeight], user_agent: navigator.userAgent};
@@ -2039,7 +1983,7 @@ function hwInit() {
     $("prefNotices").value = a.notice_position || "top-right";
   } catch (e) { applyAccent(S.accent); }
   await Promise.all([loadVoices(), loadContexts()]);
-  // Which page: ?embed=settings&tab=<pane> | feedback[&new=1] | voice&id=… | context&id=… | newvoice | newcontext | howitworks
+  // Which page: ?embed=settings&tab=<pane> | feedback[&new=1] | voice&id=… | context&id=… | newcontext | howitworks
   const Q = new URLSearchParams(location.search), embed = S.embedKind = Q.get("embed") || "settings", id = Q.get("id");
   S.appVersion = Q.get("app") || "";   // the Mac app's version, which the app adds to the address
   const typing = () => { const a = document.activeElement; return !!a && a.matches("input:not([type=radio]):not([type=checkbox]), textarea, select, [contenteditable=true]"); };
@@ -2060,7 +2004,6 @@ function hwInit() {
   else if (embed === "howitworks") { showView("hwView"); hwInit(); hwFlow(""); }
   else if (embed === "voice" && id) openVoice(id);
   else if (embed === "context" && id) openCtxView(id);
-  else if (embed === "newvoice") openVoiceSheet();
   else if (embed === "newcontext") openCtxView("new");
   else if (embed === "newconv") openNewConv(Q.get("voice") || "", Q.get("context") || "");
   else if (embed === "configure") openConfigure(Q.get("section") || "principles", (Q.get("open") || "").split("~")[0]);
@@ -2077,11 +2020,13 @@ function hwInit() {
    new one (it asks for this page with open=new); the page tells the app which card is open (cfgopen).
    ===================================================================== */
 const CFG = {
-  principles: {title: "Principles", lead: "", empty: "No principles yet."},
-  skills: {title: "Skills", lead: "", empty: "No skills yet."},
-  contexts: {title: "Scopes", lead: "", empty: "No scopes yet."},
-  voices: {title: "Voices", lead: "", empty: "No voices yet."},
+  principles: {title: "Principles", one: "principle", empty: "No principles yet."},
+  skills: {title: "Skills", one: "skill", empty: "No skills yet."},
+  contexts: {title: "Scopes", one: "scope", empty: "No scopes yet."},
+  voices: {title: "Voices", one: "voice", empty: "No voices yet."},
 };
+/* How much slower than usual Hoopoe's motions are, as --slow in app.css and Motion.slow in the Mac app (0.44.59). */
+const SLOW = matchMedia("(prefers-reduced-motion: reduce)").matches ? .01 : 2.5;
 const GRIP = `<svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>`;
 const SKILL_NEW = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- ";
 // Its description; with none, the first line of its body that isn't front matter or a heading (0.44.44)
@@ -2089,17 +2034,15 @@ const skillDesc = b => ((b || "").match(/^description:\s*(.+)$/m) || [])[1]
   || ((b || "").replace(/^---[\s\S]*?\n---\s*\n/, "").split("\n").map(l => l.trim()).find(l => l && !l.startsWith("#")) || "").slice(0, 160);
 async function openConfigure(section, openId) {
   if (!CFG[section]) section = "principles";
-  S.cfg = {section, open: null, list: [], lines: {}, inCard: false};
+  S.cfg = {section, open: null, list: [], inCard: false};
   showView("cfgView");
   $("cfgTools").innerHTML = "";
   await cfgLoad();
-  const tools = () => {
-  // Skills: Import… (a .md file, or several); a .md dropped anywhere on the page imports too
-  $("cfgTools").innerHTML = section === "skills" ? `<button class="btn" onclick="$('cfgFile').click()">${icon("download", 14)}Import…</button><input type="file" id="cfgFile" accept=".md,text/markdown" multiple hidden onchange="cfgImport(this.files);this.value=''">` : "";
-  };
-  if (openId === "new") { tools(); return cfgNew(); }
-  cfgDraw(openId && S.cfg.list.some(x => x.id === openId) ? openId : null);
-  tools();   // under the list: drawn with it, so it never moves
+  cfgDraw();
+  // under the list, drawn with it so it never moves: a new one; for skills, Import… too (a .md dropped on the page also imports)
+  $("cfgTools").innerHTML = `<button class="cfgnew" onclick="cfgNew()">${icon("plus", 14)}New ${CFG[section].one}</button>`
+    + (section === "skills" ? `<button class="btn" onclick="$('cfgFile').click()">${icon("download", 14)}Import…</button><input type="file" id="cfgFile" accept=".md,text/markdown" multiple hidden onchange="cfgImport(this.files);this.value=''">` : "");
+  if (openId === "new") cfgNew(); else if (openId) cfgOpen(openId);
 }
 async function cfgLoad() {
   const s = S.cfg.section;
@@ -2113,78 +2056,163 @@ async function cfgLoad() {
   } catch (e) { $("cfgCards").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 const cfgName = x => x.name || x.title || "";
-function cfgDraw(openId) {
-  cfgPark();   // a voice's or a scope's page, back where it lives before the cards are drawn again
-  const s = S.cfg.section, list = S.cfg.list;
-  $("cfgCards").dataset.s = s;
-  S.cfg.open = openId || null;
-  if (!list.length) { $("cfgCards").innerHTML = `<p class="muted cfgempty">${CFG[s].empty}</p>`; return; }
-  $("cfgCards").innerHTML = list.map((x, i) => {
-    const open = x.id === S.cfg.open;
-    const lead = s === "principles" ? `<span class="cfggrip" draggable="true" title="Drag to change its rank">${GRIP}</span><span class="cfgrk">${i + 1}</span>` : "";
-    const name = open ? `<input class="cfgname" id="cfgName" value="${esc(cfgName(x))}" spellcheck="false" placeholder="Name it">`
-                      : `<span class="cfgnm">${esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span>`;   // the name alone (0.44.53: no grey line)
-    return `<div class="cfgcard${open ? " open" : ""}" data-id="${esc(x.id)}"><div class="cfghd">${lead}${name}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span></div>${open ? `<div class="cfgbd" id="cfgBody"></div>` : ""}</div>`;
-  }).join("");
-  document.querySelectorAll(".cfgcard .cfghd").forEach(h => h.addEventListener("click", e => {
-    if (e.target.closest(".cfggrip") || e.target.matches("input")) return;
-    const id = h.parentNode.dataset.id, open = id === S.cfg.open;
-    if (open && !e.target.closest(".cfgchev")) return;   // an open card's header: its name; the chevron closes it
-    cfgDraw(open ? null : id);
-    const c = document.querySelector(".cfgcard.open"); if (c) c.scrollIntoView({block: "nearest", behavior: "smooth"});
-  }));
-  if (s === "principles") cfgDrag();
-  if (S.cfg.open) cfgBody(list.find(x => x.id === S.cfg.open));
+const cfgCard = id => [...document.querySelectorAll(".cfgcard")].find(c => c.dataset.id === id);
+function cfgHead(x, open) {
+  const lead = S.cfg.section === "principles" ? `<span class="cfggrip" title="Drag to change its rank">${GRIP}</span><span class="cfgrk"></span>` : "";
+  const name = open ? `<input class="cfgname" id="cfgName" value="${esc(cfgName(x))}" spellcheck="false" placeholder="Name">`
+                    : `<span class="cfgnm">${esc(cfgName(x)) || `<span class="muted">Untitled</span>`}</span>`;
+  return `${lead}${name}<span class="cfgchev" title="${open ? "Close" : "Open"}">›</span>`;
 }
-/* The open card's body, by section. */
-function cfgBody(x) {
+const cfgRanks = () => document.querySelectorAll(".cfgrk").forEach((r, i) => { r.textContent = i + 1; });
+const cfgCardHTML = x => `<div class="cfgcard" data-id="${esc(x.id)}"><div class="cfghd">${cfgHead(x, false)}</div><div class="cfgfold"><div></div></div></div>`;
+/* The list, every card closed. */
+function cfgDraw() {
+  cfgPark(); S.cfg.open = null;
+  const {section, list} = S.cfg, box = $("cfgCards");
+  box.dataset.s = section; box.classList.remove("has");
+  box.innerHTML = list.length ? list.map(cfgCardHTML).join("") : `<p class="muted cfgempty">${CFG[section].empty}</p>`;
+  cfgRanks();
+}
+$("cfgCards").addEventListener("click", e => {
+  const h = e.target.closest(".cfghd"); if (!h || e.target.closest(".cfggrip") || e.target.matches("input")) return;
+  const id = h.parentNode.dataset.id;
+  if (id !== S.cfg.open) cfgOpen(id); else if (e.target.closest(".cfgchev")) cfgClose();   // an open card's header is its name; the arrow closes it
+});
+/* Opening one closes the other, both moving at once; the row clicked stays where it is on screen. */
+let cfgTurn = 0;
+async function cfgOpen(id) {
+  const x = S.cfg.list.find(y => y.id === id), card = cfgCard(id);
+  if (!x || !card || S.cfg.open === id) return;
+  const turn = ++cfgTurn, top = card.getBoundingClientRect().top;
+  cfgClose(true);
+  S.cfg.open = id;
+  card.querySelector(".cfghd").innerHTML = cfgHead(x, true); cfgRanks();
+  card.querySelector(".cfgfold > div").innerHTML = `<div class="cfgbd" id="cfgBody"></div>`;
+  const focus = await cfgBody(x);
+  if (turn !== cfgTurn || !card.isConnected) return;   // another was opened meanwhile
+  card.querySelectorAll("textarea").forEach(cfgGrow);
+  $("cfgCards").classList.add("has"); card.classList.add("open");
+  setTimeout(() => { if (turn === cfgTurn && S.cfg.open === card.dataset.id) card.classList.add("still"); }, 300 * SLOW);
+  if (focus) { focus.focus({preventScroll: true}); if (focus === $("cfgName")) focus.select(); else focus.setSelectionRange(focus.value.length, focus.value.length); }
+  const view = $("cfgView").parentElement.scrollHeight > $("cfgView").parentElement.clientHeight ? $("cfgView").parentElement : $("cfgView"), t0 = performance.now();
+  (function hold(t) {
+    if (turn !== cfgTurn || !card.isConnected) return;
+    view.scrollTop += card.getBoundingClientRect().top - top;
+    if (t - t0 < 320 * SLOW) return requestAnimationFrame(hold);
+    if (card.getBoundingClientRect().bottom > innerHeight) card.scrollIntoView({block: "nearest", behavior: "smooth"});
+  })(t0);
+}
+/* Closing: what was being typed is saved first; a copy of the body folds away, since a scope's or a voice's own page is
+   shared by its cards and may be opening in the next one. */
+function cfgClose(next) {
+  const id = S.cfg.open; if (!id) return;
+  const x = S.cfg.list.find(y => y.id === id), card = cfgCard(id), body = $("cfgBody");
+  if (!next) cfgTurn++;
+  if (cxSaveT) cxFlush(); if (voiceT) saveVoice(); if (S.cfg.flush) { S.cfg.flush(); S.cfg.flush = null; }
+  S.cfg.open = null;
+  if (!next) $("cfgCards").classList.remove("has");
+  if (!card || !body || !x) return;
+  const copy = body.cloneNode(true), vals = [...body.querySelectorAll("input,textarea,select")];
+  copy.querySelectorAll("input,textarea,select").forEach((c, i) => { c.value = vals[i].value; c.checked = vals[i].checked; });
+  const all = [...body.querySelectorAll("*")], twin = [...copy.querySelectorAll("*")];
+  all.forEach((n, i) => { if (n.style.display === "none" || getComputedStyle(n).display === "none") twin[i].style.display = "none"; });
+  [copy, ...twin].forEach(n => n.removeAttribute("id"));
+  copy.style.height = body.offsetHeight + "px"; copy.inert = true;
+  cfgPark(); body.replaceWith(copy);
+  card.classList.remove("open", "still", "born"); card.querySelector(".cfghd").innerHTML = cfgHead(x, false); cfgRanks();
+  copy.animate([{opacity: 1}, {opacity: 0}], {duration: 160 * SLOW, easing: "ease-out"});   // it's a new element: its opacity has nothing to fade from
+  setTimeout(() => copy.remove(), 260 * SLOW);
+  // a principle without a stance, or a voice without an author, isn't kept
+  if ((S.cfg.section === "principles" && !(x.text || "").trim()) || x.id === "new") cfgGone(x.id);
+}
+/* A card leaves the list: it folds and fades, then the others close up. */
+function cfgGone(id) {
+  if (S.cfg.open === id) cfgClose();
+  const card = cfgCard(id);
+  S.cfg.list = S.cfg.list.filter(y => y.id !== id);
+  if (!card) return;
+  card.classList.add("gone"); card.dataset.id = ""; card.style.setProperty("--h", card.querySelector(".cfghd").offsetHeight + "px");
+  setTimeout(() => { card.remove(); cfgRanks(); if (!S.cfg.list.length) cfgDraw(); }, 300 * SLOW);
+}
+/* A text box as tall as what's in it. */
+function cfgGrow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
+$("cfgCards").addEventListener("input", e => { if (e.target.matches("textarea")) cfgGrow(e.target); });
+document.addEventListener("keydown", e => {   // Esc folds the card; again, leaves the page
+  if (e.key === "Escape" && !e.defaultPrevented && S.cfg && S.cfg.open && !S.modals.length && !$("palOv").classList.contains("open")) { e.preventDefault(); e.stopPropagation(); cfgClose(); }
+});
+const cfgRow = (label, control) => `<div class="cfgrow"><label>${label}</label><div>${control}</div></div>`;
+const CFGFOOT = `<div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved"></span><span class="sp"></span><button class="btn danger ib" id="cfgDel" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button></div>`;
+/* The open card's body, by section: fields under one another, each named at its left. Answers with what to type in. */
+async function cfgBody(x) {
   const s = S.cfg.section, body = $("cfgBody"), name = $("cfgName");
   if (s === "principles") {
-    body.innerHTML = `<textarea class="f" id="cfgText" rows="3" dir="auto" placeholder="The stance, e.g. Search my notebooks first, then what I've read, then the rest">${esc(x.text || "")}</textarea>
-      <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved"></span><span class="sp"></span><button class="btn danger ib" id="cfgDel" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button></div>`;
-    const changed = () => { x.name = name.value; x.text = $("cfgText").value; cfgSavePrinciples(); };
-    name.addEventListener("input", changed); $("cfgText").addEventListener("input", changed);
-    $("cfgDel").onclick = () => { if (!(x.text || "").trim() || confirm(`Delete the principle “${x.name || x.text}”?\n\nAnswers stop following it.`)) { S.cfg.list = S.cfg.list.filter(p => p !== x); cfgSavePrinciples(true); cfgDraw(null); } };
-    (x.name ? $("cfgText") : name).focus();
-  } else if (s === "skills") {
-    body.innerHTML = `<textarea class="f cfgmono" id="cfgText" rows="12" spellcheck="false">${esc(x.body || "")}</textarea>
-      <div class="cfgfoot"><span class="muted cfgsaved" id="cfgSaved"></span><span class="sp"></span><button class="btn danger ib" id="cfgDel" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button></div>`;
+    body.innerHTML = cfgRow("Stance", `<textarea class="f" id="cfgText" rows="2" dir="auto" placeholder="What every answer should do">${esc(x.text || "")}</textarea>`) + CFGFOOT;
+    const text = $("cfgText"), changed = () => { x.name = name.value; x.text = text.value; cfgSavePrinciples(); };
+    name.addEventListener("input", changed); text.addEventListener("input", changed);
+    $("cfgDel").onclick = () => { if (!(x.text || "").trim() || confirm(`Delete the principle “${x.name || x.text}”?\n\nAnswers stop following it.`)) { cfgGone(x.id); cfgSavePrinciples(true); } };
+    return x.name ? text : name;
+  }
+  if (s === "skills") {
+    body.innerHTML = cfgRow("Instructions", `<textarea class="f cfgmono" id="cfgText" rows="6" spellcheck="false">${esc(x.body || "")}</textarea>`) + CFGFOOT;
+    const text = $("cfgText"), said = $("cfgSaved");
     let t;
-    const changed = () => { $("cfgSaved").textContent = "Edited"; clearTimeout(t); t = setTimeout(async () => {
-      if (!name.value.trim()) { $("cfgSaved").textContent = "A skill needs a name."; return; }
-      try { Object.assign(x, await api(`/api/prompts/${x.id}`, {method: "PUT", body: JSON.stringify({name: name.value.trim(), body: $("cfgText").value}), quiet: true})); $("cfgSaved").textContent = "Saved"; tell("changed"); }
-      catch (e) { $("cfgSaved").textContent = "Not saved: " + e.message; }
-    }, 700); };
-    name.addEventListener("input", changed); $("cfgText").addEventListener("input", changed);
+    const save = async () => {
+      clearTimeout(t); S.cfg.flush = null;
+      if (!name.value.trim()) { said.textContent = "A skill needs a name."; return; }
+      try { Object.assign(x, await api(`/api/prompts/${x.id}`, {method: "PUT", body: JSON.stringify({name: name.value.trim(), body: text.value}), quiet: true})); said.textContent = "Saved"; tell("changed"); }
+      catch (e) { said.isConnected ? said.textContent = "Not saved: " + e.message : errN(`“${x.name}” wasn't saved: ${e.message}`); }
+    };
+    const changed = () => { said.textContent = "Edited"; if (name.value.trim()) x.name = name.value.trim(); clearTimeout(t); S.cfg.flush = save; t = setTimeout(save, 700); };
+    name.addEventListener("input", changed); text.addEventListener("input", changed);
     $("cfgDel").onclick = async () => {
       if (!confirm(`Delete the skill “${x.name}”?\n\nConversations that use it stop following it.`)) return;
-      try { await api(`/api/prompts/${x.id}`, {method: "DELETE"}); S.cfg.list = S.cfg.list.filter(p => p !== x); tell("changed"); cfgDraw(null); } catch (e) { errN(e.message); }
+      clearTimeout(t); S.cfg.flush = null;
+      try { await api(`/api/prompts/${x.id}`, {method: "DELETE"}); tell("changed"); cfgGone(x.id); } catch (e) { errN(e.message); }
     };
-  } else if (s === "contexts") {
+    return x.fresh ? name : null;
+  }
+  if (s === "contexts") {
     S.cfg.inCard = true; S.cfg.parked = "ctx";
     body.appendChild($("cxBody"));
-    const foot = document.createElement("div"); foot.className = "cfgfoot";
-    foot.innerHTML = `<span class="sp"></span><button class="btn danger ib" onclick="tell('ctxdelete:${x.id}')" title="Delete…" aria-label="Delete…">${icon("trash", 15)}</button>`;
-    body.appendChild(foot);
-    openCtxView(x.id).then(() => {
-      // the card's name is the context's: what's typed there goes where the page keeps it (cxName), and saves
-      name.addEventListener("input", () => { x.name = $("cxName").value = name.value; cxChanged(); });
-    });
-  } else if (s === "voices") {
-    S.cfg.inCard = true; S.cfg.parked = "voice";
-    [...$("voiceView").children].forEach(n => { if (n.id !== "vTitle") body.appendChild(n); });
-    openVoice(x.id).then(() => {
-      name.addEventListener("input", () => { x.name = $("vName").value = name.value; $("vName").dispatchEvent(new Event("input")); });
-      name.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveVoice(); name.blur(); } });
-    });
+    body.insertAdjacentHTML("beforeend", CFGFOOT);
+    $("cfgDel").onclick = () => tell("ctxdelete:" + x.id);
+    await openCtxView(x.id);
+    // the card's name is the scope's: what's typed there goes where the page keeps it (cxName), and saves
+    name.addEventListener("input", () => { x.name = name.value; if ($("cxName")) $("cxName").value = name.value; cxChanged(); });
+    return x.fresh ? name : null;
   }
+  if (x.id === "new") {   // a voice starts from an author: made once it has one, then it has the rest
+    body.innerHTML = cfgRow("Authors", `<div class="ac" id="nvAC"></div>`) + CFGFOOT;
+    $("cfgDel").onclick = () => cfgGone("new");
+    name.addEventListener("input", () => { x.name = name.value; });
+    makeAC($("nvAC"), {placeholder: "Add an author", chipIcon: "user", chips: () => [], debounce: 200, fetch: creatorFetch, remove: () => {}, free: v => v,
+      add: author => once("newVoice", null, async () => {
+        $("cfgSaved").textContent = "Finding works…";
+        try {
+          const v = await api("/api/voices", {method: "POST", quiet: true, body: JSON.stringify({name: name.value.trim() || author.split(",")[0], authors: [author]})});
+          const card = cfgCard("new"); x.id = v.id; x.name = v.name; tell("changed");
+          if (!card || S.cfg.open !== "new") return;
+          card.dataset.id = S.cfg.open = v.id; name.value = v.name;
+          const box = body.parentNode, h = box.offsetHeight;
+          body.innerHTML = ""; await cfgBody(x); body.querySelectorAll("textarea").forEach(cfgGrow);
+          box.animate([{height: h + "px"}, {height: box.offsetHeight + "px"}], {duration: 280 * SLOW, easing: "cubic-bezier(.2,.8,.2,1)"});
+        } catch (e) { const f = $("cfgSaved"); if (f) f.textContent = e.message; }
+      })});
+    return name;
+  }
+  S.cfg.inCard = true; S.cfg.parked = "voice";
+  [...$("voiceView").children].forEach(n => { if (n.id !== "vTitle") body.appendChild(n); });
+  await openVoice(x.id);
+  name.addEventListener("input", () => { x.name = $("vName").value = name.value; $("vName").dispatchEvent(new Event("input")); });
+  name.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); saveVoice(); name.blur(); } });
+  return null;
 }
 /* A voice's or a context's page goes back where it lives (its own view) when its card closes. */
 function cfgPark() {
   if (!S.cfg || !S.cfg.parked) return;
   if (S.cfg.parked === "ctx") $("ctxView").appendChild($("cxBody"));
   else { const b = $("cfgBody"); if (b) [...b.children].forEach(n => $("voiceView").appendChild(n)); }
-  S.cfg.parked = null; S.cfg.inCard = false;
+  S.cfg.parked = null; S.cfg.inCard = false; S.screen = "configure";
 }
 let cfgPT;
 function cfgSavePrinciples(now) {
@@ -2201,34 +2229,33 @@ function cfgSavePrinciples(now) {
     catch (e) { const e2 = $("cfgSaved"); if (e2) e2.textContent = "Not saved: " + e.message; }
   }, now ? 0 : 600);
 }
-/* Principles: dragged by their grip; a line shows where one will land. */
-function cfgDrag() {
-  let from = null;
-  const clear = () => document.querySelectorAll(".cfgdrop").forEach(d => d.remove());
-  document.querySelectorAll(".cfggrip").forEach(g => {
-    const card = g.closest(".cfgcard");
-    g.addEventListener("dragstart", e => { from = card.dataset.id; card.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", from); e.dataTransfer.setDragImage(card, 24, 20); });
-    g.addEventListener("dragend", () => { card.classList.remove("dragging"); clear(); from = null; });
-  });
-  document.querySelectorAll(".cfgcard").forEach(c => {
-    c.addEventListener("dragover", e => {
-      if (!from) return; e.preventDefault();
-      const r = c.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
-      const d = document.querySelector(".cfgdrop");
-      if (d && d.dataset.at === c.dataset.id && d.dataset.after === String(after)) return;
-      clear();
-      const l = document.createElement("div"); l.className = "cfgdrop"; l.dataset.at = c.dataset.id; l.dataset.after = after;
-      after ? c.after(l) : c.before(l);
-    });
-    c.addEventListener("drop", e => {
-      e.preventDefault(); const l = document.querySelector(".cfgdrop"); if (!l || !from) return;
-      const list = S.cfg.list, item = list.splice(list.findIndex(x => x.id === from), 1)[0];
-      let at = list.findIndex(x => x.id === l.dataset.at); if (l.dataset.after === "true") at += 1;
-      list.splice(at, 0, item); from = null; clear();
-      cfgDraw(S.cfg.open); cfgSavePrinciples(true);
-    });
-  });
-}
+/* Principles: dragged by their grip, the others moving aside. */
+$("cfgCards").addEventListener("pointerdown", e => {
+  const g = e.target.closest(".cfggrip"); if (!g || e.button) return;
+  e.preventDefault();
+  const el = g.closest(".cfgcard"), top = n => n.getBoundingClientRect().top;
+  let y = e.clientY;
+  el.classList.add("dragging");
+  const move = v => {
+    const dy = v.clientY - y; el.style.transform = `translateY(${dy}px)`;
+    const next = dy > 0 ? el.nextElementSibling : el.previousElementSibling; if (!next || !next.classList.contains("cfgcard")) return;
+    const r = next.getBoundingClientRect(), m = el.getBoundingClientRect(), mid = r.top + r.height / 2;
+    if (!(dy > 0 ? m.bottom > mid : m.top < mid)) return;
+    dy > 0 ? next.after(el) : next.before(el);
+    next.animate([{transform: `translateY(${r.top - top(next)}px)`}, {transform: "none"}], {duration: 180 * SLOW, easing: "ease-out"});
+    el.style.transform = ""; const base = top(el);
+    y = v.clientY - (m.top - base); el.style.transform = `translateY(${m.top - base}px)`; cfgRanks();
+  };
+  const up = () => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+    const at = el.style.transform; el.style.transform = ""; el.classList.remove("dragging");
+    el.animate([{transform: at || "none"}, {transform: "none"}], {duration: 160 * SLOW, easing: "ease-out"});
+    const order = [...document.querySelectorAll(".cfgcard")].map(c => c.dataset.id), was = S.cfg.list.map(p => p.id).join();
+    S.cfg.list.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    if (S.cfg.list.map(p => p.id).join() !== was) cfgSavePrinciples(true);
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+});
 /* Skills from .md files (Import…, or dropped on the page): each becomes a skill, named by its front matter's name, or
    else by the file's name; its whole text is the skill. */
 async function cfgImport(files) {
@@ -2240,7 +2267,7 @@ async function cfgImport(files) {
     try { last = await api("/api/prompts", {method: "POST", body: JSON.stringify({name, body}), quiet: true}); S.cfg.list.push(last); }
     catch (e) { errN(`${f.name}: ${e.message}`); }
   }
-  if (last) { tell("changed"); cfgDraw(last.id); }
+  if (last) { tell("changed"); cfgDraw(); cfgOpen(last.id); }
 }
 document.addEventListener("dragover", e => { if (S.cfg && S.cfg.section === "skills" && $("cfgView").classList.contains("on") && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); document.body.classList.add("dropping"); } });
 document.addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dropping"); });
@@ -2250,17 +2277,26 @@ document.addEventListener("drop", e => {
   e.preventDefault(); cfgImport(e.dataTransfer.files);
 });
 
-/* + in the sidebar: a new item, opened, its name ready to type. */
+/* New, under the list or + in the sidebar: a card at the end of the list, open, its name ready to type. A skill and a
+   scope are saved at once; a principle once it has a stance, a voice once it has an author. */
 async function cfgNew() {
-  const s = S.cfg.section;
-  if (s === "principles") {
-    const p = {id: Math.random().toString(16).slice(2, 10), name: "", text: ""};
-    S.cfg.list.push(p); cfgDraw(p.id);   // saved once it has a stance
-  } else if (s === "skills") {
-    try { const p = await api("/api/prompts", {method: "POST", body: JSON.stringify({name: "New skill", body: SKILL_NEW}), quiet: true}); S.cfg.list.push(p); tell("changed"); cfgDraw(p.id); }
-    catch (e) { errN(e.message); return; }
-  } else return cfgDraw(null);
-  const n = $("cfgName"); if (n) { n.focus(); n.select(); }
+  const s = S.cfg.section, list = S.cfg.list;
+  let x;
+  try {
+    if (s === "principles") x = {id: Math.random().toString(16).slice(2, 10), name: "", text: ""};
+    else if (s === "skills") x = await api("/api/prompts", {method: "POST", body: JSON.stringify({name: "New skill", body: SKILL_NEW}), quiet: true});
+    else if (s === "contexts") {
+      const c = await api("/api/contexts", {method: "POST", body: JSON.stringify({title: "New scope", sources: NC_DEFAULT()}), quiet: true});
+      x = {id: c.id, name: c.title}; tell("contexts");
+    } else { if (list.some(v => v.id === "new")) return $("cfgName") && $("cfgName").focus(); x = {id: "new", name: ""}; }
+  } catch (e) { errN(e.message); return; }
+  if (s === "skills") tell("changed");
+  x.fresh = true;
+  if (!list.length) $("cfgCards").innerHTML = "";
+  list.push(x);
+  $("cfgCards").insertAdjacentHTML("beforeend", cfgCardHTML(x)); cfgRanks();
+  cfgCard(x.id).classList.add("born");
+  await cfgOpen(x.id); x.fresh = false;
 }
 
 /* =====================================================================

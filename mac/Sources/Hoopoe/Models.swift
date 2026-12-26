@@ -159,13 +159,15 @@ struct ContextSet: Decodable, Identifiable, Hashable {
     var title: String
     var tags: [String]
     var nItems: Int
+    var notebooks: Bool // it draws on the notebooks
     var nChanged: Int   // items added or removed by hand
-    enum CodingKeys: String, CodingKey { case id, title, tags, n_items, n_added, n_removed }
+    enum CodingKeys: String, CodingKey { case id, title, tags, notebooks, n_items, n_added, n_removed }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         title = (try? c.decode(String.self, forKey: .title)) ?? "Scope"
         tags = c.flexStrings(.tags)
+        notebooks = c.flexBool(.notebooks)
         nItems = Int(c.flexDouble(.n_items) ?? 0)
         nChanged = Int(c.flexDouble(.n_added) ?? 0) + Int(c.flexDouble(.n_removed) ?? 0)
     }

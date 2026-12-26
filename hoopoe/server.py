@@ -252,7 +252,7 @@ def slugify(name: str) -> str:
 # token, the index's own settings) belong to each Mac. The app's own (hotkeys, pinned projects and their order) are
 # kept here too, as JSON, through /api/prefs.
 # Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of the Corpus's tabs.
-APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order")
+APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order", "space_order")
 SYNCED_PREFS = {
     "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "cite_color", "cite_style", "usage_from",
     "principles",
@@ -426,7 +426,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.get("/api/contexts")
     async def workspaces():
         store.ingest()
-        return [{k: v for k, v in w.items() if k != "manifest"} | {"tags": w["manifest"].get("tags", []),
+        return [{k: v for k, v in w.items() if k != "manifest"} | {"tags": w["manifest"].get("tags", []), "notebooks": bool(((w["rule"].get("sources") or {}).get("vault") or {}).get("on")),
                 "n_added": len(w["rule"].get("include", [])), "n_removed": len(w["rule"].get("exclude", []))}
                 for w in store.workspaces()]
 
@@ -1041,7 +1041,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.get("/api/needs")
     async def needs(fresh: bool = False):
         """The connections Hoopoe uses, in this order: Zotero, its Debug Bridge, Obsidian, Ollama, the AI model. Each
-        {id, name, serves (the hover text), state (ok, warn: broken), says (one short fact), detail (more, on hover),
+        {id, name, serves (the hover text), state (ok, warn: broken), says (broken: what you've lost; working: nothing), detail (more, on hover),
         fix: {label, action}}; one not in use is left out. Kept 30 seconds unless fresh."""
         if not fresh and needs_cache["out"] and time.time() - needs_cache["t"] < 30:
             return needs_cache["out"]
@@ -1058,7 +1058,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 urllib.request.urlopen("http://127.0.0.1:23119/connector/ping", timeout=1.5)
                 return item("zotero", "Library", "Zotero", "ok", "")
             except Exception:
-                return item("zotero", "Library", "Zotero", "warn", "Not open", "Open Zotero", "open:org.zotero.zotero|Zotero")
+                return item("zotero", "Library", "Zotero", "warn", "Can't open your library", "Open Zotero", "open:org.zotero.zotero|Zotero")
 
         def bridge(zotero_up: bool):
             name, serves = "Debug Bridge", "Writes Hoopoe's tags into Zotero"
@@ -1066,16 +1066,16 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 return item("bridge", name, serves, "off", "")
             tok, _ = zotero_tags.token(settings)
             if not tok:
-                return item("bridge", name, serves, "warn", "No token", "Add Token…", "settings:corpus")
+                return item("bridge", name, serves, "warn", "Can't write tags: no token", "Add Token…", "settings:corpus")
             if not zotero_up:
-                return item("bridge", name, serves, "warn", "Zotero not open")
+                return item("bridge", name, serves, "warn", "Can't write tags")
             try:
                 ok = zotero_tags.run("return JSON.stringify({ok: 1+1})", tok, 5)
                 if isinstance(ok, dict) and ok.get("ok") == 2:
                     return item("bridge", name, serves, "ok", "")
-                return item("bridge", name, serves, "warn", "Odd answer", "Settings…", "settings:corpus")
+                return item("bridge", name, serves, "warn", "Can't write tags", "Settings…", "settings:corpus")
             except zotero_tags.BridgeError as e:
-                return item("bridge", name, serves, "warn", "Token refused", "New Token…", "settings:corpus", detail=str(e)[:160])
+                return item("bridge", name, serves, "warn", "Can't write tags: token refused", "New Token…", "settings:corpus", detail=str(e)[:160])
 
         def obsidian():
             name, serves = "Notebooks", "Obsidian"
@@ -1083,43 +1083,42 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if not chosen:
                 return item("obsidian", name, serves, "off", "")
             if not vault.cli():
-                return item("obsidian", name, serves, "warn", "Command line off", "Open Obsidian", "open:md.obsidian|Obsidian",
+                return item("obsidian", name, serves, "warn", "Can't read your notebooks", "Open Obsidian", "open:md.obsidian|Obsidian",
                             detail="Turn it on in Obsidian: Settings → General → Command line interface.")
             try:
                 vault.vaults()
-                return item("obsidian", name, serves, "ok", ", ".join(chosen))
+                return item("obsidian", name, serves, "ok", "")
             except vault.VaultError as e:
                 if re.search(r"unable to find obsidian|not running|ECONNREFUSED", str(e), re.I):
-                    return item("obsidian", name, serves, "warn", "Not open", "Open Obsidian", "open:md.obsidian|Obsidian")
-                return item("obsidian", name, serves, "warn", "Can't read", "Open Obsidian", "open:md.obsidian|Obsidian", detail=str(e)[:160])
+                    return item("obsidian", name, serves, "warn", "Can't read your notebooks", "Open Obsidian", "open:md.obsidian|Obsidian")
+                return item("obsidian", name, serves, "warn", "Can't read your notebooks", "Open Obsidian", "open:md.obsidian|Obsidian", detail=str(e)[:160])
 
         def ollama():
-            name, serves, model = "Embeddings", "Ollama: search by meaning", c.get("EMBED_MODEL") or "bge-m3"
+            name, serves, model = "Search by meaning", "Ollama", c.get("EMBED_MODEL") or "bge-m3"
             try:
                 tags = json.loads(urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5).read())
             except Exception:
-                return item("ollama", name, serves, "warn", "Not running", "Open Ollama", "open:com.electron.ollama|Ollama")
+                return item("ollama", name, serves, "warn", "Can't search by meaning", "Open Ollama", "open:com.electron.ollama|Ollama")
             have = {m.get("name", "").split(":")[0] for m in tags.get("models", [])}
             if model.split(":")[0] not in have:
-                return item("ollama", name, serves, "warn", f"{model} missing", detail=f"Run: ollama pull {model}")
-            return item("ollama", name, serves, "ok", model)
+                return item("ollama", name, serves, "warn", f"Can't search by meaning: {model} is missing", detail=f"Run: ollama pull {model}")
+            return item("ollama", name, serves, "ok", "")
 
         def claude():
             name, serves = "AI model", "Writes the answers"
             if _fake():
-                return item("claude", name, serves, "ok", "Test engine")
+                return item("claude", name, serves, "ok", "")
             if not settings.claude_cli:
-                return item("claude", name, serves, "warn", "Claude Code missing")
+                return item("claude", name, serves, "warn", "Can't answer: Claude Code is missing")
             a = auth_state()
             if a["source"] == "claude-code":
-                return item("claude", name, serves, "ok", "Claude Code")
+                return item("claude", name, serves, "ok", "")
             left = a.get("days_left")
             if left is not None and left <= 0:
-                return item("claude", name, serves, "warn", "Signed out", "Sign In…", "signin")
+                return item("claude", name, serves, "warn", "Can't answer: signed out", "Sign In…", "signin")
             if left is not None and left <= 14:
                 return item("claude", name, serves, "warn", f"Sign-in ends in {left} day{'' if left == 1 else 's'}", "Sign In Again…", "signin")
-            until = time.strftime("%b %Y", time.localtime(a["expires"])) if a.get("expires") else ""
-            return item("claude", name, serves, "ok", f"Until {until}" if until else "")
+            return item("claude", name, serves, "ok", "")
 
         z, o, ol, cl = await asyncio.gather(*(asyncio.to_thread(f) for f in (zotero, obsidian, ollama, claude)))
         b = await asyncio.to_thread(bridge, z["state"] == "ok")

@@ -5,7 +5,7 @@ import WebKit
 /// One page from Hoopoe's server (a Settings pane, Feedback, a voice, a context) inside a window of the app.
 /// The page talks to the app in short messages: "close" (Esc with nothing open, or nothing left to show),
 /// "typing"/"idle" (a text field has the keyboard), "nav:<voice|context|conversation>:<id>",
-/// "usevoice:<id>"; anything else means it changed something, so the app's lists refresh.
+/// and others below; anything else means it changed something, so the app's lists refresh.
 struct WebPane: NSViewRepresentable {
     let url: URL
     let model: AppModel
@@ -41,7 +41,7 @@ struct WebPane: NSViewRepresentable {
         }
         func loaded() {
             pending?.cancel(); spinner.stopAnimation(nil)
-            NSAnimationContext.runAnimationGroup { c in c.duration = 0.18; web.animator().alphaValue = 1 }
+            NSAnimationContext.runAnimationGroup { c in c.duration = Motion.t(0.18); web.animator().alphaValue = 1 }
         }
     }
 
@@ -107,15 +107,14 @@ struct WebPane: NSViewRepresentable {
                 case "close": onClose()
                 case "typing": model.webTyping = true
                 case "idle": model.webTyping = false
-                case let s where s.hasPrefix("usevoice:"): model.talk(withVoice: String(s.dropFirst(9)))
                 case let s where s.hasPrefix("contextSaved:"): model.contextSaved(String(s.dropFirst(13)))
                 case let s where s.hasPrefix("newconv:"): model.startFromSheet(String(s.dropFirst(8)))
                 case let s where s.hasPrefix("height:"):   // the New Conversation page's height, for its sheet
                     if let h = Double(s.dropFirst(7)), abs(CGFloat(h) - model.newConvHeight) > 1 { model.newConvHeight = CGFloat(h) }
-                case let s where s.hasPrefix("ctxdelete:"):   // a context deleted from its card: the page again, without it
-                    let id = String(s.dropFirst(10))
-                    model.deleteContext(id)
-                    Task { try? await Task.sleep(for: .milliseconds(600)); model.askCard("contexts", "") }
+                case let s where s.hasPrefix("ctxdelete:"):   // a scope deleted from its card: the card goes
+                    let id = String(s.dropFirst(10)).filter { $0.isLetter || $0.isNumber || $0 == "-" }
+                    let web = message.webView
+                    model.deleteContext(id) { web?.evaluateJavaScript("cfgGone('\(id)')") }
                 case let s where s.hasPrefix("nav:"):
                     let parts = s.dropFirst(4).split(separator: ":", maxSplits: 1).map(String.init)
                     if parts.count == 2 { model.pageNavigates(parts[0], parts[1]) }

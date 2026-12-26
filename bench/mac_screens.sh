@@ -16,6 +16,10 @@ sheet(){ osa -e "$SE to tell process \"Hoopoe\"" -e 'repeat with w in windows' -
 check(){ if [ "$2" = 1 ]; then echo "CHECK OK: $1"; else echo "CHECK FAILED: $1 ($3)"; fi; }
 click(){ cliclick "c:$1,$2"; sleep 0.7; }
 
+# GitHub's Macs may come with Reduce Motion on, which Hoopoe follows: off, to see the motions
+echo "reduce motion was: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | tail -1)"
+defaults write com.apple.universalaccess reduceMotion -bool false || sudo defaults write com.apple.universalaccess reduceMotion -bool false; killall cfprefsd 2>/dev/null; sleep 1
+echo "reduce motion now: $(defaults read com.apple.universalaccess reduceMotion 2>&1 | tail -1) · as apps see it: $(osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion')"
 # macOS asks whether the bench's Python may look at the local network: answered first, or its box covers the app
 for i in 1 2 3; do osa -e "$SE to tell process \"UserNotificationCenter\" to click button 1 of window 1" >/dev/null; sleep 0.5; done
 # the opener, filmed (one picture takes about as long as the opener), then a frame every 0.35 s
@@ -24,7 +28,25 @@ open mac/build/Hoopoe.app; wait
 ffmpeg -loglevel error -i shots/opener.mov -vf "fps=1/0.35,crop=iw*0.34:ih*0.5:iw*0.33:ih*0.18" shots/00-opener-%02d.png || echo "no film of the opener"
 rm -f shots/opener.mov
 shot 01-window 10
+keyed(){ osa -e "$SE to tell process \"Hoopoe\" to get {frontmost, value of attribute \"AXMain\" of window 1, name of window 1, count of windows}"; }
+echo "at launch: $(keyed) · front app: $(osa -e "$SE to get name of first process whose frontmost is true")"
 
+# Configure's cards: one open, the next opened (its motion filmed), a new one; the marks' list; a space dragged to another place
+B=http://127.0.0.1:8790; J='content-type: application/json'
+curl -s -X PUT -H 'x-hoopoe-token: bench' -H "$J" $B/api/principles -d '[{"id":"a1","name":"My notebooks first","text":"Search my notebooks first."},{"id":"a2","name":"Quote first","text":"Quote, then paraphrase."},{"id":"a3","name":"Say what is missing","text":"Say so."}]' >/dev/null
+key 2 "control down"; sleep 2; echo "before the first click: $(keyed)"; click 600 170; shot 01f-card-open 1.5; click 600 170; shot 01f2-second-click 1.5
+screencapture -v -V 4 -x shots/fold.mov & sleep 1.6; cliclick c:600,322; wait
+ffmpeg -loglevel error -i shots/fold.mov -ss 1 -t 2 -vf "fps=12,crop=iw*0.75:ih*0.6:iw*0.2:ih*0.1" shots/01g-fold-%02d.png; rm -f shots/fold.mov
+osa -e "$SE to key code 53" >/dev/null; sleep 1.2; click 600 310; sleep 1; type_ "Fourth"; shot 01h-new-principle 1; esc; sleep 1.5
+click 142 637; shot 01i-marks-list 1.5; esc
+key 1 "control down"; sleep 1.5
+for n in 1 2 3; do   # there and back, three times: it must land and settle each time
+  cliclick -w 60 dd:110,152 dm:118,152 dm:130,152 dm:150,152 dm:170,152 dm:195,152 dm:225,152 du:225,152 w:400; echo "button after: $(osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSEvent.pressedMouseButtons')"; shot "01j$n-dragged-last" 1.2
+  cliclick -w 60 dd:200,152 dm:190,152 dm:175,152 dm:150,152 dm:120,152 dm:90,152 dm:65,152 du:65,152 w:400; shot "01k$n-dragged-first" 1.2
+done
+# a change of space, filmed
+screencapture -v -V 4 -x shots/space.mov & sleep 1.6; key 2 "control down"; wait
+ffmpeg -loglevel error -i shots/space.mov -ss 1 -t 2.4 -vf "fps=10,crop=iw*0.2:ih*0.4:iw*0.04:ih*0.1" shots/01l-space-%02d.png; rm -f shots/space.mov
 # each space's ribbon; then a conversation: a selection left in its question when another is made in the answer
 key 2 "control down"; shot 01a-configure 2; key 3 "control down"; shot 01b-corpus 3; key 1 "control down"; sleep 1.5
 click 110 300; shot 01c-conversation 3

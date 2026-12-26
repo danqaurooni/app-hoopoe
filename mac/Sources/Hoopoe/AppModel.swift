@@ -185,6 +185,7 @@ final class AppModel {
         if let v = p["pinned_projects"] as? [String], v != pinnedProjects { pinnedProjects = v }
         if let v = p["pin_order"] as? [String], v != pinOrder { pinOrder = v }
         if let v = p["option_order"] as? [String], AppModel.validOrder(v) != optionOrder { optionOrder = AppModel.validOrder(v) }
+        if let v = p["space_order"] as? [String], AppModel.validSpaces(v) != spaceOrder { spaceOrder = AppModel.validSpaces(v) }
         if let v = p["hotkeys"] as? [String: Any] { hotkeys.adopt(v) }
         else if !hotkeys.overrides.isEmpty {
             sharePrefNow("hotkeys", hotkeys.exported)   // this Mac's hotkeys, the first time
@@ -246,6 +247,9 @@ final class AppModel {
     var cheatSheetShown = false        // the ⓘ card, opened from the keyboard
     // Voice and sources moved to the title bar (0.24): the conversation's, not each answer's.
     static let optionGroups = ["depth", "length", "language", "model"]
+    var spaceOrder: [Space] = AppModel.validSpaces(UserDefaults.standard.stringArray(forKey: "spaceOrder")) {
+        didSet { let v = spaceOrder.map(\.rawValue); UserDefaults.standard.set(v, forKey: "spaceOrder"); sharePref("space_order", v) }
+    }
     var optionOrder: [String] = AppModel.validOrder(UserDefaults.standard.stringArray(forKey: "optionOrder")) {
         didSet { UserDefaults.standard.set(optionOrder, forKey: "optionOrder"); sharePref("option_order", optionOrder) }
     }
@@ -258,7 +262,7 @@ final class AppModel {
         guard id != target, var o = Optional(optionOrder), let i = o.firstIndex(of: id) else { return }
         o.remove(at: i)
         if let target, let j = o.firstIndex(of: target) { o.insert(id, at: j) } else { o.append(id) }
-        withAnimation(.snappy(duration: 0.25)) { optionOrder = o }
+        withAnimation(Motion.snappy(0.25)) { optionOrder = o }
     }
     /// The keyboard's stops through the options, in the order they're shown.
     var optionStops: [String] {
@@ -620,7 +624,7 @@ final class AppModel {
     func isPinned(project wid: String) -> Bool { pinnedProjects.contains("project:" + wid) }
     func togglePin(project wid: String) {
         let id = "project:" + wid
-        withAnimation(.snappy) {
+        withAnimation(Motion.snappy()) {
             if pinnedProjects.contains(id) { pinnedProjects.removeAll { $0 == id }; pinOrder.removeAll { $0 == id } }
             else { pinnedProjects.insert(id, at: 0) }
         }
@@ -638,19 +642,19 @@ final class AppModel {
     func movePinned(from: IndexSet, to: Int) {
         var a = pinnedItems
         a.move(fromOffsets: from, toOffset: to)
-        withAnimation(.snappy) { pinOrder = a }
+        withAnimation(Motion.snappy()) { pinOrder = a }
     }
     /// ⌥⌘↑ / ⌥⌘↓, or Move Up / Move Down: one place up or down Pinned.
     func movePinned(_ id: String, by d: Int) {
         var a = pinnedItems
         guard let i = a.firstIndex(of: id), a.indices.contains(i + d) else { return }
         a.swapAt(i, i + d)
-        withAnimation(.snappy) { pinOrder = a }
+        withAnimation(Motion.snappy()) { pinOrder = a }
     }
     /// A conversation dropped on Pinned (at that place), or on Recents (unpinned). Shown at once; saved after.
     func dropPinned(_ id: String, at index: Int?) {
         if id.hasPrefix("project:") {
-            withAnimation(.snappy) {
+            withAnimation(Motion.snappy()) {
                 if let index {
                     if !pinnedProjects.contains(id) { pinnedProjects.append(id) }
                     var a = pinnedItems.filter { $0 != id }
@@ -662,7 +666,7 @@ final class AppModel {
         }
         guard let i = conversations.firstIndex(where: { $0.id == id }) else { return }
         let was = conversations[i].pinned
-        withAnimation(.snappy) {
+        withAnimation(Motion.snappy()) {
             if let index {
                 var a = pinnedItems.filter { $0 != id }
                 a.insert(id, at: max(0, min(index, a.count)))
@@ -738,7 +742,7 @@ final class AppModel {
             }
             guard openToken == token, currentID == id else { return }
             if let msgs {
-                withAnimation(.easeOut(duration: 0.18)) { messages = msgs }; conversationLoaded += 1
+                withAnimation(Motion.easeOut(0.18)) { messages = msgs }; conversationLoaded += 1
                 if msgs.isEmpty, c.last != nil {
                     activity("conversation.open", "“\(c.title)” came back with no messages, though it has some", level: "warn")
                 }
@@ -771,8 +775,8 @@ final class AppModel {
     func menulessKey(_ e: NSEvent) -> Bool {
         let go: [(String, () -> Void)] = [
             ("back", { self.goBack() }), ("forward", { self.goForward() }),
-            ("spaceConversations", { self.goSpace(.conversations) }), ("spaceConfigure", { self.goSpace(.configure) }),
-            ("spaceCorpus", { self.goSpace(.corpus) }), ("nextSpace", { self.stepSpace(1) }), ("previousSpace", { self.stepSpace(-1) }),
+            (Self.spaceKeys[0], { self.goSpace(self.spaceOrder[0]) }), (Self.spaceKeys[1], { self.goSpace(self.spaceOrder[1]) }),
+            (Self.spaceKeys[2], { self.goSpace(self.spaceOrder[2]) }), ("nextSpace", { self.stepSpace(1) }), ("previousSpace", { self.stepSpace(-1) }),
             ("goConversations", { self.focusSection("conversations") }), ("allConversations", { self.go(.allConversations) }),
             ("archived", { self.showArchive() }),
             ("trashList", { self.archiveMode = false; self.trashMode = true }), ("palette", { self.palette = .commands }),
@@ -922,6 +926,8 @@ final class AppModel {
     func addSourcesCommand() {
         if case .web(let e) = screen, e.hasPrefix("voice&") || e.hasPrefix("context&") || e == "newcontext", let web = pageWeb {
             web.evaluateJavaScript("run('sources.open')")
+        } else if screen == .configure("voices"), let web = pageWeb {   // the open voice's works
+            web.evaluateJavaScript("run('sources.open')")
         } else {
             palette = .sources(nil)
         }
@@ -942,11 +948,11 @@ final class AppModel {
                 .frame(width: width, height: min(height, (NSScreen.main?.visibleFrame.height ?? 800) - 80))
         }
     }
-    func newVoice() { showForm("newvoice", height: 560) }
+    func newVoice() { askCard("voices", "new") }
     func showHowItWorks() { showForm("howitworks", width: 720, height: 940) }
     /// Help → Activity Log: everything Hoopoe has told you and done (0.44.50: no longer a page of Settings).
     func showActivityLog() { showForm("log", width: 760, height: 720) }
-    func newContext() { showForm("newcontext", width: 660, height: 720) }
+    func newContext() { askCard("contexts", "new") }
     /// Esc on a page from the server: back to where you were.
     func closePage() {   // (the Corpus, Configure's Comments page: the same as Esc anywhere else)
         guard screen != .chat else { return }
@@ -969,16 +975,6 @@ final class AppModel {
             case "conversation": open(id)
             default: break
             }
-        }
-    }
-    /// "Talk with this voice" on a voice's page: the voice goes to the conversation you were in, and you with it.
-    func talk(withVoice id: String) {
-        Task {
-            await loadVoices()
-            if let cid = currentID { open(cid) } else { screen = .chat; remember(.conversation(nil)) }
-            setControl("voice", id)
-            notify("Voice → \(voiceName(id)) for this conversation")
-            focusAsk += 1
         }
     }
     /// Leaving the Settings pane (closing it, or another pane): the box you were typing in is saved first, as if you
@@ -1013,7 +1009,7 @@ final class AppModel {
         switch screen {
         case .chat: return current?.title ?? ""
         case .web(let e):
-            return e == "newvoice" ? "New voice" : e == "newcontext" ? "New scope" : ""
+            return e == "newcontext" ? "New scope" : ""
         case .allConversations: return "All conversations"
         case .project(let id): return contexts.first { $0.id == id }?.title ?? "Scope"
         case .configure(let tab): return ConfigureList.sections.first { $0.id == tab }?.title ?? "Configure"
@@ -1352,13 +1348,14 @@ final class AppModel {
         } catch { fail(error) }
     }
 
-    func deleteContext(_ wid: String) {
+    func deleteContext(_ wid: String, then done: (() -> Void)? = nil) {
         guard let w = contexts.first(where: { $0.id == wid }),
               confirm("Delete the scope “\(w.title)”?", "Its memory goes with it; conversations that used it keep their messages.") else { return }
         Task {
             do { try await api?.call("/api/contexts/\(wid)", method: "DELETE") } catch { fail(error) }
             if env.contains(where: { $0.type == "context" && $0.id == wid }) { setEnv(env.filter { !($0.type == "context" && $0.id == wid) }) }
             await loadContexts()
+            done?()
         }
     }
 
@@ -1703,6 +1700,13 @@ final class AppModel {
     /// the Settings panes, the voices or contexts beside the one open, or the sidebar's conversations.
     // MARK: - spaces (0.40)
 
+    /// The spaces in the order you've dragged them into; ⌃1 ⌃2 ⌃3 go by place (their ids are from when each had its own).
+    static let spaceKeys = ["spaceConversations", "spaceConfigure", "spaceCorpus"]
+    static func validSpaces(_ v: [String]?) -> [Space] {
+        let known = (v ?? []).compactMap(Space.init(rawValue:))
+        return Set(known).count == Space.allCases.count && known.count == Space.allCases.count ? known : Space.allCases
+    }
+
     var space: Space {
         switch screen {
         case .configure: return .configure
@@ -1713,18 +1717,21 @@ final class AppModel {
     /// The control at the top of the sidebar: a space, where you were in it.
     func goSpace(_ s: Space) {
         guard s != space else { return }
-        let all = Space.allCases
-        spaceStep = (all.firstIndex(of: s) ?? 0) >= (all.firstIndex(of: space) ?? 0) ? 1 : -1
-        switch s {
-        case .conversations:
-            if let id = currentID { open(id) } else if composing { screen = .chat } else { clearConversation() }
-        case .configure: go(.configure(lastConfigure))
-        case .corpus: go(.corpus(lastCorpus))
+        let all = spaceOrder, step = (all.firstIndex(of: s) ?? 0) >= (all.firstIndex(of: space) ?? 0) ? 1 : -1
+        let go = {
+            switch s {
+            case .conversations:
+                if let id = self.currentID { self.open(id) } else if self.composing { self.screen = .chat } else { self.clearConversation() }
+            case .configure: self.go(.configure(self.lastConfigure))
+            case .corpus: self.go(.corpus(self.lastCorpus))
+            }
         }
+        // A new direction first, the change a moment later: the list leaving slides the way it was last drawn for.
+        if step != spaceStep { spaceStep = step; DispatchQueue.main.async(execute: go) } else { go() }
     }
     /// The next (1) or previous (-1) space: ⌘⌥→ ⌘⌥←, or a swipe.
     func stepSpace(_ d: Int) {
-        let all = Space.allCases, n = (all.firstIndex(of: space) ?? 0) + d
+        let all = spaceOrder, n = (all.firstIndex(of: space) ?? 0) + d
         if all.indices.contains(n) { goSpace(all[n]) }
     }
     /// A two-finger swipe over the sidebar, sideways: once it has gone far enough, the next or previous space (fingers to
@@ -1752,6 +1759,11 @@ final class AppModel {
     /// "<id>~<nonce>", so asking again reloads the page (ConfigureDetail).
     var configureAsk: [String: String] = [:]
     func askCard(_ tab: String, _ id: String) {
+        if screen == .configure(tab), let web = pageWeb {   // already there: the page does it, without loading again
+            let safe = id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+            web.evaluateJavaScript(id == "new" ? "cfgNew()" : "cfgOpen('\(safe)')")
+            return
+        }
         configureAsk[tab] = id + "~" + String(UUID().uuidString.prefix(6))
         if screen != .configure(tab) { go(.configure(tab)) }
     }

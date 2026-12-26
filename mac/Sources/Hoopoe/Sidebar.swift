@@ -28,7 +28,7 @@ struct Sidebar: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .clipped()
-            .animation(.smooth(duration: 0.28), value: model.space)
+            .animation(Motion.smooth(0.28), value: model.space)
             StatusLine()   // what Hoopoe needs, in every space (0.44.29)
         }
         .ignoresSafeArea(.container, edges: .top)
@@ -64,35 +64,99 @@ struct Sidebar: View {
     }
 }
 
-/// The three spaces, as one control: an icon each, the chosen one raised. The Corpus's icon carries a ring of
-/// progress while the index updates, and a dot when something needs you (stopped, or the server out of reach).
+/// The three spaces, a button each (0.44.59, sidebar.html's Chosen one opens): the one you're in is wide and named, the
+/// others show their icon. Drag one to put them in another order; the keys follow the order. The Corpus's icon carries a
+/// ring of progress while the index updates, and a dot when something needs you (stopped, or the server out of reach).
 struct SpaceControl: View {
     @Environment(AppModel.self) private var model
+    @Local private var dragging: Space? = nil
+    @Local private var dragX: CGFloat = 0      // how far the dragged one is from its place
+    @Local private var shift: CGFloat = 0      // how far its place has moved since the drag began
+    private let gap: CGFloat = 7
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(Space.allCases.enumerated()), id: \.element.id) { n, sp in
-                let on = model.space == sp
-                Button { model.goSpace(sp) } label: {
-                    icon(sp)   // icons only; the name is in the tooltip (0.43.6)
-                    .frame(maxWidth: .infinity, minHeight: 26)
+        GeometryReader { g in
+            let w = widths(g.size.width)
+            HStack(spacing: gap) {
+                ForEach(model.spaceOrder) { sp in
+                    let on = model.space == sp
+                    Group {
+                        if on {
+                            ViewThatFits(in: .horizontal) {   // a narrow sidebar: the name alone
+                                HStack(spacing: 8) { icon(sp); name(sp).fixedSize() }
+                                name(sp).minimumScaleFactor(0.7)
+                            }
+                            .padding(.horizontal, 6)
+                        } else { icon(sp) }
+                    }
+                    .frame(width: w[sp], height: 38)
                     .foregroundStyle(on ? .primary : .secondary)
-                    .background(on ? Surface.field : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .shadow(color: .black.opacity(on ? 0.18 : 0), radius: 1, y: 0.5)
+                    .background(on || dragging == sp ? AnyShapeStyle(Surface.field) : AnyShapeStyle(Color.primary.opacity(0.06)), in: RoundedRectangle(cornerRadius: 11))
+                    .clipShape(RoundedRectangle(cornerRadius: 11))
+                    .shadow(color: .black.opacity(dragging == sp ? 0.3 : on ? 0.18 : 0), radius: dragging == sp ? 8 : 2, y: 1)
                     .contentShape(Rectangle())
+                    .offset(x: dragging == sp ? dragX : 0)
+                    .zIndex(dragging == sp ? 1 : 0)
+                    .onTapGesture { model.goSpace(sp) }
+                    .accessibilityElement().accessibilityLabel(sp.title).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityAction { model.goSpace(sp) }
+                    .help(help(sp))
                 }
-                .buttonStyle(.plain)
-                .help(help(sp, n))
             }
+            // On the row, which stays put: on a button, the gesture was lost as the button changed places, and it stuck there.
+            .simultaneousGesture(DragGesture(minimumDistance: 5).onChanged { v in
+                guard NSEvent.pressedMouseButtons != 0 else { return }   // a last report after letting go
+                if dragging == nil {
+                    guard let sp = button(at: v.startLocation.x, w) else { return }
+                    dragging = sp; shift = 0
+                    watch()
+                }
+                drag(v.translation.width, w)
+            })
         }
-        .padding(2)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        .frame(height: 38)
+        .animation(Motion.smooth(0.28), value: model.space)
     }
 
-    /// "Corpus (⌃3)": the space's name and your key for it (Settings → Hotkeys).
-    private func help(_ sp: Space, _ n: Int) -> String {
-        let ids = ["spaceConversations", "spaceConfigure", "spaceCorpus"]
-        guard let k = model.hotkeys.key(ids[n]) else { return sp.title }
+    private func name(_ sp: Space) -> some View { Text(sp.title).font(.system(size: 13, weight: .semibold)).lineLimit(1) }
+
+    /// The one you're in takes what its name needs, at least; the others share the rest, up to a point.
+    private func widths(_ all: CGFloat) -> [Space: CGFloat] {
+        let room = max(0, all - 2 * gap), other = min(48, max(28, (room - 134) / 2))
+        return Dictionary(uniqueKeysWithValues: Space.allCases.map { ($0, $0 == model.space ? room - 2 * other : other) })
+    }
+
+    /// Let go when the mouse button comes up, wherever that is: the gesture doesn't always say it has ended.
+    private func watch() {
+        guard NSEvent.pressedMouseButtons & 1 == 0 else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { watch() }; return }
+        withAnimation(Motion.snappy(0.18)) { dragX = 0; dragging = nil }
+    }
+
+    private func button(at x: CGFloat, _ w: [Space: CGFloat]) -> Space? {
+        var left: CGFloat = 0
+        for sp in model.spaceOrder {
+            let right = left + (w[sp] ?? 0)
+            if x >= left - gap / 2, x <= right + gap / 2 { return sp }
+            left = right + gap
+        }
+        return nil
+    }
+
+    /// The dragged one follows the pointer, within the row; past the middle of its neighbour, they change places.
+    private func drag(_ x: CGFloat, _ w: [Space: CGFloat]) {
+        guard let sp = dragging, let i = model.spaceOrder.firstIndex(of: sp) else { return }
+        dragX = x - shift
+        let j = dragX > 0 ? i + 1 : i - 1
+        guard model.spaceOrder.indices.contains(j) else { dragX = 0; return }   // at the row's end: no further
+        guard let next = w[model.spaceOrder[j]], abs(dragX) > (next + gap) / 2 else { return }
+        let step = (dragX > 0 ? 1 : -1) * (next + gap)
+        shift += step; dragX -= step
+        withAnimation(Motion.snappy(0.2)) { model.spaceOrder.swapAt(i, j) }
+    }
+
+    /// "Corpus (⌃3)": the space's name and the key of its place (Settings → Hotkeys).
+    private func help(_ sp: Space) -> String {
+        guard let n = model.spaceOrder.firstIndex(of: sp), let k = model.hotkeys.key(AppModel.spaceKeys[n]) else { return sp.title }
         return sp.title + " (" + k.display + ")"
     }
 
@@ -104,9 +168,9 @@ struct SpaceControl: View {
                     .stroke(Color.orange, style: StrokeStyle(lineWidth: 1.8, lineCap: .round)).rotationEffect(.degrees(-90))
                     .animation(.easeOut(duration: 0.4), value: model.jobPct)
             }
-            .frame(width: 13, height: 13)
+            .frame(width: 15, height: 15)
         } else {
-            Image(systemName: sp.symbol).font(.system(size: 12))
+            Image(systemName: sp.symbol).font(.system(size: 14))
                 .overlay(alignment: .topTrailing) {
                     if sp == .corpus && (model.statusBad || model.disconnected || model.jobStopped != nil) {
                         Circle().fill(model.statusBad || model.disconnected ? Color.red : Color.orange).frame(width: 5, height: 5).offset(x: 3, y: -2)
@@ -267,11 +331,11 @@ struct SidebarList: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
             if abs(h - model.sidebarHeight) > 1 { model.sidebarHeight = h }
         }
-        .animation(.snappy, value: model.draggingConversation)
+        .animation(Motion.snappy(), value: model.draggingConversation)
         // The archive row waits above the top of the list: pull down past the top to reveal it.
         .onScrollGeometryChange(for: CGFloat.self) { g in g.contentOffset.y + g.contentInsets.top } action: { _, y in
-            if y < -28, !model.archiveRowShown { withAnimation(.snappy) { model.archiveRowShown = true } }
-            else if y > 60, model.archiveRowShown { withAnimation(.snappy) { model.archiveRowShown = false } }
+            if y < -28, !model.archiveRowShown { withAnimation(Motion.snappy()) { model.archiveRowShown = true } }
+            else if y > 60, model.archiveRowShown { withAnimation(Motion.snappy()) { model.archiveRowShown = false } }
         }
     }
 }
@@ -353,7 +417,7 @@ struct FoldTitle: View {
     let title: String
     @Binding var open: Bool
     var body: some View {
-        Button { withAnimation(.snappy(duration: 0.18)) { open.toggle() } } label: {
+        Button { withAnimation(Motion.snappy(0.18)) { open.toggle() } } label: {
             HStack(spacing: 5) {
                 Text(title).font(.system(size: 13, weight: .semibold))
                 Image(systemName: "chevron.right")
