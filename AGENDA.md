@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.61, 2026-12-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.62, 2026-12-26.)
 
 ## To do
 
@@ -364,6 +364,8 @@ What's still open, newest state on top of each section. Updated with every chang
 252. **0.44.60 — The whole app reviewed: notices, text, measures** (2026-12-26). A notice is only for what the window doesn't show already: one short line, no full stop, at most one button, never twice at once. Gone: a long update's every step and every 10% (its end stays, with Show Log if something went wrong), and the ones for a voice chosen, an answer stopped, a file attached, a skill saved, the trash emptied, a sign-in done. macOS's own words for a server that doesn't answer are plain ones. Dialogs, empty states and hints are shorter. New Scope had come up without its rows (0.44.55: two elements with one id). The conversation's sidebar gives way in a narrow window, where the left one was cut off; the line under an answer never breaks in two. Sound and Hotkeys have the web pages' tabs, Sound its rows; tabs and rows sit at the same height on every page of Settings; Configure is as wide as the Corpus. The Corpus's date is said once; its size and text quality on hover. Feedback Reports shows what acts on reports when there are some. The Activity Log puts a line that repeats on one (×n), names settings as Settings does, and leaves an answer's timings to its technical view. The checks have three more rules: ids, measures, notices.
 
 253. **0.44.61 — Suggestions within the New Conversation sheet** (2026-12-26). The sheet lost its empty foot in 0.44.60, and the list of sites ran past its new edge; the list is shorter now, and scrolls.
+
+254. **0.44.62 — Paths** (2026-12-26). A folder in Settings stopped mid-word, with nothing to say there was more. Every path (the PDF and originals' folders, a scope's folder, the snapshots') is now one element, pathHTML: the home folder as ~, iCloud Drive by its name, one line whose middle gives way and never its last part, whole on hover. The checks fail any text cut off without an ellipsis.
 
 ## Known limits
 

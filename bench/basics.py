@@ -16,6 +16,7 @@ Each page of the web interface is opened as the Mac app opens it. A page fails o
  11. a switch between choices that opens with none marked
  12. two elements with the same id (the second is never filled: New Scope came up empty, 0.44.59)
  13. a page's tabs, or its first line of settings, at another height than on the other pages of its kind
+ 14. text cut off with nothing to say so (a path stopped mid-word, 0.44.62)
 Prints each failure; exits 1 if there are any.
 """
 import json
@@ -71,6 +72,13 @@ def check(pg, name, emb):
     for s in pg.evaluate("window.__shifts"):
         if s["v"] > 0.002:
             fail(name, 2, f"layout shift {s['v']:.3f}: {s['src'][:120]}")
+    # 14: what doesn't fit ends in …
+    for t in pg.evaluate("""() => [...document.querySelectorAll('body *')].filter(e => {
+          if (!e.offsetParent || e.scrollWidth <= e.clientWidth + 2) return false;
+          const c = getComputedStyle(e), box = e.matches('input[readonly],textarea[readonly]');
+          return (box || [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) && (box || c.overflowX === 'hidden') && c.textOverflow !== 'ellipsis';
+        }).map(e => (e.value || e.textContent).trim().slice(0, 50))"""):
+        fail(name, 14, f"cut off: “{t}”")
     # 12: ids are one of a kind
     for d in pg.evaluate("() => { const n = {}; document.querySelectorAll('[id]').forEach(e => n[e.id] = (n[e.id] || 0) + 1); return Object.keys(n).filter(k => n[k] > 1); }"):
         fail(name, 12, f"two elements are #{d}")

@@ -256,9 +256,8 @@ label.check{display:flex;align-items:center;gap:8px;font-size:13.5px;cursor:poin
 #settings.view{padding-top:22px}   /* room under the window's top edge (it was 7 px: the first heading touched it) */
 #settings .pane>:first-child{margin-top:0 !important}
 
-/* A path or command is shown whole: it wraps (anywhere, as paths have no spaces) instead of being cut off */
-code.path,.path{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;font-size:12px;line-height:1.45}
-textarea.f.path{resize:none;overflow:hidden;min-height:34px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+/* A command is shown whole: it wraps (anywhere, as paths have no spaces) instead of being cut off */
+code.path{display:block;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all;font-size:12px;line-height:1.45}
 /* The running job's log keeps one height, so new lines don't move the page */
 pre.log{height:220px;max-height:none;overflow-y:scroll}
 /* Logs show their scroll bar always (0.43.0): macOS's overlay bars hide until you scroll, so a log looked like a
@@ -404,7 +403,6 @@ h3.sh{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:upperca
 .sc select.f{max-width:260px}
 .sc .f.mono,.sc .f.tagname{font-family:ui-monospace,Menlo,monospace;font-size:12px}
 .sc .f.num{width:56px;text-align:right}
-.sc textarea.path{width:200px;flex:1 1 auto;min-width:80px;min-height:0;height:24px;resize:none;border:0;background:transparent;color:var(--muted);font-family:ui-monospace,Menlo,monospace;font-size:12px;padding:3px 0;text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .snapfiles{margin-top:14px}
 /* on and off: a switch */
 body[data-part] input[type=checkbox],.srow .sc input[type=checkbox]{appearance:none;-webkit-appearance:none;width:28px;height:16px;border-radius:9px;background:color-mix(in srgb,var(--text) 16%,transparent);position:relative;flex:none;cursor:pointer;transition:background calc(.15s*var(--slow));margin:0}
@@ -482,8 +480,6 @@ body[data-part] .srcstate.inform:not(:empty)::before{background:color-mix(in srg
 .pmenu button:hover:not(:disabled){background:var(--accent);color:var(--on-accent)}
 .pmenu button:disabled{opacity:.4;cursor:default}
 .pmenu hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
-.cxpath{display:inline-flex;gap:8px;align-items:center;font-size:12.5px;min-width:0}
-.cxpath code{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* A list's heading with the buttons that act on it (Activity, Feedback Reports) */
 .lhead{display:flex;align-items:center;gap:8px;margin-top:22px}.lhead .sh{margin:0;flex:1}
 .lhead+#actlist,.lhead+.fball{border-top:1px solid var(--line);margin-top:6px}
@@ -566,14 +562,13 @@ body.dropping #cfgCards{outline:2px dashed var(--accent);outline-offset:6px;bord
 .cxrow2.off .cxfield{opacity:.45;pointer-events:none}
 .cxfield .cxadd{flex:1;min-width:110px}
 .cxfield .cxadd input,.cxfolder .cxadd input{box-shadow:none!important;background:transparent;padding:2px 2px;width:100%}
-.cxfolder{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
+.cxfolder{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:30px}
 .cxfield.inline{flex:1;box-shadow:none;background:none;padding:0}
 .cxchip{padding:1px 2px 1px 7px}
 .cxchip .sg{width:auto;font:inherit;font-size:12.5px;color:inherit;text-decoration:inherit;cursor:pointer;padding:0}
 .cxchip.out{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--err) 50%,transparent);color:var(--err)}
 .cxchip.out .x{text-decoration:none}
 .cxchip .kd{margin-right:4px;text-decoration:none}
-.cxchip.path .sg{font:11.5px ui-monospace,Menlo,monospace}
 
 /* 0.44.55: New Conversation, as a page in its sheet */
 body.ncpage{background:var(--field)}
@@ -628,7 +623,7 @@ textarea.f.lines{width:100%;min-height:132px;resize:vertical;font-size:13.5px;li
 input.cfgname{border:0;background:none;padding:4px 0;font-weight:600;color:var(--text);outline:none;box-shadow:none}
 .cfgchev{width:14px;text-align:center;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;flex:none;transition:transform calc(.22s*var(--slow))}
 .cfgcard.open .cfgchev{transform:rotate(90deg)}
-.cfgfold{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows calc(.24s*var(--slow)) cubic-bezier(.2,.8,.2,1),visibility 0s calc(.24s*var(--slow))}
+.cfgfold{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows calc(.24s*var(--slow)) cubic-bezier(.2,.8,.2,1),visibility 0s calc(.24s*var(--slow))}
 .cfgcard.open .cfgfold{grid-template-rows:1fr;visibility:visible;transition:grid-template-rows calc(.28s*var(--slow)) cubic-bezier(.2,.8,.2,1),visibility 0s}
 .cfgfold>div{min-height:0;overflow:hidden}
 .cfgcard.open.still .cfgfold>div{overflow:visible}   /* once open: a list of suggestions may hang past the card */
@@ -671,3 +666,12 @@ input.cfgname{border:0;background:none;padding:4px 0;font-weight:600;color:var(-
 #pane-index .stabs{margin-bottom:4px}
 body.inpanel #hwView.view{padding-top:22px}#hwView h1{margin:0 auto 8px}#hwView .stabs{margin-top:0}
 #cfgCards:empty+.cfgtools{margin-top:0}
+/* A path (pathHTML): one line; its middle gives way, not its last part */
+.pth{display:inline-flex;max-width:100%;min-width:0;font:12px/1.45 ui-monospace,Menlo,monospace;color:var(--muted);vertical-align:bottom}
+.pth span{white-space:pre;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pth .ph{flex:0 10000 auto}.pth .pt{flex:0 1 auto}
+.pthbox{display:flex;min-width:0;flex:0 1 auto;justify-content:flex-end}
+.sc:has(.pthbox){max-width:none}.sc:has(.pthbox) .btn{flex:none}
+.srow:has(.pthbox){grid-template-columns:auto minmax(0,1fr)}
+.sl .pth{display:flex}
+.cxchip.path{min-width:0;max-width:100%}.cxchip.path .sg{min-width:0;display:flex}.cxchip.path .pth{color:inherit}

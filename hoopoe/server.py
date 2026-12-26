@@ -2392,7 +2392,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/ui")
     async def ui_prefs():
-        return {k: settings.get(k) for k in UI_KEYS}
+        return {k: settings.get(k) for k in UI_KEYS} | {"home": str(Path.home())}   # home: to show paths with ~
 
     @app.post("/api/ui")
     async def ui_set(body: dict):

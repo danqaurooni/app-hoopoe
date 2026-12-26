@@ -673,7 +673,7 @@ function cxDraw() {
     const btn = `<button class="cxib" onclick="cxOnOff('${k}')" title="${s.on ? "Leave out " : "Use "}${n}" aria-label="${n}" aria-pressed="${s.on}">${icon(ic, 16)}</button><span class="cxlb">${n}</span>`;
     if (k === "folder") {
       return `<div class="cxrow2 ${s.on ? "" : "off"}" data-k="folder">${btn}<div class="cxfolder">${s.on && s.path
-        ? `<span class="cxchip path"><button class="sg" onclick="cxPickFolder()" title="Change…">${esc(s.path)}</button><button class="x" onclick="S.cx.sources.folder.on=false;cxDraw();cxChanged()" title="Remove" aria-label="Remove">✕</button></span>
+        ? `<span class="cxchip path"><button class="sg" onclick="cxPickFolder()" title="${esc(s.path)}">${pathHTML(s.path)}</button><button class="x" onclick="S.cx.sources.folder.on=false;cxDraw();cxChanged()" title="Remove" aria-label="Remove">✕</button></span>
            <span class="cxfield inline">${chips}<span class="cxadd"><input data-k="folder" spellcheck="false" placeholder="${s.rules.length ? "" : CX_PH.folder}"><span class="cxac" id="cxac-folder" hidden></span></span></span>`
         : `<button class="btn" onclick="cxPickFolder()">Choose…</button>`}</div></div>`;
     }
@@ -1114,7 +1114,7 @@ async function loadIndexSettings() {
     const sec = (title, rows, extra = "") => `<h3 class="sh">${title}</h3>${extra}<div class="srows">${rows}</div>`;
     // what depends on a switch stays in place, greyed and disabled while it's off (no jump when it's turned on)
     const under = (id, shown, rows) => `<div id="${id}" class="dep ${shown ? "" : "off"}">${rows}</div>`;
-    const pathBox = (k, pick = true) => `<textarea class="f path" id="set-${k}" readonly rows="1" wrap="off" title="${esc(val(k))}">${esc(val(k))}</textarea>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${val(k) ? "Change…" : "Choose…"}</button>` : ""}`;
+    const pathBox = (k, pick = true) => `<input type="hidden" data-path id="set-${k}" value="${esc(val(k))}"><span class="pthbox">${pathHTML(val(k))}</span>${pick ? `<button class="btn" type="button" onclick="pickInto('set-${k}', 'folder')">${val(k) ? "Change…" : "Choose…"}</button>` : ""}`;
     const field = (k, ph = "", size = 24, cls = "") => `<input class="f ${cls}" id="set-${k}" value="${esc(val(k))}" placeholder="${esc(ph)}" size="${size}" spellcheck="false">`;
     // a list kept as "a; b": a line each, as tall as the list (0.44.58)
     const linesBox = (k, ph) => `<textarea class="f mono lines" id="set-${k}" data-lines rows="6" wrap="off" placeholder="${esc(ph)}" spellcheck="false">${esc(toLines(val(k)))}</textarea>`;
@@ -1135,7 +1135,7 @@ async function loadIndexSettings() {
           + row("Install a snapshot", "", `<button class="btn" id="btnImport" data-cmd="snapshot.import">Import…</button>`)
           + row("Look inside a snapshot", "", `<button class="btn" id="btnInspect" onclick="inspectSnap()">Inspect…</button>`)
           + `<div id="snapInspect"></div>`
-          + row("Snapshot folder", `<span id="snapFolder">The folder Export… last wrote to.</span>`, `<button class="btn" id="btnSnapFolder" onclick="revealSnapFolder()" disabled>Show in Finder</button>`))}</div>
+          + row("Snapshot folder", `<span id="snapFolder"></span>`, `<button class="btn" id="btnSnapFolder" onclick="revealSnapFolder()" disabled>Show in Finder</button>`))}</div>
         <div id="snapFiles" class="snapfiles">…</div>`,
       Log: `<div id="job"></div><div id="hist" class="muted">…</div>`,
       Settings: `${sec("Library tags",
@@ -1180,7 +1180,7 @@ async function loadIndexSettings() {
     if (S.lastHistory) renderHistory(S.lastHistory);
     if (S.lastJob) { const j = $("job"); if (j) j._job = null; renderJob(S.lastJob); }
     // Ticking a box shows what depends on it.
-    document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { revealUnder(c.dataset.reveals); fitPaths($("slist")); }); });
+    document.querySelectorAll("#slist input[data-reveals]").forEach(c => { if (c.dataset.reveals) c.addEventListener("change", () => { revealUnder(c.dataset.reveals); }); });
     $("slist").querySelectorAll(".dep").forEach(u => revealUnder(u.id)); greyPairs($("slist"));
     $("slist").addEventListener("change", () => greyPairs($("slist")));
     tabify($("slist")); const fq = new URLSearchParams(location.search).get("find"); if (fq) showSetting(fq);   // from Settings' search
@@ -1197,7 +1197,6 @@ async function loadIndexSettings() {
       if (e.target.type === "checkbox") { e.target.click(); return; }
       e.target.blur();   // leaving the box saves it
     };
-    fitPaths($("slist"));
     document.querySelectorAll("#slist select[data-models]").forEach(loadModels);
     S.vaultSig = null; loadVaults(); watchSources(); rerankState(); bridgeState();
     if (S.snapFiles) renderSnapFiles(S.snapFiles);
@@ -1266,20 +1265,24 @@ async function rerankState() {
   if (on && r.state === "loading" && S.settingsTab === "index") setTimeout(rerankState, 3000);
 }
 
-/* Path fields as tall as their path, so the whole of it shows (also when the window is resized). */
-function fitPaths(root) {
-  (root || document).querySelectorAll("textarea.path").forEach(t => {
-    if (!t.offsetParent) return;   // on a hidden tab it measures 0: fitted when its tab is shown
-    t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px";
-  });
+/* A path, wherever one is shown (0.44.62): the home folder as ~, iCloud Drive by its name, and on one line; without room,
+   its middle gives way, never its last part (the folder or file itself). Whole on hover. */
+function shortPath(p) {
+  const home = (S.prefs || {}).home || "";
+  if (home && (p === home || p.startsWith(home + "/"))) p = "~" + p.slice(home.length);
+  return p.replace(/^~\/Library\/Mobile Documents\/com~apple~CloudDocs(?=\/|$)/, "iCloud Drive");
 }
-window.addEventListener("resize", () => fitPaths());
-// The window can open with no size yet, or a pane hidden: fit again whenever the settings list changes size.
-if (window.ResizeObserver && $("slist")) { let w = 0; new ResizeObserver(es => { const nw = es[0].contentRect.width; if (nw !== w) { w = nw; fitPaths($("slist")); } }).observe($("slist")); }
+function pathHTML(p) {
+  if (!p) return "";
+  const s = shortPath(p), i = s.replace(/\/$/, "").lastIndexOf("/");
+  return `<span class="pth" title="${esc(p)}">${i > 0 ? `<span class="ph">${esc(s.slice(0, i))}</span>` : ""}<span class="pt">${esc(i > 0 ? s.slice(i) : s)}</span></span>`;
+}
+/* A path setting: its value, kept in a field that isn't seen, and the path shown beside it. */
+function showPath(el) { el.nextElementSibling.innerHTML = pathHTML(el.value); }
 async function pickInto(id, kind) {
   try {
     const path = await pickPath(kind, "Folder (full path):");
-    if (path) { $(id).value = path.replace(/\/$/, ""); fitPaths($(id).parentNode); idxDirty(); if (idxChanged().length) saveIndexSettings(); }
+    if (path) { $(id).value = path.replace(/\/$/, ""); showPath($(id)); idxDirty(); if (idxChanged().length) saveIndexSettings(); }
   } catch (e) { errN(e.message); }
 }
 /* A setting's value as the index tool writes it: a checkbox is yes or no. */
@@ -1325,6 +1328,7 @@ function idxRevert(key) {
   if (el.dataset.yn !== undefined) el.checked = v === "yes";
   else if (el.dataset.models) { el.value = [...el.options].some(o => o.value === v) ? v : "__other"; const o = $(el.id + "-other"); if (o) { o.value = el.value === "__other" ? v : ""; o.hidden = el.value !== "__other"; } }
   else el.value = el.dataset.lines !== undefined ? toLines(v) : v;
+  if (el.dataset.path !== undefined) showPath(el);
   if (el.dataset.reveals) revealUnder(el.dataset.reveals);
 }
 async function saveIndexSettings() {
@@ -1437,12 +1441,12 @@ function renderSnapFiles(f) {
   const more = (p, partial) => `<button class="more" aria-label="More" title="More" onclick='snapMenu(event, this, ${esc(JSON.stringify(p))}, ${partial ? 1 : 0})'>⋯</button>`;
   // The Show in Finder row: the folder Export… writes to (or the last snapshot's, before one was chosen).
   S.snapDir = f.folder && f.exists ? f.folder : f.last && f.last.file ? f.last.file : "";
-  if ($("snapFolder")) $("snapFolder").textContent = f.folder ? (f.exists ? f.folder : f.folder + " (not found: on a drive that isn't connected?)") : S.snapDir ? "Where the last snapshot is." : "No snapshot yet";
+  if ($("snapFolder")) $("snapFolder").innerHTML = f.folder ? pathHTML(f.folder) + (f.exists ? "" : `<span>Not found: is its drive connected?</span>`) : S.snapDir ? pathHTML(S.snapDir.replace(/\/[^/]*$/, "")) : "No snapshot yet";
   if ($("btnSnapFolder")) $("btnSnapFolder").disabled = !S.snapDir;
   const mb = b => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.round(b / 1e6) + " MB";
   let html = "";
   const fileRow = (name, small, ctl) => `<div class="srow"><div class="sl"><b title="${esc(name)}">${esc(snapName(name))}</b><small>${small}</small></div><div class="sc">${ctl}</div></div>`;
-  if (!f.folder) html = f.last && f.last.file ? `<h3 class="sh">Last snapshot</h3><div class="srows">${fileRow(f.last.file.split("/").pop(), esc(f.last.file), more(f.last.file))}</div>`
+  if (!f.folder) html = f.last && f.last.file ? `<h3 class="sh">Last snapshot</h3><div class="srows">${fileRow(f.last.file.split("/").pop(), pathHTML(f.last.file.replace(/\/[^/]*$/, "")), more(f.last.file))}</div>`
     : "";   // (the Snapshot folder row above says there is none yet)
   else {
     // The folder is on the Show in Finder row above; each file has Inspect and Show in Finder.
@@ -1688,8 +1692,6 @@ function setPart(p) {
 function openCard(n) {
   S.openCard = n;
   document.querySelectorAll("#slist .ipanel").forEach(p => p.hidden = p.dataset.g !== n);
-  const p = n && document.querySelector(`#slist .ipanel[data-g="${n}"]`);
-  if (p) fitPaths(p);   // the page stays where it is: no scrolling to the panel
 }
 /* The summary's second line: what the index holds; while a task runs, how far it has got, and a bar. */
 function renderCards() {   // (the name from the Overview's cards, 0.40–0.43: now the summary's second line)
