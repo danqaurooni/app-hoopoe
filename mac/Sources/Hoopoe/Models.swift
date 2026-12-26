@@ -135,6 +135,7 @@ struct Conversation: Decodable, Identifiable, Hashable {
     var context: [Attachment]
     var last: Double?
     var snippet: String?
+    var found: String? = nil   // in the sidebar's search: where the words were said (when the title hasn't them)
 
     enum CodingKeys: String, CodingKey { case id, title, created, pinned, archived, deleted, controls, context, last, snippet }
     init(from decoder: Decoder) throws {

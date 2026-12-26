@@ -332,7 +332,10 @@ extension AppModel {
     func commandsSpec() -> PalSpec {
         var cmds: [(String, String, () -> PalResult)] = [
             ("New conversation", "plus", { self.newConversation(); return .close }),
-            ("Find in conversations", "magnifyingglass", { self.switchPalette(.conversations) }),
+            ("Find in conversations", "magnifyingglass", {
+                Task { try? await Task.sleep(for: .milliseconds(250)); self.searchConversations() }   // once this window is gone
+                return .close
+            }),
             ("Sources: search, add, remove, open", "magnifyingglass", { self.switchPalette(.sources(nil)) }),
             ("Scope: add or remove", "tag", { self.switchPalette(.collections) }),
             ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.reference) }),

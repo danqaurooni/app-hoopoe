@@ -90,7 +90,7 @@ final class AppModel {
     var composerMenu = false   // the @ or / list is open over the question box (Esc is its)
     @ObservationIgnored private var findHits: [(Int, NSRange)] = []
     func openFind() {
-        guard screen == .chat, currentID != nil else { palette = .conversations; return }
+        guard screen == .chat, currentID != nil else { searchConversations(); return }
         findOpen = true; findFocus += 1
         runFind()
     }
@@ -208,6 +208,48 @@ final class AppModel {
     var cmdHeld = false         // ⌘ held for a moment: rows show their shortcut
     var focusAsk = 0
     var focusSidebar = 0
+    // The search over the conversations (SidebarSearch): what's typed, and the server's matches (id: where it was said).
+    var sideQuery = ""
+    var sideHits: [String: String] = [:]
+    var focusSearch = 0
+    var searchWanted = false      // the field isn't there yet (another space): it takes the keyboard when it is
+    var sideSearchFocused = false
+    @ObservationIgnored var sideSearchAsked = false   // someone has gone to the field since launch
+    var sideWords: String { sideQuery.trimmingCharacters(in: .whitespaces) }
+    var searching: Bool { !sideWords.isEmpty && !trashMode && !archiveMode }
+    /// ⇧⌘F, and ⌘F with no conversation open.
+    func searchConversations() {
+        sideSearchAsked = true
+        trashMode = false; archiveMode = false
+        if columns == .detailOnly { columns = .all; searchWanted = true }
+        if space != .conversations { searchWanted = true; goSpace(.conversations) } else { focusSearch += 1 }
+    }
+    /// What matches: each word in the title, or anywhere in it (the server's); the latest first, the archived last.
+    var sideFound: [Conversation] {
+        let words = sideWords.lowercased().split(separator: " ").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”")) }
+        let hits = conversations.filter { !$0.isDeleted }.compactMap { c -> Conversation? in
+            var c = c
+            if words.allSatisfy({ $0.isEmpty || c.title.localizedCaseInsensitiveContains($0) }) { return c }
+            guard let s = sideHits[c.id] else { return nil }
+            c.found = Self.around(words, s); return c
+        }
+        return hits.filter { !$0.archived }.sorted { $0.time > $1.time } + hits.filter(\.archived).sorted { $0.time > $1.time }
+    }
+    var sideGroups: [(String, [Conversation])] {
+        sideFound.reduce(into: []) { out, c in
+            let g = c.archived ? "Archived" : Self.recentGroup(c.time)
+            if out.last?.0 == g { out[out.count - 1].1.append(c) } else { out.append((g, [c])) }
+        }
+    }
+    /// The passage from a few words before the first word searched for, so that a single line shows it.
+    static func around(_ words: [String], _ s: String) -> String? {
+        guard !s.isEmpty else { return nil }
+        guard let r = words.lazy.compactMap({ $0.isEmpty ? nil : s.range(of: $0, options: .caseInsensitive) }).first,
+              s.distance(from: s.startIndex, to: r.lowerBound) > 12 else { return s }
+        let from = s.index(r.lowerBound, offsetBy: -10)
+        let word = s[from..<r.lowerBound].firstIndex(of: " ").map { s.index(after: $0) } ?? r.lowerBound
+        return "…" + s[word...]
+    }
     var columns: NavigationSplitViewVisibility = .all
     var webTyping = false            // a text field in a page from the server has the keyboard
     var accent: Color = .accentColor // from Settings → Appearance
@@ -593,10 +635,12 @@ final class AppModel {
         let pins = pinnedItems.count
         let headings = Set(all.prefix(40).map { id in Self.recentGroup(conversations.first { $0.id == id }?.time ?? 0) }).count
         let used = max(1, headings) + (pins > 0 ? 1 + (pinnedOpen ? pins : 0) : 0) + (archiveRowShown && archivedCount > 0 ? 1 : 0)
-        let fit = max(3, Int((sidebarHeight - 16) / max(sidebarRowHeight, 20)) - used)
-        return all.count <= fit ? all : Array(all.prefix(fit - 1))   // the last place goes to View all
+        // The New button's place is kept free; View all, a short line, fits beside it.
+        let room = { (foot: CGFloat) in max(3, Int((self.sidebarHeight - 16 - foot) / max(self.sidebarRowHeight, 20)) - used) }
+        return all.count <= room(48) ? all : Array(all.prefix(room(20) - 1))   // the last place goes to View all
     }
     var recentsOverflow: Bool { recentsAll.count > recents.count }
+    var listFoot: CGFloat { !searching && !trashMode && !archiveMode && recentsOverflow ? 20 : 48 }
     /// Measured by the sidebar's list: its height, and a row's.
     var sidebarHeight: CGFloat = 600
     var sidebarRowHeight: CGFloat = 28
@@ -684,6 +728,7 @@ final class AppModel {
     /// The sidebar's rows from top to bottom, each once: what ⌘1–⌘9 go by.
     var sidebarOrder: [String] {
         if trashMode { return [] }
+        if searching { return sideFound.map(\.id) }
         var out: [String] = []
         if pinnedOpen { out += pinnedItems }
         out += recents
