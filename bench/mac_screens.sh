@@ -28,6 +28,7 @@ open mac/build/Hoopoe.app; wait
 ffmpeg -loglevel error -i shots/opener.mov -vf "fps=1/0.35,crop=iw*0.34:ih*0.5:iw*0.33:ih*0.18" shots/00-opener-%02d.png || echo "no film of the opener"
 rm -f shots/opener.mov
 shot 01-window 10
+CY="${CY:-266}"   # the first conversation in the sidebar
 keyed(){ osa -e "$SE to tell process \"Hoopoe\" to get {frontmost, value of attribute \"AXMain\" of window 1, name of window 1, count of windows}"; }
 echo "at launch: $(keyed) · front app: $(osa -e "$SE to get name of first process whose frontmost is true")"
 
@@ -49,11 +50,20 @@ screencapture -v -V 4 -x shots/space.mov & sleep 1.6; key 2 "control down"; wait
 ffmpeg -loglevel error -i shots/space.mov -ss 1 -t 2.4 -vf "fps=10,crop=iw*0.2:ih*0.4:iw*0.04:ih*0.1" shots/01l-space-%02d.png; rm -f shots/space.mov
 # each space's ribbon; then a conversation: a selection left in its question when another is made in the answer
 key 2 "control down"; shot 01a-configure 2; key 3 "control down"; shot 01b-corpus 3; key 1 "control down"; sleep 1.5
-click 110 300; shot 01c-conversation 3
+click 110 $CY; shot 01c-conversation 3
 click 470 460   # the question box folds, and the page settles
 QY="${QY:-364}"; AY="${AY:-433}"
 cliclick "dd:405,$QY" "dm:440,$QY" "dm:560,$QY" "du:560,$QY"; sleep 1; shot 01d-question-selected 1
 cliclick "dd:300,$AY" "dm:340,$AY" "dm:500,$AY" "du:500,$AY"; sleep 1; shot 01e-answer-selected 1; esc
+
+# the sidebar's search: a title, words said in a conversation, nothing; from another space; Esc; then the New button
+key f "command down, shift down"; sleep 0.6; shot 01m-search-empty 0.5; type_ "bijker"; shot 01n-search-title 1.5
+osa -e "$SE to keystroke \"a\" using {command down}" >/dev/null; type_ "engine"; shot 01o-search-text 1.5
+osa -e "$SE to key code 36" >/dev/null; shot 01p-search-opened 2
+key f "command down, shift down"; sleep 0.5; osa -e "$SE to keystroke \"a\" using {command down}" >/dev/null; type_ "zzzz"; shot 01q-search-none 1.5; esc; shot 01r-search-cleared 1; esc
+key 3 "control down"; sleep 1.5; key f "command down, shift down"; sleep 1.5; type_ "were"; shot 01s-search-from-corpus 1.5; esc; esc
+osa -e "$SE to key down command" >/dev/null; shot 01t-command-held 1.5; osa -e "$SE to key up command" >/dev/null
+click 204 597; sleep 2; S="$(sheet)"; check "the New button opens the New Conversation sheet" "$([ "$S" != none ] && echo 1)" "$S"; esc; sleep 0.5
 
 # New Conversation: one sheet, its scope opening in it
 key n "command down"; sleep 3
@@ -81,7 +91,7 @@ n=$(osa -e "$SE to tell process \"Hoopoe\" to count (windows whose name is \"Set
 # a result opened: a native page, at the tab that holds it
 key "," "command down"; sleep 1.5; key f "command down"; type_ "rename"; sleep 0.6; osa -e "$SE to key code 36" >/dev/null; shot 09b-settings-result 2; esc; esc
 # notices: made by the app itself (archive, then trash, the conversation on screen), and an update's end
-key 1 "control down"; sleep 1.5; click 110 300; sleep 1.5
+key 1 "control down"; sleep 1.5; click 110 $CY; sleep 1.5
 menu Hoopoe "Check for Updates…"; sleep 2; shot 09c-notice 1; sleep 6
 curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/maintenance/update -d '{}' >/dev/null
 for i in $(seq 12); do sleep 2; screencapture -x "/tmp/n$i.png"; done   # the app looks every 20 s: the picture with its notice is kept

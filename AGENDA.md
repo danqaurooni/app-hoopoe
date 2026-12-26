@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.62, 2026-12-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.63, 2026-12-26.)
 
 ## To do
 
@@ -366,6 +366,8 @@ What's still open, newest state on top of each section. Updated with every chang
 253. **0.44.61 — Suggestions within the New Conversation sheet** (2026-12-26). The sheet lost its empty foot in 0.44.60, and the list of sites ran past its new edge; the list is shorter now, and scrolls.
 
 254. **0.44.62 — Paths** (2026-12-26). A folder in Settings stopped mid-word, with nothing to say there was more. Every path (the PDF and originals' folders, a scope's folder, the snapshots') is now one element, pathHTML: the home folder as ~, iCloud Drive by its name, one line whose middle gives way and never its last part, whole on hover. The checks fail any text cut off without an ellipsis.
+
+255. **0.44.63 — Search and New** (2026-12-26). The sidebar's two first rows are gone (new-and-search.html's 6). Search is a field: the list under it becomes what matches, by title at once, then by any word said in a conversation, with the passage under its name; the archived ones last. ⇧⌘F goes to it from any space; ↓ and ↵ open; Esc clears it, then leaves. New is a round button at the list's foot, whose place the list keeps free. ⌘O still opens conversations, voices and scopes by name.
 
 ## Known limits
 

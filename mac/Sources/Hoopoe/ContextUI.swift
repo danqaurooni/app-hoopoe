@@ -125,7 +125,7 @@ struct NewConversationSheet: View {
 
 extension AppModel {
     /// The New conversation sheet (⌘N, the New conversation row).
-    func askNewConversation() { newConvHeight = 300; newConversationSheet = true }
+    func askNewConversation() { sideQuery = ""; newConvHeight = 300; newConversationSheet = true }
 
     /// Start, from the sheet's page: {name, voice, context} (context: a scope's id, or none for the library alone).
     func startFromSheet(_ json: String) {

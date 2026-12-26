@@ -83,7 +83,7 @@ struct HoopoeCommands: Commands {
             Button("Find in This Conversation…") { model.openFind() }.keyboardShortcut(model.hotkeys.shortcut("findHere"))
             Button("Find Next") { model.stepFind(1) }.keyboardShortcut(model.hotkeys.shortcut("findNext")).disabled(!model.findOpen)
             Button("Find Previous") { model.stepFind(-1) }.keyboardShortcut(model.hotkeys.shortcut("findPrevious")).disabled(!model.findOpen)
-            Button("Search All Conversations…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("find"))
+            Button("Search Conversations") { model.searchConversations() }.keyboardShortcut(model.hotkeys.shortcut("find"))
         }
         FormatCommands(model: model)
         SidebarCommands()
@@ -231,6 +231,9 @@ struct RootView: View {
                 if e.keyCode == 53, mods.isEmpty, !sheetOpen, let w = NSApp.keyWindow, !(w is NSPanel) {
                     let fr = w.firstResponder
                     if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK") { return e }
+                    // The search over the conversations: Esc clears it, then goes back to the question box.
+                    if !model.sideQuery.isEmpty, model.sideSearchFocused || model.sidebarFocused { model.sideQuery = ""; return nil }
+                    if model.sideSearchFocused { model.focusAsk += 1; return nil }
                     if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
                     if !model.keyFind.isEmpty, fr is TranscriptTextView { return e }      // then the words being found
                     // View all's filter: Esc clears what's typed first.

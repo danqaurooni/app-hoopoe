@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The window controls; the three spaces' control (0.40: Conversations, Configure, Corpus, as spaces in Arc and Dia);
-/// then the space: the conversations (New, Search; Pinned, Recents, View all), Configure's list, or the Corpus's parts.
+/// then the space: the conversations (Search; Pinned, Recents, View all; New at the foot), Configure's list, or the Corpus's parts.
 /// A two-finger swipe over the sidebar slides to the next or previous space; ⌃1 ⌃2 ⌃3 or ⌘⌥← ⌘⌥→ too.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
@@ -46,20 +46,13 @@ struct Sidebar: View {
 
     private var conversations: some View {
         VStack(spacing: 0) {
-            // New and Search as the list's first rows, as in Claude's app (0.43.6; until then two tiles)
-            VStack(spacing: 1) {
-                NavRow(symbol: "square.and.pencil", title: "New conversation", key: model.hotkeys.key("newConversation")?.display,
-                       active: model.newConversationSheet) { model.askNewConversation() }
-                NavRow(symbol: "magnifyingglass", title: "Search", key: model.hotkeys.key("find")?.display,
-                       active: false) { model.palette = .conversations }
-            }
-            .padding(.horizontal, 10)
-            .padding(.bottom, 4)
+            SidebarSearch().padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 6)
             SidebarList()
                 .focused($listFocused)
                 .onKeyPress(.escape) { model.focusAsk += 1; return .handled }
                 .onChange(of: model.focusSidebar) { listFocused = true }
                 .onChange(of: listFocused) { _, f in model.sidebarFocused = f }
+                .overlay(alignment: .bottomTrailing) { NewButton().padding(.trailing, 12).padding(.bottom, 8) }
         }
     }
 }
@@ -180,34 +173,84 @@ struct SpaceControl: View {
     }
 }
 
-/// A row at the top or bottom of the sidebar: an icon and a name; while ⌘ is held, its key at the right.
-struct NavRow: View {
+/// Search, over the conversations (0.44.63; until then a row that opened a window): the list below becomes what matches,
+/// by title at once, then by any word said in them. ↓ goes to the list, ↵ opens the first; Esc clears, then leaves.
+struct SidebarSearch: View {
     @Environment(AppModel.self) private var model
-    let symbol: String
-    let title: String
-    let key: String?
-    let active: Bool
-    let action: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        @Bindable var model = model
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            TextField("Search", text: $model.sideQuery).textFieldStyle(.plain).focused($focused)
+                .onSubmit { if let id = model.sideFound.first?.id { model.open(id) } }
+                .onKeyPress(.downArrow) {
+                    guard let id = model.sidebarOrder.first else { return .handled }
+                    model.open(id); model.focusSidebar += 1; return .handled
+                }
+            // both in the same place, so nothing moves
+            ZStack(alignment: .trailing) {
+                if model.cmdHeld, let key = model.hotkeys.key("find")?.display { ShortcutBadge(text: key) }
+                else if !model.sideQuery.isEmpty {
+                    Button { model.sideQuery = ""; focused = true } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                        .buttonStyle(.plain).help("Clear")
+                }
+            }
+            .frame(height: 16)
+        }
+        .padding(.horizontal, 9).frame(height: 30)
+        .background(focused ? AnyShapeStyle(Surface.field) : AnyShapeStyle(Color.primary.opacity(0.06)), in: RoundedRectangle(cornerRadius: 9))
+        .overlay { if focused { RoundedRectangle(cornerRadius: 9).strokeBorder(model.accent, lineWidth: 1.5) } }
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .onChange(of: focused) { _, f in
+            // The window gives its first text field the keyboard when it opens: not this one, unasked.
+            if f, !model.sideSearchAsked, ![.leftMouseDown, .leftMouseUp, .keyDown].contains(NSApp.currentEvent?.type) {
+                DispatchQueue.main.async { focused = false; NSApp.keyWindow?.makeFirstResponder(nil) }
+                return
+            }
+            model.sideSearchAsked = true; model.sideSearchFocused = f
+        }
+        .onChange(of: model.focusSearch) { focused = true }
+        .onAppear {   // ⇧⌘F from another space: once this one is in place
+            guard model.searchWanted else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focused = true; model.searchWanted = false }
+        }
+        .task(id: model.sideQuery) {
+            let q = model.sideWords
+            guard !q.isEmpty else { model.sideHits = [:]; return }
+            if model.trashMode { model.trashMode = false }
+            if model.archiveMode { model.archiveMode = false }
+            try? await Task.sleep(for: .milliseconds(250))   // after a pause in typing
+            guard !Task.isCancelled, let api = model.api else { return }
+            if let hits = try? await api.get("/api/conversations/search?q=\(q.urlQuery)", as: [Conversation].self), !Task.isCancelled {
+                model.sideHits = Dictionary(hits.map { ($0.id, $0.snippet ?? "") }, uniquingKeysWith: { a, _ in a })
+            }
+        }
+    }
+}
+
+/// New Conversation, at the foot of the list (0.44.63).
+struct NewButton: View {
+    @Environment(AppModel.self) private var model
     @Local private var hover = false
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Symbol(symbol).frame(width: 18)
-                Text(title)
-                Spacer(minLength: 4)
-            }
-            // Over the row, not in it: a badge in the row made it 2 pt taller while ⌘ was held, and the whole sidebar jiggled.
-            .overlay(alignment: .trailing) { if model.cmdHeld, let key { ShortcutBadge(text: key) } }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(active ? model.accent.opacity(0.3) : hover ? Color.primary.opacity(0.065) : .clear,
-                        in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
+        let key = model.hotkeys.key("newConversation")?.display
+        Button { model.askNewConversation() } label: {
+            Image(systemName: "plus").font(.system(size: 16, weight: .medium))
+                .foregroundStyle(hover ? model.accent : Color.primary)
+                .frame(width: 38, height: 38)
+                .background(Surface.field, in: Circle())
+                .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(key.map { "\(title) (\($0))" } ?? title)
+        .accessibilityLabel("New Conversation")
+        .help(key.map { "New Conversation (\($0))" } ?? "New Conversation")
         .onHover { hover = $0 }
+        .overlay(alignment: .leading) { if model.cmdHeld, let key { ShortcutBadge(text: key).offset(x: -38) } }
     }
 }
 
@@ -245,6 +288,13 @@ struct SidebarList: View {
                     ForEach(model.visible()) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
                     if model.visible().isEmpty { Text("Nothing archived").foregroundStyle(.secondary) }
                 }
+            } else if model.searching {
+                let found = model.sideFound
+                ForEach(model.sideGroups, id: \.0) { group, list in
+                    HeadingRow { Text(group) }
+                    ForEach(list) { c in ConvRow(c: c, number: numbered.firstIndex(of: c.id).map { $0 + 1 }).tag(c.id) }
+                }
+                if found.isEmpty { Text("No matches").foregroundStyle(.secondary) }
             } else {
                 if model.archiveRowShown && model.archivedCount > 0 {
                     Button { model.archiveMode = true } label: {
@@ -325,9 +375,10 @@ struct SidebarList: View {
             if abs(w - model.sidebarListWidth) > 0.5 { model.sidebarListWidth = w }
         }
         .listStyle(.sidebar)
+        .contentMargins(.bottom, model.listFoot, for: .scrollContent)   // the last row clears the New button
         // A fresh list whenever the pins change. Pinning or unpinning moves rows between sections, and the list's own
         // selection then pointed at the wrong row: a click on that row "was already selected" and did nothing.
-        .id(model.pinnedItems.joined(separator: "|"))
+        .id(model.pinnedItems.joined(separator: "|") + (model.searching ? "?" : ""))
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
             if abs(h - model.sidebarHeight) > 1 { model.sidebarHeight = h }
         }
@@ -352,7 +403,7 @@ struct ProjectRow: View {
             Text(w.title).lineLimit(1)
             Spacer(minLength: 4)
         }
-        .overlay(alignment: .trailing) { if model.cmdHeld, let number { ShortcutBadge(text: "\(number)") } }   // see NavRow
+        .overlay(alignment: .trailing) { if model.cmdHeld, let number { ShortcutBadge(text: "\(number)") } }   // over the row, not in it, so nothing moves
         .contentShape(Rectangle())
         .contextMenu {
             Button("Open") { model.go(.project(w.id)) }
@@ -505,8 +556,13 @@ struct ConvRow: View {
             // row under it, which then took no clicks (0.36.6). The lines are counted here, from the sidebar's width,
             // and the row is given exactly that height.
             let lines = model.titleLines(c.title, voice: !(c.controls?.voice ?? "").isEmpty)
-            Text(c.title).lineLimit(lines)
-                .frame(height: CGFloat(lines) * AppModel.rowLine, alignment: .topLeading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(c.title).lineLimit(lines)
+                    .frame(height: CGFloat(lines) * AppModel.rowLine, alignment: .topLeading)
+                if let s = c.found {   // the words searched for, where they were said
+                    Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(height: 15, alignment: .leading)
+                }
+            }
             if let v = c.controls?.voice, !v.isEmpty { Image(systemName: KindIcon.voice).foregroundStyle(.secondary).font(.caption) }
             Spacer(minLength: 0)
             // Right: ⋯ on hover; its ⌘ number over the same spot while ⌘ is held. The ⋯ always keeps its place, so
@@ -529,7 +585,7 @@ struct ConvRow: View {
             if model.currentID != c.id || model.screen != .chat || (model.messages.isEmpty && model.loadingConversation == nil) { model.open(c.id) }
         })
         .contextMenu { ConvActions(c: c) }
-        // The conversation on screen, marked like the rows above (New conversation, Contexts…). Drawn behind the row's
+        // The conversation on screen, marked in the accent. Drawn behind the row's
         // own content: as a list row background (.chosen) it often kept the previous conversation's mark.
         .background {
             RoundedRectangle(cornerRadius: 6, style: .continuous)
