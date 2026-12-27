@@ -2,8 +2,8 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-/// The moments Hoopoe can sound, each the hoopoe's call ("oop-oop-oop") in its own shape. The files are in
-/// Resources/Sounds; the choices in UserDefaults ("sound.…"), set in Settings → Sound.
+/// The moments Hoopoe can sound, on felt keys (0.44.64; the hoopoe's call before). The files, made by mac/art/sounds.py,
+/// are in Resources/Sounds, each with an evening one (lower, softer, darker) for dark mode; the choices in UserDefaults ("sound.…"), set in Settings → Sound.
 enum Sound: String, CaseIterable, Identifiable {
     case answer, needs, index, calm, opens, updated, sent
     var id: String { rawValue }
@@ -20,13 +20,13 @@ enum Sound: String, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .answer: return "Three calls."
-        case .needs: return "Two falling calls: an answer failed, a sign-in lapsed, an update failed."
-        case .index: return "Three rising calls."
-        case .calm: return "One far call, soft and slow, for small things you needn't act on."
-        case .opens: return "Three calls, with the opener. Heard whether or not Hoopoe is in front."
-        case .updated: return "The rising call, with the opener, the first time a new version opens."
-        case .sent: return "One soft call. Only heard when Hoopoe is in front, so it's off when sounds play only in the background."
+        case .answer: return "Three falling notes."
+        case .needs: return "Two falling notes: an answer failed, a sign-in lapsed, an update failed."
+        case .index: return "Three rising notes."
+        case .calm: return "One low, quiet note, for small things you needn't act on."
+        case .opens: return "Three rising notes, with the opener. Heard whether or not Hoopoe is in front."
+        case .updated: return "Four rising notes, with the opener, the first time a new version opens."
+        case .sent: return "One soft note. Only heard when Hoopoe is in front, so it's off when sounds play only in the background."
         }
     }
     var initiallyOn: Bool { self != .sent }
@@ -35,7 +35,7 @@ enum Sound: String, CaseIterable, Identifiable {
 @MainActor
 final class Sounds {
     static let shared = Sounds()
-    private var playing: NSSound?   // kept until it ends: a sound let go of stops
+    private var playing: [NSSound] = []   // kept until they end: a sound let go of stops
     private var lastPlayed = Date.distantPast
 
     private let d = UserDefaults.standard
@@ -44,11 +44,16 @@ final class Sounds {
     var onlyInBackground: Bool { d.object(forKey: "sound.background") as? Bool ?? true }
     func isOn(_ s: Sound) -> Bool { d.object(forKey: "sound." + s.rawValue) as? Bool ?? s.initiallyOn }
 
+    private func file(_ s: Sound) -> URL? {
+        let evening = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return Bundle.main.url(forResource: s.rawValue + (evening ? "-evening" : ""), withExtension: "wav", subdirectory: "Sounds")
+    }
+
     /// The opener's call, ready to play: loaded and the audio hardware woken (prepareToPlay), so it starts the moment
     /// it is asked for; nil when it wouldn't sound. The opener follows its clock (currentTime) while it plays, so the
     /// picture keeps to the sound however busy the launch is.
     func opener(_ s: Sound) -> AVAudioPlayer? {
-        guard on, isOn(s), let url = Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds"),
+        guard on, isOn(s), let url = file(s),
               let p = try? AVAudioPlayer(contentsOf: url) else { return nil }
         p.volume = Float(volume)
         p.prepareToPlay()
@@ -62,11 +67,11 @@ final class Sounds {
         guard preview || (on && isOn(s) && (anywhere || !(onlyInBackground && NSApp.isActive))) else { return }
         if !preview, s == .calm, Date().timeIntervalSince(lastPlayed) < 2 { return }
         lastPlayed = Date()
-        guard let sound = Bundle.main.url(forResource: s.rawValue, withExtension: "wav", subdirectory: "Sounds").flatMap({ NSSound(contentsOf: $0, byReference: true) })
+        guard let sound = file(s).flatMap({ NSSound(contentsOf: $0, byReference: true) })
         else { return }
-        playing?.stop()
+        playing.removeAll { !$0.isPlaying }   // the last one rings on: cut, a note clicks
         sound.volume = Float(volume)
-        playing = sound
+        playing.append(sound)
         sound.play()
     }
 }

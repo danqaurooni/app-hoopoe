@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.63, 2026-12-26.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.64, 2026-12-27.)
 
 ## To do
 
@@ -368,6 +368,8 @@ What's still open, newest state on top of each section. Updated with every chang
 254. **0.44.62 — Paths** (2026-12-26). A folder in Settings stopped mid-word, with nothing to say there was more. Every path (the PDF and originals' folders, a scope's folder, the snapshots') is now one element, pathHTML: the home folder as ~, iCloud Drive by its name, one line whose middle gives way and never its last part, whole on hover. The checks fail any text cut off without an ellipsis.
 
 255. **0.44.63 — Search and New** (2026-12-26). The sidebar's two first rows are gone (new-and-search.html's 6). Search is a field: the list under it becomes what matches, by title at once, then by any word said in a conversation, with the passage under its name; the archived ones last. ⇧⌘F goes to it from any space; ↓ and ↵ open; Esc clears it, then leaves. New is a round button at the list's foot, whose place the list keeps free. ⌘O still opens conversations, voices and scopes by name.
+
+256. **0.44.64 — Felt sounds** (2026-12-27). Six of the seven sounds were the same 0.08 s beep, equally loud. All are now soft felt keys (hoopoe-sounds.html's 4), each as loud as it matters: a small notice and a question sent are the quietest, an answer in the middle, a failure the loudest. In dark mode each has an evening version, lower, softer and darker. The opener's notes fall where its calls did, so the crest still opens on them. A sound no longer cuts off the one before it. mac/art/sounds.py makes the files.
 
 ## Known limits
 

@@ -90,7 +90,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **Steps**: above each answer, "Worked for 12 s · 7 steps" opens to what Hoopoe did to answer, in order: each search, each reading, each lookup, with sources named by their title. While Hoopoe works, the steps appear as they happen.
 
-**Sound**: the hoopoe's call ("oop-oop-oop") when an answer is ready, when Hoopoe needs you, when the index finishes updating, and (one far call) for other notices; by default only while Hoopoe is in the background. The opener has its own call, and a rising call the first time a new version opens. Settings → Sound turns each on or off and sets the volume.
+**Sound**: a few notes on felt keys, lower and softer in dark mode, when an answer is ready, when Hoopoe needs you, when the index finishes updating, and (one quiet note) for other notices; by default only while Hoopoe is in the background. The opener has three notes of its own, and four the first time a new version opens. Settings → Sound turns each on or off and sets the volume.
 
 ## Keys
 
