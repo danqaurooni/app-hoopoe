@@ -1,0 +1,158 @@
+"""The library's titles, people, years and tags, in memory (0.44.65), for lists that answer as you type.
+
+Until then each keystroke asked Zotero to search, which reads whole records out of its database, up to 500 of them, a
+hundred at a time, inside Zotero itself; and a search no longer wanted went on, so the next waited behind it. The tags
+came from a program started anew each time. This reads what the lists need once (a fraction of a second for a library
+of thousands), from Zotero's database, read-only, and again in the background when the database has changed.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import re
+import sqlite3
+import threading
+import time
+import unicodedata
+from pathlib import Path
+
+log = logging.getLogger("hoopoe.catalog")
+AGAIN = 2.0    # seconds between two readings at least: Zotero writes in bursts
+PATIENCE = 0.3   # how long a search waits for a fresh reading before it answers from the last one
+
+TITLES = ("title", "caseName", "nameOfAct", "subject")   # a case, a statute and an email have no field called "title"
+DATES = ("date", "dateDecided", "dateEnacted", "issueDate")
+
+
+def fold(s: str) -> str:
+    """Lower case, without accents: "Bruno Latour", "bôhme" as "bohme"."""
+    return "".join(c for c in unicodedata.normalize("NFD", s.casefold()) if not unicodedata.combining(c))
+
+
+def _date(v: str) -> str:
+    """Zotero keeps a date as "1995-00-00 1995": what was typed is the part after the first space."""
+    return v.split(" ", 1)[1] if len(v) > 11 and v[4:5] == "-" and v[10:11] == " " else v
+
+
+def ranking(it: dict) -> tuple[str, str, list[str]]:
+    """What library.rank compares the words with: the title's words, the people's names, their surnames in order."""
+    people = it.get("creators", [])
+    return (" ".join(re.findall(r"\w+", fold(it.get("title") or ""))),
+            fold(" ".join(f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in people)),
+            [fold(c.get("lastName") or c.get("name") or "") for c in people])
+
+
+def read(con: sqlite3.Connection) -> tuple[list[dict], dict[str, int]]:
+    """([an item: key, title, date, itemType, creators, tags (as Zotero's API names them), and _hay, what is searched],
+    {tag: how many items have it}) for the researcher's own library: top-level items, not those in the trash."""
+    items: dict[int, dict] = {}
+    for iid, key, typ in con.execute(
+            "SELECT i.itemID, i.key, t.typeName FROM items i JOIN itemTypes t ON t.itemTypeID = i.itemTypeID "
+            "JOIN libraries l ON l.libraryID = i.libraryID AND l.type = 'user' "
+            "WHERE t.typeName NOT IN ('attachment', 'note', 'annotation') "
+            "AND i.itemID NOT IN (SELECT itemID FROM deletedItems)"):
+        items[iid] = {"key": key, "itemType": typ, "title": "", "date": "", "creators": [], "tags": []}
+    names = TITLES + DATES
+    for iid, field, value in con.execute(
+            "SELECT d.itemID, f.fieldName, v.value FROM itemData d JOIN fields f ON f.fieldID = d.fieldID "
+            f"JOIN itemDataValues v ON v.valueID = d.valueID WHERE f.fieldName IN ({','.join('?' * len(names))})", names):
+        it = items.get(iid)
+        if it is None:
+            continue
+        what = "title" if field in TITLES else "date"
+        if not it[what] or field == what:
+            it[what] = _date(str(value)) if what == "date" else str(value)
+    for iid, first, last, mode, role in con.execute(
+            "SELECT ic.itemID, c.firstName, c.lastName, c.fieldMode, ct.creatorType FROM itemCreators ic "
+            "JOIN creators c ON c.creatorID = ic.creatorID JOIN creatorTypes ct ON ct.creatorTypeID = ic.creatorTypeID "
+            "ORDER BY ic.itemID, ic.orderIndex"):
+        if iid in items:
+            items[iid]["creators"].append({"creatorType": role, "name": last or ""} if mode == 1 else
+                                          {"creatorType": role, "firstName": first or "", "lastName": last or ""})
+    tags: dict[str, int] = {}
+    for iid, name in con.execute("SELECT it.itemID, t.name FROM itemTags it JOIN tags t ON t.tagID = it.tagID"):
+        if iid in items:
+            items[iid]["tags"].append(name)
+            tags[name] = tags.get(name, 0) + 1
+    out = list(items.values())
+    for it in out:
+        it["_rank"] = r = ranking(it)
+        it["_hay"] = f"{fold(it['title'])} {it['date']} {r[1]}"
+    return out, tags
+
+
+class Catalog:
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._fresh = threading.Event()
+        self._items: list[dict] | None = None
+        self._tags: dict[str, int] = {}
+        self._by_key: dict[str, dict] = {}
+        self._sig = None
+        self._read_at = 0.0
+        self._reading = False
+        self.error = ""
+
+    @staticmethod
+    def _signature(db: str):
+        def sig(p):
+            try:
+                s = os.stat(p); return s.st_mtime_ns, s.st_size
+            except OSError:
+                return None
+        return sig(db), sig(db + "-wal")
+
+    def _load(self) -> None:
+        t = time.time()
+        try:
+            from zotero_mcp.local_db import LocalZoteroReader
+            with LocalZoteroReader() as r:   # reads past Zotero's lock, with its latest writes
+                sig = self._signature(str(r.db_path))
+                items, tags = read(r._get_connection())
+            self._items, self._tags, self._by_key = items, tags, {i["key"]: i for i in items}
+            self._sig, self._db, self.error = sig, str(r.db_path), ""
+            log.info("catalog: %d items, %d tags in %.2f s", len(items), len(tags), time.time() - t)
+        except Exception as e:   # no database here, or another shape: the caller asks Zotero instead
+            self.error = f"{type(e).__name__}: {e}"
+            log.warning("catalog: the library's database couldn't be read: %s", self.error)
+        finally:
+            self._read_at = time.time()
+            with self._lock:
+                self._reading = False
+            self._fresh.set()
+
+    def refresh(self) -> None:
+        """Read it again in the background, unless it is being read."""
+        with self._lock:
+            if self._reading:
+                return
+            self._reading = True
+            self._fresh.clear()
+        threading.Thread(target=self._load, daemon=True, name="catalog").start()
+
+    def ready(self) -> bool:
+        """Whether there is something to search. Reads the library first if it hasn't been read, or again if it changed."""
+        if self._items is None:
+            if not self._reading and time.time() - self._read_at < 30 and self.error:
+                return False
+            self.refresh()
+            self._fresh.wait(10)
+            return self._items is not None
+        if self._signature(self._db) != self._sig and time.time() - self._read_at > AGAIN:
+            self.refresh()
+            self._fresh.wait(PATIENCE)
+        return True
+
+    def items(self) -> list[dict]:
+        return self._items or []
+
+    def get(self, key: str) -> dict | None:
+        return self._by_key.get(key)
+
+    def tags(self) -> dict[str, int]:
+        return self._tags
+
+    def find(self, words: str) -> list[dict]:
+        """The items with every word somewhere in the title, a name or the year."""
+        ws = [w for w in fold(words).split() if w]
+        return [i for i in self.items() if all(w in i["_hay"] for w in ws)]

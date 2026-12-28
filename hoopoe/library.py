@@ -20,6 +20,7 @@ import urllib.request
 from pathlib import Path
 
 from . import paths
+from .catalog import Catalog, fold, ranking
 from typing import Iterable
 
 # The index tool keeps a frozen copy of the index here after every successful update; searching
@@ -90,25 +91,30 @@ def rank(raw: list, words: str) -> list:
     then the title starting with the words, the words together in the title, a word as a whole word, a match on an
     author; ties by title."""
     import re as _re
-    ws = [w for w in _re.findall(r"\w+", words.lower()) if w]
+    ws = [w for w in _re.findall(r"\w+", fold(words)) if w]
     if not ws:
         return raw
     phrase = " ".join(ws)
 
+    starts_rx = [_re.compile(rf"\b{_re.escape(w)}") for w in ws]
+    whole_rx = [_re.compile(rf"\b{_re.escape(w)}\b") for w in ws]
+    article = _re.compile(r"^(the|a|an|le|la|les|l) ")
+
     def score(it):
         d = it.get("data", it)
-        title = " ".join(_re.findall(r"\w+", (d.get("title") or "").lower()))
-        names = " ".join(f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in d.get("creators", [])).lower()
+        title, names, lasts = d.get("_rank") or ranking(d)
         year = (d.get("date") or "")
         s, starts = 0.0, 0
-        for w in ws:
-            if _re.search(rf"\b{_re.escape(w)}", title):
-                starts += 1; s += 3 + (1 if _re.search(rf"\b{_re.escape(w)}\b", title) else 0)
-            elif _re.search(rf"\b{_re.escape(w)}", names):
-                starts += 1; s += 4 + (1 if _re.search(rf"\b{_re.escape(w)}\b", names) else 0)
+        for w, begins, whole in zip(ws, starts_rx, whole_rx):
+            if w in lasts:   # someone's whole surname, the first author's most: "hu" is Hu before Human or Hughes (0.44.65)
+                starts += 1; s += 14 if w == lasts[0] else 10
+            elif begins.search(title):
+                starts += 1; s += 3 + (1 if whole.search(title) else 0)
+            elif begins.search(names):
+                starts += 1; s += 4 + (1 if whole.search(names) else 0)
             elif w.isdigit() and w in year:
                 starts += 1; s += 2
-        if title.startswith(phrase) or _re.sub(r"^(the|a|an|le|la|les|l) ", "", title).startswith(phrase):
+        if title.startswith(phrase) or article.sub("", title).startswith(phrase):
             s += 6
         elif len(ws) > 1 and phrase in title:
             s += 4
@@ -124,6 +130,7 @@ class Library:
         self._search = None
         self._read_path = None
         self._pdf_cache: dict = {}
+        self.catalog = Catalog()   # titles, people, years and tags in memory, for the lists that answer as you type
         # Optional reranking (Settings → Corpus): rerank_on says whether it's on; reranker does it;
         # on_rerank_error hears (once per error) why it couldn't, and the search goes on in the index's order.
         self.rerank_on = lambda: False
@@ -160,7 +167,8 @@ class Library:
     def list_tags(self, pattern: str = "*") -> list[dict]:
         if not any(c in pattern for c in "*?"):
             pattern = f"*{pattern}*"
-        tags = self._cli_json("get", "tags", "--limit", "1000000").get("tags", [])
+        tags = [{"tag": t, "numItems": n, "count": n} for t, n in self.catalog.tags().items()] if self.catalog.ready() \
+            else self._cli_json("get", "tags", "--limit", "1000000").get("tags", [])
         pat = pattern.lower()
         hits = [t for t in tags if fnmatch.fnmatchcase(t.get("tag", "").lower(), pat)]
         return sorted(hits, key=lambda t: t["tag"].lower())
@@ -223,8 +231,14 @@ class Library:
         raw: list = []
         if keys is not None:
             # Within a known set (a context): read those items and filter here, words included.
-            raw = [{"key": k, "data": d} for k, d in self._local_items(keys)]
+            raw = [i for i in map(self.catalog.get, keys) if i] if self.catalog.ready() else \
+                [{"key": k, "data": d} for k, d in self._local_items(keys)]
             limit = max(limit, 300)
+        elif self.catalog.ready():
+            tag = (f.get("collection") or "").lower()
+            raw = [] if not (words or years or tag) else self.catalog.find(words)
+            if tag:
+                raw = [i for i in raw if any(t.lower() == tag for t in i["tags"])]
         else:
             queries = [words] if words else years if years and not f.get("collection") else [""]
             for qq in queries:
@@ -250,14 +264,14 @@ class Library:
             if data.get("itemType") in ("attachment", "note", "annotation"):
                 continue
             if keys is not None and words:
-                hay = " ".join([data.get("title") or "", data.get("date") or ""] + [f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in data.get("creators", [])]).lower()
-                if not all(w in hay for w in words.lower().split()):
+                hay = fold(" ".join([data.get("title") or "", data.get("date") or ""] + [f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in data.get("creators", [])]))
+                if not all(w in hay for w in fold(words).split()):
                     continue
             if f.get("author"):
-                names = " ".join(f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in data.get("creators", [])).lower()
-                if not all(w in names for w in f["author"].lower().split()):
+                names = fold(" ".join(f"{c.get('firstName', '')} {c.get('lastName', '')} {c.get('name', '')}" for c in data.get("creators", [])))
+                if not all(w in names for w in fold(f["author"]).split()):
                     continue
-            if f.get("title") and f["title"].lower() not in (data.get("title") or "").lower():
+            if f.get("title") and fold(f["title"]) not in fold(data.get("title") or ""):
                 continue
             if f.get("type") and not data.get("itemType", "").lower().startswith(f["type"].lower().replace(" ", "")):
                 continue
@@ -325,9 +339,10 @@ class Library:
         """People in the library whose name starts with (or contains) q, with how many items name them."""
         ql = q.lower()
         seen: dict = {}
+        known = self.catalog.ready()
         for start in (0, 100, 200):
             qs = urllib.parse.urlencode({"q": q, "qmode": "titleCreatorYear", "limit": 100, "start": start, "format": "json"})
-            page = self._local(f"items/top?{qs}")
+            page = self.catalog.find(q) if known else self._local(f"items/top?{qs}")
             for it in page:
                 for c in it.get("data", it).get("creators", []):
                     last, first = c.get("lastName") or c.get("name") or "", c.get("firstName") or ""
@@ -337,14 +352,16 @@ class Library:
                     e = seen.setdefault(full.lower(), {"name": full, "last": last, "first": first, "count": 0, "roles": set()})
                     e["count"] += 1
                     e["roles"].add(c.get("creatorType", "author"))
-            if len(page) < 100:
+            if known or len(page) < 100:
                 break
         out = sorted(seen.values(), key=lambda e: (not e["last"].lower().startswith(ql), -e["count"]))[:limit]
         return [{**e, "roles": sorted(e["roles"])} for e in out]
 
     def items_meta(self, keys: Iterable[str]) -> dict:
         keys = [k for k in dict.fromkeys(keys) if k]
-        out = {}
+        have = {k: self.catalog.get(k) for k in keys} if keys and self.catalog.ready() else {}
+        out = {k: item_summary(i) for k, i in have.items() if i}
+        keys = [k for k in keys if k not in out]
         for i in range(0, len(keys), 50):
             chunk = keys[i:i + 50]
             for it in self._local("items?" + urllib.parse.urlencode({"itemKey": ",".join(chunk), "format": "json"})):

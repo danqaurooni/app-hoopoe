@@ -65,6 +65,16 @@ key 3 "control down"; sleep 1.5; key f "command down, shift down"; sleep 1.5; ty
 osa -e "$SE to key down command" >/dev/null; shot 01t-command-held 1.5; osa -e "$SE to key up command" >/dev/null
 click 204 597; sleep 2; S="$(sheet)"; check "the New button opens the New Conversation sheet" "$([ "$S" != none ] && echo 1)" "$S"; esc; sleep 0.5
 
+# the @ list with a library of thousands: it must answer, stay within the window, and take a click over the conversation
+python bench/big_library.py 6000; sleep 1
+answers(){ perl -e 'alarm 15; exec @ARGV' osascript -e "$SE to tell process \"Hoopoe\" to get name of window 1" >/dev/null 2>&1 && echo 1; }
+key 1 "control down"; sleep 1; click 110 $CY; sleep 2; click 424 622; sleep 0.8
+type_ "@"; shot 01u-at-empty 1; type_ "Hu"; shot 01v-at-hu 1.5; check "the app answers with the @ list full" "$(answers)" "no answer in 15 s"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do osa -e "$SE to key code 125" >/dev/null; done; shot 01w-at-down 1
+osa -e "$SE to key code 36" >/dev/null; shot 01x-at-picked 1.5
+type_ "@"; sleep 0.8; type_ "chu"; shot 01y-at-chu 1.2; click 400 400; shot 01y-at-clicked 1.5; check "and after a click on it" "$(answers)" "no answer in 15 s"
+osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ "/"; shot 01z-slash 1; esc; osa -e "$SE to key code 51" >/dev/null; sleep 0.5
+
 # New Conversation: one sheet, its scope opening in it
 key n "command down"; sleep 3
 S="$(sheet)"; echo "sheet: $S"; read -r X Y W H <<< "$S"

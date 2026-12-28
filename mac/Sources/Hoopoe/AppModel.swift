@@ -273,7 +273,7 @@ final class AppModel {
 
     /// A click in the main window: in the question box (or its lists) opens it; anywhere else closes it.
     func clicked(_ e: NSEvent) {
-        guard let w = e.window, w === mainWindow, let cv = w.contentView, screen == .chat else { return }
+        guard let w = e.window, w === mainWindow, let cv = w.contentView, screen == .chat, !composerMenu else { return }
         let p = CGPoint(x: e.locationInWindow.x, y: cv.bounds.height - e.locationInWindow.y)
         let inside = composerFrame.insetBy(dx: -4, dy: -4).contains(p)
         if inside != composerOpen { composerOpen = inside }
@@ -1364,21 +1364,16 @@ final class AppModel {
             await loadContexts(); await loadContextItems(wid, force: true)
             let title = contexts.first { $0.id == wid }?.title ?? "The scope"
             let n = r["n_items"] as? Int ?? 0
+            if r["whole"] as? Bool == true { notify(change["remove"] == nil ? "“\(title)” already has your whole library" : "Left out of “\(title)”", .ok); return }
             notify("“\(title)” now has \(n) source\(n == 1 ? "" : "s")", .ok)
         } catch { fail(error) }
     }
 
-    /// Adds sources to this conversation: into its first context, or into a new one named after it.
+    /// Adds sources to this conversation: into its scope. With none, it draws on the whole library, which has them (0.44.65: a
+    /// new scope of these alone took the library's place).
     func addSources(_ keys: [String]) async {
         if let wid = env.first(where: { $0.type == "context" })?.id { await changeSources(wid, ["add": keys]); return }
-        guard let api else { return }
-        let name = current?.title ?? "Sources"
-        do {
-            let r = try await api.call("/api/contexts/from-picks", body: ["title": name, "tags": [String](), "items": keys])
-            await loadContexts()
-            if let id = r["id"] as? String { add(Attachment(type: "context", id: id)); await loadContextItems(id, force: true) }
-            notify("Saved as the scope “\(name)”", .ok)
-        } catch { fail(error) }
+        notify("Your whole library is already in scope", .ok)
     }
 
     func deleteContext(_ wid: String, then done: (() -> Void)? = nil) {

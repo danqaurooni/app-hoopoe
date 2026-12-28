@@ -94,12 +94,6 @@ class NewConv(BaseModel):
     controls: dict = {}
 
 
-class NewWorkspace(BaseModel):
-    title: str
-    tags: list[str] = []
-    items: list[str] = []
-
-
 class Sources(BaseModel):
     tags: list[str] | None = None
     add: list[str] = []
@@ -321,6 +315,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     if seeded != list(settings.get("skills_seeded") or []):
         settings.save(skills_seeded=seeded)
     library = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
+    library.catalog.refresh()   # read before the first @
     library.reranker = Reranker(lambda: settings.get("rerank_model") or RERANK_DEFAULT)
     library.rerank_on = lambda: bool(settings.get("rerank"))
     token = token or secrets.token_urlsafe(24)
@@ -420,29 +415,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     library.on_rerank_error = rerank_failed
     library.on_search_error = lambda tool, msg, trace: log(
         "search.failed", f"{tool} failed: {msg}", "error", tool=tool, error=msg, trace=trace)
-    def rule_of(body: NewWorkspace) -> dict:
-        return {"tags": [t for t in body.tags if t.strip()], "include": list(dict.fromkeys(body.items)), "exclude": []}
-
     @app.get("/api/contexts")
     async def workspaces():
         store.ingest()
         return [{k: v for k, v in w.items() if k != "manifest"} | {"tags": w["manifest"].get("tags", []), "notebooks": bool(((w["rule"].get("sources") or {}).get("vault") or {}).get("on")),
                 "n_added": len(w["rule"].get("include", [])), "n_removed": len(w["rule"].get("exclude", []))}
                 for w in store.workspaces()]
-
-    @app.post("/api/contexts/from-picks")
-    async def create_workspace(body: NewWorkspace):
-        if not body.title.strip():
-            raise HTTPException(400, "A name is required.")
-        rule = rule_of(body)
-        try:
-            m = await asyncio.to_thread(library.resolve, rule)
-        except LibraryError as e:
-            raise HTTPException(502, str(e))
-        if not m["items"]:
-            raise HTTPException(400, "Add at least one tag with items, or one item.")
-        ws = store.create_workspace(body.title.strip(), rule, m)
-        return {"id": ws["id"], "n_items": ws["n_items"], "unmatched_tags": m["unmatched_tags"]}
 
     def refresh_one(ws: dict, rule: dict | None = None) -> dict:
         """A context's items, worked out again from its rule (its tags may bring in new items, or lose some).
@@ -460,7 +438,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 and m.get("tags") and set(m.get("unmatched_tags") or []) >= set(m["tags"]):
             raise LibraryError(f"none of its tags ({', '.join(m['tags'])}) matched anything; kept as it was")
         store.update_workspace(ws["id"], manifest=m, **({"rule": rule} if rule is not ws["rule"] else {}))
-        gone, flagged = old - new, 0
+        gone, flagged = set() if m.get("whole") else old - new, 0
         for mem in store.memories(ws["id"]):
             keys = [e["key"] for e in mem["evidence"]]
             lost = [k for k in keys if k in gone]
@@ -471,7 +449,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             elif mem["flagged"] and (mem.get("flag_reason") or "").endswith(("is no longer in this scope", "is no longer in this context")) \
                     and (m.get("whole") or all(k in new for k in keys)):
                 store.update_memory(mem["id"], flagged=False, flag_reason="")   # its sources are back
-        return {"n_items": len(new), "added": len(new - old), "removed": len(gone), "flagged": flagged}
+        return {"n_items": len(new), "added": len(new - old), "removed": len(gone), "flagged": flagged, "whole": bool(m.get("whole"))}
 
     def has_tags(ws: dict) -> bool:
         """A scope whose items come (partly) from Zotero tags: tagging an item in Zotero changes it."""
@@ -491,6 +469,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if v is not None and v == zotero_seen["version"]:
             return
         zotero_seen["version"] = v
+        library.catalog.refresh()
         for ws in store.workspaces():
             if not has_tags(ws):
                 continue
@@ -508,6 +487,19 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     def repair_contexts():
         """After launch: contexts of sources that an update emptied (before 0.40.2) worked out again from their
         sources, and the memories flagged then unflagged when their sources are back."""
+        spaces = store.workspaces()
+        # Scopes that lost their sources to "Add to scope" (before 0.44.65: see edit_sources), from the records: the
+        # sources they had, with what was added and removed since.
+        for wid, src in store.lost_sources([w["id"] for w in spaces if not w["rule"].get("sources")]).items():
+            ws = store.workspace(wid)
+            try:
+                r0 = ws["rule"]
+                src = edit_sources(src, r0.get("include", []), r0.get("exclude", []), r0.get("tags") or None)
+                r = refresh_one(ws, {"tags": [], "include": [], "exclude": [], "sources": src})
+                log("context.repair", f"“{ws['title']}” had shrunk to the sources added to it; its scope is back: "
+                    + ("the whole library" if r["whole"] else f"{r['n_items']} item(s)"), "warn", workspace=wid, **r)
+            except Exception as e:
+                log("context.repair", f"Couldn't restore the scope “{ws['title']}”: {e}", "warn", workspace=wid)
         for ws in store.workspaces():
             src = (ws.get("rule") or {}).get("sources")
             lib = (src or {}).get("library") or {}
@@ -533,11 +525,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 tot[k] += r[k]
         return tot
 
-    @app.put("/api/contexts/{wid}/sources")
-    async def ws_sources(wid: str, body: Sources):
-        """Change a workspace's tags, add items one by one, or remove items (even ones its tags bring in)."""
-        ws = store.workspace(wid) or _404()
-        old = ws["rule"]
+    def edit_rule(old: dict, body: Sources) -> dict:
         rule = {"tags": body.tags if body.tags is not None else old.get("tags", []),
                 "include": [] if body.restore else list(old.get("include", [])),
                 "exclude": [] if body.restore else list(old.get("exclude", []))}
@@ -551,6 +539,41 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 rule["include"].remove(k)
             if k not in rule["exclude"]:
                 rule["exclude"].append(k)  # harmless if no tag brings it in; keeps it out if one does
+        return rule
+
+    def edit_sources(src: dict, add=(), remove=(), tags=None, restore: bool = False) -> dict:
+        """A scope's sources with items (or tags) added to its library part, or removed. The whole library stays
+        whole: what is added is in it already. Until 0.44.65 this went through the older rule, which can't say "all
+        of it": one item added left the scope with that item alone, its notebooks, sites and folder gone."""
+        src = clean_sources(src)
+        lib = src["library"]
+        plus = lambda: any(r[0] == "+" for r in lib["rules"])   # noqa: E731
+        whole = lib["on"] and not plus()
+        drop = lambda sign, kind, vals=None: lib.update(rules=[   # noqa: E731
+            r for r in lib["rules"] if not (r[0] == sign and r[1] == kind and (vals is None or r[2] in vals))])
+        if restore:
+            drop("+", "item"); drop("-", "item")
+        drop("-", "item", set(add)); drop("+", "item", set(remove))
+        if not whole:
+            if tags is not None:
+                drop("+", "tag"); lib["rules"] += [["+", "tag", t, "#" + t] for t in tags if t.strip()]
+            have = {r[2] for r in lib["rules"] if r[:2] == ["+", "item"]}
+            lib["rules"] += [["+", "item", k, ""] for k in dict.fromkeys(add) if k not in have]
+        out = {r[2] for r in lib["rules"] if r[:2] == ["-", "item"]}
+        lib["rules"] += [["-", "item", k, ""] for k in dict.fromkeys(remove) if k not in out]
+        if not whole:
+            lib["on"] = plus()   # its last item gone, it is empty, not everything
+        return src
+
+    @app.put("/api/contexts/{wid}/sources")
+    async def ws_sources(wid: str, body: Sources):
+        """Change a workspace's tags, add items one by one, or remove items (even ones its tags bring in)."""
+        ws = store.workspace(wid) or _404()
+        old = ws["rule"]
+        if old.get("sources"):
+            rule = {**old, "sources": edit_sources(old["sources"], body.add, body.remove, body.tags, body.restore)}
+        else:   # from before 0.24, or made from picked items: tags and items only
+            rule = edit_rule(old, body)
         try:
             r = await asyncio.to_thread(refresh_one, ws, rule)
         except LibraryError as e:
@@ -1146,7 +1169,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def ws_items(wid: str):
         ws = store.workspace(wid) or _404()
         m = ws["manifest"]
-        return {"rule": ws["rule"], "items": [{"key": k, **v} for k, v in m.get("items", {}).items()],
+        src = (ws["rule"].get("sources") or {}).get("library") or {}
+        rule = {**ws["rule"], "tags": [r[2] for r in src.get("rules", []) if r[:2] == ["+", "tag"]]} if src else ws["rule"]
+        return {"rule": rule, "whole": bool(m.get("whole")), "items": [{"key": k, **v} for k, v in m.get("items", {}).items()],
                 "excluded": [{"key": k, **v} for k, v in m.get("excluded", {}).items()]}
 
     # ---------- conversations ----------
@@ -1384,7 +1409,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     def build_context(ctx: list, cid: str | None, question: str) -> dict:
         """Turns a conversation's attachments into what the engine gets: scope, items, text, tools."""
         items, mems, extra, readers, labels = {}, [], [], {}, []
-        ctx_ids = [a["id"] for a in ctx if a["type"] == "context"]
+        # A deleted scope is no scope: the library and notebooks, as the conversation says (0.44.65: nothing at all).
+        ctx_ids = [a["id"] for a in ctx if a["type"] == "context" and store.workspace(a["id"])]
         # Your notebooks and your library are always there (0.36); a saved context, chosen when the conversation starts,
         # decides them instead. Only the web is turned on or off.
         has = {a["type"] for a in ctx} | (set() if ctx_ids else {"library", "vault"})
@@ -1491,17 +1517,19 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 pr = store.prompt(a.get("id", ""))
                 if pr:
                     extra.append(f"INSTRUCTIONS FROM THE RESEARCHER — “{pr['name']}” (follow them unless they conflict with the rules above):\n{pr['body']}")
-        scope = "web" if "web" in has else "library" if "library" in has else "workspace"
+        # The web adds to the library's part, never widens it (until 0.44.65, with the web on a narrowed scope searched
+        # the whole library, and one without the library did too).
+        scope = "workspace" if "library" not in has else "web" if "web" in has else "library"
         lib_ctx = any((store.workspace(w) or {}).get("rule", {}).get("sources", {"library": {"on": True}}).get("library", {}).get("on")
                       for w in ctx_ids)
-        zotero = bool({"web", "library"} & has or lib_ctx or cols)
-        if {"library", "web"} & has:
-            labels.insert(0, "Library" + (" + web" if "web" in has else ""))
+        zotero = bool("library" in has or lib_ctx or cols)
+        if "library" in has:
+            labels.insert(0, "Library")
         if "vault" in has:
             labels.append("Vault")
         ws = {"id": ctx_ids[0] if ctx_ids else (cid or "conversation"), "title": " + ".join(labels) or "this conversation",
               "manifest": {"tags": [], "items": items}, "rule": {}, "defaults": {},
-              "exclude": sorted(spec["exclude"]), "vaults": spec["vaults"], "vault_in": spec["vault_in"], "vault_out": spec["vault_out"]}
+              "web": "web" in has, "exclude": sorted(spec["exclude"]), "vaults": spec["vaults"], "vault_in": spec["vault_in"], "vault_out": spec["vault_out"]}
         return {"ws": ws, "scope": scope, "notes": "vault" in has,
                 "notes_only": has <= {"vault", "note", "prompt", "file", "conversation", "brief", "context", "folder"} and "vault" in has and not zotero,
                 "extra": "\n\n".join(([principles_text()] if principles_text() else []) + extra), "readers": readers, "no_library": not zotero,

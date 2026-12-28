@@ -127,7 +127,9 @@ PROFILE OF {voice['name'].upper()} (the researcher's working description; a guid
 
 def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int | None, length: str = "paragraph",
                   memory_brief: str = "", voice: dict | None = None) -> str:
-    if scope == "workspace":
+    if scope == "workspace" and not n_scope:
+        scope_text = "Evidence scope: none of the researcher's library, only what is named below."
+    elif scope == "workspace":
         scope_text = (f"Evidence scope: only the {n_scope} items of {ws['title']}. The tools read nothing else, but they name "
                       "items outside it that match: those are in the researcher's library, so never say the library "
                       "lacks them; say they are outside this conversation's scope.")
@@ -136,6 +138,8 @@ def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int 
     else:
         scope_text = ("Evidence scope: the whole Zotero library, plus the web, which the researcher has allowed for this "
                       "turn. Use the library first; label every web source as such, with its URL.")
+    if scope == "workspace" and ws.get("web"):
+        scope_text += (" Plus the web, which the researcher has allowed for this turn: label every web source as such, with its URL.")
     return f"""You are Hoopoe, a research assistant for an academic researcher. You answer from the researcher's own Zotero library, which you reach only through the library tools.
 
 Rules:
@@ -386,13 +390,8 @@ class ResearchRun:
     async def search_my_works(self, args: dict) -> dict:
         if not self.voice_keys:
             return self._err("No voice is active.")
-        saved = (self.scope_keys, self.items)
-        self.scope_keys, self.items, self._mine = sorted(self.voice_keys), {**self.items, **self.voice_items}, True
-        try:
-            return await self.search_library(args)
-        finally:
-            self.scope_keys, self.items = saved
-            self._mine = False
+        # its own arguments: tools run side by side, and until 0.44.65 this narrowed the whole run while it searched
+        return await self._search(args, sorted(self.voice_keys), {k: {**self.items.get(k, {}), **self.voice_items.get(k, {})} for k in self.voice_keys}, True)
 
     @staticmethod
     def _text(t: str) -> dict:
@@ -405,16 +404,21 @@ class ResearchRun:
     # ----- tool implementations -----
 
     async def search_library(self, args: dict) -> dict:
+        return await self._search(args, self.scope_keys, self.items)
+
+    async def _search(self, args: dict, keys: list[str] | None, items: dict, mine_only: bool = False) -> dict:
+        """The search by meaning, over `keys`: the scope's, or a voice's own works (mine_only)."""
         if self.searches >= self.search_budget:
             return self._err("Search budget for this depth is used up. Answer from what you have, and say what remains unsearched.")
         self.searches += 1
         q = str(args.get("query", "")).strip()
         limit = max(1, min(int(args.get("limit", 8) or 8), 20))
         try:
-            hits = await asyncio.to_thread(self.library.semantic, q, limit, self.scope_keys, True, self.read_keys or None)
+            hits = await asyncio.to_thread(self.library.semantic, q, limit + min(len(self.exclude), 20), keys, True, self.read_keys or None)
+            hits = [h for h in hits if self.in_scope(h["key"])][:limit]   # what a whole-library scope leaves out
             if self.read_keys:
                 # Near before far: the sources you've read are searched first, their passages lead, the rest fill what's left.
-                mine = [k for k in self.read_keys if self.in_scope(k)]
+                mine = [k for k in self.read_keys if self.in_scope(k) and (keys is None or k in items)]
                 if mine:
                     first = await asyncio.to_thread(self.library.semantic, q, max(3, limit // 2), mine, True, None)
                     for h in first:
@@ -427,12 +431,12 @@ class ResearchRun:
                              "failed and why; don't conclude that the library lacks what you were looking for.")
         n_read = sum(1 for h in hits if h.get("read"))
         self._note("search", query=q, results=len(hits), **({"read": n_read} if n_read else {}))
-        outside = await self._outside_semantic(q) if self.scope_keys is not None and not getattr(self, "_mine", False) else ""
+        outside = await self._outside_semantic(q) if keys is not None and not mine_only else ""
         if not hits:
             return self._text("No passages found in scope for this query." + outside)
         parts = []
         for h in hits:
-            known = self.items.get(h["key"], {})  # the context's own record fills gaps when Zotero gives no details
+            known = items.get(h["key"], {})  # the context's own record fills gaps when Zotero gives no details
             h = {**h, **{k: known[k] for k in ("title", "authors", "year") if known.get(k) and not h.get(k)}}
             text, last = paged(h["text"][:2000], h["page"])
             snip = h["snippet"] or h["text"][:300]
@@ -477,12 +481,14 @@ class ResearchRun:
         limit = max(1, min(int(args.get("limit", 15) or 15), 50))
         index_hits, zotero_hits, failed = [], [], []
         try:
-            index_hits = await asyncio.to_thread(self.library.exact_in_index, term, limit, self.scope_keys)
+            index_hits = await asyncio.to_thread(self.library.exact_in_index, term, limit + min(len(self.exclude), 20), self.scope_keys)
+            index_hits = [h for h in index_hits if self.in_scope(h["key"])][:limit]
         except Exception as e:
             failed.append(f"Hoopoe's index: {e}")
             self._failed("search_exact (Hoopoe's index)", e, term=term)
         try:
-            zotero_hits = await asyncio.to_thread(self.library.exact, term, limit, self.scope_keys)
+            zotero_hits = await asyncio.to_thread(self.library.exact, term, limit + min(len(self.exclude), 20), self.scope_keys)
+            zotero_hits = [h for h in zotero_hits if self.in_scope(h["key"])][:limit]
         except Exception as e:
             failed.append(f"Zotero's word index: {e}")
             self._failed("search_exact (Zotero's word index)", e, term=term)
@@ -740,7 +746,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     run.readers = readers or {}
     run.no_library = no_library
     # The indexed websites go with the whole library: not with a context's chosen sources, nor with notes alone.
-    run.sites_on = bool(not no_library and not notes_only and scope != "workspace" and library.web_dir())
+    run.sites_on = bool(not notes_only and (ws.get("web") or (scope != "workspace" and not no_library)) and library.web_dir())
     prompt = history_text(history, settings["history_messages"]) + "Researcher: " + question
     sys_prompt = system_prompt(ws, scope, depth, language, len(items), length, memory_brief, voice)
     if run.notes_on:
@@ -774,7 +780,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
 
     workdir = Path(settings["data_dir"]) / "engine"
     workdir.mkdir(parents=True, exist_ok=True)
-    web = ["WebSearch", "WebFetch"] if scope == "web" else []
+    web = ["WebSearch", "WebFetch"] if scope == "web" or ws.get("web") else []
     options = ClaudeAgentOptions(
         env=claude_auth.env(),
         system_prompt=sys_prompt,

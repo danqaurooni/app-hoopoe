@@ -368,6 +368,25 @@ class Store:
 
     # ---------- queries ----------
 
+    def lost_sources(self, ids: list[str]) -> dict:
+        """For scopes whose rule has no sources now: the last ones it had, from the records ({} for one that never had
+        any). Reads the records only when there is such a scope."""
+        ids, last = set(ids), {}
+        if not ids:
+            return {}
+        for f in self.records_dir.rglob("*.json"):
+            if f.name.startswith(".tmp-"):
+                continue
+            try:
+                rec = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            d = rec.get("data") or {}
+            src = (d.get("rule") or {}).get("sources") if d.get("id") in ids and rec["type"].startswith("workspace.") else None
+            if src and rec["ts"] > last.get(d["id"], (0,))[0]:
+                last[d["id"]] = (rec["ts"], src)
+        return {i: src for i, (_, src) in last.items()}
+
     def workspaces(self) -> list[dict]:
         rows = self.db.execute("SELECT * FROM workspaces WHERE deleted=0 ORDER BY updated DESC").fetchall()
         return [self._ws(r) for r in rows]

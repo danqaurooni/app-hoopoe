@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.64, 2026-12-27.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.65, 2026-12-28.)
 
 ## To do
 
@@ -370,6 +370,8 @@ What's still open, newest state on top of each section. Updated with every chang
 255. **0.44.63 — Search and New** (2026-12-26). The sidebar's two first rows are gone (new-and-search.html's 6). Search is a field: the list under it becomes what matches, by title at once, then by any word said in a conversation, with the passage under its name; the archived ones last. ⇧⌘F goes to it from any space; ↓ and ↵ open; Esc clears it, then leaves. New is a round button at the list's foot, whose place the list keeps free. ⌘O still opens conversations, voices and scopes by name.
 
 256. **0.44.64 — Felt sounds** (2026-12-27). Six of the seven sounds were the same 0.08 s beep, equally loud. All are now soft felt keys (hoopoe-sounds.html's 4), each as loud as it matters: a small notice and a question sent are the quietest, an answer in the middle, a failure the loudest. In dark mode each has an evening version, lower, softer and darker. The opener's notes fall where its calls did, so the crest still opens on them. A sound no longer cuts off the one before it. mac/art/sounds.py makes the files.
+
+257. **0.44.65 — Scopes keep their word; the library's lists answer at once; the @ list can't hang the app** (2026-12-28). *Scopes.* Adding a source to a scope rewrote it by the older rule, tags and items only, which can't say "the whole library": the scope shrank to what was added, and lost its notebooks, sites and folder. Answers then said that works in the library were out of scope. Now the whole library stays whole; scopes damaged this way are restored at launch from the records. Four neighbours fixed: with the web on, a narrowed scope searched the whole library; items left out still came up in searches; a deleted scope searched nothing; a voice's search of its own works narrowed the searches running beside it. bench/scopes.py asks each kind of scope a question and compares what it reached. *Lists.* The @ list, a scope's field, the palette and the authors' field asked Zotero to search at each keystroke, and the tags came from a program started each time; titles, people, years and tags are now held in memory (catalog.py), read again when the library changes: some 10–60 ms for 12,000 items. A whole surname comes first ("hu": Hu, then Hughes, Human). *The hang.* macOS's own report showed the app sizing and rebuilding the @ list's rows without end. The list measured itself to size them, which settles on macOS 15 and 26 and, it seems, not on 27 (no test Mac has it). It measures nothing now, and lies over the conversation instead of pushing the box out of the window. The Mac pictures include it, with 6,000 records.
 
 ## Known limits
 

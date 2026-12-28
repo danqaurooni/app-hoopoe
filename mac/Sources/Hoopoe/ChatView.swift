@@ -742,9 +742,9 @@ struct Composer: View {
         let q = atText.trimmingCharacters(in: .whitespaces)
         guard atOpen, q.count >= 2, let api = model.api else { atHits = []; return }
         atSearch = Task {
-            try? await Task.sleep(for: .milliseconds(180))
+            try? await Task.sleep(for: .milliseconds(60))
             guard !Task.isCancelled else { return }
-            let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=60", as: [Source].self)) ?? []
+            let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=40", as: [Source].self)) ?? []
             guard !Task.isCancelled, atText.trimmingCharacters(in: .whitespaces) == q else { return }
             atHits = hits; atIndex = 0; atDone = q
         }
@@ -842,21 +842,6 @@ struct Composer: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 8) {
-            // "/": the list sits above the box, in its own place, never over what you type. ↑↓ to move, Return or Tab to
-            // choose, Esc to close.
-            if atOpen {
-                MentionMenu(text: $atText, index: $atIndex, hits: atHits, done: atDone == atText.trimmingCharacters(in: .whitespaces),
-                            pick: { mention($0) }, close: { closeAt(removeAt: $0) })
-                    .onChange(of: atText) { lookUp() }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
-            }
-            let items = slashItems
-            if !items.isEmpty {
-                SlashMenu(items: items, index: min(slashIndex, items.count - 1), voices: items.first?.voice != nil) { choose($0) }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
-            }
             VStack(alignment: .leading, spacing: 8) {
                 AttachedChips()
                 HStack(alignment: .bottom, spacing: 8) {
@@ -912,8 +897,31 @@ struct Composer: View {
         }
         .animation(Motion.easeOut(0.18), value: model.optionsShown)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.composerFrame = $0 }
+        .overlay(alignment: .top) { lists }
         .onChange(of: model.draft) { if !model.draft.isEmpty && model.composerFocused { model.composerOpen = true } }
         .animation(Motion.easeOut(0.15), value: model.optionsFocused)
+    }
+
+    /// The @ and / lists, over the conversation, just above the box: ↑↓ to move, Return or Tab to choose, Esc to close.
+    /// They take no room (0.44.65: in the layout, a long list squeezed the conversation and pushed the box off the
+    /// window), so nothing moves as they open and close.
+    private var lists: some View {
+        VStack(spacing: 0) {
+            let items = slashItems
+            if atOpen {
+                MentionMenu(text: $atText, index: $atIndex, hits: atHits, done: atDone == atText.trimmingCharacters(in: .whitespaces),
+                            width: model.composerFrame.width > 0 ? min(model.composerFrame.width, model.textWidth) : model.textWidth,
+                            room: model.composerFrame.minY - 60,
+                            pick: { mention($0) }, close: { closeAt(removeAt: $0) })
+                    .onChange(of: atText) { lookUp() }
+            } else if !items.isEmpty {
+                SlashMenu(items: items, index: min(slashIndex, items.count - 1), voices: items.first?.voice != nil) { choose($0) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(height: 0, alignment: .bottom)
+        .offset(y: -8)
     }
 
     private var canSend: Bool { !model.busy && !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -1732,52 +1740,61 @@ struct MentionMenu: View {
     @Binding var index: Int
     let hits: [Source]
     let done: Bool   // looked up already: no hits means nothing matches
+    let width: CGFloat   // the question box's
+    let room: CGFloat    // from the window's bar to the box: the list is never taller
     let pick: (Source) -> Void
     let close: (Bool) -> Void
     @FocusState private var focused: Bool
-    @Local private var width: CGFloat = 520
-    private var authorsWidth: CGFloat { max(150, width * 0.4) }
+
+    // Every size here is worked out from the width given, never measured from what is drawn (0.44.65): the list used to
+    // measure itself to size its rows, and on macOS 27 the app hung, sizing them without end.
+    private var inner: CGFloat { max(200, width - 28) }          // less the list's own edge (4) and a row's (10)
+    private var names: CGFloat { (inner * 0.36).rounded() }
+    private var titles: CGFloat { inner - names - 12 }
+    private static let titleFont = NSFont.systemFont(ofSize: 13), nameFont = NSFont.systemFont(ofSize: 12)
+    private static func high(_ s: String, _ font: NSFont, _ width: CGFloat) -> CGFloat {
+        ceil((s as NSString).boundingRect(with: NSSize(width: width, height: 10_000), options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                          attributes: [.font: font]).height)
+    }
+    private func by(_ s: Source) -> String { s.authors + (s.year.isEmpty ? "" : " " + s.year) }
+    private func rowHeight(_ s: Source) -> CGFloat {
+        max(16, Self.high(s.title, Self.titleFont, titles), Self.high(by(s), Self.nameFont, names)) + 11
+    }
 
     var body: some View {
         let typed = text.trimmingCharacters(in: .whitespaces)
         let at = min(index, max(hits.count - 1, 0))
+        let rows = hits.map(rowHeight)
         VStack(alignment: .leading, spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if hits.isEmpty {
-                            Text(typed.count < 2 ? "Type a title, an author or a year: as many words as you like"
-                                 : done ? "No item in your library matches “\(typed)”" : "Looking in your library…")
-                                .font(.system(size: 12)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                        }
-                        ForEach(Array(hits.enumerated()), id: \.element.id) { i, s in
-                            Button { pick(s) } label: {
-                                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                    Text(s.title).font(.system(size: 13))   // in full, wrapped, as in the sidebar
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    // As wide as the names need, up to two fifths of the row; the title wraps first.
-                                    Text(s.authors + (s.year.isEmpty ? "" : " " + s.year))
-                                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                                        .multilineTextAlignment(.trailing)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .frame(maxWidth: authorsWidth, alignment: .trailing)
-                                        .layoutPriority(1)
+            if hits.isEmpty {
+                Text(typed.count < 2 ? "Title, author or year"
+                     : done ? "No matches" : "Looking…")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(hits.indices, id: \.self) { i in
+                                let s = hits[i]
+                                Button { pick(s) } label: {
+                                    HStack(alignment: .top, spacing: 12) {
+                                        Text(s.title).font(.system(size: 13)).frame(width: titles, alignment: .leading)   // in full, wrapped
+                                        Text(by(s)).font(.system(size: 12)).foregroundStyle(.secondary)
+                                            .multilineTextAlignment(.trailing).frame(width: names, alignment: .trailing)
+                                    }
+                                    .padding(.horizontal, 10).padding(.top, 5)
+                                    .frame(width: inner + 20, height: rows[i], alignment: .topLeading)
+                                    .background(i == at ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                                    .contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(i == at ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
-                            .id(s.id)
                         }
                     }
+                    .frame(height: min(rows.reduce(0, +), max(100, min(400, room - 70))))
+                    .onChange(of: index) { proxy.scrollTo(at) }
                 }
-                .frame(maxHeight: 420)
-                .fixedSize(horizontal: false, vertical: true)
-                .onChange(of: index) { if hits.indices.contains(at) { proxy.scrollTo(hits[at].id) } }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
             Divider().padding(.vertical, 3)
             HStack(spacing: 6) {
@@ -1803,9 +1820,6 @@ struct MentionMenu: View {
                     .onKeyPress(.delete) { if text.isEmpty { close(true); return .handled }; return .ignored }
             }
             .padding(.horizontal, 10).padding(.vertical, 4)
-            Text("For this conversation · ↑↓ choose · ↵ add · esc close")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-                .padding(.horizontal, 10).padding(.bottom, 2)
         }
         .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)   // as wide as the question box
