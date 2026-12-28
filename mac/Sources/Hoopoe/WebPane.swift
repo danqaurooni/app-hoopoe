@@ -105,8 +105,13 @@ struct WebPane: NSViewRepresentable {
             MainActor.assumeIsolated {
                 switch text {
                 case "close": onClose()
+                case let s where s.hasPrefix("deleted:"):   // a page deleted something: said here, with its Undo
+                    let name = String(s.dropFirst(8))
+                    Task { await model.said(name + " deleted", before: nil) }
                 case "typing": model.webTyping = true
-                case "idle": model.webTyping = false
+                case "idle":
+                    if model.webTyping { message.webView?.undoManager?.removeAllActions() }   // the field is left: its typing is done with
+                    model.webTyping = false
                 case let s where s.hasPrefix("contextSaved:"): model.contextSaved(String(s.dropFirst(13)))
                 case let s where s.hasPrefix("newconv:"): model.startFromSheet(String(s.dropFirst(8)))
                 case let s where s.hasPrefix("height:"):   // the New Conversation page's height, for its sheet

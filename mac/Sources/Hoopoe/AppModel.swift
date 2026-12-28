@@ -251,6 +251,12 @@ final class AppModel {
         return "…" + s[word...]
     }
     var columns: NavigationSplitViewVisibility = .all
+    var undoState = UndoState()      // what ⌘Z and ⇧⌘Z would do (Undo.swift)
+    var typedInBox = false           // the question box has typing to undo
+    var draftsReturned = 0           // a question taken back: its words are in the box, as if it had just opened with them
+    @ObservationIgnored var undoneInApp: [Bool] = []       // what ⌘Z undid, in order: typing (false) or something done (true)
+    @ObservationIgnored var saidOf: [String: UUID] = [:]   // a step's notice, gone once the step is undone
+    @ObservationIgnored var closedByTrash: Set<String> = []
     var webTyping = false            // a text field in a page from the server has the keyboard
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
@@ -817,7 +823,7 @@ final class AppModel {
             (Self.spaceKeys[2], { self.goSpace(self.spaceOrder[2]) }), ("nextSpace", { self.stepSpace(1) }), ("previousSpace", { self.stepSpace(-1) }),
             ("goConversations", { self.focusSection("conversations") }), ("allConversations", { self.go(.allConversations) }),
             ("archived", { self.showArchive() }),
-            ("trashList", { self.archiveMode = false; self.trashMode = true }), ("palette", { self.palette = .commands }),
+            ("trashList", { self.archiveMode = false; self.trashMode = true }),
         ]
         for (k, run) in go where hotkeys.matches(k, e) { run(); return true }
         if composerFocused && palette == nil {
@@ -1065,27 +1071,22 @@ final class AppModel {
     func toggleArchive(_ id: String) {
         Task {
             let c = conversations.first { $0.id == id }
-            let was = c?.archived ?? false, pinned = c?.pinned ?? false
+            let was = c?.archived ?? false
+            let before = undoState.undo
             await patch(id, ["archived": !was, "pinned": false])
-            notify(was ? "Unarchived" : "Archived",
-                   undo: { Task { await self.patch(id, ["archived": was, "pinned": pinned]) } })
+            await said(was ? "Unarchived" : "Archived", before: before)
         }
     }
     func trash(_ id: String) {
         Task {
             let c = conversations.first { $0.id == id }
-            let title = c?.title ?? "Conversation", pinned = c?.pinned ?? false, wasOpen = id == currentID
+            let title = c?.title ?? "Conversation", before = undoState.undo
             await patch(id, ["deleted": true, "pinned": false])
-            if wasOpen { clearConversation() }
-            notify("“\(title)” moved to the trash", .ok, undo: {
-                Task {
-                    await self.patch(id, ["deleted": false, "pinned": pinned])
-                    if wasOpen { self.open(id) }
-                }
-            })
+            if id == currentID { closedByTrash.insert(id); clearConversation() }
+            await said("“\(title)” moved to the trash", before: before)
         }
     }
-    func restore(_ id: String) { Task { await patch(id, ["deleted": false]); notify("Restored", .ok) } }
+    func restore(_ id: String) { Task { let b = undoState.undo; await patch(id, ["deleted": false]); await said("Restored", before: b) } }
     func purge(_ id: String) {
         Task {
             guard let api else { return }
@@ -1142,6 +1143,7 @@ final class AppModel {
         body.merge(controls.dict) { _, b in b }
         if let id = currentID { body["conversation_id"] = id }
         if again != nil { body["retry"] = true }
+        undoneInApp = []
         let named = mentions.filter { q.contains($0.key) }.map(\.value)
         if !named.isEmpty { body["mentions"] = Array(Set(named)) }
         stopped = false
@@ -1162,6 +1164,7 @@ final class AppModel {
                                 if history.indices.contains(historyIndex), history[historyIndex] == .conversation(nil) { history[historyIndex] = .conversation(id) }
                             }
                             convID = id; busyIn = id
+                            await loadUndo()
                             await loadConversations()
                         }
                     case "controls":
@@ -1217,6 +1220,7 @@ final class AppModel {
             }
             askTask = nil
             busy = false; busyIn = nil; step = ""
+            await loadUndo()
             await loadConversations(); await loadMemory(); await loadUsage(force: true)
         }
     }
@@ -1377,13 +1381,15 @@ final class AppModel {
     }
 
     func deleteContext(_ wid: String, then done: (() -> Void)? = nil) {
-        guard let w = contexts.first(where: { $0.id == wid }),
-              confirm("Delete the scope “\(w.title)”?", "Conversations keep their messages.") else { return }
+        guard let w = contexts.first(where: { $0.id == wid }) else { return }
         Task {
-            do { try await api?.call("/api/contexts/\(wid)", method: "DELETE") } catch { fail(error) }
-            if env.contains(where: { $0.type == "context" && $0.id == wid }) { setEnv(env.filter { !($0.type == "context" && $0.id == wid) }) }
+            let before = undoState.undo, mine = env.contains { $0.type == "context" && $0.id == wid }
+            do { try await api?.call("/api/contexts/\(wid)" + (mine ? currentID.map { "?conversation=\($0)" } ?? "" : ""), method: "DELETE") }
+            catch { fail(error); return }
+            if mine { env.removeAll { $0.type == "context" && $0.id == wid } }
             await loadContexts()
             done?()
+            await said("“\(w.title)” deleted", before: before)
         }
     }
 
@@ -1563,7 +1569,7 @@ final class AppModel {
     }
     /// A page from the server changed something: refresh what the app shows.
     func webChanged() {
-        Task { await reloadAll(); await loadAppearance(); await loadVaultState(); ctxItems = [:]; colItems = [:] }
+        Task { await loadUndo(); await reloadAll(); await loadAppearance(); await loadVaultState(); ctxItems = [:]; colItems = [:] }
     }
 
     func loadVaultState() async {

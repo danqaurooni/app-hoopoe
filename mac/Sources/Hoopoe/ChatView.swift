@@ -848,6 +848,8 @@ struct Composer: View {
                     QuestionField(text: $model.draft, placeholder: "Ask about your sources", font: questionFont,
                                   accent: NSColor(model.accent), tokens: Array(model.mentions.keys), focusToken: model.focusAsk,
                                   onFocus: { f in model.composerFocused = f; if f { model.leaveOptions() } },
+                                  place: "\(model.currentID ?? "") \(model.draftsReturned)",
+                                  onTyped: { model.typedInBox = $0 },
                                   onKey: key)
                         .onChange(of: model.draft) { old, new in draftChanged(from: old, to: new) }
                         .onChange(of: atOpen || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }

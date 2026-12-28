@@ -170,10 +170,14 @@ extension AppModel {
     }
 
     func deleteComment(_ id: String) {
-        guard let api, confirm("Delete this comment?", "Its replies go too.") else { return }
+        guard let api else { return }
+        let before = undoState.undo
         comments.removeAll { $0.id == id }
         if focusedComment == id { focusedComment = nil }
-        Task { do { _ = try await api.call("/api/comments/\(id)", method: "DELETE") } catch { fail(error) } }
+        Task {
+            do { _ = try await api.call("/api/comments/\(id)", method: "DELETE"); await said("Comment deleted", before: before) }
+            catch { fail(error); await loadComments() }
+        }
     }
 
     func editEntry(_ commentID: String, _ entryID: String, _ text: String) {

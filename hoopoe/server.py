@@ -31,7 +31,7 @@ from .engine import (_fake, COMMENT_GUIDE, COMMENTS_SKILL, DEPTHS, EFFORTS, LANG
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
-from . import vault
+from . import undo, vault
 from .records import DEVICE, Store
 from . import models as model_lists
 from . import paths, repeat, updates, zotero_tags
@@ -299,6 +299,7 @@ ICON_STYLES = ("ink", "tips", "wash", "seal", "dark")   # the app icons (0.44.49
 def create_app(settings: Settings | None = None, token: str | None = None) -> FastAPI:
     settings = Settings() if settings is None else settings
     store = Store(settings["data_dir"], settings["sync_dir"])
+    journal = undo.Journal(store, principles=lambda v: settings.save(principles=v))
     sync_prefs(settings, store)
     seeded = list(settings.get("skills_seeded") or [])
     for sk in BUILTIN_SKILLS:   # the built-in skills, once: edited or deleted, they stay so
@@ -351,7 +352,13 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return JSONResponse({"detail": "Missing or wrong key. Quit Hoopoe and open it again."}, status_code=401)
         t0 = time.time()
         try:
-            resp = await call_next(request)
+            act = undo.Act() if undo.undoable(request.method, request.url.path) else None
+            with journal.within(act):
+                resp = await call_next(request)
+            if act:
+                act.open = False
+                if resp.status_code < 400:
+                    journal.push(act)
         except Exception as e:
             log("server.exception", f"Internal error on {request.url.path}: {type(e).__name__}", "error", path=request.url.path, error=f"{type(e).__name__}: {e}",
                 trace=traceback.format_exc()[-2000:])
@@ -899,9 +906,32 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def principles_put(body: list[dict]):
         clean = [{"id": str(p.get("id") or uuid.uuid4().hex[:8]), "name": str(p.get("name") or "").strip()[:80],
                   "text": str(p.get("text") or "").strip()[:600]} for p in body[:20] if isinstance(p, dict)]
+        was = principles()
         settings.save(principles=[p for p in clean if p["text"]])
+        journal.value(was, principles())
         log("principles", f"Principles saved ({len(principles())})")
         return principles()
+
+    # ---------- undo and redo ----------
+
+    @app.get("/api/undo")
+    async def undo_state():
+        return journal.state()
+
+    @app.post("/api/undo")
+    async def undo_step(body: dict):
+        """Undoes the last thing done (redo: does the last thing undone again); with an id, that one."""
+        did = journal.step(bool(body.get("redo")), body.get("id"))
+        if did:
+            log("redo" if body.get("redo") else "undo", ("Done again: " if body.get("redo") else "Undone: ") + did["name"].lower())
+            for c in did["changed"]:      # a scope's works, by its rule as it is again: the library may have moved on
+                ws = store.workspace(c["id"]) if c["table"] == "workspaces" else None
+                if ws and ws["rule"].get("sources"):
+                    try:
+                        store.update_workspace(ws["id"], manifest=await asyncio.to_thread(resolve_sources, ws["rule"]["sources"]))
+                    except LibraryError as e:
+                        log("undo.scope", f"A scope's works weren't looked up again: {e}", "warn")
+        return {"did": did, **journal.state()}
 
     # ---------- comments in an answer's margin (as in Google Docs): a passage, then a thread ----------
 
@@ -1160,9 +1190,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return {"ok": True, "title": t}
 
     @app.delete("/api/contexts/{wid}")
-    async def delete(wid: str):
+    async def delete(wid: str, conversation: str = ""):
         store.workspace(wid) or _404()
         store.delete_workspace(wid)
+        c = store.conversation(conversation) if conversation else None
+        if c:      # the conversation on screen lets go of it; the others name it as deleted
+            store.update_conversation(conversation, context=[a for a in c["context"] if (a["type"], a.get("id")) != ("context", wid)])
         return {"ok": True}
 
     @app.get("/api/contexts/{wid}/items")
@@ -1689,13 +1722,27 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         ctx_s = round(time.time() - t_ctx, 1)   # gathering the context (memory, notes, files, project) before Claude
         history = store.messages(cid)
         if body.retry and history and history[-1]["role"] == "user" and history[-1]["content"].strip() in (q, q_saved):
-            history = history[:-1]   # asked already, unanswered: answered now
+            last, history = history[-1], history[:-1]   # asked already, unanswered: answered now
+            act = journal.waiting(cid, last["id"]) or undo.Act("Answer")
         else:
-            store.add_message(cid, "user", q_saved, {**controls, "context": ctx, **({"mentions": keys} if keys else {})})
+            act = undo.Act("Question")
+            with journal.within(act):
+                store.add_message(cid, "user", q_saved, {**controls, "context": ctx, **({"mentions": keys} if keys else {})})
+            journal.push(act)
+        act.open = act.waiting = True     # the answer is part of it
         log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]), mentions=keys, added=added,
             no_library=bc["no_library"])
 
         async def stream():
+            try:
+                async for x in answer():
+                    yield x
+            finally:
+                act.open = act.waiting = False
+                if not act.dropped and act not in journal.done and act not in journal.undone:
+                    journal.push(act)       # a question from before, answered only now
+
+        async def answer():
             t0 = time.time()
             yield _sse({"type": "conversation", "id": cid})
             if changed or once:
@@ -1729,16 +1776,19 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                             "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1),
                             chars=len(ev["answer"] or ""), searches=ev["run"].get("searches"), stop=ev["run"].get("stop"),
                             context_s=ctx_s, timing=tm, took=", ".join(parts), model=controls["model"], effort=controls["effort"], depth=controls.get("depth"))
+                        if act.dropped:
+                            return      # undone meanwhile
                         if ev["answer"]:
-                            mid = store.add_message(cid, "assistant", ev["answer"], ev["run"])["id"]
-                            ev["message_id"] = mid
-                            saved = True
-                            entries = [store.add_memory(bc["memory_home"], pr["provenance"], pr["text"], kind=pr["kind"],
-                                                        state="approved" if pr["researcher_asked"] else "proposed",
-                                                        evidence=pr["evidence"], origin={"conversation_id": cid, "message_id": mid})
-                                       for pr in ev["run"].get("memory_proposals", [])]
-                            if entries:
-                                ev["memory"] = entries
+                            with journal.within(act):
+                                mid = store.add_message(cid, "assistant", ev["answer"], ev["run"])["id"]
+                                ev["message_id"] = mid
+                                saved = True
+                                entries = [store.add_memory(bc["memory_home"], pr["provenance"], pr["text"], kind=pr["kind"],
+                                                            state="approved" if pr["researcher_asked"] else "proposed",
+                                                            evidence=pr["evidence"], origin={"conversation_id": cid, "message_id": mid})
+                                           for pr in ev["run"].get("memory_proposals", [])]
+                                if entries:
+                                    ev["memory"] = entries
                     else:
                         log("ask.event", type=ev["type"], step=ev.get("kind"), text=(ev.get("text") or "")[:200])
                         if ev.get("kind") == "auth":
@@ -1758,8 +1808,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 return
             try:   # Abstract and Structure, rewritten with each answer (the ribbon's title unfolds them)
                 summ = await make_summary(settings, store.messages(cid))
-                if summ:
-                    store.update_conversation(cid, summary=summ)
+                if summ and not act.dropped:
+                    with journal.within(act):
+                        store.update_conversation(cid, summary=summ)
                     yield _sse({"type": "summary", "id": cid, "summary": summ})
             except Exception as e:
                 log("summary.error", f"Couldn't summarize the conversation: {e}", "warn")
@@ -1768,8 +1819,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     return   # named by the researcher: kept
                 title = await make_title(settings, store.messages(cid))
                 c2 = store.conversation(cid)
-                if title and c2 and title != c2["title"]:
-                    store.update_conversation(cid, title=title)
+                if title and c2 and title != c2["title"] and act.open:
+                    with journal.within(act):
+                        store.update_conversation(cid, title=title)
                     yield _sse({"type": "title", "id": cid, "text": title})
             except Exception as e:
                 log("title.error", f"Couldn't update the conversation's topic: {e}", "warn")

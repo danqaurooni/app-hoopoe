@@ -31,6 +31,9 @@ struct API: Sendable {
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             throw HoopoeError.message(Self.detail(data) ?? "The server answered \(h.statusCode).")
         }
+        if method != "GET", path.contains("/api/c") || path.contains("/api/p") || path.contains("/api/v") || path.contains("/api/m") {   // something ⌘Z may undo
+            Task { @MainActor in await AppModel.live?.loadUndo() }
+        }
         return data
     }
 

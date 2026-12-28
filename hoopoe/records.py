@@ -18,6 +18,8 @@ import time
 import uuid
 from pathlib import Path
 
+from . import undo
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS workspaces (
   id TEXT PRIMARY KEY, title TEXT NOT NULL, rule TEXT NOT NULL, manifest TEXT NOT NULL,
@@ -61,6 +63,8 @@ DEVICE = socket.gethostname().split(".")[0] or "mac"
 
 
 class Store:
+    journal = None   # undo and redo (undo.py), once the server runs
+
     def __init__(self, data_dir: str, sync_dir: str):
         self.data_dir = Path(data_dir)
         self.records_dir = Path(sync_dir) / "records"
@@ -96,8 +100,15 @@ class Store:
         tmp.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, folder / name)
         with self._lock:
+            act = undo.CURRENT.get() if self.journal else None
+            if act:
+                self.journal.note(act, rtype, data, after=False)
             self._apply(rec)
+            if act:
+                self.journal.note(act, rtype, data, after=True)
             self.db.commit()
+        if rtype == "conversation.purged" and self.journal:
+            self.journal.forget(data["id"])
         return rec
 
     def prefs(self) -> dict:
@@ -165,8 +176,8 @@ class Store:
         """Whether the cache holds what the saved records say: every conversation and message added, and not removed or
         purged since; and nothing shown that was trashed, purged or deleted (stale: conversations and scopes). Reads every record (a second or so); run once after launch. The cache is made from the records,
         so where they differ the records are right."""
-        added, gone, convs, purged = {}, set(), set(), set()
-        binned, scopes_gone = {}, set()   # a conversation's latest move to or from the trash: {id: (time, when trashed)}
+        added, gone, convs, purged = {}, {}, set(), set()   # gone: {message: (time, whether it was removed then)}
+        binned, scopes = {}, {}   # scopes likewise; a conversation's latest move to or from the trash: {id: (time, when trashed)}
         for f in self.records_dir.rglob("*.json"):
             if f.name.startswith(".tmp-"):
                 continue
@@ -178,7 +189,7 @@ class Store:
             if t == "message.added":
                 added[d.get("id")] = d.get("conversation_id")
             elif t == "message.removed":
-                gone.add(d.get("id"))
+                gone[d.get("id")] = max(gone.get(d.get("id"), (0, False)), (rec["ts"], True))
             elif t == "conversation.created":
                 convs.add(d.get("id"))
             elif t == "conversation.purged":
@@ -186,15 +197,20 @@ class Store:
             elif t == "conversation.updated" and "deleted" in d:
                 binned[d.get("id")] = max(binned.get(d.get("id"), (0, 0)), (rec["ts"], float(d["deleted"] or 0)))
             elif t == "workspace.deleted":
-                scopes_gone.add(d.get("id"))
-        want_msgs = {m for m, c in added.items() if m not in gone and c not in purged}
+                scopes[d.get("id")] = max(scopes.get(d.get("id"), (0, 0)), (rec["ts"], 1))
+            elif t == "restored" and d.get("table") == "messages":
+                gone[d.get("id")] = max(gone.get(d.get("id"), (0, False)), (rec["ts"], False))
+            elif t == "restored" and "deleted" in d["row"] and d["table"] in ("conversations", "workspaces"):
+                last = binned if d["table"] == "conversations" else scopes
+                last[d["id"]] = max(last.get(d["id"], (0, 0)), (rec["ts"], float(d["row"]["deleted"] or 0)))
+        want_msgs = {m for m, c in added.items() if not gone.get(m, (0, False))[1] and c not in purged}
         want_convs = convs - purged
         with self._lock:
             have_msgs = {r[0] for r in self.db.execute("SELECT id FROM messages")}
             shown = {r[0]: r[1] for r in self.db.execute("SELECT id, deleted FROM conversations")}
-            scopes = {r[0] for r in self.db.execute("SELECT id FROM workspaces WHERE deleted=0")}
+            shown_scopes = {r[0] for r in self.db.execute("SELECT id FROM workspaces WHERE deleted=0")}
         have_convs = set(shown)
-        stale = {c for c in shown if c in purged or (c in binned and (binned[c][1] > 0) != ((shown[c] or 0) > 0))} | (scopes & scopes_gone)
+        stale = {c for c in shown if c in purged or (c in binned and (binned[c][1] > 0) != ((shown[c] or 0) > 0))} | {w for w in shown_scopes if scopes.get(w, (0, 0))[1]}
         return {"messages_missing": len(want_msgs - have_msgs), "conversations_missing": len(want_convs - have_convs),
                 "stale": len(stale), "messages": len(want_msgs), "conversations": len(want_convs)}
 
@@ -364,6 +380,19 @@ class Store:
                json.dumps(d.get("run")) if d.get("run") else None))
         elif t == "message.removed":   # an answer regenerated: the old one goes
             x("DELETE FROM messages WHERE id=?", (d["id"],))
+        elif t == "restored":   # undone, or done again: these fields of a row are as they were (undo.py)
+            table, row = d["table"], d["row"]
+            cols = {r[1] for r in x(f"PRAGMA table_info({table})")} if table in undo.TABLES.values() else set()
+            row = {k: v for k, v in row.items() if k in cols and k != "id"}
+            if table == "messages":
+                x("INSERT OR IGNORE INTO messages VALUES (?,?,?,?,?,?)",
+                  (d["id"], row["conversation_id"], row["role"], row["content"], row["created"], row.get("run")))
+            elif table == "conversations":
+                for k, v in row.items():
+                    if k in undo.STAMP:
+                        x(f"UPDATE conversations SET {k}=?, {undo.STAMP[k]}=? WHERE id=? AND {undo.STAMP[k]}<=?", (v, ts, d["id"], ts))
+            elif row:
+                x(f"UPDATE {table} SET {', '.join(k + '=?' for k in row)}, updated=? WHERE id=? AND updated<=?", (*row.values(), ts, d["id"], ts))
         x("INSERT OR IGNORE INTO ingested VALUES (?)", (rec["id"],))
 
     # ---------- queries ----------

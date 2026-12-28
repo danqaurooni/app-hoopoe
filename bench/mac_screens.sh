@@ -106,7 +106,27 @@ menu Hoopoe "Check for Updates…"; sleep 2; shot 09c-notice 1; sleep 6
 curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/maintenance/update -d '{}' >/dev/null
 for i in $(seq 12); do sleep 2; screencapture -x "/tmp/n$i.png"; done   # the app looks every 20 s: the picture with its notice is kept
 for i in 1 3 5 7 9 11; do cp "/tmp/n$i.png" "shots/09d-update-end-$(printf %02d $i).png"; done
-menu Conversation "Move to Trash"; shot 09f-trash 1.5; menu Edit "Undo" >/dev/null; sleep 1
+# undo and redo, from the keyboard: the conversation on screen pinned, then trashed; a rename; a question; a skill
+get(){ curl -s -H 'x-hoopoe-token: bench' "$B$1"; }
+pins(){ get /api/conversations | python3 -c 'import json,sys; print(sum(bool(c["pinned"]) for c in json.load(sys.stdin)))'; }
+binned(){ get /api/conversations | python3 -c 'import json,sys; print(sum(bool(c["deleted"]) for c in json.load(sys.stdin)))'; }
+edits(){ osa -e "$SE to tell process \"Hoopoe\" to get name of menu items 1 thru 2 of menu \"Edit\" of menu bar 1"; }
+is(){ check "$1" "$([ "$2" = "$3" ] && echo 1)" "$2, not $3"; }
+p=$(pins); d=$(binned); front; click 424 622
+menu Conversation "Pin"; sleep 1.5; q=$(pins); check "Pin does something" "$([ "$q" != "$p" ] && echo 1)" "$p to $q"; echo "Edit menu: $(edits)"
+key z "command down"; sleep 1.5; is "Command-Z undoes Pin" "$(pins)" "$p"
+key z "command down, shift down"; sleep 1.5; is "Shift-Command-Z pins it again" "$(pins)" "$q"; key z "command down"; sleep 1.5
+menu Conversation "Move to Trash"; shot 09f-trash 1.5; is "it is in the trash" "$(binned)" "$((d + 1))"
+key z "command down"; shot 09g-trash-undone 2; is "Command-Z takes it out of the trash" "$(binned)" "$d"
+click 424 622; type_ "one two"; sleep 0.8; echo "Edit menu, typing: $(edits)"; key z "command down"; sleep 0.8; shot 09h-typing-undone 0.5
+for i in 1 2 3; do osa -e "$SE to key code 51" >/dev/null; done; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
+type_ "How was the engine sold?"; osa -e "$SE to key code 36" >/dev/null; shot 09i-asked 7; echo "Edit menu, asked: $(edits)"
+key z "command down"; shot 09j-question-back 2; key z "command down, shift down"; shot 09k-question-again 2
+n=$(get /api/prompts | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')
+key 2 "control down"; sleep 1.5; click 110 196; sleep 2; click 600 170; shot 09l-skill-open 2
+key k "command down"; shot 09m-palette 1.5; esc
+menu Edit "$(osa -e "$SE to tell process \"Hoopoe\" to get name of menu item 1 of menu \"Edit\" of menu bar 1")"; shot 09n-undone-from-configure 2
+key 1 "control down"; sleep 1
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"

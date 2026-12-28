@@ -102,7 +102,8 @@ The keys Hoopoe starts with. Change any of them in Settings → Hotkeys.
 | ⇧⌘F | Search conversations, in the sidebar |
 | ⌘O | Open a conversation, voice or scope by name |
 | ⌘F, then ↵ ⇧↵ (⌘G ⇧⌘G) | Find in this conversation; Esc closes |
-| ⇧⌘P | Command palette |
+| ⌘K | Command palette (also in the View menu) |
+| ⌘Z · ⇧⌘Z | Undo · redo: what you type, then what you did, since Hoopoe opened |
 | ⌘R | Sources: search the library, add, remove, open (on a voice or scope page: its own sources) |
 | ⌘1 … ⌘9 | Open a conversation (hold ⌘ to see the numbers) |
 | ⌃Tab, ⌃⇧Tab | Next, previous Hoopoe window (main window, Settings, Feedback, a citation preview) |
@@ -112,7 +113,7 @@ The keys Hoopoe starts with. Change any of them in Settings → Hotkeys.
 | ⌥⌘1 | The conversation list |
 | ⌃⌘S · ⌥⌘I | Show or hide the sidebar · the comments |
 | ⌥⌘M · ⌥⌘] · ⌥⌘[ | Comment on the selection · next comment · previous comment |
-| ⌘B · ⌘I · ⌘E · ⇧⌘X · ⌘K | In the question box: Markdown bold · italic · code · strikethrough · link (again to take it off) |
+| ⌘B · ⌘I · ⌘E · ⇧⌘X · ⇧⌘K | In the question box: Markdown bold · italic · code · strikethrough · link (again to take it off) |
 | ⇧⌘A | Attach a file (dictate with your Mac's dictation key, or the microphone under the box) |
 | ⌘⌫ | Move this conversation to the trash (Undo in the note that follows) |
 | Esc | One step back toward the conversation (not while a question is half written; a comment being written is dropped first) |

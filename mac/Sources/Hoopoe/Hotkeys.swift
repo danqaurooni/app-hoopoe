@@ -99,7 +99,7 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "allConversations", group: "Go", title: "All Conversations", initial: nil),
         .init(id: "archived", group: "Go", title: "Archived Conversations", initial: nil),
         .init(id: "trashList", group: "Go", title: "Trash", initial: nil),
-        .init(id: "palette", group: "Go", title: "Command Palette…", initial: .cmd("p", shift: true)),
+        .init(id: "palette", group: "Go", title: "Command Palette…", initial: .cmd("k")),
         .init(id: "focusUp", group: "Conversation", title: "Go Up", initial: Hotkey(key: "up", option: true, control: true)),
         .init(id: "focusDown", group: "Conversation", title: "Go Down", initial: Hotkey(key: "down", option: true, control: true)),
         .init(id: "focusLeft", group: "Conversation", title: "Go Left", initial: Hotkey(key: "left", option: true, control: true)),
@@ -121,7 +121,7 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "italic", group: "Format", title: "Italic", initial: .cmd("i")),
         .init(id: "code", group: "Format", title: "Code", initial: .cmd("e")),
         .init(id: "strike", group: "Format", title: "Strikethrough", initial: .cmd("x", shift: true)),
-        .init(id: "link", group: "Format", title: "Link", initial: .cmd("k")),
+        .init(id: "link", group: "Format", title: "Link", initial: .cmd("k", shift: true)),
         .init(id: "nextWindow", group: "Window", title: "Next Hoopoe Window", initial: Hotkey(key: "tab", control: true)),
         .init(id: "previousWindow", group: "Window", title: "Previous Hoopoe Window", initial: Hotkey(key: "tab", shift: true, control: true)),
         .init(id: "checkUpdates", group: "Hoopoe", title: "Check for Updates…", initial: nil),
@@ -131,7 +131,7 @@ struct Hotkey: Codable, Equatable, Hashable {
     static let fixed: [(String, String)] = [
         ("⌘,", "Settings"), ("⌃⌘S", "Show or hide the sidebar"), ("⌘1 … ⌘9", "The conversations the sidebar numbers while ⌘ is held"),
         ("⌥⌘↑  ⌥⌘↓", "Move a pinned conversation up or down"), ("Esc", "One step back toward the conversation"),
-        ("⌘K", "Actions on the row chosen in a palette (in the question box: Link)"),
+        ("⌘K", "In a palette: actions on the row chosen"), ("⌘Z  ⇧⌘Z", "Undo or redo typing, then what was done"),
     ]
 
     /// Changed keys: the command's id → its key, or nil for "no key".

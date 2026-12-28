@@ -14,6 +14,8 @@ struct QuestionField: NSViewRepresentable {
     let tokens: [String]          // the names of the items chosen with @ ("@Winner 1993")
     let focusToken: Int           // bumped: the box takes the keyboard
     let onFocus: (Bool) -> Void
+    let place: String             // the conversation: another one's words aren't this one's typing
+    let onTyped: (Bool) -> Void   // whether there is typing to undo
     let onKey: (Key) -> Bool      // true: handled
     var maxLines = 10
 
@@ -44,6 +46,8 @@ struct QuestionField: NSViewRepresentable {
         sv.autohidesScrollers = true
         sv.borderType = .noBorder
         context.coordinator.view = tv
+        context.coordinator.parent = self
+        context.coordinator.tellTyped()   // a new box: nothing typed in it yet
         DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
         return sv
     }
@@ -56,9 +60,19 @@ struct QuestionField: NSViewRepresentable {
         tv.onFocus = onFocus
         tv.insertionPointColor = accent
         if tv.string != text {
-            tv.string = text
+            if text.isEmpty || c.place != place {
+                tv.string = text
+                c.undo.removeAllActions()
+            } else {   // put there by Hoopoe (an item picked from a list, a format): one step of the typing
+                c.quiet = true
+                let all = NSRange(location: 0, length: (tv.string as NSString).length)
+                if tv.shouldChangeText(in: all, replacementString: text) { tv.textStorage?.replaceCharacters(in: all, with: text); tv.didChangeText() }
+                c.quiet = false
+            }
             tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            c.tellTyped()
         }
+        if c.place != place { c.place = place; c.undo.removeAllActions(); c.tellTyped() }
         c.restyle()
         if c.focusToken != focusToken {
             c.focusToken = focusToken
@@ -95,6 +109,12 @@ struct QuestionField: NSViewRepresentable {
         var parent: QuestionField?
         weak var view: QuestionTextView?
         var focusToken = -1
+        var place = ""
+        var quiet = false
+        let undo = UndoManager()      // the box's own: sending or leaving the conversation empties it
+
+        func undoManager(for view: NSTextView) -> UndoManager? { undo }
+        func tellTyped() { DispatchQueue.main.async { [self] in parent?.onTyped(undo.canUndo) } }
 
         /// The whole text in the box's font; the tokens in the accent, on a tint. Attributes only: the text is unchanged.
         func restyle() {
@@ -112,8 +132,9 @@ struct QuestionField: NSViewRepresentable {
         }
 
         func textDidChange(_ n: Notification) {
-            guard let tv = n.object as? NSTextView else { return }
+            guard let tv = n.object as? NSTextView, !quiet else { return }
             parent?.text = tv.string
+            tellTyped()
             restyle()
         }
 

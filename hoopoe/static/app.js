@@ -961,8 +961,8 @@ async function draftVoice() {
   b.disabled = false;
 }
 async function deleteVoice() {
-  const v = S.voiceEdit; if (!v || !confirm(`Delete the voice “${v.name}”?\n\nConversations keep their answers.`)) return;
-  try { await api(`/api/voices/${v.id}`, {method: "DELETE", quiet: true}); showNothing(); } catch (e) { errN(e.message); }
+  const v = S.voiceEdit; if (!v) return;
+  try { await api(`/api/voices/${v.id}`, {method: "DELETE", quiet: true}); gone(v.name); showNothing(); } catch (e) { errN(e.message); }
 }
 
 /* =====================================================================
@@ -2140,6 +2140,16 @@ function cfgGone(id) {
   card.classList.add("gone"); card.dataset.id = ""; card.style.setProperty("--h", card.querySelector(".cfghd").offsetHeight + "px");
   setTimeout(() => { card.remove(); cfgRanks(); if (!S.cfg.list.length) cfgDraw(); }, 300 * SLOW);
 }
+const gone = name => tell(`deleted:“${name}”`);   // the app says so, with Undo
+/* ⌘Z in the app: this list as it is again, the open card open. */
+async function undone() {
+  if (!S.cfg) return;
+  clearTimeout(cxSaveT); clearTimeout(voiceT); clearTimeout(cfgPT); cxSaveT = voiceT = null; S.cfg.flush = null;
+  const open = S.cfg.open, view = [$("cfgView"), $("cfgView").parentElement].find(v => v.scrollTop) || $("cfgView"), top = view.scrollTop;
+  await cfgLoad(); cfgDraw();
+  view.scrollTop = top;
+  if (open && S.cfg.list.some(x => x.id === open)) cfgOpen(open);
+}
 /* A text box as tall as what's in it. */
 function cfgGrow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
 $("cfgCards").addEventListener("input", e => { if (e.target.matches("textarea")) cfgGrow(e.target); });
@@ -2155,7 +2165,7 @@ async function cfgBody(x) {
     body.innerHTML = cfgRow("Stance", `<textarea class="f" id="cfgText" rows="2" dir="auto" placeholder="What every answer should do">${esc(x.text || "")}</textarea>`) + CFGFOOT;
     const text = $("cfgText"), changed = () => { x.name = name.value; x.text = text.value; cfgSavePrinciples(); };
     name.addEventListener("input", changed); text.addEventListener("input", changed);
-    $("cfgDel").onclick = () => { if (!(x.text || "").trim() || confirm(`Delete the principle “${x.name || x.text}”?`)) { cfgGone(x.id); cfgSavePrinciples(true); } };
+    $("cfgDel").onclick = () => { const said = (x.text || "").trim(); cfgGone(x.id); cfgSavePrinciples(true).then(() => said && gone(x.name || "The principle")); };
     return x.name ? text : name;
   }
   if (s === "skills") {
@@ -2171,9 +2181,8 @@ async function cfgBody(x) {
     const changed = () => { said.textContent = "Edited"; if (name.value.trim()) x.name = name.value.trim(); clearTimeout(t); S.cfg.flush = save; t = setTimeout(save, 700); };
     name.addEventListener("input", changed); text.addEventListener("input", changed);
     $("cfgDel").onclick = async () => {
-      if (!confirm(`Delete the skill “${x.name}”?`)) return;
       clearTimeout(t); S.cfg.flush = null;
-      try { await api(`/api/prompts/${x.id}`, {method: "DELETE"}); tell("changed"); cfgGone(x.id); } catch (e) { errN(e.message); }
+      try { await api(`/api/prompts/${x.id}`, {method: "DELETE"}); gone(x.name); cfgGone(x.id); } catch (e) { errN(e.message); }
     };
     return x.fresh ? name : null;
   }
@@ -2224,7 +2233,7 @@ let cfgPT;
 function cfgSavePrinciples(now) {
   const el = $("cfgSaved"); if (el) el.textContent = "Edited";
   clearTimeout(cfgPT);
-  cfgPT = setTimeout(async () => {
+  return new Promise(saved => { cfgPT = setTimeout(async () => {
     const body = S.cfg.list.filter(p => (p.text || "").trim()).map(p => ({id: p.id, name: p.name || "", text: p.text}));
     try {
       await api("/api/principles", {method: "PUT", body: JSON.stringify(body), quiet: true}); tell("changed");
@@ -2233,7 +2242,8 @@ function cfgSavePrinciples(now) {
       if (e2) e2.textContent = open && !(open.text || "").trim() ? "Kept once it has a stance" : "Saved";
     }
     catch (e) { const e2 = $("cfgSaved"); if (e2) e2.textContent = "Not saved: " + e.message; }
-  }, now ? 0 : 600);
+    saved();
+  }, now ? 0 : 600); });
 }
 /* Principles: dragged by their grip, the others moving aside. */
 $("cfgCards").addEventListener("pointerdown", e => {

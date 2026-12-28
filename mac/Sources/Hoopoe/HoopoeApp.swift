@@ -79,6 +79,10 @@ struct HoopoeCommands: Commands {
             Divider()
             Button("Rebuild from Saved Records…") { model.rebuildRecords() }
         }
+        CommandGroup(replacing: .undoRedo) {
+            Button(model.undoTitle) { model.undoKey() }.keyboardShortcut("z")
+            Button(model.redoTitle) { model.redoKey() }.keyboardShortcut("z", modifiers: [.command, .shift])
+        }
         CommandGroup(after: .textEditing) {
             Button("Find in This Conversation…") { model.openFind() }.keyboardShortcut(model.hotkeys.shortcut("findHere"))
             Button("Find Next") { model.stepFind(1) }.keyboardShortcut(model.hotkeys.shortcut("findNext")).disabled(!model.findOpen)
@@ -88,6 +92,8 @@ struct HoopoeCommands: Commands {
         FormatCommands(model: model)
         SidebarCommands()
         CommandGroup(after: .sidebar) {
+            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut(model.hotkeys.shortcut("palette"))
+            Divider()
             // Comments in the margin of the answers (as in Google Docs).
             // Comments: the sidebar's Commentary tab.
             Button(model.rightOpen && model.rightTab == "commentary" ? "Hide Comments" : "Show Comments") {
@@ -213,6 +219,11 @@ struct RootView: View {
             }
             _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
                 if model.hotkeys.recording != nil { return e }   // Settings → Hotkeys is listening for a new key
+                // A dialog of Hoopoe's (Rename) shuts the menus off, and ⌘Z with them.
+                if NSApp.modalWindow != nil, e.modifierFlags.contains(.command), e.charactersIgnoringModifiers?.lowercased() == "z" {
+                    if e.modifierFlags.contains(.shift) { model.redoKey() } else { model.undoKey() }
+                    return nil
+                }
                 model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
                 let sheetOpen = model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
