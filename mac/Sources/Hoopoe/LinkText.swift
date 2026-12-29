@@ -21,6 +21,8 @@ struct LinkText: NSViewRepresentable {
     var highlights: [Highlight] = [] // passages with comments, marked
     var onHighlight: (String) -> Void = { _ in }   // a click in a marked passage: its comment comes to the front
     var onMarks: (([Int: CGFloat]) -> Void)? = nil  // where each citation number first is (its line's top), for the sidenotes
+    var anchors: [String: NSRange] = [:]            // the comments' passages …
+    var onAnchors: (([String: CGFloat]) -> Void)? = nil   // … and where each starts (its line's top), for the margin
     let onLink: (URL) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -55,6 +57,8 @@ struct LinkText: NSViewRepresentable {
         Transcript.shared.register(tv, at: index)
         (tv as? TranscriptTextView)?.messageID = messageID
         (tv as? TranscriptTextView)?.onMarks = onMarks
+        (tv as? TranscriptTextView)?.onAnchors = onAnchors
+        (tv as? TranscriptTextView)?.anchors = anchors
         // With circles, each link carries its own color (see build); otherwise all take the citation color.
         tv.linkTextAttributes = circles ? [.cursor: NSCursor.pointingHand] : [.foregroundColor: NSColor(linkColor), .cursor: NSCursor.pointingHand]
         let built = build()
@@ -415,6 +419,9 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     /// A citation dot's source on hover: a tooltip over each run that carries one. (NSTextView doesn't show the text's
     /// tooltip attribute itself in a view like this one, so the places are laid out by hand, again when the text or
     /// its width changes.)
+    var onAnchors: (([String: CGFloat]) -> Void)?
+    var anchors: [String: NSRange] = [:] { didSet { if anchors != oldValue { DispatchQueue.main.async { [weak self] in self?.refreshTips() } } } }
+    private var anchored: [String: CGFloat] = [:]
     var onMarks: (([Int: CGFloat]) -> Void)?
     private var marks: [Int: CGFloat] = [:]
     /// Each citation number's link with room around it: a number is one small figure, so a click a little beside it
@@ -444,6 +451,13 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
                 found[n] = lm.lineFragmentRect(forGlyphAt: g.location, effectiveRange: nil).minY + o.y
             }
             if found != marks { marks = found; onMarks(found) }
+        }
+        if let onAnchors {
+            var found: [String: CGFloat] = [:]
+            for (id, r) in anchors where r.location < ts.length {
+                found[id] = lm.lineFragmentRect(forGlyphAt: lm.glyphIndexForCharacter(at: r.location), effectiveRange: nil).minY + o.y
+            }
+            if found != anchored { anchored = found; onAnchors(found) }
         }
         ts.enumerateAttribute(.toolTip, in: NSRange(location: 0, length: ts.length)) { v, range, _ in
             guard let t = v as? String else { return }

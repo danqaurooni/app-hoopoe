@@ -87,6 +87,15 @@ extension AppModel {
         return out
     }
 
+    /// Where an answer's comments (and the one being written) belong in its text, for the margin.
+    func passages(in messageID: String) -> [String: NSRange] {
+        guard margin == .comments else { return [:] }
+        var out: [String: NSRange] = [:]
+        for c in comments where c.message_id == messageID { out[c.id] = passageRange(c) }
+        if let d = commentDraft, d.messageID == messageID { out["draft"] = NSRange(location: d.start, length: d.length) }
+        return out
+    }
+
     var openCommentCount: Int { comments.filter { !$0.resolved }.count }
 
     func loadComments() async {
@@ -97,18 +106,17 @@ extension AppModel {
     /// Comment on a passage of an answer: the margin opens with a card for the question.
     func startComment(messageID: String, range: NSRange, quote: String) {
         focusedComment = nil
-        let opened = !rightOpen || rightTab != "commentary"
         commentDraft = CommentDraft(messageID: messageID, start: range.location, length: range.length, quote: quote)
-        if opened { draftLeft = (rightOpen, rightTab) }
-        rightOpen = true; rightTab = "commentary"   // comments live in the sidebar's Commentary tab
+        if commentDraft != nil, draftLeft == nil { draftLeft = margin }
+        showMargin(.comments)
     }
 
     /// The comment being written, dropped (Cancel, Esc, or a click elsewhere in the conversation before a word of it
-    /// was written): its passage is no longer marked, and the sidebar goes back to how it was before.
+    /// was written): its passage is no longer marked, and the margin goes back to what it showed.
     func cancelDraft() {
         guard commentDraft != nil else { return }
         commentDraft = nil
-        if let (open, tab) = draftLeft { rightTab = tab; rightOpen = open }
+        if let was = draftLeft { showMargin(was) }
         draftLeft = nil
     }
 
@@ -174,6 +182,7 @@ extension AppModel {
         let before = undoState.undo
         comments.removeAll { $0.id == id }
         if focusedComment == id { focusedComment = nil }
+        if comments.isEmpty { showMargin(.cites) }
         Task {
             do { _ = try await api.call("/api/comments/\(id)", method: "DELETE"); await said("Comment deleted", before: before) }
             catch { fail(error); await loadComments() }
@@ -208,7 +217,7 @@ extension AppModel {
         guard !list.isEmpty else { NSSound.beep(); return }
         let i = focusedComment.flatMap { f in list.firstIndex { $0.id == f } }
         let next = i.map { ($0 + d + list.count) % list.count } ?? (d > 0 ? 0 : list.count - 1)
-        focusedComment = list[next].id
+        showComment(list[next].id)
         scrollToComment += 1
     }
 }
@@ -247,7 +256,7 @@ struct CommentCard: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(thread.enumerated()), id: \.element.id) { i, e in
                 if i > 0 { Divider() }
-                entry(e, font: font, first: i == 0)
+                entry(e, font: font)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if compact && !comment.resolved && comment.thread.count > 2 {
@@ -269,20 +278,18 @@ struct CommentCard: View {
                 // Always there under an open thread, so a thread can go on as long as you like (it used to show only
                 // while the card was in front, and a click that didn't bring it to front left no way to reply).
                 TextField("Reply…", text: $reply, axis: .vertical)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain).font(font)
                     .lineLimit(1...6)
                     .focused($replyFocused)
                     .onSubmit(send)
                     .onKeyPress(.escape) { model.focusedComment = nil; return .handled }
             }
         }
-        .padding(10)
-        .background(Surface.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(focused ? model.accent.opacity(0.6) : Color.primary.opacity(0.1), lineWidth: focused ? 1.5 : 1))
-        .shadow(color: .black.opacity(focused ? 0.14 : 0), radius: 10, y: 3)
-        .opacity(comment.resolved && !focused ? 0.7 : 1)
-
+        // A rule at its left, in the marker's yellow, stronger in front; no box (ribbon-v2.html).
+        .padding(.leading, 11)
+        .overlay(alignment: .leading) { Capsule().fill(Color.yellow.opacity(focused ? 0.95 : 0.4)).frame(width: 2) }
+        .overlay(alignment: .topTrailing) { controls.opacity(hovering || focused ? 1 : 0) }
+        .opacity(comment.resolved && !focused ? 0.6 : 1)
         .animation(Motion.snappy(0.18), value: focused)
         .contentShape(Rectangle())
         .onTapGesture { model.focusedComment = comment.id }
@@ -296,8 +303,8 @@ struct CommentCard: View {
         model.ask(comment.id, t)
     }
 
-    /// One question or answer: your words a little heavier than Hoopoe's, the same size. The card's actions show while it is in front.
-    @ViewBuilder private func entry(_ e: CommentEntry, font: Font, first: Bool) -> some View {
+    /// One question or answer: your words a little heavier than Hoopoe's, the same size. 
+    @ViewBuilder private func entry(_ e: CommentEntry, font: Font) -> some View {
         HStack(alignment: .top, spacing: 4) {
             if editing == e.id {
                 TextField("", text: $editText, axis: .vertical)
@@ -322,28 +329,23 @@ struct CommentCard: View {
                         Button("Copy") { copyText(e.text) }
                     }
             }
-            if first {
-                // Every card has its controls (Fold, Resolve, More), faint until the pointer is over it or it is in front.
-                HStack(spacing: 2) {
-                    if foldable {
-                        IconButton(compact ? "chevron.down" : "chevron.up", help: compact ? "Unfold" : "Fold") {
-                            withAnimation(Motion.smooth(0.32)) { model.commentFolded[comment.id] = !compact }
-                        }
-                    }
-                    if comment.resolved {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).frame(width: 18, height: 18)
-                            .help("Resolved (⋯ → Reopen)")
-                    } else {
-                        IconButton("checkmark", help: "Resolve") {
-                            model.resolveComment(comment.id)
-                        }
-                    }
-                    Menu { actions } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18) }
-                        .plainMenu().menuIndicator(.hidden).frame(width: 18).help("More")
-                }
-                .opacity(hovering || model.focusedComment == comment.id ? 1 : 0.45)
-            }
         }
+    }
+
+    /// Fold, Resolve, More: over the card's corner while the pointer is on it or it is in front.
+    private var controls: some View {
+        HStack(spacing: 2) {
+            if foldable {
+                IconButton(compact ? "chevron.down" : "chevron.up", help: compact ? "Unfold" : "Fold") {
+                    withAnimation(Motion.smooth(0.32)) { model.commentFolded[comment.id] = !compact }
+                }
+            }
+            if !comment.resolved { IconButton("checkmark", help: "Resolve") { model.resolveComment(comment.id) } }
+            Menu { actions } label: { Image(systemName: "ellipsis").frame(width: 18, height: 18) }
+                .plainMenu().menuIndicator(.hidden).frame(width: 18).help("More")
+        }
+        .padding(.horizontal, 4)
+        .background(Surface.middle.opacity(0.94), in: Capsule())
     }
 
     /// Whether folding cuts this entry short (only then does its foot fade).
@@ -390,13 +392,6 @@ struct CommentDraftCard: View {
         let text = Binding(get: { model.commentDraft?.text ?? "" }, set: { model.commentDraft?.text = $0 })
         let empty = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 6) {
-                Text(draft.quote).font(font).italic().foregroundStyle(.secondary).lineLimit(3)
-                    .padding(.leading, 8)
-                    .overlay(alignment: .leading) { Rectangle().fill(Color.yellow.opacity(0.7)).frame(width: 2) }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                IconButton("xmark", help: "Cancel (Esc)") { model.cancelDraft() }
-            }
             TextField("Ask about this…", text: text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(font)
@@ -412,10 +407,8 @@ struct CommentDraftCard: View {
             }
             .controlSize(.small)
         }
-        .padding(10)
-        .background(Surface.field, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(model.accent.opacity(0.6), lineWidth: 1.5))
-        .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
+        .padding(.leading, 11)
+        .overlay(alignment: .leading) { Capsule().fill(Color.yellow.opacity(0.95)).frame(width: 2) }
         .onAppear { DispatchQueue.main.async { focused = true } }
         .onChange(of: draft.start) { DispatchQueue.main.async { focused = true } }   // another passage chosen: its question
     }

@@ -93,6 +93,7 @@ struct ChatView: View {
                 if abs(w - model.pageWidth) > 1 { model.pageWidth = w }
             }
             .overlay(alignment: .trailing) { TurnRail(proxy: proxy).padding(.trailing, 8) }
+            .overlay(alignment: .topTrailing) { MarginTab() }
             // The words being typed to find them in the answers.
             .overlay(alignment: .top) {
                 if !model.keyFind.isEmpty {
@@ -128,7 +129,7 @@ struct ChatView: View {
         }
     }
 
-    // The conversation, then the question box under it (comments are in the sidebar's Commentary tab).
+    // The conversation, then the question box under it (comments are in the margin: Margin.swift).
     @ViewBuilder private var conversation: some View {
         VStack(spacing: 0) {
             if model.findOpen { FindBar() }
@@ -391,6 +392,7 @@ struct MessageRow: View {
     var index = 0   // its place in the conversation: ⌃⌥↑ ⌃⌥↓ move through messages by it
     @Local private var hover = false
     @Local private var marks: [Int: CGFloat] = [:]   // each citation number's line, in the text
+    @Local private var passages: [String: CGFloat] = [:]   // each comment's
 
     var body: some View {
         // One page (0.44.3): no bubbles, no names in a margin. The question in a lower voice (0.44.6, qa.html's E):
@@ -420,8 +422,9 @@ struct MessageRow: View {
                 let text = LinkText(text: model.rendered(message), size: af.size, design: af.design,
                                     linkColor: model.citeColor ?? model.accent, spacing: model.lineSpacing, circles: model.citeDots, index: index, family: af.family,
                                     messageID: message.id, highlights: model.highlights(on: message.id),
-                                    onHighlight: { model.focusedComment = $0 },
-                                    onMarks: model.citeDots ? { marks = $0 } : nil) { url in
+                                    onHighlight: { model.showComment($0) },
+                                    onMarks: model.citeDots ? { marks = $0 } : nil,
+                                    anchors: model.passages(in: message.id), onAnchors: { passages = $0 }) { url in
                     if !handle(url) { NSWorkspace.shared.open(url) }
                 }
                 let room = model.sidenotes.width
@@ -433,9 +436,18 @@ struct MessageRow: View {
                     // Where this answer's text starts in the conversation: its comments' cards line up with it.
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("transcript")).minY } action: { model.textTops[message.id] = $0 }
                     if room > 0 {
-                        Sidenotes(notes: Sidenote.of(model.rendered(message), sources: message.run?.sources ?? []),
-                                  lines: marks, open: { if !handle($0) { NSWorkspace.shared.open($0) } })
-                            .frame(width: room, alignment: .topLeading)
+                        // Its citations or its comments, one or the other (Margin.swift).
+                        ZStack(alignment: .topLeading) {
+                            if model.margin == .comments {
+                                MarginComments(messageID: message.id, lines: passages)
+                                    .transition(.offset(x: 46).combined(with: .opacity))
+                            } else {
+                                Sidenotes(notes: Sidenote.of(model.rendered(message), sources: message.run?.sources ?? []),
+                                          lines: marks, open: { if !handle($0) { NSWorkspace.shared.open($0) } })
+                                    .transition(.offset(x: 46).combined(with: .opacity))
+                            }
+                        }
+                        .frame(width: room, alignment: .topLeading)
                     }
                 }
                 AnswerFoot(message: message).frame(width: model.textWidth, alignment: .leading).opacity(chrome ? 1 : 0)   // under the text, not the margin
@@ -451,6 +463,7 @@ struct MessageRow: View {
         guard url.scheme == "hoopoe" else { return false }
         let parts = url.pathComponents.filter { $0 != "/" }
         if url.host == "cite", let key = parts.first {
+            model.showMargin(.cites)
             let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let page = q.first { $0.name == "page" }?.value ?? "", quote = q.first { $0.name == "q" }?.value ?? ""
             // Always the source itself, at the page cited; with no page named, the first page Hoopoe read in it (it
@@ -1157,12 +1170,13 @@ struct VoiceMenu: View {
     }
 }
 
-/// Skills and referenced conversations, above the question: × removes one. Attached files are under the paperclip tab on the right edge.
+/// Skills, referenced conversations and the files attached since the last question, above the question: × removes one. Once
+/// a question has taken the files, the ribbon lists them.
 struct AttachedChips: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let items = model.env.filter { $0.type == "prompt" || $0.type == "conversation" }
+        let items = model.env.filter { $0.type == "prompt" || $0.type == "conversation" || (["file", "note"].contains($0.type) && model.justAttached.contains($0.key)) }
         if !items.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {

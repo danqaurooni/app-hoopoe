@@ -339,18 +339,15 @@ final class AppModel {
     // Comments in the margin of Hoopoe's answers (see Comments.swift).
     var comments: [Comment] = []
     var commentDraft: CommentDraft? = nil          // a passage just chosen for a comment, waiting for its question
-    @ObservationIgnored var draftLeft: (Bool, String)? = nil   // the sidebar as it was before the draft opened it
+    @ObservationIgnored var draftLeft: MarginSide? = nil   // what the margin showed before the draft
     var focusedComment: String? = nil              // the comment in front (its card raised, its passage darker)
     var commentAnswering: [String: String] = [:]   // comment id → Hoopoe's answer as it is written
     var commentWords = 200
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var summary: ConvSummary? = nil          // the conversation on screen's Abstract
-    var rightOpen = UserDefaults.standard.object(forKey: "rightOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(rightOpen, forKey: "rightOpen") } }
-    var rightTab = UserDefaults.standard.string(forKey: "rightTab").flatMap { $0 == "abstract" ? nil : $0 } ?? "commentary" { didSet { UserDefaults.standard.set(rightTab, forKey: "rightTab") } }
-    var rightWidth: CGFloat = {
-        let w = UserDefaults.standard.double(forKey: "rightWidth"); return w > 0 ? CGFloat(w) : 340
-    }() { didSet { UserDefaults.standard.set(Double(rightWidth), forKey: "rightWidth") } }
+    var margin = MarginSide.cites   // what the column beside the answers shows (Margin.swift)
+    var justAttached: Set<String> = []   // files put in the question box since the last question: chips there; then in the ribbon
     var summarizing = false
     var askTask: Task<Void, Never>? = nil   // the answer being written: Stop (⌃C) cancels it
     var stopped = false
@@ -377,18 +374,17 @@ final class AppModel {
     var themeName = "grey"     // the theme: "grey" (and blue), "patina" or "sand" (Settings → Appearance; `palette` is the command palette)
     var pageWidth: CGFloat = 900        // the conversation's whole pane, margins included
     /// The text's width and the sidenotes' room (margins.html's A, 0.44.52). The margins are a share of the pane, not
-    /// a fixed column, so Narrow, Medium and Wide differ at any width (with the right sidebar open, fixed columns both
-    /// clamped to the pane and looked the same). The sidenotes take the side's room when there is enough; when there
+    /// a fixed column, so Narrow, Medium and Wide differ at any width. The sidenotes take the side's room when there is enough; when there
     /// isn't, the text narrows, still by the margins' share, and moves left to make it, rather than the notes going.
     /// Only below 380 points of text do they go (the numbers stay, the source on hover).
     private var layout: (text: CGFloat, notes: CGFloat, shift: CGFloat) {
         // in a wide pane each setting keeps its own longest line (wide 580, medium 700, narrow 860), so they differ there too
         let cap: CGFloat = marginShare > 0.15 ? 580 : marginShare > 0.09 ? 700 : 860
         let full = min(cap, max(340, pageWidth * (1 - 2 * marginShare)))
-        guard citeDots, messages.contains(where: { !($0.run?.sources.isEmpty ?? true) }) else { return (full, 0, 0) }
+        guard margin == .comments || (citeDots && messages.contains(where: { !($0.run?.sources.isEmpty ?? true) })) else { return (full, 0, 0) }
         let gap: CGFloat = 28, edge: CGFloat = 34, least: CGFloat = 170   // edge: the turns' rail
         let side = (pageWidth - full) / 2
-        if side >= gap + least + edge { return (full, min(210, side - gap - edge), 0) }
+        if side >= gap + least + edge { return (full, min(240, side - gap - edge), 0) }
         let room = pageWidth - 2 * edge - least - gap               // for the text, the notes beside it
         let text = min(full, room * (1 - (marginShare - 0.06) * 2)) // narrow keeps all of it, medium 88%, wide 76%
         guard text >= 380 else { return (full, 0, 0) }
@@ -412,7 +408,7 @@ final class AppModel {
         AppModel.live = self
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
         UserDefaults.standard.removeObject(forKey: "scratchpads")      // scratch pads are gone (0.21)
-        UserDefaults.standard.removeObject(forKey: "showInspector")    // so is the right sidebar
+        for k in ["showInspector", "rightOpen", "rightTab", "rightWidth"] { UserDefaults.standard.removeObject(forKey: k) }   // so is the right sidebar
         // The last appearance seen, applied before the first frame: no blue flash while the server answers.
         if let a = UserDefaults.standard.dictionary(forKey: "appearance") { applyAppearance(a) }
     }
@@ -781,7 +777,7 @@ final class AppModel {
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
         summary = nil
-        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil
+        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil; margin = .cites
         screen = .chat
         loadingConversation = id   // the transcript says "Opening …" until the messages are here, instead of a blank
         // Each opening has its own token: only the latest one fills the transcript, so a slower, earlier load (the same
@@ -824,7 +820,7 @@ final class AppModel {
         if record { remember(.conversation(nil)) }
         SelectionMenu.shared.close()
         currentID = nil; messages = []; env = [.library]; scopeView = nil; summary = nil; ribbonOpen = false; controls = Controls(); memory = []; loadingConversation = nil
-        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil
+        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil; margin = .cites
         composing = true
         loadDraft()
         Transcript.shared.forget()
@@ -875,7 +871,7 @@ final class AppModel {
     func clearConversation() {
         SelectionMenu.shared.close()
         currentID = nil; messages = []; memory = []; loadingConversation = nil
-        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil
+        comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil; margin = .cites
         composing = false
         Transcript.shared.forget()
         screen = .chat; trashMode = false
@@ -1163,6 +1159,7 @@ final class AppModel {
         busyIn = convID
         var body: [String: Any] = ["question": q, "context": env.map(\.dict)]
         env.removeAll { $0.type == "changes" }     // they go with the question
+        justAttached = []
         body.merge(controls.dict) { _, b in b }
         if let id = currentID { body["conversation_id"] = id }
         if again != nil { body["retry"] = true }
@@ -1326,7 +1323,7 @@ final class AppModel {
         panel.canChooseDirectories = false
         panel.message = "Attach text, Markdown or PDF files to this conversation"
         guard panel.runModal() == .OK else { return }
-        Task { for url in panel.urls { await attach(url) } }
+        Task { for url in panel.urls { await attach(url) }; focusAsk += 1 }   // the keyboard returns to the question
     }
 
     func attach(_ url: URL) async {
@@ -1341,7 +1338,9 @@ final class AppModel {
             }
             let r = try await api.call("/api/files", body: body)
             guard let id = r["id"] as? String else { return }
-            add(Attachment(type: "file", id: id, name: r["name"] as? String ?? url.lastPathComponent))
+            let a = Attachment(type: "file", id: id, name: r["name"] as? String ?? url.lastPathComponent)
+            justAttached.insert(a.key)
+            add(a)
         } catch { fail(error) }
     }
 

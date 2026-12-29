@@ -385,11 +385,39 @@ struct RibbonPullDown: View {
     @ViewBuilder private var sources: some View {
         if let v = model.scopeView {
             VStack(alignment: .leading, spacing: 9) {
+                // Files sent with an earlier question: read with every question since. First: a tag's works can be a long list.
+                let files = model.env.filter { ["file", "note"].contains($0.type) && !model.justAttached.contains($0.key) }
+                if !files.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Attached").fontWeight(.medium)
+                        ForEach(files, id: \.key) { AttachedLine(a: $0) }
+                    }
+                }
                 ForEach(v.terms, id: \.row) { ScopeTermRow(term: $0) }
                 if v.terms.isEmpty { Text("Nothing in scope").foregroundStyle(.secondary) }
             }
             .font(.system(size: 12.5))
         }
+    }
+}
+
+/// A file attached to the conversation; the pointer over it offers to take it out.
+struct AttachedLine: View {
+    @Environment(AppModel.self) private var model
+    let a: Attachment
+    @Local private var over = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(model.label(a).title).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button { model.remove(a) } label: {
+                Image(systemName: "minus").font(.system(size: 10, weight: .semibold)).frame(width: 18, height: 14).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).foregroundStyle(.secondary).opacity(over ? 1 : 0).help("Remove from this conversation")
+        }
+        .contentShape(Rectangle())
+        .onHover { over = $0 }
+        .contextMenu { AttachmentActions(a: a) }
     }
 }
 

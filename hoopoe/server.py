@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import os
 import urllib.parse
@@ -17,6 +18,7 @@ import time
 import traceback
 import uuid
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -296,6 +298,15 @@ def sync_prefs(settings: Settings, store: Store) -> None:
 
 
 ICON_STYLES = ("ink", "tips", "wash", "seal", "dark")   # the app icons (0.44.49): treatments of the one-line bird
+
+
+# What the window waits for while someone types or looks (the @ list, the scope) has threads of its own (0.44.71): the
+# shared ones are few (processors + 4), and a handful of slow jobs there held every lookup up behind them.
+QUICK = ThreadPoolExecutor(8, thread_name_prefix="quick")
+
+
+async def quick(f, *args):
+    return await asyncio.get_running_loop().run_in_executor(QUICK, contextvars.copy_context().run, f, *args)
 
 
 def create_app(settings: Settings | None = None, token: str | None = None) -> FastAPI:
@@ -800,7 +811,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 filters.pop("collection")
             else:
                 try:
-                    tags = await asyncio.to_thread(library.list_tags, name)
+                    tags = await quick(library.list_tags, name)
                     exact = next((t["tag"] for t in tags if t["tag"].lower() == name.lower()), None)
                     filters["collection"] = exact or (tags[0]["tag"] if len(tags) == 1 else name)
                 except LibraryError:
@@ -808,7 +819,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if len(free) < 2 and not any(v for k, v in filters.items() if k != "keys") and "keys" not in filters:
             return []
         try:
-            return await asyncio.to_thread(library.search_items, free, max(1, min(limit, 100)), filters)
+            return await quick(library.search_items, free, max(1, min(limit, 100)), filters)
         except LibraryError as e:
             raise HTTPException(502, str(e))
 
@@ -1009,14 +1020,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             return {**scopes.view(src, works), "whole": bool(man.get("whole")), "keys": man["out"] if man.get("whole") else list(man["items"]), "from": w["id"] if w else "", "name": w["title"] if w else "Library and notebooks",
                     "edited": any(a["type"] == "own" for a in ctx), "ops": ch["ops"] if ch else [], "news": scope_news(src, cid)}
         try:
-            return await asyncio.to_thread(go)
+            return await quick(go)
         except LibraryError as e:
             raise HTTPException(502, str(e))
 
     @app.post("/api/scope/menu")
     async def scope_menu(body: dict):
         try:
-            return await asyncio.to_thread(lambda: scopes.menu(scope_of(clean_context(body.get("context")))[2], "-" if body.get("sign") == "-" else "+",
+            return await quick(lambda: scopes.menu(scope_of(clean_context(body.get("context")))[2], "-" if body.get("sign") == "-" else "+",
                                                                str(body.get("q") or "")[:200], scopes.Works(library.catalog)))
         except LibraryError as e:
             raise HTTPException(502, str(e))
@@ -1043,7 +1054,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 raise HTTPException(400, "Not a change.")
             return scope_do(ctx, [{k: body.get(k) for k in ("sign", "kind", "id")}], cid)
         try:
-            return {"context": await asyncio.to_thread(go)}
+            return {"context": await quick(go)}
         except LibraryError as e:
             raise HTTPException(502, str(e))
 

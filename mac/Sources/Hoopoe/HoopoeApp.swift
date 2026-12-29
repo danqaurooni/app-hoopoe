@@ -95,9 +95,8 @@ struct HoopoeCommands: Commands {
             Button("Command Palette…") { model.palette = .commands }.keyboardShortcut(model.hotkeys.shortcut("palette"))
             Divider()
             // Comments in the margin of the answers (as in Google Docs).
-            // Comments: the sidebar's Commentary tab.
-            Button(model.rightOpen && model.rightTab == "commentary" ? "Hide Comments" : "Show Comments") {
-                if model.rightOpen && model.rightTab == "commentary" { model.rightOpen = false } else { model.rightOpen = true; model.rightTab = "commentary" }
+            Button(model.margin == .comments ? "Show Citations" : "Show Comments") {
+                model.swapMargin()
             }
                 .disabled(model.screen != .chat)
                 .keyboardShortcut(model.hotkeys.shortcut("rightSidebar"))
@@ -310,7 +309,7 @@ struct MainView: View {
         VStack(spacing: 0) {
             PaneHeader()
             Divider()
-            GeometryReader { g in HStack(spacing: 0) {
+            HStack(spacing: 0) {
                 // Changing page crossfades (0.15 s): the old page fades out as the new one fades in. Moving
                 // between conversations doesn't (the conversation's own loading is its change).
                 VStack(spacing: 0) {
@@ -324,12 +323,7 @@ struct MainView: View {
                 }
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)
-                // The conversation's own sidebar: Commentary, Attachments (see ConversationSidebar.swift).
-                if model.screen == .chat, model.rightOpen, !model.idle {
-                    SidebarEdge()   // the line between, dragged to resize the sidebar
-                    RightSidebar().frame(width: max(200, min(model.rightWidth, g.size.width - Self.middleMin))).transition(.move(edge: .trailing))   // a narrow window takes from it, not from the left one
-                }
-            } }
+            }
         }
         .ignoresSafeArea(.container, edges: .top)
         // New conversation: the window in miniature (see ContextUI.swift).
@@ -394,7 +388,7 @@ struct WindowControls: View {
     }
 }
 
-/// One opaque header across the middle, level with the traffic lights: the title, and the comments' toggle.
+/// One opaque header across the middle, level with the traffic lights: the title, and how many works are in scope.
 struct PaneHeader: View {
     @Environment(AppModel.self) private var model
 
@@ -412,14 +406,6 @@ struct PaneHeader: View {
             }
             Spacer(minLength: 8)
             if chat && !model.idle { RibbonCount() }
-            if chat && !model.idle {
-                Button { withAnimation(Motion.easeOut(0.2)) { model.rightOpen.toggle() } } label: {
-                    Image(systemName: "sidebar.right").font(.system(size: 15))
-                }
-                .buttonStyle(HoverStyle(width: 32, height: 30))
-                .foregroundStyle(.primary.opacity(0.8))
-                .help(model.rightOpen ? "Hide the sidebar" : "Show the sidebar")
-            }
         }
         .font(.system(size: 13))
         .padding(.horizontal, 16)

@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.70, 2026-12-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.71, 2026-12-29.)
 
 ## To do
 
@@ -382,6 +382,8 @@ What's still open, newest state on top of each section. Updated with every chang
 261. **0.44.69 — Merged duplicates aren't deletions** (2026-12-29). The line in a conversation said a work was deleted when one of its two copies had been merged into the other: Zotero puts the discarded copy in its trash. A copy in the trash is now passed over when the library notes that another item replaces it, or still has a work with the same title, authors and year; and the copy kept isn't called new.
 
 262. **0.44.70 — Details in full** (2026-12-29). The ribbon's sources named eight works of a tag "and 168 more", and an unfolded line stopped at twelve changes. Both list everything now, a tag's works by name; the whole library gives only its count. A line's own sentence stays short.
+
+263. **0.44.71 — No right sidebar** (2026-12-29). The margin beside the answers holds citations or comments; a tab at the window's right edge, there only when a conversation has comments, swaps them (⌥⌘I). Comment cards sit level with their passages. A file attached shows in the question box until a question takes it, then under "Attached" in the ribbon. *Fixed on the way.* The @ list could stay on "Looking…" and the ribbon lose its count: both waited for the server's shared threads (processors + 4), behind slower jobs. Lookups and the scope have threads of their own. After a file is attached, the keyboard returns to the question. *Checks.* bench/lookups.py; mac_screens.sh swaps the margin, writes a comment, attaches a file, and measures the app at rest.
 
 ## Known limits
 
