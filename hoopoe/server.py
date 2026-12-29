@@ -960,7 +960,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     def scope_news(src: dict, cid: str | None) -> list:
         since = last_asked(cid)
-        return scopes.news(src, since, scopes.Works(library.catalog, notebooks()), notes_read()) if since else []
+        return scopes.news(src, since, scopes.Works(library.catalog, notebooks()), notes_read(), used_in(store.messages(cid))) if since else []
+
+    def used_in(messages: list) -> set:
+        """The works and notes the answers drew on (a note by its path, without its notebook)."""
+        out, books = set(), notebooks()
+        for m in messages:
+            run = m.get("run") or {}
+            out |= {s.get("key") for s in run.get("sources") or []}
+            for n in run.get("notes") or []:
+                book, _, path = str(n.get("path", "")).partition(":")
+                out.add(path if path and book in books else n.get("path"))
+        return out
 
     def scope_apply(ctx: list, op: dict, works) -> tuple[list, list]:
         """(the attachments with one change made to the scope, the change as it's reported)."""
@@ -1564,7 +1575,19 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.get("/api/conversations/{cid}/messages")
     async def messages(cid: str):
         store.ingest()
-        return store.messages(cid)
+        ms = store.messages(cid)
+        told = [i for i, m in enumerate(ms) if m["role"] == "user" and (m["run"] or {}).get("news")]
+        if told:
+            def go():
+                works = scopes.Works(library.catalog, notebooks())
+                for i in told:
+                    run = ms[i]["run"]
+                    run["news"] = scopes.still(run["news"], scope_of(clean_context(run.get("context")))[2], works, used_in(ms[:i]))
+            try:
+                await quick(go)
+            except LibraryError:
+                pass
+        return ms
 
     # =====================================================================
     # conversations with a Context: what each conversation may draw on

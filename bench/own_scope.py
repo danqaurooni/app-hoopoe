@@ -147,6 +147,37 @@ if db.exists():
     con.execute("UPDATE items SET dateAdded=? WHERE itemID=?", (at, twin)); con.execute("UPDATE deletedItems SET itemID=? WHERE itemID=?", (gone, twin)); con.commit(); time.sleep(3); view(); time.sleep(1)
     nw = [(x["k"], x["key"]) for x in view()["news"] if x["key"] != "NEWWRK23"]
     check("  nor is the copy kept said to be new", not nw, nw)
+    # copies that differ: another title and year, the old one's citation key in the kept one's Extra
+    con.execute("UPDATE deletedItems SET itemID=? WHERE itemID=?", (twin, gone)); con.execute("UPDATE items SET dateAdded='2020-01-01 10:00:00' WHERE itemID=?", (twin,))
+    f = dict(con.execute("SELECT fieldName, fieldID FROM fields"))
+    def put(item, name, value):
+        con.execute("INSERT OR IGNORE INTO itemDataValues (value) VALUES (?)", (value,))
+        con.execute("INSERT OR REPLACE INTO itemData (itemID,fieldID,valueID) SELECT ?,?,valueID FROM itemDataValues WHERE value=?", (item, f[name], value))
+    old = {n: con.execute("SELECT v.value FROM itemData d JOIN itemDataValues v USING (valueID) WHERE itemID=? AND fieldID=?", (gone, f[n])).fetchone() for n in ("extra", "DOI")}
+    con.execute("DELETE FROM itemData WHERE itemID=? AND fieldID=?", (twin, f["DOI"]))
+    put(twin, "title", "Quite another title"); put(twin, "extra", "Citation Key: oldkey99a"); put(twin, "citationKey", "oldkey99a"); con.commit(); time.sleep(3); view(); time.sleep(1)
+    other = lambda: [(x["k"], x["key"]) for x in view()["news"] if x["key"] != "NEWWRK23"]
+    check("  a trashed work nothing stands in for: deleted", other() == [("gone", "TWINWRK2")], other())
+    put(gone, "extra", "tex.ids= oldkey99a"); con.commit(); time.sleep(3); view(); time.sleep(1)
+    check("  its citation key in another's Extra: replaced, not deleted", not other(), other())
+    put(gone, "extra", "x"); put(gone, "DOI", "10.1/AB"); put(twin, "DOI", "https://doi.org/10.1/ab"); con.commit(); time.sleep(3); view(); time.sleep(1)
+    check("  the same DOI: replaced", not other(), other())
+    for n, v in old.items():
+        con.execute("DELETE FROM itemData WHERE itemID=? AND fieldID=?", (gone, f[n]))
+        if v: put(gone, n, v[0])
+    # the whole library in scope: only what the conversation used
+    con.execute("DELETE FROM deletedItems WHERE itemID=?", (twin,))
+    whole = api("/api/conversations", {"title": "Whole", "description": "", "context": L, "controls": {}})["id"]
+    raw = api("/api/ask", {"question": "Were the designs alike?", "conversation_id": whole, "context": L})
+    cited = [s["key"] for s in next(e for e in (json.loads(l[5:]) for l in raw.splitlines() if l.startswith("data:")) if e.get("type") == "done")["run"]["sources"]]
+    c1 = con.execute("SELECT itemID FROM items WHERE key=?", (cited[0],)).fetchone()[0]
+    later = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() + 5))
+    con.execute("UPDATE items SET dateAdded=? WHERE itemID IN (?,?)", (later, iid, twin)); con.commit(); time.sleep(3); api("/api/scope", {"context": L, "conversation": whole}); time.sleep(1)
+    wn = lambda: [(x["k"], x["key"]) for x in api("/api/scope", {"context": L, "conversation": whole})["news"] if x["k"] != "note"]
+    check("the whole library: new works it never used aren't listed", not wn(), wn())
+    con.execute("INSERT INTO deletedItems (itemID,dateDeleted) VALUES (?,?)", (c1, later)); con.commit(); time.sleep(3); wn(); time.sleep(1)
+    check("  one it cited, deleted, is", wn() == [("gone", cited[0])], wn())
+    con.execute("DELETE FROM deletedItems WHERE itemID=?", (c1,)); con.commit(); api(f"/api/conversations/{whole}", method="DELETE")
     con.execute("DELETE FROM deletedItems WHERE itemID=?", (gone,))
     for t in ("deletedItems", "itemData", "itemCreators", "itemTags", "items"):
         con.execute(f"DELETE FROM {t} WHERE itemID=?", (twin,))

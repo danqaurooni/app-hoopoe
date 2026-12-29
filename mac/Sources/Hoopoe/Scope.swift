@@ -528,7 +528,7 @@ struct ScopeLine: View {
                         }
                     }
                     ForEach(Array(news.enumerated()), id: \.offset) { _, n in
-                        line("↻", n.said) {
+                        line(ops.isEmpty ? nil : "", n.said) {
                             if cited.contains(n.key), n.k != "gone", !model.busy, let q = model.messages.last(where: { $0.role == "user" })?.content {
                                 act("Ask Again") { model.draft = q; model.send() }
                             }
@@ -544,9 +544,9 @@ struct ScopeLine: View {
         .padding(.top, live ? 6 : 10)
     }
 
-    private func line<V: View>(_ mark: String, _ text: String, @ViewBuilder _ then: () -> V) -> some View {
+    private func line<V: View>(_ mark: String?, _ text: String, @ViewBuilder _ then: () -> V) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(mark).frame(width: 12)
+            if let mark { Text(mark).frame(width: 12) }
             Text(text).fixedSize(horizontal: false, vertical: true)
             then()
         }

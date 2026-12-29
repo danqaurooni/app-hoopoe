@@ -51,6 +51,16 @@ def _when(t) -> float:
         return 0.0
 
 
+def _ids(it: dict) -> None:
+    """A work's own identifiers, and those of copies it took the place of: some tools (and people) write the old copy's
+    citation key in Extra ("tex.ids= smith2010a") and move that copy to the trash, which Zotero doesn't note as a merge."""
+    extra = it.pop("extra", "")
+    own = re.findall(r"(?im)^\s*citation key\s*:\s*(\S+)", extra)
+    it["cite"] = it.pop("citationKey", "") or (own[0] if own else "")
+    it["was"] = [k for line in re.findall(r"(?im)^\s*(?:tex\.)?ids\s*[=:]\s*(.+)$", extra) for k in re.split(r"[\s,;]+", line) if k]
+    it["doi"] = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:)", "", it.pop("DOI", "").strip().lower())
+
+
 def replaced(con: sqlite3.Connection) -> set[str]:
     """The keys of items another item replaces: what Zotero writes when duplicates are merged."""
     try:
@@ -76,12 +86,16 @@ def read(con: sqlite3.Connection) -> tuple[list[dict], dict[str, int], list[dict
             "WHERE a.parentItemID IS NOT NULL AND a.contentType IN ('application/pdf', 'application/epub+zip')"):
         if iid in items and child not in trash:
             items[iid]["files"].append(_when(came))
-    names = TITLES + DATES
+    more = ("extra", "DOI", "citationKey")
+    names = TITLES + DATES + more
     for iid, field, value in con.execute(
             "SELECT d.itemID, f.fieldName, v.value FROM itemData d JOIN fields f ON f.fieldID = d.fieldID "
             f"JOIN itemDataValues v ON v.valueID = d.valueID WHERE f.fieldName IN ({','.join('?' * len(names))})", names):
         it = items.get(iid)
         if it is None:
+            continue
+        if field in more:
+            it[field] = str(value)
             continue
         what = "title" if field in TITLES else "date"
         if not it[what] or field == what:
@@ -99,6 +113,8 @@ def read(con: sqlite3.Connection) -> tuple[list[dict], dict[str, int], list[dict
             items[iid]["tags"].append(name)
             if iid not in trash:
                 tags[name] = tags.get(name, 0) + 1
+    for it in items.values():
+        _ids(it)
     gone = [{**items.pop(iid), "at": at} for iid, at in trash.items() if iid in items]
     out = list(items.values())
     for it in out:

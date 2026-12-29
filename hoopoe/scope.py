@@ -12,6 +12,7 @@ or removes a tag's works or one work, and the last rule that names a work decide
 from __future__ import annotations
 
 import copy
+import re
 import fnmatch
 import json
 
@@ -264,34 +265,71 @@ def view(src: dict, works: Works) -> dict:
 
 # ---------- what changed in the scope since a question was asked ----------
 
-def news(src: dict, since: float, works: Works, notes: dict | None = None) -> list[dict]:
-    """[{k: new|file|gone|note, by, title, key, tag}] since then: works that came into the library and into the scope,
-    works in it that got a PDF or EPUB, works in it that were deleted, and notes edited."""
+def twins(works: Works, since: float) -> dict[str, str]:
+    """{a work trashed since then: the copy of it still in the library}. The same work by Zotero's own note of a merge, by
+    a citation key the kept copy took over, by DOI, or by its first name and title (subtitles, years and spelling of the
+    other names differ between copies) (0.44.73)."""
+    gone = [g for g in works.catalog.gone() if g["at"] > since]
+    if not gone:
+        return {}
+
+    def named(i):
+        people = i.get("creators") or [{}]
+        title = " ".join(re.findall(r"\w+", fold(re.split(r"[:?.] ", i["title"] or "")[0])))
+        return (fold(people[0].get("lastName") or people[0].get("name") or ""), title) if title else None
+    by: dict = {}
+    for i in works.catalog.items():
+        for k in [("cite", c) for c in [i.get("cite"), *i.get("was", [])] if c] + [("doi", i.get("doi"))] * bool(i.get("doi")) + [("named", named(i))]:
+            by.setdefault(k, i["key"])
+    merged, out = works.catalog.merged(), {}
+    for g in gone:
+        n = named(g)
+        kept = by.get(("cite", g.get("cite"))) or by.get(("doi", g.get("doi"))) or (by.get(("named", n)) if n else None)
+        if kept or g["key"] in merged:
+            out[g["key"]] = kept or ""
+    return out
+
+
+def concerns(src: dict, used: set):
+    """Whether a change to a work or note is this conversation's business: anything in a scope that was narrowed; in the
+    whole library, or whole notebooks, only what the conversation has used, or was given by name (0.44.73)."""
+    lib = ordered(src["library"])
+    given = {r[2] for r in lib["rules"] if r[:2] == ["+", "item"]}
+    folders = [r[2].strip("/") + "/" for r in (src.get("vault") or {}).get("rules", []) if r[:2] == ["+", "folder"]]
+
+    def yes(kind: str, key: str, book: str = "") -> bool:
+        if key in used:
+            return True
+        if kind == "note":
+            return any(f"{book}/{key}".startswith(f) for f in folders)
+        return lib["start"] != "all" or key in given
+    return yes
+
+
+def news(src: dict, since: float, works: Works, notes: dict | None = None, used: set = frozenset()) -> list[dict]:
+    """[{k: new|file|gone|note, by, title, key, tag}] since then, of what concerns the conversation (see concerns): works
+    that came into the library and into the scope, works that got a PDF or EPUB, works deleted, and notes edited."""
     if not since:
         return []
-    out, lib = [], ordered(src["library"])
+    out, lib, mine = [], ordered(src["library"]), concerns(src, used)
     got = works.inside(lib)
-    # Two copies of a work merged into one, or one of them deleted: the work is still there, so nothing is said of the
-    # copy in the trash; nor is the copy kept "new" when the other was there before (0.44.69).
-    def work(i): return fold(i["title"]).strip(" ."), works.label_of(i)
-    here = {work(i) for i in works.catalog.items()} if any(g["at"] > since for g in works.catalog.gone()) else set()
-    before = {work(g) for g in works.catalog.gone() if g["at"] > since and g.get("added", 0) <= since}
-    merged = works.catalog.merged()
+    twin = twins(works, since)     # one of two copies gone: the work is still there, and the copy kept isn't new
+    before = {twin[g["key"]] for g in works.catalog.gone() if g["key"] in twin and g.get("added", 0) <= since}
     plus = [r[2].lstrip("#") for r in lib["rules"] if r[:2] == ["+", "tag"]]
     for i in works.catalog.items():
         k = i["key"]
-        if k not in got:
+        if k not in got or not mine("work", k):
             continue
         e = {"key": k, "by": works.label(k), "title": i["title"]}
         if i.get("added", 0) > since:
-            if work(i) in before:
+            if k in before:
                 continue
             tag = next((t for t in plus if any(t.lower() == x.lower() for x in i["tags"])), "")
             out.append({"k": "new", **e, "tag": tag})
         elif any(t > since for t in i.get("files", [])):
             out.append({"k": "file", **e, "tag": ""})
     for g in works.catalog.gone():
-        if g["at"] > since and g["key"] not in merged and work(g) not in here:
+        if g["at"] > since and g["key"] not in twin and mine("work", g["key"]):
             was = lib["on"] and lib["start"] == "all"
             for sign, kind, value, *_ in lib["rules"]:
                 if value == g["key"] if kind == "item" else value.lstrip("#").lower() in [t.lower() for t in g["tags"]]:
@@ -301,6 +339,12 @@ def news(src: dict, since: float, works: Works, notes: dict | None = None) -> li
     if notes and (src.get("vault") or {}).get("on"):
         for name, at in notes.items():
             book, _, path = name.rpartition("\t")
-            if at > since and not (book and notebook(src["vault"], book) == "out"):
+            if at > since and not (book and notebook(src["vault"], book) == "out") and mine("note", path, book):
                 out.append({"k": "note", "key": path, "by": path.rsplit("/", 1)[-1].removesuffix(".md"), "title": path, "tag": ""})
     return out
+
+
+def still(said: list[dict], src: dict, works: Works, used: set) -> list[dict]:
+    """What an earlier question reported (before 0.44.73, everything that had changed), as it would be reported now."""
+    mine, twin = concerns(src, used), twins(works, 0)
+    return [n for n in said if mine("note" if n["k"] == "note" else "work", n["key"]) and not (n["k"] == "gone" and n["key"] in twin)]

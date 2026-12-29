@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.72, 2026-12-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.73, 2026-12-29.)
 
 ## To do
 
@@ -386,6 +386,8 @@ What's still open, newest state on top of each section. Updated with every chang
 263. **0.44.71 — No right sidebar** (2026-12-29). The margin beside the answers holds citations or comments; a tab at the window's right edge, there only when a conversation has comments, swaps them (⌥⌘I). Comment cards sit level with their passages. A file attached shows in the question box until a question takes it, then under "Attached" in the ribbon. *Fixed on the way.* The @ list could stay on "Looking…" and the ribbon lose its count: both waited for the server's shared threads (processors + 4), behind slower jobs. Lookups and the scope have threads of their own. After a file is attached, the keyboard returns to the question. *Checks.* bench/lookups.py; mac_screens.sh swaps the margin, writes a comment, attaches a file, and measures the app at rest.
 
 264. **0.44.72 — One scope menu, opened by \\** (2026-12-29; one-menu.html). One list in place of the + and − ones: the notebooks by name, the web, the whole library with its tags and works. In is ink, out is grey; ↵ adds the chosen row or takes it out, and the list stays open. + and − are only text now. Each notebook goes in or out by itself. *Fixed on the way.* With only one notebook in scope, not the main one, notes found by their words were dropped: they were taken for the main notebook's. *Checks.* bench/own_scope.py (two notebooks); mac_screens.sh.
+
+265. **0.44.73 — Changes that concern the conversation** (2026-12-29). The line about changed sources listed everything new in the library. In a narrowed scope it lists what changed in it; in the whole library (and whole notebooks) only the works and notes the conversation has used. Earlier questions' lines are read by the same rule. *Fixed.* A duplicate trashed by hand or by a tool, with another title, year or author than the copy kept, was still said to be deleted: a kept copy is now known by the old citation key in its Extra, by DOI, or by first name and title. The circular arrow before each line is gone. *Checks.* bench/own_scope.py.
 
 ## Known limits
 
