@@ -452,8 +452,8 @@ extension AppModel {
             let add = picked.filter { !self.has($0) }, rem = picked.filter { self.has($0) }
             func n(_ x: [Attachment]) -> String { "\(x.count) item\(x.count == 1 ? "" : "s") of context" }
             var acts: [PalAction] = []
-            if !add.isEmpty { acts.append(PalAction(label: "Add \(n(add))", symbol: "plus") { self.setEnv(self.env + add); return .keep }) }
-            if !rem.isEmpty { acts.append(PalAction(label: "Remove \(n(rem))", symbol: "minus") { self.setEnv(self.env.filter { e in !rem.contains { $0.same(e) } }); return .keep }) }
+            if !add.isEmpty { acts.append(PalAction(label: "Add \(n(add))", symbol: "plus") { add.forEach(self.toggle); return .keep }) }
+            if !rem.isEmpty { acts.append(PalAction(label: "Remove \(n(rem))", symbol: "minus") { rem.forEach(self.toggle); return .keep }) }
             if rem.count > add.count { acts.reverse() }
             return acts
         }, empty: { q in "Nothing in your scope matches “\(q)”" })
@@ -462,22 +462,13 @@ extension AppModel {
     /// Sources: Zotero search with /author: /year: /title: /context: /type:. In a context, its own items come
     /// first (searched with the same filters), then the rest of the library; add or remove one or many.
     func sourcesSpec(_ wid: String?) -> PalSpec {
-        let target = wid ?? env.first { a in a.type == "context" && contexts.contains { $0.id == a.id } }?.id
+        let target = wid     // a saved scope's; else this conversation's own
         let title = target.flatMap { t in contexts.first { $0.id == t }?.title }
         let where_ = title.map { "“\($0)”" } ?? "this conversation"
         func members() -> Set<String> { Set(target.flatMap { ctxItems[$0]?.items.map(\.key) } ?? []) }
-        // Everything this conversation already draws on: its contexts' sources and its collections' items.
-        let attachedContexts = env.filter { $0.type == "context" }.compactMap(\.id)
-        let attachedTags = env.filter { $0.type == "collection" }.compactMap(\.id)
-        func inConversation() -> Set<String> {
-            var keys = Set<String>()
-            for c in attachedContexts { keys.formUnion(ctxItems[c]?.items.map(\.key) ?? []) }
-            for t in attachedTags { keys.formUnion(colItems[t]?.map(\.key) ?? []) }
-            return keys
-        }
         func item(_ s: Source, _ section: String) -> PalItem {
             let inside = members().contains(s.key)
-            let attached = inside || inConversation().contains(s.key)
+            let attached = target == nil ? scopeView?.holds(s.key) ?? false : inside
             // Opening comes first, so ↵ opens; adding and removing are Space, ⌫ and the box.
             var acts = [PalAction(label: "Open the PDF", symbol: "doc.richtext") { self.openPDF(s.key); return .handled },
                         PalAction(label: "Show in Library", symbol: "arrow.up.forward.app") { self.showInZotero(s.key); return .handled }]
@@ -485,8 +476,10 @@ extension AppModel {
                 acts.append(PalAction(label: inside ? "Remove from \(where_)" : "Add to \(where_)", symbol: inside ? "minus" : "plus") {
                     await self.changeSources(t, inside ? ["remove": [s.key]] : ["add": [s.key]]); return .keep
                 })
-            } else if !attached {
-                acts.append(PalAction(label: "Add to this conversation", symbol: "plus") { await self.addSources([s.key]); return .keep })
+            } else {
+                acts.append(PalAction(label: attached ? "Remove from this conversation" : "Add to this conversation", symbol: attached ? "minus" : "plus") {
+                    await self.addSources([s.key], remove: attached); return .keep
+                })
             }
             return PalItem(id: section + "|" + s.key, section: section, symbol: "book.closed", title: s.line,
                            sub: s.via == "tag" ? "via a library tag" : "",   // no page numbers shown (0.44.45)
@@ -494,8 +487,6 @@ extension AppModel {
         }
         return PalSpec(placeholder: "Search your library · /author: /year: /title: /scope: /type:", scope: "→ \(where_)", search: { q in
             if let t = target { await self.loadContextItems(t) }
-            for c in attachedContexts { await self.loadContextItems(c) }
-            for t in attachedTags { await self.loadCollectionItems(t) }
             let q = q.trimmingCharacters(in: .whitespaces)
             if q.isEmpty {
                 var out = self.citations.map { item($0, "Citations") }
@@ -518,11 +509,15 @@ extension AppModel {
             return out
         }, many: { items in
             let keys = items.map(\.selKey)
-            let m = members(), add = keys.filter { !m.contains($0) }, rem = keys.filter { m.contains($0) }
+            let m = members(), held: (String) -> Bool = { target == nil ? self.scopeView?.holds($0) ?? false : m.contains($0) }
+            let add = keys.filter { !held($0) }, rem = keys.filter(held)
             func n(_ k: [String]) -> String { "\(k.count) source\(k.count == 1 ? "" : "s")" }
             var acts: [PalAction] = []
-            if let t = target, !rem.isEmpty {
-                acts.append(PalAction(label: "Remove \(n(rem)) from \(where_)", symbol: "minus") { await self.changeSources(t, ["remove": rem]); return .keep })
+            if !rem.isEmpty {
+                acts.append(PalAction(label: "Remove \(n(rem)) from \(where_)", symbol: "minus") {
+                    if let t = target { await self.changeSources(t, ["remove": rem]) } else { await self.addSources(rem, remove: true) }
+                    return .keep
+                })
             }
             if !add.isEmpty {
                 acts.append(PalAction(label: "Add \(n(add)) to \(where_)", symbol: "plus") {

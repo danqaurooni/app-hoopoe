@@ -381,20 +381,6 @@ struct IconButton: View {
     }
 }
 
-/// An icon that is on or off (a pane shown, a source in use): bright on a light tile when on, dimmed when off.
-struct ToggleTile<Icon: View>: View {
-    let on: Bool
-    @ViewBuilder let icon: () -> Icon
-    var body: some View {
-        icon()
-            .foregroundStyle(on ? Color.primary : Color.secondary.opacity(0.6))
-            .padding(.horizontal, 6)
-            .frame(minWidth: 28, minHeight: 24, maxHeight: 24)   // wider only when it carries a count
-            .background(on ? Color.primary.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .hoverHighlight()
-    }
-}
-
 extension View {
     /// A menu shown as its label only (⋯, a voice's name, the model). Plain, so its label keeps the color around it:
     /// the borderless style draws it dimmed in lists, as if it were disabled.

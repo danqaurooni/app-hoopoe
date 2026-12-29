@@ -29,10 +29,9 @@ extension KeyedDecodingContainer {
 /// One thing a conversation draws on: Library, Web, the vault, a Zotero tag ("collection"), a context,
 /// a skill ("prompt"), an attachment (file or Obsidian note), or another conversation.
 /// A project: a folder of conversations sharing instructions, files and memory (as in Claude).
-/// A conversation's summary: Abstract, and Structure (problem, progress, edge). Rewritten after each answer.
+/// A conversation's summary, about 100 words, written again after each answer.
 struct ConvSummary: Decodable, Equatable {
     var abstract: String
-    var edge: String
     var answers: Int?
     var at: Double?
 }
@@ -43,6 +42,9 @@ struct Attachment: Codable, Hashable {
     var path: String? = nil
     var title: String? = nil
     var name: String? = nil
+    var sources: JSONValue? = nil   // "own": the scope this conversation changed for itself (Scope.swift)
+    var ops: JSONValue? = nil       // "changes": what was changed since the last question, and from what
+    var at: JSONValue? = nil
     var text: String? = nil   // a "brief": the conversation's description, as written in New conversation
 
     var key: String { "\(type):\(id ?? path ?? "")" }
@@ -53,6 +55,9 @@ struct Attachment: Codable, Hashable {
         if let title { d["title"] = title }
         if let name { d["name"] = name }
         if let text { d["text"] = text }
+        if let sources { d["sources"] = sources.any }
+        if let ops { d["ops"] = ops.any }
+        if let at { d["at"] = at.any }
         return d
     }
     static let library = Attachment(type: "library")
@@ -256,7 +261,9 @@ struct RunInfo: Decodable, Hashable {
     var log: [Step] = []          // what Hoopoe did to answer, in order (shown above the answer)
     var duration: Double?         // how long it took, in seconds (Hoopoe's preparing included, since 0.44.35)
     var timing: Timing?           // where that time went (the foot's breakdown)
-    enum CodingKeys: String, CodingKey { case sources, notes, voice, log, timing, duration = "duration_s" }
+    var ops: [ScopeOp] = []       // a question's: what was changed in the scope since the one before
+    var news: [ScopeNews] = []    // … and what changed by itself
+    enum CodingKeys: String, CodingKey { case sources, notes, voice, log, timing, ops, news, duration = "duration_s" }
 
     /// Where an answer's time went, in seconds: Hoopoe preparing, Claude Code starting, searching and reading (Hoopoe's
     /// tools), and Claude thinking and writing (the rest), with its turns and the tools' calls.
@@ -283,6 +290,8 @@ struct RunInfo: Decodable, Hashable {
         log = (try? c.decode([Step].self, forKey: .log)) ?? []
         duration = try? c.decode(Double.self, forKey: .duration)
         timing = try? c.decode(Timing.self, forKey: .timing)
+        ops = (try? c.decode([ScopeOp].self, forKey: .ops)) ?? []
+        news = (try? c.decode([ScopeNews].self, forKey: .news)) ?? []
     }
 }
 

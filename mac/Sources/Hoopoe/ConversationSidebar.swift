@@ -1,23 +1,11 @@
 import SwiftUI
 import AppKit
 
-// The conversation's sidebar: Abstract, Commentary, Attachments. (The Compass became a skill in 0.34.)
-
-extension AppModel {
-    var answersSoFar: Int { messages.filter { $0.role == "assistant" }.count }
-
-    /// "Updated 2 turns ago": how many turns (a question and its answer) since it was written.
-    func turnsAgo(_ at: Int?) -> String {
-        guard let at else { return "" }
-        let n = max(0, answersSoFar - at)
-        return n == 0 ? "Up to date" : "Updated \(n) turn\(n == 1 ? "" : "s") ago"
-    }
-}
+// The conversation's sidebar: Commentary, Attachments. (The Abstract is the ribbon's summary since 0.44.68.)
 
 struct RightSidebar: View {
     @Environment(AppModel.self) private var model
     static let tabs: [(id: String, name: String, symbol: String)] = [
-        ("abstract", "Abstract", "text.alignleft"),
         ("commentary", "Commentary", "text.bubble"),
         ("attachments", "Attachments", "paperclip"),
     ]
@@ -52,9 +40,8 @@ struct RightSidebar: View {
             // (the abstract sat halfway down).
             VStack(spacing: 0) {
                 switch model.rightTab {
-                case "commentary": CommentaryTab()
                 case "attachments": AttachmentsList()
-                default: AbstractTab()
+                default: CommentaryTab()
                 }
                 Spacer(minLength: 0)
             }
@@ -89,24 +76,6 @@ private struct NotYet: View {
     var body: some View {
         Text(text).font(.system(size: 12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             .padding(24).frame(maxWidth: .infinity)
-    }
-}
-
-private struct AbstractTab: View {
-    @Environment(AppModel.self) private var model
-    var body: some View {
-        if let s = model.summary {
-            UpdatedLine(text: model.turnsAgo(s.answers), refresh: { model.resummarize() }, busy: model.summarizing)
-            ScrollView {
-                Text(s.abstract).font(.system(size: 13.5)).lineSpacing(3).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 18).padding(.bottom, 16)
-            }
-        } else if model.answersSoFar >= 3 {
-            UpdatedLine(text: model.summarizing ? "Writing the abstract…" : "No abstract yet", refresh: { model.resummarize() }, busy: model.summarizing)
-        } else {
-            UpdatedLine()
-            NotYet(text: "Appears after three questions")
-        }
     }
 }
 

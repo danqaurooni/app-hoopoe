@@ -914,22 +914,21 @@ async def make_title(settings, messages: list[dict]) -> str:
     return _clean_title(result.result if result is not None and not result.is_error else "")
 
 
-SUMMARY_MIN_TURNS = 3
+SUMMARY_MIN_TURNS = 1
 SUMMARY_PROMPT = """You summarize a research conversation for the person who had it, so they can see its core at a glance.
 Write about the subject, never about the turns: no "you asked", "the assistant said", "the conversation began".
-Reply with JSON only, in the conversation's language, with these keys:
-"abstract": 2-3 sentences in the manner of an abstract, but of a conversation, not a study or paper. Begin with the subject itself (e.g. "Spinoza's claim that…", "Whether face-work…"), never with "This study", "This paper", "This conversation" or "The authors". Cover what is examined, with which sources (authors, short titles, years) and against what; what it finds; what it leaves open.
-"edge": one sentence, where it stops: what is unresolved or where the sources run out."""
+Reply with JSON only, in the conversation's language: {"abstract": "…"}
+"abstract": one paragraph of about 100 words (fewer after a single question). Begin with the subject itself (e.g. "Spinoza's claim that…", "Whether face-work…"), never with "This study", "This paper", "This conversation" or "The authors". Cover what is examined, with which sources (authors, short titles, years) and against what; what it finds; what it leaves open."""
 
 
 async def make_summary(settings, messages: list[dict]) -> dict | None:
-    """Abstract and Structure of the whole conversation (re-done after each answer)."""
+    """The whole conversation in about 100 words, written again after each answer."""
     answers = sum(1 for m in messages if m["role"] == "assistant")
-    if answers < SUMMARY_MIN_TURNS:   # a turn: a question and its answer; too little to summarize before three
+    if answers < SUMMARY_MIN_TURNS:
         return None
     if _fake():
         first = next((m["content"] for m in messages if m["role"] == "user"), "")
-        return {"abstract": f"(Test engine.) A conversation about {first[:80]}.", "edge": first[:160] or "(Test engine.)",
+        return {"abstract": f"(Test engine.) A conversation about {first[:80]}.",
                 "answers": answers, "at": time.time()}
     from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
     convo = "\n\n".join(f"{'Researcher' if m['role'] == 'user' else 'Assistant'}: {m['content'][:2500]}" for m in messages[-24:])
@@ -948,9 +947,9 @@ async def make_summary(settings, messages: list[dict]) -> dict | None:
         d = json.loads(raw)
     except ValueError:
         return None
-    out = {k: str(d.get(k) or "").strip() for k in ("abstract", "edge")}
+    out = {k: str(d.get(k) or "").strip() for k in ("abstract",)}
     # Haiku still opens with "This study…" now and then: a conversation is not a study.
-    for k in out:   # plain text: the edge is edited in a plain field (it showed "*A Thousand Plateaus*")
+    for k in out:   # plain text
         out[k] = re.sub(r"(\*\*|\*)(?=\S)(.+?)(?<=\S)\1", r"\2", out[k])
     for k in out:
         out[k] = re.sub(r"\b[Tt]his (study|paper|article|essay|analysis|research)\b",

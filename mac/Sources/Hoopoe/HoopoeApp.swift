@@ -251,6 +251,7 @@ struct RootView: View {
                     // The @ or / list over the question box closes itself; then the find bar closes, before anything else.
                     if model.composerMenu { return e }
                     if model.findOpen, model.screen == .chat { model.closeFind(); return nil }
+                    if model.ribbonOpen { model.setRibbon(false); return nil }
                     // A comment being written is dropped; the comment in front steps back.
                     if model.commentDraft != nil { model.cancelDraft(); return nil }
                     if model.focusedComment != nil, !model.composerFocused { model.focusedComment = nil; return nil }
@@ -323,7 +324,7 @@ struct MainView: View {
                 }
                     .frame(minWidth: Self.middleMin, maxWidth: .infinity, maxHeight: .infinity)
                     .background(Surface.middle)
-                // The conversation's own sidebar: Abstract, Commentary, Attachments (see ConversationSidebar.swift).
+                // The conversation's own sidebar: Commentary, Attachments (see ConversationSidebar.swift).
                 if model.screen == .chat, model.rightOpen, !model.idle {
                     SidebarEdge()   // the line between, dragged to resize the sidebar
                     RightSidebar().frame(width: max(200, min(model.rightWidth, g.size.width - Self.middleMin))).transition(.move(edge: .trailing))   // a narrow window takes from it, not from the left one
@@ -403,16 +404,14 @@ struct PaneHeader: View {
                 Color.clear.frame(width: max(0, model.trafficRight - 2))
                 WindowControls()
             }
-            // A conversation's title is large at the top of its page (ConversationHead); here only once that has
-            // scrolled away, as in Things.
             let chat = model.screen == .chat
-            HStack(spacing: 5) {
+            if chat && !model.idle { RibbonTitle() }     // a conversation's: pulls down to its scope and summary (Scope.swift)
+            else {
                 Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
+                    .font(.system(size: 15, weight: .semibold))
             }
-            .font(.system(size: 15, weight: .semibold))
-            .opacity(!chat || model.transcriptScroll.offset > 70 ? 1 : 0)
-            .animation(Motion.easeOut(0.15), value: model.transcriptScroll.offset > 70)
             Spacer(minLength: 8)
+            if chat && !model.idle { RibbonCount() }
             if chat && !model.idle {
                 Button { withAnimation(Motion.easeOut(0.2)) { model.rightOpen.toggle() } } label: {
                     Image(systemName: "sidebar.right").font(.system(size: 15))

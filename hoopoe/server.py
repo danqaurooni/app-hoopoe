@@ -31,6 +31,7 @@ from .engine import (_fake, COMMENT_GUIDE, COMMENTS_SKILL, DEPTHS, EFFORTS, LANG
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
 from .memory import PROVENANCES, brief, infer_controls
+from . import scope as scopes
 from . import undo, vault
 from .records import DEVICE, Store
 from . import models as model_lists
@@ -555,6 +556,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         of it": one item added left the scope with that item alone, its notebooks, sites and folder gone."""
         src = clean_sources(src)
         lib = src["library"]
+        if lib.get("start"):
+            works = scopes.Works(library.catalog)
+            for sign, keys in (("+", add), ("-", remove)):
+                for k in keys:
+                    src, _ = scopes.change(src, sign, "item", k, "", works)
+            return src
         plus = lambda: any(r[0] == "+" for r in lib["rules"])   # noqa: E731
         whole = lib["on"] and not plus()
         drop = lambda sign, kind, vals=None: lib.update(rules=[   # noqa: E731
@@ -602,6 +609,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 if isinstance(r, (list, tuple)) and len(r) >= 3 and r[0] in ("+", "-", "−") and r[1] in kinds and str(r[2]).strip():
                     rules.append(["+" if r[0] == "+" else "-", r[1], str(r[2]).strip()[:300], str(r[3])[:300] if len(r) > 3 else ""])
             out[name] = {"on": bool(s.get("on")), "rules": rules}
+            if name == "library" and s.get("start") in ("all", "none"):
+                out[name]["start"] = s["start"]     # its rules are read in order (scope.py)
             if name == "folder":
                 out[name]["path"] = str(s.get("path") or "")[:1000]
         return out
@@ -611,6 +620,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         lib = src.get("library") or {}
         if not lib.get("on"):
             return {"tags": [], "items": {}, "off": True}
+        if lib.get("start"):
+            return scopes.manifest(lib, scopes.Works(library.catalog))
         rules = lib.get("rules", [])
         tags = [v.lstrip("#") for s, k, v, *_ in rules if s == "+" and k == "tag"]
         inc = [v for s, k, v, *_ in rules if s == "+" and k == "item"]
@@ -912,6 +923,146 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         journal.value(was, principles())
         log("principles", f"Principles saved ({len(principles())})")
         return principles()
+
+    # ---------- a conversation's scope: + and − in the question box, and the ribbon's pull-down (0.44.68) ----------
+
+    def scope_of(ctx: list) -> tuple[dict | None, dict, dict]:
+        """(the saved scope it starts from, that scope's sources, the conversation's own)."""
+        w = next((x for x in (store.workspace(a["id"]) for a in ctx if a["type"] == "context") if x), None)
+        base = clean_sources(ctx_view(w)["sources"]) if w else scopes.default()
+        base["web"]["on"] = any(a["type"] == "web" for a in ctx)
+        return w, base, next((a["sources"] for a in ctx if a["type"] == "own"), None) or base
+
+    def last_asked(cid: str | None) -> float:
+        return max((m["created"] for m in store.messages(cid) if m["role"] == "user"), default=0) if cid else 0
+
+    def notes_read() -> dict:
+        """{a note's path: when it was edited}, as the Corpus last read them."""
+        try:
+            return {k.split("\t", 1)[-1]: v[0] for k, v in json.loads((paths.index_conf_dir() / "notes.manifest").read_text()).items()}
+        except (OSError, ValueError):
+            return {}
+
+    def scope_news(src: dict, cid: str | None) -> list:
+        since = last_asked(cid)
+        return scopes.news(src, since, scopes.Works(library.catalog), notes_read()) if since else []
+
+    def scope_apply(ctx: list, op: dict, works) -> tuple[list, list]:
+        """(the attachments with one change made to the scope, the change as it's reported)."""
+        rest = [a for a in ctx if a["type"] not in SCOPE_PART]
+        w, base, src = scope_of(ctx)
+        web = [a for a in ctx if a["type"] == "web"]
+        if "to" in op:
+            new = store.workspace(op["to"]) if op["to"] else None
+            now = [{"type": "context", "id": new["id"]}] if new else [{"type": "library"}, {"type": "vault"}]
+            return rest + now + web, ["=", "scope", new["id"] if new else "", new["title"] if new else "Library and notebooks", None]
+        kind, value = op["kind"], str(op["id"])
+        name = {"all": "Whole library", "vault": "Notebooks", "web": "Web"}.get(kind) or ("#" + value.lstrip("#") if kind == "tag" else works.label(value))
+        n = {**src, "library": scopes.ordered(src["library"])}
+        n, d = scopes.change(n, op["sign"], kind, value, name, works)
+        if kind == "web":
+            web = [{"type": "web"}] if op["sign"] == "+" else []
+        now = [{"type": "context", "id": w["id"]}] if w else [{"type": "library"}, {"type": "vault"}]
+        whole = {**base, "web": {**base["web"], "on": n["web"]["on"]}}      # the web is a switch, not an edit
+        own = [] if scopes.same(n, whole, works) else [{"type": "own", "id": "own", "sources": n}]
+        return rest + now + web + own, [op["sign"], kind, value, name, None if kind in ("vault", "web") else abs(d)]
+
+    def scope_do(ctx: list, ops: list, cid: str | None) -> list:
+        """The changes made, one after the other, and kept with the conversation until its next question."""
+        works = scopes.Works(library.catalog)
+        ch = next((a for a in ctx if a["type"] == "changes"), None)
+        ctx = [a for a in ctx if a["type"] != "changes"]
+        at = ch["at"] if ch else [a for a in ctx if a["type"] in SCOPE_PART]
+        said = list(ch["ops"]) if ch else []
+        for op in ops:
+            ctx, one = scope_apply(ctx, op, works)
+            lib = ("tag", "item", "all")
+            said = [] if one[0] == "=" else [x for x in said if x[1:3] != one[1:3] and not (one[1] == "all" and x[1] in lib)]
+            said.append(one)
+        # A change that no longer makes a difference (removed, then added again) isn't one to report.
+        what = lambda o: {"to": o[2]} if o[0] == "=" else {"sign": o[0], "kind": o[1], "id": o[2]}   # noqa: E731
+        i = 0
+        while len(said) > 1 and i < len(said):
+            c = list(at)
+            for o in said[:i] + said[i + 1:]:
+                c, _ = scope_apply(c, what(o), works)
+            if scopes.same(scope_of(c)[2], scope_of(ctx)[2], works):
+                said.pop(i)
+            else:
+                i += 1
+        a, b = scope_of(at), scope_of(ctx)
+        if not last_asked(cid) or ((a[0] or {}).get("id") == (b[0] or {}).get("id") and scopes.same(a[2], b[2], works)):
+            said = []      # nothing asked yet, or back to where it was: nothing to report
+        return ctx + ([{"type": "changes", "id": "changes", "ops": said, "at": at}] if said else [])
+
+    @app.post("/api/scope")
+    async def scope_view(body: dict):
+        """What the ribbon's pull-down shows of these attachments: the scope's name, its works, each under what brought
+        it in, what was changed since the last question, and what changed by itself."""
+        ctx, cid = clean_context(body.get("context")), body.get("conversation") or None
+
+        def go():
+            works = scopes.Works(library.catalog)
+            w, _, src = scope_of(ctx)
+            ch = next((a for a in ctx if a["type"] == "changes"), None)
+            man = scopes.manifest(src["library"], works)
+            return {**scopes.view(src, works), "whole": bool(man.get("whole")), "keys": man["out"] if man.get("whole") else list(man["items"]), "from": w["id"] if w else "", "name": w["title"] if w else "Library and notebooks",
+                    "edited": any(a["type"] == "own" for a in ctx), "ops": ch["ops"] if ch else [], "news": scope_news(src, cid)}
+        try:
+            return await asyncio.to_thread(go)
+        except LibraryError as e:
+            raise HTTPException(502, str(e))
+
+    @app.post("/api/scope/menu")
+    async def scope_menu(body: dict):
+        try:
+            return await asyncio.to_thread(lambda: scopes.menu(scope_of(clean_context(body.get("context")))[2], "-" if body.get("sign") == "-" else "+",
+                                                               str(body.get("q") or "")[:200], scopes.Works(library.catalog)))
+        except LibraryError as e:
+            raise HTTPException(502, str(e))
+
+    @app.post("/api/scope/change")
+    async def scope_change(body: dict):
+        """{context} with one thing added or removed ({sign, kind, id}), another saved scope ({to}), or one of the
+        changes taken back ({drop: its place}). The app then saves it with the conversation."""
+        ctx, cid = clean_context(body.get("context")), body.get("conversation") or None
+
+        def go():
+            if "drop" in body:
+                ch = next((a for a in ctx if a["type"] == "changes"), None)
+                if not ch:
+                    return ctx
+                ops = [{"to": o[2]} if o[0] == "=" else {"sign": o[0], "kind": o[1], "id": o[2]} for i, o in enumerate(ch["ops"]) if i != body["drop"]]
+                return scope_do([a for a in ctx if a["type"] not in SCOPE_PART | {"changes"}] + ch["at"], ops, cid)
+            if body.get("ops"):
+                return scope_do(ctx, [{k: o.get(k) for k in ("sign", "kind", "id")} for o in body["ops"]
+                                      if o.get("sign") in ("+", "-") and o.get("kind") in ("tag", "item")][:500], cid)
+            if "to" in body:
+                return scope_do(ctx, [{"to": str(body["to"] or "")}], cid)
+            if body.get("sign") not in ("+", "-") or body.get("kind") not in ("all", "tag", "item", "vault", "web"):
+                raise HTTPException(400, "Not a change.")
+            return scope_do(ctx, [{k: body.get(k) for k in ("sign", "kind", "id")}], cid)
+        try:
+            return {"context": await asyncio.to_thread(go)}
+        except LibraryError as e:
+            raise HTTPException(502, str(e))
+
+    @app.post("/api/contexts/{wid}/keep")
+    async def scope_keep(wid: str, body: dict):
+        """The conversation's own scope saved: into the saved scope it started from ("new": a new one with that name)."""
+        ctx = clean_context(body.get("context"))
+        w, _, src = scope_of(ctx)
+        src = clean_sources(await asyncio.to_thread(lambda: scopes.plain(src, scopes.Works(library.catalog))))
+        m = await asyncio.to_thread(resolve_sources, src)
+        if wid == "new":
+            title = str(body.get("title") or "").strip()[:80]
+            if not title:
+                raise HTTPException(400, "A scope needs a name.")
+            wid = store.create_workspace(title, {"tags": [], "include": [], "exclude": [], "sources": src}, m)["id"]
+        else:
+            old = store.workspace(wid) or _404()
+            store.update_workspace(wid, rule={**old["rule"], "sources": src}, manifest=m)
+        return {"id": wid, "context": [a for a in ctx if a["type"] not in ("own", "context", "library", "vault")] + [{"type": "context", "id": wid}]}
 
     # ---------- undo and redo ----------
 
@@ -1403,14 +1554,23 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # =====================================================================
 
     att_dir = Path(settings["sync_dir"]) / "attachments"
-    KINDS = {"context", "collection", "library", "web", "vault", "note", "conversation", "prompt", "file", "brief", "memory"}
+    KINDS = {"context", "collection", "library", "web", "vault", "note", "conversation", "prompt", "file", "brief", "memory", "own", "changes"}
+    SCOPE_PART = {"context", "own", "library", "vault", "web", "collection"}   # what of a conversation's attachments is its scope
 
     def clean_context(ctx: list) -> list:
         out, seen = [], set()
         for a in ctx or []:
             if not isinstance(a, dict) or a.get("type") not in KINDS:
                 continue
-            a = {k: v for k, v in a.items() if k in ("type", "id", "path", "title", "name", "text")}
+            if a["type"] == "own":
+                a = {"type": "own", "id": "own", "sources": clean_sources(a.get("sources") or {})}
+            elif a["type"] == "changes":
+                ops = [[str(x)[:300] if x is not None and i < 4 else x if isinstance(x, int) else None for i, x in enumerate(op[:5])]
+                       for op in a.get("ops") or [] if isinstance(op, list) and len(op) >= 5 and op[0] in ("+", "-", "=")][:60]
+                a = {"type": "changes", "id": "changes", "ops": ops,
+                     "at": [x for x in clean_context(a.get("at") or []) if x["type"] in SCOPE_PART]}
+            else:
+                a = {k: v for k, v in a.items() if k in ("type", "id", "path", "title", "name", "text")}
             if a["type"] == "brief":   # the conversation's description, as the researcher wrote it
                 a = {"type": "brief", "id": "brief", "text": str(a.get("text") or "")[:4000]}
             key = (a["type"], a.get("id") or a.get("path") or "")
@@ -1445,45 +1605,52 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         items, mems, extra, readers, labels = {}, [], [], {}, []
         # A deleted scope is no scope: the library and notebooks, as the conversation says (0.44.65: nothing at all).
         ctx_ids = [a["id"] for a in ctx if a["type"] == "context" and store.workspace(a["id"])]
-        # Your notebooks and your library are always there (0.36); a saved context, chosen when the conversation starts,
-        # decides them instead. Only the web is turned on or off.
-        has = {a["type"] for a in ctx} | (set() if ctx_ids else {"library", "vault"})
+        # Your notebooks and your library are always there (0.36); a saved scope decides them instead, and a scope the
+        # conversation changed for itself (0.44.68, "own") decides before either.
+        own = next((a["sources"] for a in ctx if a["type"] == "own"), None)
+        has = {a["type"] for a in ctx} - ({"library", "vault", "collection"} if own else set()) | (set() if ctx_ids or own else {"library", "vault"})
         others = [c for c in store.all_conversations() if c["id"] != cid]
         readable = set()
         spec = {"exclude": set(), "vaults": [], "vault_in": [], "vault_out": [], "web_in": [], "web_out": [], "folder": None}
+
+        def take(src: dict, m: dict) -> None:
+            """The library, notebooks, web and folder, each whole or curated with + and −."""
+            nonlocal has
+            if (src.get("library") or {}).get("on"):
+                if m.get("whole"):
+                    has = has | {"library"}
+                else:
+                    items.update(m.get("items", {}))
+                spec["exclude"] |= set(m.get("out", []))
+            v = src.get("vault") or {}
+            if v.get("on"):
+                has = has | {"vault"}
+                for s, k, val, *_ in v.get("rules", []):
+                    if k == "vault" and s == "+":
+                        spec["vaults"].append(val)
+                        spec["vault_in"].append(val)
+                    elif k == "vault":
+                        spec["vault_out"].append(val)
+                    elif k == "folder":
+                        spec["vault_in" if s == "+" else "vault_out"].append(val.strip("/"))
+            wb = src.get("web") or {}
+            if wb.get("on"):   # its sites, used when the web switch is on: the switch alone turns the web on or off
+                for s, k, val, *_ in wb.get("rules", []):
+                    spec["web_in" if s == "+" else "web_out"].append(val)
+            fo = src.get("folder") or {}
+            if fo.get("on") and fo.get("path"):
+                spec["folder"] = {"path": fo["path"], "rules": [tuple(r[:3]) for r in fo.get("rules", [])]}
+                has = has | {"folder"}
+
+        if own:
+            take(own, resolve_sources(own))
         for wid in ctx_ids:
             w = store.workspace(wid)
-            if not w:
-                continue
             labels.append(w["title"])
-            src = w["rule"].get("sources")
-            if src:   # a context of sources (0.24): library, vault, web, folder, each whole or curated with + and −
-                lib = src.get("library") or {}
-                if lib.get("on"):
-                    if w["manifest"].get("whole"):
-                        has = has | {"library"}
-                    else:
-                        items.update(w["manifest"].get("items", {}))
-                    spec["exclude"] |= set(w["manifest"].get("out", []))
-                v = src.get("vault") or {}
-                if v.get("on"):
-                    has = has | {"vault"}
-                    for s, k, val, *_ in v.get("rules", []):
-                        if k == "vault" and s == "+":
-                            spec["vaults"].append(val)
-                            spec["vault_in"].append(val)
-                        elif k == "vault":
-                            spec["vault_out"].append(val)
-                        elif k == "folder":
-                            spec["vault_in" if s == "+" else "vault_out"].append(val.strip("/"))
-                wb = src.get("web") or {}
-                if wb.get("on"):   # its sites, used when the web switch is on: the switch alone turns the web on or off
-                    for s, k, val, *_ in wb.get("rules", []):
-                        spec["web_in" if s == "+" else "web_out"].append(val)
-                fo = src.get("folder") or {}
-                if fo.get("on") and fo.get("path"):
-                    spec["folder"] = {"path": fo["path"], "rules": [tuple(r[:3]) for r in fo.get("rules", [])]}
-                    has = has | {"folder"}
+            if own:
+                pass
+            elif w["rule"].get("sources"):
+                take(w["rule"]["sources"], w["manifest"])
             else:
                 items.update(w["manifest"].get("items", {}))
             mems += store.memories(wid, include_archived=False)
@@ -1492,7 +1659,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 extra.append(f"EARLIER CONVERSATIONS IN THE SCOPE “{w['title']}” (read any in full with read_conversation):\n"
                              + "\n".join(filter(None, (conv_excerpt(c["id"]) for c in linked))))
                 readable.update(c["id"] for c in linked)
-        cols = [a["id"] for a in ctx if a["type"] == "collection" and a.get("id")]
+        cols = [a["id"] for a in ctx if a["type"] == "collection" and a.get("id")] if not own else []
         if cols:  # Zotero tags, called collections in Hoopoe.
             try:
                 m = library.resolve_tags(cols)
@@ -1554,7 +1721,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         # The web adds to the library's part, never widens it (until 0.44.65, with the web on a narrowed scope searched
         # the whole library, and one without the library did too).
         scope = "workspace" if "library" not in has else "web" if "web" in has else "library"
-        lib_ctx = any((store.workspace(w) or {}).get("rule", {}).get("sources", {"library": {"on": True}}).get("library", {}).get("on")
+        lib_ctx = own["library"]["on"] if own else any((store.workspace(w) or {}).get("rule", {}).get("sources", {"library": {"on": True}}).get("library", {}).get("on")
                       for w in ctx_ids)
         zotero = bool("library" in has or lib_ctx or cols)
         if "library" in has:
@@ -1565,7 +1732,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
               "manifest": {"tags": [], "items": items}, "rule": {}, "defaults": {},
               "web": "web" in has, "exclude": sorted(spec["exclude"]), "vaults": spec["vaults"], "vault_in": spec["vault_in"], "vault_out": spec["vault_out"]}
         return {"ws": ws, "scope": scope, "notes": "vault" in has,
-                "notes_only": has <= {"vault", "note", "prompt", "file", "conversation", "brief", "context", "folder"} and "vault" in has and not zotero,
+                "notes_only": has <= {"vault", "note", "prompt", "file", "conversation", "brief", "context", "own", "folder"} and "vault" in has and not zotero,
                 "extra": "\n\n".join(([principles_text()] if principles_text() else []) + extra), "readers": readers, "no_library": not zotero,
                 "brief": brief(mems, question), "memory_home": ctx_ids[0] if ctx_ids else cid}
 
@@ -1689,7 +1856,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if not cid:
             cid = store.create_conversation("", fallback_title(q))["id"]
             store.update_conversation(cid, context=clean_context(body.context) or [{"type": "library"}])
-        ctx = clean_context(store.conversation(cid)["context"])
+        full = clean_context(store.conversation(cid)["context"])
+        ctx = [a for a in full if a["type"] != "changes"]
         store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": ((store.conversation(cid) or {}).get("controls") or {}).get("named")}))
         t_ctx = time.time()
         asked = [m["run"] for m in store.messages(cid) if m["role"] == "user" and isinstance(m.get("run"), dict)]
@@ -1732,10 +1900,21 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             last, history = history[-1], history[:-1]   # asked already, unanswered: answered now
             act = journal.waiting(cid, last["id"]) or undo.Act("Answer")
         else:
+            # What was added and removed since the last question, and what changed by itself: a line above this one.
+            since = {}
+            try:
+                if last_asked(cid):
+                    ops = next((a["ops"] for a in full if a["type"] == "changes"), [])
+                    new = await asyncio.to_thread(lambda: scope_news(scope_of(ctx)[2], cid))
+                    since = {**({"ops": ops} if ops else {}), **({"news": new[:40]} if new else {})}
+            except LibraryError:
+                pass
             act = undo.Act("Question")
             with journal.within(act):
                 store.add_message(cid, "user", q_saved, {**controls, "context": ctx, **({"mentions": keys} if keys else {}),
-                                                       **({"conversations": named} if named else {})})
+                                                       **({"conversations": named} if named else {}), **since})
+                if ctx != full:
+                    store.update_conversation(cid, context=ctx)     # its changes went with the question
             journal.push(act)
         act.open = act.waiting = True     # the answer is part of it
         log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]), mentions=keys, added=added,

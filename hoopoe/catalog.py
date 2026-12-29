@@ -7,6 +7,7 @@ of thousands), from Zotero's database, read-only, and again in the background wh
 """
 from __future__ import annotations
 
+import calendar
 import logging
 import os
 import re
@@ -42,16 +43,30 @@ def ranking(it: dict) -> tuple[str, str, list[str]]:
             [fold(c.get("lastName") or c.get("name") or "") for c in people])
 
 
-def read(con: sqlite3.Connection) -> tuple[list[dict], dict[str, int]]:
+def _when(t) -> float:
+    """Zotero's times are UTC, "2026-12-01 10:00:00"."""
+    try:
+        return calendar.timegm(time.strptime(str(t)[:19].ljust(19, "0") if len(str(t)) > 10 else f"{t} 00:00:00", "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        return 0.0
+
+
+def read(con: sqlite3.Connection) -> tuple[list[dict], dict[str, int], list[dict]]:
     """([an item: key, title, date, itemType, creators, tags (as Zotero's API names them), and _hay, what is searched],
-    {tag: how many items have it}) for the researcher's own library: top-level items, not those in the trash."""
+    {tag: how many items have it}, [the same for each item in the trash, with "at": when it went there]) for the
+    researcher's own library, top-level items. "added": when an item came in; "files": when each of its files did."""
     items: dict[int, dict] = {}
-    for iid, key, typ in con.execute(
-            "SELECT i.itemID, i.key, t.typeName FROM items i JOIN itemTypes t ON t.itemTypeID = i.itemTypeID "
+    trash = {iid: _when(t) for iid, t in con.execute("SELECT itemID, dateDeleted FROM deletedItems")}
+    for iid, key, typ, came in con.execute(
+            "SELECT i.itemID, i.key, t.typeName, i.dateAdded FROM items i JOIN itemTypes t ON t.itemTypeID = i.itemTypeID "
             "JOIN libraries l ON l.libraryID = i.libraryID AND l.type = 'user' "
-            "WHERE t.typeName NOT IN ('attachment', 'note', 'annotation') "
-            "AND i.itemID NOT IN (SELECT itemID FROM deletedItems)"):
-        items[iid] = {"key": key, "itemType": typ, "title": "", "date": "", "creators": [], "tags": []}
+            "WHERE t.typeName NOT IN ('attachment', 'note', 'annotation')"):
+        items[iid] = {"key": key, "itemType": typ, "title": "", "date": "", "creators": [], "tags": [], "added": _when(came), "files": []}
+    for iid, came, child in con.execute(
+            "SELECT a.parentItemID, i.dateAdded, i.itemID FROM itemAttachments a JOIN items i ON i.itemID = a.itemID "
+            "WHERE a.parentItemID IS NOT NULL AND a.contentType IN ('application/pdf', 'application/epub+zip')"):
+        if iid in items and child not in trash:
+            items[iid]["files"].append(_when(came))
     names = TITLES + DATES
     for iid, field, value in con.execute(
             "SELECT d.itemID, f.fieldName, v.value FROM itemData d JOIN fields f ON f.fieldID = d.fieldID "
@@ -73,12 +88,14 @@ def read(con: sqlite3.Connection) -> tuple[list[dict], dict[str, int]]:
     for iid, name in con.execute("SELECT it.itemID, t.name FROM itemTags it JOIN tags t ON t.tagID = it.tagID"):
         if iid in items:
             items[iid]["tags"].append(name)
-            tags[name] = tags.get(name, 0) + 1
+            if iid not in trash:
+                tags[name] = tags.get(name, 0) + 1
+    gone = [{**items.pop(iid), "at": at} for iid, at in trash.items() if iid in items]
     out = list(items.values())
     for it in out:
         it["_rank"] = r = ranking(it)
         it["_hay"] = f"{fold(it['title'])} {it['date']} {r[1]}"
-    return out, tags
+    return out, tags, gone
 
 
 class Catalog:
@@ -88,6 +105,7 @@ class Catalog:
         self._items: list[dict] | None = None
         self._tags: dict[str, int] = {}
         self._by_key: dict[str, dict] = {}
+        self._gone: list[dict] = []
         self._sig = None
         self._read_at = 0.0
         self._reading = False
@@ -108,8 +126,8 @@ class Catalog:
             from zotero_mcp.local_db import LocalZoteroReader
             with LocalZoteroReader() as r:   # reads past Zotero's lock, with its latest writes
                 sig = self._signature(str(r.db_path))
-                items, tags = read(r._get_connection())
-            self._items, self._tags, self._by_key = items, tags, {i["key"]: i for i in items}
+                items, tags, gone = read(r._get_connection())
+            self._items, self._tags, self._by_key, self._gone = items, tags, {i["key"]: i for i in items}, gone
             self._sig, self._db, self.error = sig, str(r.db_path), ""
             log.info("catalog: %d items, %d tags in %.2f s", len(items), len(tags), time.time() - t)
         except Exception as e:   # no database here, or another shape: the caller asks Zotero instead
@@ -148,6 +166,10 @@ class Catalog:
 
     def get(self, key: str) -> dict | None:
         return self._by_key.get(key)
+
+    def gone(self) -> list[dict]:
+        """What is in the library's trash."""
+        return self._gone
 
     def tags(self) -> dict[str, int]:
         return self._tags

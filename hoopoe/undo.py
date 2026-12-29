@@ -24,7 +24,7 @@ QUIET = {"updated", "created", *STAMP.values()}   # times: no change by themselv
 ROUTES = [(m, re.compile(r)) for m, r in (
     ("PATCH", r"/api/conversations/[^/]+"), ("DELETE", r"/api/conversations/[^/]+/messages/[^/]+"),
     ("POST", r"/api/conversations/[^/]+/comments"), ("PATCH", r"/api/comments/[^/]+(/entries/[^/]+)?"), ("DELETE", r"/api/comments/[^/]+"),
-    ("POST", r"/api/(contexts|prompts|voices)"), ("PUT", r"/api/(contexts/[^/]+(/sources)?|prompts/[^/]+|principles)"),
+    ("POST", r"/api/(contexts|contexts/[^/]+/keep|prompts|voices)"), ("PUT", r"/api/(contexts/[^/]+(/sources)?|prompts/[^/]+|principles)"),
     ("PATCH", r"/api/(contexts|voices|memory)/[^/]+"), ("DELETE", r"/api/(contexts|prompts|voices|memory)/[^/]+"))]
 
 

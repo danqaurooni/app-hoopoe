@@ -88,6 +88,7 @@ extension AppModel {
             if inText || (fields.contains("deleted") && closedByTrash.remove(cid) != nil) { open(cid) } else { return }
         }
         env = c.context
+        await loadScope()
         controls = c.controls ?? Controls()
         if tables.contains("messages"), let m = try? await api.get("/api/conversations/\(cid)/messages", as: [ChatMessage].self), currentID == cid {
             messages = m

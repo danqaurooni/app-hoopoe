@@ -139,6 +139,20 @@ menu Conversation "Pin"; sleep 1.5; osa -e "$SE to key code 53" >/dev/null; key 
 osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ "@"; shot 09o-at-conversations 1.5; type_ "hun"; shot 09p-at-hunger 1.5
 for i in 1 2 3 4 5; do osa -e "$SE to key code 125" >/dev/null; done; osa -e "$SE to key code 36" >/dev/null; type_ "what did it say?"; shot 09q-at-conversation-named 1; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 09r-asked-of-it 1
 check "a conversation named with @ goes with the question" "$(for c in $(get /api/conversations | python3 -c 'import json,sys; print(*[c["id"] for c in json.load(sys.stdin)])'); do get /api/conversations/$c/messages; done | grep -c '"conversations":\["')" "none sent"
+# the scope: the ribbon pulled down; − and + in the question box; the line; the question that takes the changes; undo
+scope(){ get /api/conversations | python3 -c 'import json,sys
+for c in json.load(sys.stdin):
+  o=next((a["ops"] for a in c["context"] if a["type"]=="changes"),None)
+  if o is not None: print("; ".join(x[0]+x[3] for x in o))'; }
+key 1 "control down"; sleep 1; click 110 $CY; sleep 2.5; click ${TX:-290} ${TY:-98}; shot 12a-ribbon-open 2
+click 424 622; type_ "-"; shot 12b-minus-menu 1.8; type_ "whole"; sleep 1; osa -e "$SE to key code 36" >/dev/null; shot 12c-whole-out 2
+is "−Whole library" "$(scope)" "-Whole library"
+type_ "+"; sleep 0.8; type_ "#bench"; shot 12d-plus-tags 1.5; osa -e "$SE to key code 36" >/dev/null; shot 12e-tag-in-lit 0.6; cliclick m:600,200; shot 12e-tag-in 2; echo "scope: $(scope)"
+osa -e "$SE to key code 53" >/dev/null; shot 12f-line 1.5; click 330 ${LY:-506}; shot 12f-line-open 1.5; click 330 ${LY2:-506}; sleep 1
+type_ "5 + 3 - 2"; shot 12g-prose 1.2; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
+type_ "Were the designs alike?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 12h-asked-in-scope 1; is "the changes went with the question" "$(scope)" ""
+key z "command down"; sleep 2; is "Command-Z: they wait again" "$([ -n "$(scope)" ] && echo waiting)" waiting; shot 12i-undone 1
+click ${TX:-290} ${TY:-98}; shot 12j-ribbon-again 2; osa -e "$SE to key code 53" >/dev/null; sleep 1
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"

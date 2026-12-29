@@ -31,7 +31,6 @@ final class AppModel {
     var prompts: [Prompt] = []
     /// What's open in Configure → Skills (an id, "new" for one being made) and → Principles (an id).
     var tags: [TagInfo]?
-    var colItems: [String: [Source]] = [:]
     var ctxItems: [String: ContextItems] = [:]
 
     // this conversation
@@ -251,6 +250,13 @@ final class AppModel {
         return "…" + s[word...]
     }
     var columns: NavigationSplitViewVisibility = .all
+    // The conversation's scope and its ribbon (Scope.swift)
+    var scopeView: ScopeView?
+    var scopeLit = 0                 // bumped when the scope changes: the ribbon's count lights up
+    var ribbonOpen = false
+    var ribbonDrag: CGFloat = 0
+    @ObservationIgnored var scopeOf = ""
+    @ObservationIgnored var scopeTask: Task<Void, Never>?
     var undoState = UndoState()      // what ⌘Z and ⇧⌘Z would do (Undo.swift)
     var typedInBox = false           // the question box has typing to undo
     var draftsReturned = 0           // a question taken back: its words are in the box, as if it had just opened with them
@@ -275,6 +281,7 @@ final class AppModel {
     /// in, and closes when you leave it for the page (a click on the conversation) or another conversation; a new
     /// conversation, which has its context to choose, always shows them.
     var composerOpen = false
+    @ObservationIgnored private var composerFolds = 0
     @ObservationIgnored var composerFrame: CGRect = .zero   // in the window, top-left origin: a click outside closes it
 
     /// A click in the main window: in the question box (or its lists) opens it; anywhere else closes it.
@@ -282,7 +289,17 @@ final class AppModel {
         guard let w = e.window, w === mainWindow, let cv = w.contentView, screen == .chat, !composerMenu else { return }
         let p = CGPoint(x: e.locationInWindow.x, y: cv.bounds.height - e.locationInWindow.y)
         let inside = composerFrame.insetBy(dx: -4, dy: -4).contains(p)
-        if inside != composerOpen { composerOpen = inside }
+        composerFolds += 1
+        if inside { composerOpen = true; return }
+        guard composerOpen else { return }
+        let folds = composerFolds
+        // It folds once the button is up (0.44.68): folding moves the page, and the click just begun would miss what
+        // it was on.
+        Task {
+            while NSEvent.pressedMouseButtons != 0 { try? await Task.sleep(for: .milliseconds(30)) }
+            try? await Task.sleep(for: .milliseconds(80))
+            if folds == composerFolds { composerOpen = false }   // not if the box was clicked again meanwhile
+        }
     }
     var optionsShown: Bool { composerOpen || optionsFocused || messages.isEmpty || composerMenu }
     var sidebarFocused = false
@@ -315,7 +332,7 @@ final class AppModel {
     /// The keyboard's stops through the options, in the order they're shown.
     var optionStops: [String] {
         ["attach", "mic"] + optionOrder.flatMap { g -> [String] in
-            switch g { case "sources": (messages.isEmpty && !contexts.isEmpty ? ["context"] : []) + ["web"]; case "model": ["model", "effort", "info"]; default: [g] }
+            g == "model" ? ["model", "effort", "info"] : [g]
         }
     }
     var optionStop: String? { optionsFocused && optionIndex < optionStops.count ? optionStops[optionIndex] : nil }
@@ -330,7 +347,7 @@ final class AppModel {
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var summary: ConvSummary? = nil          // the conversation on screen's Abstract
     var rightOpen = UserDefaults.standard.object(forKey: "rightOpen") as? Bool ?? true { didSet { UserDefaults.standard.set(rightOpen, forKey: "rightOpen") } }
-    var rightTab = UserDefaults.standard.string(forKey: "rightTab") ?? "abstract" { didSet { UserDefaults.standard.set(rightTab, forKey: "rightTab") } }
+    var rightTab = UserDefaults.standard.string(forKey: "rightTab").flatMap { $0 == "abstract" ? nil : $0 } ?? "commentary" { didSet { UserDefaults.standard.set(rightTab, forKey: "rightTab") } }
     var rightWidth: CGFloat = {
         let w = UserDefaults.standard.double(forKey: "rightWidth"); return w > 0 ? CGFloat(w) : 340
     }() { didSet { UserDefaults.standard.set(Double(rightWidth), forKey: "rightWidth") } }
@@ -759,6 +776,7 @@ final class AppModel {
         openFailed = nil
         loadDraft()
         env = c.context
+        scopeView = nil; ribbonOpen = false; ribbonDrag = 0
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
@@ -805,7 +823,7 @@ final class AppModel {
     func newConversation(record: Bool = true) {
         if record { remember(.conversation(nil)) }
         SelectionMenu.shared.close()
-        currentID = nil; messages = []; env = [.library]; controls = Controls(); memory = []; loadingConversation = nil
+        currentID = nil; messages = []; env = [.library]; scopeView = nil; summary = nil; ribbonOpen = false; controls = Controls(); memory = []; loadingConversation = nil
         comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil
         composing = true
         loadDraft()
@@ -1133,13 +1151,18 @@ final class AppModel {
         guard !q.isEmpty, !busy, let api else { return }
         // The New conversation sheet's conversation isn't made yet: the question waits for it (startConversation).
         if makingConversation && again == nil { sendWhenStarted = true; return }
-        if again == nil { draft = ""; messages.append(ChatMessage(role: "user", content: q)) }
+        if again == nil { draft = ""; 
+            var run = RunInfo()      // the scope's line goes above the question, as it will be when read again
+            if !messages.isEmpty, let v = scopeView { run.ops = v.ops; run.news = v.news }
+            messages.append(ChatMessage(role: "user", content: q, run: run))
+        }
         busy = true; step = "Reading the conversation…"; liveSteps = []; busySince = Date()
         Sounds.shared.play(.sent)
         let sentFrom = currentID
         var convID = currentID ?? ""
         busyIn = convID
         var body: [String: Any] = ["question": q, "context": env.map(\.dict)]
+        env.removeAll { $0.type == "changes" }     // they go with the question
         body.merge(controls.dict) { _, b in b }
         if let id = currentID { body["conversation_id"] = id }
         if again != nil { body["retry"] = true }
@@ -1223,7 +1246,7 @@ final class AppModel {
             askTask = nil
             busy = false; busyIn = nil; step = ""
             await loadUndo()
-            await loadConversations(); await loadMemory(); await loadUsage(force: true)
+            await loadConversations(); await loadScope(); await loadMemory(); await loadUsage(force: true)
         }
     }
 
@@ -1249,7 +1272,10 @@ final class AppModel {
     // MARK: - environment
 
     func has(_ type: String) -> Bool { env.contains { $0.type == type } }
-    func has(_ a: Attachment) -> Bool { env.contains { $0.same(a) } }
+    func has(_ a: Attachment) -> Bool {
+        if a.type == "collection" { return scopeView?.terms.contains { $0.sign == "+" && $0.kind == "tag" && $0.name == "#" + (a.id ?? "") } ?? false }
+        return env.contains { $0.same(a) }
+    }
 
     func setEnv(_ next: [Attachment]) {
         env = next
@@ -1261,7 +1287,14 @@ final class AppModel {
     }
     func add(_ a: Attachment) { if !has(a) { setEnv(env + [a]) } }
     func remove(_ a: Attachment) { setEnv(env.filter { !$0.same(a) }) }
-    func toggle(_ a: Attachment) { has(a) ? remove(a) : add(a) }
+    func toggle(_ a: Attachment) {
+        switch a.type {      // the scope's parts: as + and − change them
+        case "collection": changeScope(has(a) ? "-" : "+", "tag", a.id ?? "")
+        case "context": changeScope(["to": has(a) ? "" : a.id ?? ""])
+        case "web": changeScope(has(a) ? "-" : "+", "web", "web")
+        default: has(a) ? remove(a) : add(a)
+        }
+    }
 
     func label(_ a: Attachment) -> (title: String, sub: String, symbol: String) {
         switch a.type {
@@ -1358,10 +1391,6 @@ final class AppModel {
         guard let api, force || ctxItems[wid] == nil else { return }
         if let d = try? await api.get("/api/contexts/\(wid)/items", as: ContextItems.self) { ctxItems[wid] = d }
     }
-    func loadCollectionItems(_ tag: String) async {
-        guard let api, colItems[tag] == nil else { return }
-        colItems[tag] = (try? await api.get("/api/collections/items?tag=\(tag.urlQuery)", as: [Source].self)) ?? []
-    }
 
     func changeSources(_ wid: String, _ change: [String: Any]) async {
         guard let api else { return }
@@ -1375,11 +1404,11 @@ final class AppModel {
         } catch { fail(error) }
     }
 
-    /// Adds sources to this conversation: into its scope. With none, it draws on the whole library, which has them (0.44.65: a
-    /// new scope of these alone took the library's place).
-    func addSources(_ keys: [String]) async {
-        if let wid = env.first(where: { $0.type == "context" })?.id { await changeSources(wid, ["add": keys]); return }
-        notify("Your whole library is already in scope", .ok)
+    /// Adds sources to this conversation's own scope, or takes them out; the saved scope it started in stays as it is.
+    func addSources(_ keys: [String], remove: Bool = false) async {
+        changeScope(["ops": keys.map { ["sign": remove ? "-" : "+", "kind": "item", "id": $0] }])
+        await scopeTask?.value
+        await loadScope()
     }
 
     func deleteContext(_ wid: String, then done: (() -> Void)? = nil) {
@@ -1476,8 +1505,6 @@ final class AppModel {
         switch optionStop {
         case "attach": attachFiles()
         case "mic": dictate()
-        case "web":
-            if let why = sourceProblems["web"] { notify(why, .warn) } else { toggle(.web) }
         case "context": go(.configure("contexts"))
         case "info": cheatSheetShown.toggle()
         default: changeOption(1)
@@ -1490,7 +1517,6 @@ final class AppModel {
         switch optionStop {
         case "attach": return "Attach a file · Return"
         case "mic": return "Dictate · Return"
-        case "web": return "Web: \(has("web") ? "on" : "off") · Return to switch"
         case "context": return "The scope this conversation starts in · click to choose"
         case "voice": return "Voice: \(voiceName(controls.voice)) · ↑↓ to change"
         case let k? where ["depth", "length", "language"].contains(k):
@@ -1571,7 +1597,7 @@ final class AppModel {
     }
     /// A page from the server changed something: refresh what the app shows.
     func webChanged() {
-        Task { await loadUndo(); await reloadAll(); await loadAppearance(); await loadVaultState(); ctxItems = [:]; colItems = [:] }
+        Task { await loadUndo(); await reloadAll(); await loadAppearance(); await loadVaultState(); ctxItems = [:] }
     }
 
     func loadVaultState() async {

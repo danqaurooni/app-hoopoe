@@ -13,7 +13,6 @@ struct ChatView: View {
     }
 
     @ViewBuilder private var rows: some View {
-        if let c = model.current { ConversationHead(c: c).frame(width: model.textWidth, alignment: .leading) }
         // Never a blank page: a conversation that couldn't be read says so; one with no questions yet says that.
         if model.messages.isEmpty && model.loadingConversation == nil && !model.showsBusy, let id = model.currentID {
             if let f = model.openFailed, f.id == id {
@@ -41,7 +40,13 @@ struct ChatView: View {
             }
         }
         // (the rows keep to the text's width; an answer's sidenotes go right of it)
-        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in MessageRow(message: m, index: i).id(m.id) }
+        ForEach(Array(model.messages.enumerated()), id: \.element.id) { i, m in
+            if let r = m.run, m.role == "user", !(r.ops.isEmpty && r.news.isEmpty) { ScopeLine(ops: r.ops, news: r.news) }
+            MessageRow(message: m, index: i).id(m.id)
+        }
+        if let v = model.scopeView, !model.showsBusy, !model.messages.isEmpty, !(v.ops.isEmpty && v.news.isEmpty) {
+            ScopeLine(ops: v.ops, news: v.news, live: true).transition(.opacity)
+        }
         if model.showsBusy {
             // The steps so far, as they happen (as in Claude's desktop app); the last one still going.
             VStack(alignment: .leading, spacing: 6) {
@@ -67,62 +72,68 @@ struct ChatView: View {
         }
     }
 
+    private var transcript: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                // The text's column, and right of it the sidenotes' margin, part of the page (so a click reaches a
+                // note); placed so the text sits centered, or moved left to make the margin's room.
+                let notes = model.sidenotes, extra = notes.width > 0 ? notes.width + 28 : 0
+                messages
+                    .frame(width: model.textWidth + extra, alignment: .leading)
+                    .coordinateSpace(name: "transcript")
+                    .offset(x: notes.shift + extra / 2)
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, ChatView.inset)
+                    .frame(maxWidth: .infinity)
+            }
+            .onScrollGeometryChange(for: TranscriptScroll.self) {
+                TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
+            } action: { _, new in model.transcriptScroll = new }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
+                if abs(w - model.pageWidth) > 1 { model.pageWidth = w }
+            }
+            .overlay(alignment: .trailing) { TurnRail(proxy: proxy).padding(.trailing, 8) }
+            // The words being typed to find them in the answers.
+            .overlay(alignment: .top) {
+                if !model.keyFind.isEmpty {
+                    HStack(spacing: 8) {
+                        Image(systemName: "text.magnifyingglass").foregroundStyle(.secondary)
+                        Text(model.keyFind).fontWeight(.medium)
+                        Text("⇥ next · ⇧→ take more · esc").foregroundStyle(.tertiary)
+                    }
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
+                    .padding(.top, 10)
+                    .transition(.opacity)
+                }
+            }
+            .defaultScrollAnchor(.bottom)
+            .id(model.currentID ?? "new")   // each conversation its own scroll view, laid out afresh
+            .onChange(of: model.messages.count) { withAnimation(Motion.smooth()) { proxy.scrollTo("bottom", anchor: .bottom) } }
+            // A conversation opens at its end, at once; again once long answers have been laid out.
+            .onChange(of: model.conversationLoaded) {
+                proxy.scrollTo("bottom", anchor: .bottom)
+                Task { try? await Task.sleep(for: .milliseconds(250)); proxy.scrollTo("bottom", anchor: .bottom) }
+            }
+            .onChange(of: model.busy) { proxy.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: model.scopeLines) { if model.scopeLines > 0 { withAnimation(Motion.smooth()) { proxy.scrollTo("bottom", anchor: .bottom) } } }
+            // ⌥⌘] ⌥⌘[: the answer with the comment now in front comes into view.
+            .onChange(of: model.scrollToComment) {
+                if let id = model.focusedComment, let c = model.comments.first(where: { $0.id == id }) {
+                    withAnimation(Motion.snappy()) { proxy.scrollTo(c.message_id, anchor: .center) }
+                }
+            }
+        }
+    }
+
     // The conversation, then the question box under it (comments are in the sidebar's Commentary tab).
     @ViewBuilder private var conversation: some View {
         VStack(spacing: 0) {
             if model.findOpen { FindBar() }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    // The text's column, and right of it the sidenotes' margin, part of the page (so a click reaches a
-                    // note); placed so the text sits centered, or moved left to make the margin's room.
-                    let notes = model.sidenotes, extra = notes.width > 0 ? notes.width + 28 : 0
-                    messages
-                        .frame(width: model.textWidth + extra, alignment: .leading)
-                        .coordinateSpace(name: "transcript")
-                        .offset(x: notes.shift + extra / 2)
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, ChatView.inset)
-                        .frame(maxWidth: .infinity)
-                }
-                .onScrollGeometryChange(for: TranscriptScroll.self) {
-                    TranscriptScroll(offset: $0.contentOffset.y, height: $0.containerSize.height, content: $0.contentSize.height)
-                } action: { _, new in model.transcriptScroll = new }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { w in
-                    if abs(w - model.pageWidth) > 1 { model.pageWidth = w }
-                }
-                .overlay(alignment: .trailing) { TurnRail(proxy: proxy).padding(.trailing, 8) }
-                // The words being typed to find them in the answers.
-                .overlay(alignment: .top) {
-                    if !model.keyFind.isEmpty {
-                        HStack(spacing: 8) {
-                            Image(systemName: "text.magnifyingglass").foregroundStyle(.secondary)
-                            Text(model.keyFind).fontWeight(.medium)
-                            Text("⇥ next · ⇧→ take more · esc").foregroundStyle(.tertiary)
-                        }
-                        .font(.system(size: 12))
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(.regularMaterial, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
-                        .padding(.top, 10)
-                        .transition(.opacity)
-                    }
-                }
-                .defaultScrollAnchor(.bottom)
-                .id(model.currentID ?? "new")   // each conversation its own scroll view, laid out afresh
-                .onChange(of: model.messages.count) { withAnimation(Motion.smooth()) { proxy.scrollTo("bottom", anchor: .bottom) } }
-                // A conversation opens at its end, at once; again once long answers have been laid out.
-                .onChange(of: model.conversationLoaded) {
-                    proxy.scrollTo("bottom", anchor: .bottom)
-                    Task { try? await Task.sleep(for: .milliseconds(250)); proxy.scrollTo("bottom", anchor: .bottom) }
-                }
-                .onChange(of: model.busy) { proxy.scrollTo("bottom", anchor: .bottom) }
-                // ⌥⌘] ⌥⌘[: the answer with the comment now in front comes into view.
-                .onChange(of: model.scrollToComment) {
-                    if let id = model.focusedComment, let c = model.comments.first(where: { $0.id == id }) {
-                        withAnimation(Motion.snappy()) { proxy.scrollTo(c.message_id, anchor: .center) }
-                    }
-                }
-            }
+            // The ribbon pulls down over the conversation, under the question box's lists.
+            transcript.overlay(alignment: .top) { RibbonPullDown() }
             Composer()
                 .offset(x: model.sidenotes.shift)   // under the column, wherever it is
                 .padding(.horizontal, 20)
@@ -131,11 +142,13 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity)
         }
         .onReceive(NotificationCenter.default.publisher(for: .transcriptClicked)) { _ in
+            model.setRibbon(false)
             model.focusedComment = nil   // a click on a passage's highlight puts its comment back in front
             // A comment begun but not written: a click elsewhere in the conversation drops it (one with words stays).
             if let d = model.commentDraft, d.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { model.cancelDraft() }
         }
         .onChange(of: model.currentID) { model.composerOpen = model.composerFocused }
+        .modifier(ReadsScope())
         .overlay {
             if model.messages.isEmpty && !model.showsBusy {
                 if let id = model.loadingConversation, id == model.currentID {
@@ -302,77 +315,6 @@ struct OpeningChat: View {
             try? await Task.sleep(for: .milliseconds(150))
             withAnimation(Motion.easeOut(0.2)) { shown = true }
         }
-    }
-}
-
-/// The top of the conversation, as a page: its title, large and edited in place (click it, type, Return or a click
-/// elsewhere keeps it, Esc puts it back), and one quiet line of what it draws on, when it started, and its voice (a
-/// menu: the voice can change). It scrolls away with the page; the window's header takes the title then.
-struct ConversationHead: View {
-    @Environment(AppModel.self) private var model
-    let c: Conversation
-    @Local private var title = ""
-    @FocusState private var editing: Bool
-
-    private func keep() {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.isEmpty { title = c.title; return }
-        if t != c.title { let id = c.id; Task { await model.patch(id, ["title": t]) } }
-    }
-
-    var body: some View {
-        let qf = ConversationFont.resolve(model.questionFont, size: 27)
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("New conversation", text: $title, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(qf.family.map { Font.custom($0, size: qf.size).weight(.semibold) } ?? .system(size: qf.size, weight: .semibold, design: qf.design))
-                .focused($editing)
-                .onSubmit { editing = false }
-                .onExitCommand { title = c.title; editing = false }
-                .onChange(of: editing) { if !editing { keep() } }
-                .onChange(of: c.title, initial: true) { if !editing { title = c.title } }
-                .onChange(of: c.id) { title = c.title }
-                .onChange(of: model.renameHere) { editing = true }
-            HStack(spacing: 7) {
-                Symbol(KindIcon.context).scaleEffect(0.8)
-                Text(drawsOn).lineLimit(1)
-                dot
-                Text(started)
-                dot
-                Menu {
-                    Picker("Voice", selection: Binding(get: { model.controls.voice }, set: { model.setControl("voice", $0) })) {
-                        Text("Neutral").tag("")
-                        ForEach(model.voices) { v in Text(v.name).tag(v.id) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Text(model.controls.voice.isEmpty ? "Neutral voice" : model.voiceName(model.controls.voice))
-                }
-                .plainMenu()
-                .fixedSize()
-                .help("The voice of this conversation's answers")
-            }
-            .font(.system(size: 12.5))
-            .foregroundStyle(.secondary)
-        }
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var dot: some View { Circle().fill(.tertiary).frame(width: 3, height: 3) }
-
-    /// "Scope A + web": the context it started in, or the library and notebooks; and the web while its switch is on.
-    private var drawsOn: String {
-        let ctx = ContextChoice.context(model.env).flatMap { id in model.contexts.first { $0.id == id }?.title }
-        return (ctx ?? "Library and notebooks") + (model.has("web") ? " + web" : "")
-    }
-    private var started: String {
-        let d = Date(timeIntervalSince1970: c.created), cal = Calendar.current
-        if cal.isDateInToday(d) { return "Started today" }
-        if cal.isDateInYesterday(d) { return "Started yesterday" }
-        return "Started " + (cal.isDate(d, equalTo: Date(), toGranularity: .year)
-                             ? d.formatted(.dateTime.month(.abbreviated).day()) : d.formatted(.dateTime.month(.abbreviated).day().year()))
     }
 }
 
@@ -725,16 +667,35 @@ struct Composer: View {
     @Local private var atOpen = false           // the @ list is open; the keyboard is in its search field (0.42.9)
     @Local private var atText = ""
     @Local private var atSearch: Task<Void, Never>?
+    @Local private var scopeSign = ""          // "+" or "-": its list is open (Scope.swift)
     @Local private var atDone = ""             // the words last looked up (so "nothing matches" isn't "looking")
 
     /// An "@" just typed, at the start or after a space: the list opens, and the keyboard goes to its search field,
     /// where any words (spaces too: "logic of sense") look for an item.
     private func draftChanged(from old: String, to new: String) {
         slashIndex = 0
+        opensScope(old, new)
         guard !atOpen, new.count == old.count + 1, new.hasSuffix("@"),
               new.dropLast().last.map({ $0.isWhitespace }) ?? true else { return }
         atText = ""; atHits = model.conversationHits(""); atIndex = 0; atDone = ""
         atOpen = true
+    }
+    /// A "+" or "−" just typed, at the start or after a space, and nothing more for a moment ("5 + 3", "a - b" and "-3"
+    /// are prose): its list opens.
+    private func opensScope(_ old: String, _ new: String) {
+        guard scopeSign.isEmpty, !atOpen, new.count == old.count + 1, let c = new.last, "+-−".contains(c) else { return }
+        let before = new.dropLast()
+        guard before.last?.isWhitespace ?? true, !(before.last { !$0.isWhitespace }?.isNumber ?? false) else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(160))
+            if model.draft == new, model.composerFocused { scopeSign = c == "+" ? "+" : "-" }
+        }
+    }
+    private func closeScope(_ keep: String?) {
+        scopeSign = ""
+        if !model.draft.isEmpty { model.draft.removeLast() }
+        if let keep { model.draft += keep } else if model.draft.hasSuffix(" ") { model.draft.removeLast() }
+        model.focusAsk += 1
     }
     /// Looks what's typed in the search field up in Zotero (title, author, year), a moment after typing stops.
     private func lookUp() {
@@ -853,7 +814,7 @@ struct Composer: View {
                                   onTyped: { model.typedInBox = $0 },
                                   onKey: key)
                         .onChange(of: model.draft) { old, new in draftChanged(from: old, to: new) }
-                        .onChange(of: atOpen || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
+                        .onChange(of: atOpen || !scopeSign.isEmpty || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
                         .padding(.vertical, 4)
                     if model.busy && model.busyIn == (model.currentID ?? "") {
                         // While the answer is being written, the send button stops it.
@@ -917,6 +878,9 @@ struct Composer: View {
                             room: model.composerFrame.minY - 60,
                             pick: { mention($0) }, close: { closeAt(removeAt: $0) })
                     .onChange(of: atText) { lookUp() }
+            } else if !scopeSign.isEmpty {
+                ScopeMenu(sign: scopeSign, width: model.composerFrame.width > 0 ? min(model.composerFrame.width, model.textWidth) : model.textWidth,
+                          room: model.composerFrame.minY - 60, close: closeScope)
             } else if !items.isEmpty {
                 SlashMenu(items: items, index: min(slashIndex, items.count - 1), voices: items.first?.voice != nil) { choose($0) }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1006,7 +970,6 @@ struct ComposerOptions: View {
 
     @ViewBuilder private func group(_ g: String) -> some View {
         switch g {
-        case "sources": SourceToggles()
         case "voice": VoiceMenu().optionRing("voice")
         case "model":
             HStack(spacing: 6) {
@@ -1075,57 +1038,6 @@ private struct OptionRing: ViewModifier {
                 .padding(-3)
                 .opacity(model.optionStop == id ? 1 : 0)
                 .allowsHitTesting(false)
-        }
-    }
-}
-
-/// Under the question box: the context a new conversation starts in, and the web switch (it alone turns the web on or
-/// off; a context's sites apply while it is on).
-struct SourceToggles: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        HStack(spacing: 4) {
-            // A new conversation, before its first question: the context it starts in (Configure → Contexts). After
-            // that it is fixed, and named in the header. Nothing is chosen: nothing shows but the icon.
-            if model.messages.isEmpty && !model.contexts.isEmpty {
-                let saved = ContextChoice.context(model.env)
-                Menu {
-                    Button { model.setEnv(model.env.filter { $0.type != "context" }) } label: {
-                        if saved == nil { Label("None", systemImage: "checkmark") } else { Text("None") }
-                    }
-                    Divider()
-                    ForEach(model.contexts) { w in
-                        Button { model.setEnv(ContextChoice.use(model.env, context: w.id)) } label: {
-                            if saved == w.id { Label(w.title, systemImage: "checkmark") } else { Text(w.title) }
-                        }
-                    }
-                    Divider()
-                    Button("Edit Scopes in Configure…") { model.go(.configure("contexts")) }
-                } label: {
-                    ToggleTile(on: saved != nil) {
-                        HStack(spacing: 4) {
-                            Symbol(KindIcon.context)
-                            if let id = saved, let w = model.contexts.first(where: { $0.id == id }) { Text(w.title).font(.system(size: 12)).lineLimit(1) }
-                        }
-                    }
-                }
-                .plainMenu()
-                .help(saved.flatMap { id in model.contexts.first { $0.id == id }.map { "Starts in the scope “\($0.title)”" } } ?? "Start in a scope")
-                .optionRing("context")
-            }
-            // Your notebooks and your library are always there; the web is the one switch.
-            let why = model.sourceProblems["web"]
-            let on = model.has("web") && why == nil
-            Button { model.toggle(.web) } label: { ToggleTile(on: on) { Symbol(model.label(.web).symbol) } }
-                .buttonStyle(.plain)
-                .disabled(why != nil)
-                .opacity(why != nil ? 0.5 : 1)
-                .help(why.map { "Web: \($0)" } ?? "Web: \(on ? "on" : "off")")
-                .accessibilityLabel("Web")
-                .accessibilityValue(on ? "On" : "Off")
-                .accessibilityAddTraits(.isToggle)
-                .optionRing("web")
         }
     }
 }
