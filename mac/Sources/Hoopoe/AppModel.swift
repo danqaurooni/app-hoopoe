@@ -30,7 +30,6 @@ final class AppModel {
     var voices: [Voice] = []
     var prompts: [Prompt] = []
     /// What's open in Configure → Skills (an id, "new" for one being made) and → Principles (an id).
-    var tags: [TagInfo]?
     var ctxItems: [String: ContextItems] = [:]
 
     // this conversation
@@ -62,7 +61,6 @@ final class AppModel {
     var messages: [ChatMessage] = []
     var env: [Attachment] = [.library]
     var controls = Controls()
-    var memory: [MemoryEntry] = []
     var busy = false
     var busyIn: String? = nil   // the conversation the answer being written belongs to ("" = a new one)
     var showsBusy: Bool { busy && busyIn == (currentID ?? "") }
@@ -201,7 +199,6 @@ final class AppModel {
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
     var history: [Nav] = [.conversation(nil)]
     var historyIndex = 0
-    var pendingQuery = ""   // what the next palette opens with
     var palette: PaletteKind?
     var citePreview: CitePreview?
     var cmdHeld = false         // ⌘ held for a moment: rows show their shortcut
@@ -479,14 +476,6 @@ final class AppModel {
         guard let api else { return }
         if let list = try? await api.get("/api/prompts", as: [Prompt].self) { prompts = list }
     }
-    func loadTags() async -> [TagInfo] {
-        if let tags { return tags }
-        struct R: Decodable { let tags: [TagInfo] }
-        let t = (try? await api?.get("/api/tags", as: R.self))?.tags ?? []
-        tags = t
-        return t
-    }
-
     func refreshStatus() async {
         guard let api else { return }
         guard let s = try? await api.json("/api/status") as? [String: Any] else {
@@ -808,7 +797,6 @@ final class AppModel {
             if let s = try? await api.get("/api/conversations/\(id)/summary", as: S.self), openToken == token { summary = s.summary }
             loadingConversation = nil
             await loadComments()
-            await loadMemory()
         }
     }
     /// The conversation whose messages are on their way (see open).
@@ -818,7 +806,7 @@ final class AppModel {
     func newConversation(record: Bool = true) {
         if record { remember(.conversation(nil)) }
         SelectionMenu.shared.close()
-        currentID = nil; messages = []; env = [.library]; scopeView = nil; summary = nil; ribbonOpen = false; controls = Controls(); memory = []; loadingConversation = nil
+        currentID = nil; messages = []; env = [.library]; scopeView = nil; summary = nil; ribbonOpen = false; controls = Controls(); loadingConversation = nil
         comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil; margin = .cites
         composing = true
         loadDraft()
@@ -869,7 +857,7 @@ final class AppModel {
     /// Nothing open: the empty middle (see idle).
     func clearConversation() {
         SelectionMenu.shared.close()
-        currentID = nil; messages = []; memory = []; loadingConversation = nil
+        currentID = nil; messages = []; loadingConversation = nil
         comments = []; commentDraft = nil; draftLeft = nil; focusedComment = nil; margin = .cites
         composing = false
         Transcript.shared.forget()
@@ -1242,7 +1230,7 @@ final class AppModel {
             askTask = nil
             busy = false; busyIn = nil; step = ""
             await loadUndo()
-            await loadConversations(); await loadScope(); await loadMemory(); await loadUsage(force: true)
+            await loadConversations(); await loadScope(); await loadUsage(force: true)
         }
     }
 
@@ -1278,7 +1266,6 @@ final class AppModel {
         guard let id = currentID else { return }
         Task {
             await patch(id, ["context": next.map(\.dict)])
-            await loadMemory()
         }
     }
     func add(_ a: Attachment) { if !has(a) { setEnv(env + [a]) } }
@@ -1303,8 +1290,6 @@ final class AppModel {
             return (w?.title ?? "A deleted scope", w.map { "Scope · \($0.nItems == 1 ? "1 source" : "\($0.nItems) sources")" } ?? "", KindIcon.context)
         case "conversation":
             return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Other conversation", "bubble.left.and.bubble.right")
-        case "memory":
-            return (conversations.first { $0.id == a.id }?.title ?? "A conversation", "Its memory", "brain")
         case "prompt":
             let p = prompts.first { $0.id == a.id }
             return (p?.name ?? "A deleted skill", p?.summary ?? "", "sparkles")
@@ -1580,13 +1565,6 @@ final class AppModel {
         openNotePath(path)
     }
 
-    // MARK: - memory (this conversation's notes, and those of the contexts it uses)
-
-    func loadMemory() async {
-        guard let api, let id = currentID else { memory = []; return }
-        memory = (try? await api.get("/api/conversations/\(id)/memory", as: [MemoryEntry].self)) ?? []
-    }
-
     // MARK: - pages from the server (Settings, Feedback, a voice, a context)
 
     func webURL(_ embed: String) -> URL? {
@@ -1811,9 +1789,8 @@ final class AppModel {
         }
         return true
     }
-    static let corpusParts: [(id: String, title: String, symbol: String)] = [
-        ("sources", "Sources", "tray.full"), ("snapshots", "Snapshots", "archivebox"),
-        ("log", "Log", "clock.arrow.circlepath")]   // (the Model part's settings: Settings → Corpus, 0.44.27)
+    static let corpusParts: [(id: String, title: String)] = [
+        ("sources", "Sources"), ("snapshots", "Snapshots"), ("log", "Log")]   // (the Model part's settings: Settings → Corpus, 0.44.27)
     /// The Configure space's list: one section's rows.
     /// A card of a Configure section asked for from outside its page (a new one, or one opened from elsewhere):
     /// "<id>~<nonce>", so asking again reloads the page (ConfigureDetail).

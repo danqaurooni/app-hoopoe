@@ -16,7 +16,7 @@ from contextvars import ContextVar
 
 CURRENT: ContextVar = ContextVar("undo_act", default=None)
 TABLES = {"workspace": "workspaces", "conversation": "conversations", "prompt": "prompts", "voice": "voices",
-          "memory": "memories", "message": "messages", "comment": "comments"}
+          "message": "messages", "comment": "comments"}
 # Each field of a conversation keeps the time of its own last change (the later change wins between two Macs).
 STAMP = {"title": "title_ts", "pinned": "pin_ts", "controls": "controls_ts", "context": "context_ts", "archived": "archived_ts",
          "deleted": "deleted_ts", "summary": "summary_ts", "topics": "project_ts", "project": "project_ts", "compass": "compass_ts"}
@@ -25,7 +25,7 @@ ROUTES = [(m, re.compile(r)) for m, r in (
     ("PATCH", r"/api/conversations/[^/]+"), ("DELETE", r"/api/conversations/[^/]+/messages/[^/]+"),
     ("POST", r"/api/conversations/[^/]+/comments"), ("PATCH", r"/api/comments/[^/]+(/entries/[^/]+)?"), ("DELETE", r"/api/comments/[^/]+"),
     ("POST", r"/api/(contexts|contexts/[^/]+/keep|prompts|voices)"), ("PUT", r"/api/(contexts/[^/]+(/sources)?|prompts/[^/]+|principles)"),
-    ("PATCH", r"/api/(contexts|voices|memory)/[^/]+"), ("DELETE", r"/api/(contexts|prompts|voices|memory)/[^/]+"))]
+    ("PATCH", r"/api/(contexts|voices)/[^/]+"), ("DELETE", r"/api/(contexts|prompts|voices)/[^/]+"))]
 
 
 def undoable(method: str, path: str) -> bool:
@@ -73,7 +73,7 @@ class Act:
             return "Change"
         if table == "messages":
             return "Regenerate" if b is None else "Question"
-        one = {"workspaces": "Scope", "prompts": "Skill", "voices": "Voice", "memories": "Memory", "comments": "Comment", "principles": "Principles"}[table]
+        one = {"workspaces": "Scope", "prompts": "Skill", "voices": "Voice", "comments": "Comment", "principles": "Principles"}[table]
         if table == "principles":
             return "Principles Change"
         if a is None: return f"New {one}"

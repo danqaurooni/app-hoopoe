@@ -75,11 +75,7 @@ struct SpaceControl: View {
                     let on = model.space == sp
                     Group {
                         if on {
-                            ViewThatFits(in: .horizontal) {   // a narrow sidebar: the name alone
-                                HStack(spacing: 8) { icon(sp); name(sp).fixedSize() }
-                                name(sp).minimumScaleFactor(0.7)
-                            }
-                            .padding(.horizontal, 6)
+                            name(sp).minimumScaleFactor(0.7).padding(.horizontal, 6)
                         } else { icon(sp) }
                     }
                     .frame(width: w[sp], height: 38)

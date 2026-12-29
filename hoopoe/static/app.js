@@ -620,7 +620,7 @@ async function ctxItems(wid, force) {
 }
 
  
-/* a context: its Zotero tags, sources, conversations and memory. Renaming and deleting it are on its tile in the Mac
+/* a context: its library tags, sources and conversations. Renaming and deleting it are on its tile in the Mac
    app (Configure → Contexts); ⌘R or the button here edits its sources. */
 /* ---------- a context: four sources (Library, Vault, Web, Folder), a row each (0.44.29, bctx.html's 1): Everything,
    Some of it, or Off (a folder: Off or the folder chosen). "Some of it" adds tags, collections, items, folders or sites
@@ -840,7 +840,6 @@ async function wsSources(change, wid) {
     const r = await api(`/api/contexts/${wid}/sources`, {method: "PUT", body: JSON.stringify(change)});
     const what = change.tags ? (change.tags.length > before ? `Library tag “${change.tags[change.tags.length - 1]}” added` : "Library tag removed") : change.add ? (change.add.length > 1 ? `${change.add.length} sources added` : "Source added") : (change.remove.length > 1 ? `${change.remove.length} sources removed` : "Source removed");
     ok(`“${w.title}”: ${what[0].toLowerCase() + what.slice(1)}`);
-    if (r.flagged) notice(`${r.flagged} memor${r.flagged === 1 ? "y cites" : "ies cite"} a removed source`, {level: "warn"});
     await loadContexts(); await ctxItems(wid, true);
     if (S.screen === "ctxview" && S.cxView === wid) openCtxView(wid);
   } catch (e) { errN(e.message); }
@@ -1895,7 +1894,7 @@ const HW_PARTS = {
   app: ["The Mac app", "Everything you see: your conversations, the sidebar's spaces (Conversations, Configure, the Corpus) and the status line at its foot. Settings and the Corpus's pages come from the server and are shown inside the app.", "Hoopoe in /Applications."],
   server: ["The server", "Hoopoe's engine: a Python program that runs on this Mac only and answers only it. The app starts it when it opens and stops it when it quits. It keeps your conversations, scopes, skills and voices, prepares each question for the AI model, and runs its searches.", "~/.local/share/hoopoe · log: ~/Library/Logs/Hoopoe-server.log"],
   claude: ["The AI model", "Writes the answers, through your signed-in Claude Code and your Claude plan. The AI model never sees your library whole: it asks the server to search and read, and gets back only the passages found.", "In the status line: the spark. When the sign-in lapses, Hoopoe asks you to sign in again."],
-  records: ["Records", "Your conversations, scopes and memory. Each change is a small file in iCloud Drive, so your other Mac gets it; each Mac keeps its own cache to read them fast. Update starts by fetching what the other Mac wrote.", "iCloud Drive › Hoopoe · cache: ~/Library/Application Support/Hoopoe"],
+  records: ["Records", "Your conversations and scopes. Each change is a small file in iCloud Drive, so your other Mac gets it; each Mac keeps its own cache to read them fast. Update starts by fetching what the other Mac wrote.", "iCloud Drive › Hoopoe · cache: ~/Library/Application Support/Hoopoe"],
   corpus: ["The Corpus", "Everything Hoopoe can search: your library's items, your notebooks and the websites you list, cut into passages, each stored with its meaning (an embedding) so a search can find it by sense, not only by its words. It stays on this Mac. Saved whole to a file, it is a snapshot.", "The Corpus space: Sources, Snapshots, Log."],
   copy: ["Hoopoe's copy", "What every search reads: an instant clone of the working copy, swapped in when an update finishes, so an update never gets in the way of a search.", "~/.local/share/hoopoe/index/read-index"],
   working: ["The working copy", "What Update writes to: it reads new and changed items, cuts their text into passages and stores each with its meaning.", "~/.config/zotero-mcp (your library) · ~/.config/hoopoe/index (your notebooks)"],
@@ -1915,7 +1914,7 @@ const HW_FLOWS = {
     ["The answer appears as it's written, and the conversation is saved as records, for your other Mac too.", ["app", "records"], ["app-server", "server-records"]],
   ],
   update: [
-    ["Fetch what your other Mac wrote: its conversations, scopes and memory.", ["records", "server"], ["server-records"]],
+    ["Fetch what your other Mac wrote: its conversations and scopes.", ["records", "server"], ["server-records"]],
     ["Fix the EPUBs your library can't open, and read the text of scanned PDFs (OCR).", ["zotero"], []],
     ["Read new and changed items, your notebooks and the websites you list into the working copy; Ollama stores each passage's meaning.", ["zotero", "obsidian", "websites", "working", "models"], ["sources-working", "models-working"]],
     ["Compact the working copy if enough of it is deleted passages.", ["working"], []],

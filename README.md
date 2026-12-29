@@ -142,7 +142,7 @@ Help → How Hoopoe Works shows the parts of Hoopoe and what happens when you as
 
 ## Two Macs
 
-Conversations, scopes, voices, skills and memory are small files in the synced folder's `records` (`iCloud Drive/Hoopoe`); in Finder, right-click that folder → **Keep Downloaded**, on both Macs. Don't use both Macs at the same time. For the index: update on the Mac that runs OCR, export a snapshot to a folder both Macs see, and import it on the other. If the local database ever looks wrong: `hoopoe rebuild-cache`.
+Conversations, scopes, voices and skills are small files in the synced folder's `records` (`iCloud Drive/Hoopoe`); in Finder, right-click that folder → **Keep Downloaded**, on both Macs. Don't use both Macs at the same time. For the index: update on the Mac that runs OCR, export a snapshot to a folder both Macs see, and import it on the other. If the local database ever looks wrong: `hoopoe rebuild-cache`.
 
 ## Known limits
 

@@ -111,7 +111,6 @@ struct HoopoeCommands: Commands {
             // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift). The ⌃⌥-arrow moves between the parts
             // of the window aren't listed (0.37.4): they work from RootView's key watcher.
             Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut(model.hotkeys.shortcut("addSources"))
-            Button("Add Scope…") { model.palette = .collections }.keyboardShortcut(model.hotkeys.shortcut("addContext"))
             Button("Add Skill…") { model.palette = .skills }.keyboardShortcut(model.hotkeys.shortcut("addSkill"))
             Button("Attach a File…") { model.attachFiles() }.keyboardShortcut(model.hotkeys.shortcut("attach"))
             Button("Stop the Answer") { model.stopAnswer() }.keyboardShortcut(model.hotkeys.shortcut("stop")).disabled(!model.busy)

@@ -28,7 +28,7 @@ extension KeyedDecodingContainer {
 
 /// One thing a conversation draws on: Library, Web, the vault, a Zotero tag ("collection"), a context,
 /// a skill ("prompt"), an attachment (file or Obsidian note), or another conversation.
-/// A project: a folder of conversations sharing instructions, files and memory (as in Claude).
+/// A project: a folder of conversations sharing instructions and files (as in Claude).
 /// A conversation's summary, about 100 words, written again after each answer.
 struct ConvSummary: Decodable, Equatable {
     var abstract: String
@@ -351,7 +351,6 @@ struct Step: Decodable, Hashable, Identifiable {
         case "conversation": return "Read an earlier conversation"
         case "file": return "Read an attachment"
         case "scope": return "Listed the sources it may use"
-        case "memory": return "Noted something for memory"
         case "thought": return thought ?? ""
         default: return kind.capitalized
         }
@@ -367,7 +366,7 @@ struct Step: Decodable, Hashable, Identifiable {
         ["search": "magnifyingglass", "outside": "magnifyingglass", "exact": "quote.opening", "find": "text.magnifyingglass",
          "read": "doc.text", "metadata": "info.circle", "notes": "note.text", "note": "note.text", "sites": "globe",
          "folder": "folder", "folder_file": "doc", "conversation": "bubble.left", "file": "paperclip", "scope": "list.bullet",
-         "memory": "bookmark", "thought": "asterisk"][kind] ?? "circle"
+         "thought": "asterisk"][kind] ?? "circle"
     }
 }
 
@@ -388,51 +387,6 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
         content = (try? c.decode(String.self, forKey: .content)) ?? ""
         created = c.flexDouble(.created) ?? 0
         run = try? c.decode(RunInfo.self, forKey: .run)
-    }
-}
-
-/// A memory note: something an answer established, kept for later ones. Hoopoe proposes them; interpretations and open
-/// questions are used only once approved, findings and syntheses while still proposed (marked unreviewed).
-struct MemoryEntry: Decodable, Identifiable, Hashable {
-    let id: String
-    var home: String        // the context it belongs to, or the conversation
-    var text: String
-    var state: String       // proposed | approved | archived
-    var provenance: String  // source_evidence | assistant_synthesis | user_interpretation | open_question
-    var pinned: Bool
-    var flagged: Bool
-    var flagReason: String
-    var evidence: [Evidence]
-    struct Evidence: Decodable, Hashable { var key: String; var page: String? }
-    enum CodingKeys: String, CodingKey { case id, workspace_id, text, state, provenance, pinned, flagged, flag_reason, evidence }
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        home = (try? c.decode(String.self, forKey: .workspace_id)) ?? ""
-        text = (try? c.decode(String.self, forKey: .text)) ?? ""
-        state = (try? c.decode(String.self, forKey: .state)) ?? "approved"
-        provenance = (try? c.decode(String.self, forKey: .provenance)) ?? ""
-        pinned = c.flexBool(.pinned)
-        flagged = c.flexBool(.flagged)
-        flagReason = (try? c.decode(String.self, forKey: .flag_reason)) ?? ""
-        evidence = (try? c.decode([Evidence].self, forKey: .evidence)) ?? []
-    }
-    var kind: String {
-        ["source_evidence": "Source", "assistant_synthesis": "Synthesis", "user_interpretation": "Your interpretation",
-         "open_question": "Open question"][provenance] ?? "Note"
-    }
-    /// Interpretations and open questions wait for approval before Hoopoe uses them.
-    var waits: Bool { state == "proposed" && (provenance == "user_interpretation" || provenance == "open_question") }
-}
-
-struct TagInfo: Decodable, Hashable {
-    var tag: String
-    var count: String
-    enum CodingKeys: String, CodingKey { case tag, numItems }
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        tag = (try? c.decode(String.self, forKey: .tag)) ?? ""
-        count = c.flexString(.numItems) ?? ""
     }
 }
 
@@ -547,14 +501,12 @@ enum Screen: Equatable {
 
 enum PaletteKind: Identifiable, Hashable {
     case conversations, commands
-    case collections           // contexts and Zotero tags, for this conversation
     case sources(String?)      // a context's id, or nil for this conversation's
     case skills                // skills this conversation follows
     var id: String {
         switch self {
         case .conversations: return "conversations"
         case .commands: return "commands"
-        case .collections: return "collections"
         case .sources(let w): return "sources:\(w ?? "")"
         case .skills: return "skills"
         }

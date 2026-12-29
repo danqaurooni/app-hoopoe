@@ -4,7 +4,7 @@ Stages of an update (specification section 11):
   1. sync     ingest record files that arrived from the other Mac
   2. ocr      the index's OCR (only where OCR is on)
   3. index    the index update, then a new version and Hoopoe's copy
-  4. refresh  re-resolve every context's tags; flag memory whose sources left
+  4. refresh  re-resolve every scope's tags
   5. health   Zotero, Ollama, Hoopoe's copy, failed-extraction count, local database
 """
 from __future__ import annotations
@@ -377,7 +377,7 @@ class Maintenance:
         if sid in ("tags", "misread", "read"):
             return f"Zotero: {message}." if n("added") or n("removed") else None
         if sid == "refresh":
-            return f"Scopes: {message}." if n("added") or n("removed") or n("flagged") else None
+            return f"Scopes: {message}." if n("added") or n("removed") else None
         return None   # health: said only when something is wrong
 
     # How long each step of an update usually takes (s), before there's history to go by.
@@ -960,8 +960,7 @@ class Maintenance:
             self._set("refresh", "running")
             r = refresh_workspaces()
             self._set("refresh", "done", f"{count(r['workspaces'], 'scope')}; {count(r['added'], 'item')} added, "
-                      f"{r['removed']} removed; {r['flagged']} memory entr{'y' if r['flagged'] == 1 else 'ies'} flagged",
-                      **r)
+                      f"{r['removed']} removed", **r)
             # 5. health
             self._set("health", "running")
             problems = self.health()

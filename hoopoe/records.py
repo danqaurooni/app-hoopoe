@@ -526,18 +526,6 @@ class Store:
         r = self.db.execute("SELECT * FROM projects WHERE id=? AND deleted=0", (pid,)).fetchone()
         return {"id": r["id"], **json.loads(r["data"]), "created": r["created"], "updated": r["updated"]} if r else None
 
-    def memories_of_conversation(self, cid: str) -> list[dict]:
-        """A conversation's memory: entries kept for it, or that came from it (wherever they were kept)."""
-        rows = self.db.execute("SELECT workspace_id FROM memories WHERE deleted=0 AND (workspace_id=? OR origin LIKE ?)",
-                               (cid, f'%"conversation_id": "{cid}"%')).fetchall()
-        out, seen = [], set()
-        for (w,) in rows:
-            for m in self.memories(w, include_archived=False):
-                if m["id"] not in seen and (w == cid or (m.get("origin") or {}).get("conversation_id") == cid):
-                    seen.add(m["id"])
-                    out.append(m)
-        return out
-
     def conversation(self, cid: str) -> dict | None:
         r = self.db.execute("SELECT * FROM conversations WHERE id=?", (cid,)).fetchone()
         if not r:
@@ -580,38 +568,6 @@ class Store:
     def delete_voice(self, vid: str) -> None:
         self.append("voice.deleted", {"id": vid})
 
-    # ---------- memory ----------
-
-    def memories(self, wid: str, include_archived: bool = True) -> list[dict]:
-        q = "SELECT * FROM memories WHERE workspace_id=? AND deleted=0"
-        if not include_archived:
-            q += " AND state!='archived'"
-        rows = self.db.execute(q + " ORDER BY pinned DESC, updated DESC", (wid,)).fetchall()
-        out = []
-        for r in rows:
-            d = dict(r)
-            d["origin"], d["evidence"] = json.loads(d["origin"]), json.loads(d["evidence"])
-            d["pinned"], d["flagged"] = bool(d["pinned"]), bool(d["flagged"])
-            out.append(d)
-        return out
-
-    def memory(self, mid: str) -> dict | None:
-        r = self.db.execute("SELECT workspace_id FROM memories WHERE id=? AND deleted=0", (mid,)).fetchone()
-        return next((m for m in self.memories(r[0]) if m["id"] == mid), None) if r else None
-
-    def add_memory(self, wid: str, provenance: str, text: str, kind: str = "conversation", state: str = "proposed",
-                   evidence: list | None = None, origin: dict | None = None, pinned: bool = False) -> dict:
-        mid = str(uuid.uuid4())
-        self.append("memory.created", {"id": mid, "workspace_id": wid, "kind": kind, "provenance": provenance,
-                                       "text": text, "state": state, "evidence": evidence or [],
-                                       "origin": origin or {"manual": True}, "pinned": pinned})
-        return self.memory(mid)
-
-    def update_memory(self, mid: str, **fields) -> None:
-        self.append("memory.updated", {"id": mid, **fields})
-
-    def delete_memory(self, mid: str) -> None:
-        self.append("memory.deleted", {"id": mid})
 
     def comments(self, cid: str) -> list[dict]:
         rows = self.db.execute("SELECT * FROM comments WHERE conversation_id=? AND deleted=0 ORDER BY created", (cid,)).fetchall()

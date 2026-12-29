@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.75, 2026-12-30.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.76, 2026-12-30.)
 
 ## To do
 
@@ -392,6 +392,8 @@ What's still open, newest state on top of each section. Updated with every chang
 266. **0.44.74 — Searches that failed until a restart** (2026-12-29). *Cause.* Several parts of Hoopoe imported numpy, chromadb and zotero-mcp at the same moment after it started; Python can leave one half-loaded for good, and every search then says "maximum recursion depth exceeded". The library search had a guard since long ago; the notes, the sites, the list of works and the reranker didn't. They load once now, in one order (loads.py). Also: a work whose file was replaced in Zotero kept its old file's place in memory until a restart; it is looked up again when the library changes. Two citations of one source side by side are one number, and answers are told to put each after its own words. *Checks.* bench/loads.py (36 of 36; the unguarded imports broke in 34 of 36).
 
 267. **0.44.75 — A review by the checklist** (2026-12-30). All 21 rules passed; every screen was then looked at, light and dark. *Fixed.* The @ list could say "Looking…" for good after fast typing: it read its field a letter late, then dropped its own answer (0.44.71 took this for a slow server). The @ and scope lists close on a click elsewhere. A comment's highlight covers its words, not the gap under them. The bar for words typed to find sits over the text, not the margin. The Activity Log says "1 source", and lists folders with commas; the wording rule now catches both. *Removed.* What nothing used any more: the old scope strip and its icon, three server routes, the projects' writers, a setting. README: panes that are gone from Settings.
+
+268. **0.44.76 — Nothing kept that can't be seen** (2026-12-30). *Memory is off.* Up to two notes an answer were saved and read by later answers, with no place to see or delete them since their section went. Nothing is saved or read now; those saved stay in the records, unused. Asked to remember something, Hoopoe says it can't, and points to Principles. *One scope menu.* Conversation → Add Scope…, its hotkey and the palette's older scope list are gone: the \\ menu, and the conversation's name in the ribbon for a saved scope. *Sidebar.* Names only: the Corpus's tab and its parts had icons, the others didn't. *Checks.* The bench's suites, a whole Corpus update, mac_screens.sh.
 
 ## Known limits
 

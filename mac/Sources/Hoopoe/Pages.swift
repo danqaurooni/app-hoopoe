@@ -355,7 +355,7 @@ struct CorpusList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(AppModel.corpusParts, id: \.id) { p in
-                SideRow(title: p.title, symbol: p.symbol,
+                SideRow(title: p.title,
                         trailing: p.id == "log" && model.jobRunning ? "\(Int(model.jobPct ?? 0))%" : nil,
                         on: model.screen == .corpus(p.id)) { model.replacePage(.corpus(p.id)) }
             }
@@ -365,25 +365,17 @@ struct CorpusList: View {
     }
 }
 
-/// A row of the Configure and Corpus lists: the same look as a conversation's row (a soft fill when chosen).
+/// A row of the Corpus's list: the same look as a conversation's row (a soft fill when chosen).
 struct SideRow: View {
     let title: String
-    var symbol: String? = nil
-    var number: Int? = nil
     var trailing: String? = nil
     var on = false
-    var heading = false   // a section of Configure: muted, unless open
-    var open = false
     let action: () -> Void
     @Local private var hover = false
 
     var body: some View {
         HStack(spacing: 8) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(.secondary).frame(width: 16) }
-            if let number { Text("\(number)").font(.caption).monospacedDigit().foregroundStyle(.tertiary).frame(width: 12, alignment: .trailing) }
             Text(title.isEmpty ? "Untitled" : title).lineLimit(1)
-                .fontWeight(heading && open ? .semibold : .regular)
-                .foregroundStyle(heading && !open ? .secondary : .primary)
             Spacer(minLength: 4)
             if let trailing { Text(trailing).font(.caption).monospacedDigit().foregroundStyle(.tertiary) }
         }

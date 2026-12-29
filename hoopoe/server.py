@@ -32,7 +32,7 @@ from .engine import (_fake, COMMENT_GUIDE, COMMENTS_SKILL, DEPTHS, EFFORTS, LANG
                      fallback_title, make_summary, make_title, run_turn, BUILTIN_SKILLS, note_relate, skill_slug)
 from .library import Library, LibraryError
 from .maintenance import Maintenance, pick
-from .memory import PROVENANCES, brief, infer_controls
+from .asides import infer_controls
 from . import scope as scopes
 from . import undo, vault
 from .records import DEVICE, Store
@@ -71,11 +71,6 @@ INDEX_KEYS = {
     "BACKUP_ENABLED": ("Keep originals", "choice", ["yes", "no"], False),
     "BACKUP_DIR": ("Originals' folder", "path", None, False),
 }
-
-
-def count(n: int, one: str, many: str = "") -> str:
-    """"1 source", "2 sources"."""
-    return f"{n:,} {one if n == 1 else many or one + 's'}"
 
 
 def said(key: str, value: str) -> str:
@@ -199,14 +194,6 @@ class DraftRequest(BaseModel):
 class IndexSetting(BaseModel):
     key: str
     value: str
-
-
-class MemoryUpdate(BaseModel):
-    text: str | None = None
-    state: str | None = None
-    pinned: bool | None = None
-    provenance: str | None = None
-    flagged: bool | None = None
 
 
 class PathIn(BaseModel):
@@ -465,18 +452,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 and m.get("tags") and set(m.get("unmatched_tags") or []) >= set(m["tags"]):
             raise LibraryError(f"none of its tags ({', '.join(m['tags'])}) matched anything; kept as it was")
         store.update_workspace(ws["id"], manifest=m, **({"rule": rule} if rule is not ws["rule"] else {}))
-        gone, flagged = set() if m.get("whole") else old - new, 0
-        for mem in store.memories(ws["id"]):
-            keys = [e["key"] for e in mem["evidence"]]
-            lost = [k for k in keys if k in gone]
-            if lost and not mem["flagged"]:
-                store.update_memory(mem["id"], flagged=True,
-                                    flag_reason=f"source {', '.join(lost)} is no longer in this scope")
-                flagged += 1
-            elif mem["flagged"] and (mem.get("flag_reason") or "").endswith(("is no longer in this scope", "is no longer in this context")) \
-                    and (m.get("whole") or all(k in new for k in keys)):
-                store.update_memory(mem["id"], flagged=False, flag_reason="")   # its sources are back
-        return {"n_items": len(new), "added": len(new - old), "removed": len(gone), "flagged": flagged, "whole": bool(m.get("whole"))}
+        gone = set() if m.get("whole") else old - new
+        return {"n_items": len(new), "added": len(new - old), "removed": len(gone), "whole": bool(m.get("whole"))}
 
     def has_tags(ws: dict) -> bool:
         """A scope whose items come (partly) from Zotero tags: tagging an item in Zotero changes it."""
@@ -513,7 +490,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     def repair_contexts():
         """After launch: contexts of sources that an update emptied (before 0.40.2) worked out again from their
-        sources, and the memories flagged then unflagged when their sources are back."""
+        sources."""
         spaces = store.workspaces()
         # Scopes that lost their sources to "Add to scope" (before 0.44.65: see edit_sources), from the records: the
         # sources they had, with what was added and removed since.
@@ -540,7 +517,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 log("context.repair", f"Couldn't work out “{ws['title']}” again: {e}", "warn", workspace=ws["id"])
 
     def refresh_all() -> dict:
-        tot = {"workspaces": 0, "added": 0, "removed": 0, "flagged": 0}
+        tot = {"workspaces": 0, "added": 0, "removed": 0}
         for ws in store.workspaces():
             try:
                 r = refresh_one(ws)
@@ -548,7 +525,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 log("refresh.error", f"Couldn't refresh “{ws['title']}”: {e}", "error", workspace=ws["id"], error=str(e))
                 continue
             tot["workspaces"] += 1
-            for k in ("added", "removed", "flagged"):
+            for k in ("added", "removed"):
                 tot[k] += r[k]
         return tot
 
@@ -1593,7 +1570,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     # =====================================================================
 
     att_dir = Path(settings["sync_dir"]) / "attachments"
-    KINDS = {"context", "collection", "library", "web", "vault", "note", "conversation", "prompt", "file", "brief", "memory", "own", "changes"}
+    KINDS = {"context", "collection", "library", "web", "vault", "note", "conversation", "prompt", "file", "brief", "own", "changes"}
     SCOPE_PART = {"context", "own", "library", "vault", "web", "collection"}   # what of a conversation's attachments is its scope
 
     def clean_context(ctx: list) -> list:
@@ -1641,7 +1618,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     def build_context(ctx: list, cid: str | None, question: str) -> dict:
         """Turns a conversation's attachments into what the engine gets: scope, items, text, tools."""
-        items, mems, extra, readers, labels = {}, [], [], {}, []
+        items, extra, readers, labels = {}, [], {}, []
         # A deleted scope is no scope: the library and notebooks, as the conversation says (0.44.65: nothing at all).
         ctx_ids = [a["id"] for a in ctx if a["type"] == "context" and store.workspace(a["id"])]
         # Your notebooks and your library are always there (0.36); a saved scope decides them instead, and a scope the
@@ -1692,7 +1669,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 take(w["rule"]["sources"], w["manifest"])
             else:
                 items.update(w["manifest"].get("items", {}))
-            mems += store.memories(wid, include_archived=False)
             linked = [c for c in others if any(a.get("type") == "context" and a.get("id") == wid for a in c["context"])][:12]
             if linked:
                 extra.append(f"EARLIER CONVERSATIONS IN THE SCOPE “{w['title']}” (read any in full with read_conversation):\n"
@@ -1711,12 +1687,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             extra.append("CONVERSATIONS THE RESEARCHER ATTACHED (read any in full with read_conversation):\n"
                          + "\n".join(filter(None, (conv_excerpt(a["id"]) for a in conv_atts))))
             readable.update(a["id"] for a in conv_atts)
-        if cid:
-            mems += store.memories(cid, include_archived=False)
-        # What was noted in the other conversations it reads ("memory": added alone, before 0.44.67).
-        for a in ctx:
-            if a["type"] in ("memory", "conversation") and a.get("id"):
-                mems += store.memories_of_conversation(a["id"])
         if readable:
             readers["conversation"] = lambda x: conv_full(x) if x in readable else ""
         notes_txt = []
@@ -1772,8 +1742,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
               "web": "web" in has, "exclude": sorted(spec["exclude"]), "vaults": spec["vaults"], "vault_in": spec["vault_in"], "vault_out": spec["vault_out"]}
         return {"ws": ws, "scope": scope, "notes": "vault" in has,
                 "notes_only": has <= {"vault", "note", "prompt", "file", "conversation", "brief", "context", "own", "folder"} and "vault" in has and not zotero,
-                "extra": "\n\n".join(([principles_text()] if principles_text() else []) + extra), "readers": readers, "no_library": not zotero,
-                "brief": brief(mems, question), "memory_home": ctx_ids[0] if ctx_ids else cid}
+                "extra": "\n\n".join(([principles_text()] if principles_text() else []) + extra), "readers": readers, "no_library": not zotero}
 
     @app.get("/api/conversations")
     async def all_convs():
@@ -1792,15 +1761,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, "Only the last answer can be regenerated.")
         store.remove_message(mid)
         return {"ok": True, "question": next((m["content"] for m in reversed(msgs) if m["role"] == "user"), "")}
-
-    @app.get("/api/conversations/{cid}/memory")
-    async def conv_memory(cid: str):
-        c = store.conversation(cid) or _404()
-        out = []
-        for a in c["context"]:
-            if a.get("type") == "context":
-                out += store.memories(a["id"])
-        return out + store.memories(cid)
 
     async def relate_turn(cid: str, skill: dict, asked: str):
         """The note-relate skill, as a turn of the conversation: the answers so far, related passage by passage to the
@@ -1933,7 +1893,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             q_saved = f"/{skill_slug(skill['name'])} {q}"
         else:
             q_saved = q
-        ctx_s = round(time.time() - t_ctx, 1)   # gathering the context (memory, notes, files, project) before Claude
+        ctx_s = round(time.time() - t_ctx, 1)   # gathering the context (notes, files, conversations) before Claude
         history = store.messages(cid)
         if body.retry and history and history[-1]["role"] == "user" and history[-1]["content"].strip() in (q, q_saved):
             last, history = history[-1], history[:-1]   # asked already, unanswered: answered now
@@ -1977,7 +1937,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             saved = False
             try:
                 async for ev in run_turn(settings, library, bc["ws"], history, q, controls["depth"], controls["language"],
-                                         bc["scope"], controls["length"], bc["brief"], voice, bc["notes"], bc["notes_only"],
+                                         bc["scope"], controls["length"], voice, bc["notes"], bc["notes_only"],
                                          bc["extra"], bc["readers"], bc["no_library"],
                                          model=controls["model"], effort=controls["effort"]):
                     if ev["type"] == "done":
@@ -1995,8 +1955,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                         parts = [f"context {ctx_s} s", f"Claude Code starting {tm.get('start_s', 0)} s",
                                  f"Claude {tm.get('claude_s', 0)} s over {ev['run'].get('num_turns') or '?'} turns "
                                  f"(first reply after {tm.get('first_s', 0)} s)"]
-                        parts += [f"{names.get(k, k)} {v[1]} s ×{v[0]}" for k, v in sorted((tm.get("tools") or {}).items(), key=lambda kv: -kv[1][1])
-                                  if k != "propose_memory"]
+                        parts += [f"{names.get(k, k)} {v[1]} s ×{v[0]}" for k, v in sorted((tm.get("tools") or {}).items(), key=lambda kv: -kv[1][1])]
                         log("ask.done", f"Answered in {round(time.time() - t0)} s ({count(ev['run'].get('searches', 0), 'search', 'searches')}, "
                             f"{count(len(ev['run'].get('sources', [])), 'source')})" + ("" if ev["answer"] else ": no answer"),
                             "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1),
@@ -2009,12 +1968,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                 mid = store.add_message(cid, "assistant", ev["answer"], ev["run"])["id"]
                                 ev["message_id"] = mid
                                 saved = True
-                                entries = [store.add_memory(bc["memory_home"], pr["provenance"], pr["text"], kind=pr["kind"],
-                                                            state="approved" if pr["researcher_asked"] else "proposed",
-                                                            evidence=pr["evidence"], origin={"conversation_id": cid, "message_id": mid})
-                                           for pr in ev["run"].get("memory_proposals", [])]
-                                if entries:
-                                    ev["memory"] = entries
                     else:
                         log("ask.event", type=ev["type"], step=ev.get("kind"), text=(ev.get("text") or "")[:200])
                         if ev.get("kind") == "auth":
@@ -2171,35 +2124,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise
         log("vault.select", f"Notebooks indexed from: {', '.join(names) or 'no notebook'}")
         return {"ok": True, "chosen": names, "paths": folders}   # (was `paths`, the module: every save failed with a 500)
-
-    # ---------- memory ----------
-
-    @app.get("/api/contexts/{wid}/memory")
-    async def context_memory(wid: str):
-        """A context's memory, as its page lists it. (A conversation's is /api/conversations/{cid}/memory.)"""
-        store.workspace(wid) or _404()
-        return store.memories(wid)
-
-    @app.patch("/api/memory/{mid}")
-    async def memory_update(mid: str, body: MemoryUpdate):
-        store.memory(mid) or _404()
-        fields = {k: v for k, v in body.model_dump().items() if v is not None}
-        if "state" in fields and fields["state"] not in ("proposed", "approved", "archived"):
-            raise HTTPException(400, "Unknown state.")
-        if "provenance" in fields and fields["provenance"] not in PROVENANCES:
-            raise HTTPException(400, "Unknown kind.")
-        if "text" in fields:
-            fields["text"] = " ".join(fields["text"].split())
-        if fields.get("flagged") is False:
-            fields["flag_reason"] = ""
-        store.update_memory(mid, **fields)
-        return store.memory(mid)
-
-    @app.delete("/api/memory/{mid}")
-    async def memory_delete(mid: str):
-        store.memory(mid) or _404()
-        store.delete_memory(mid)
-        return {"ok": True}
 
     # ---------- voices ----------
 

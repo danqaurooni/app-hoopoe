@@ -126,7 +126,7 @@ PROFILE OF {voice['name'].upper()} (the researcher's working description; a guid
 
 
 def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int | None, length: str = "paragraph",
-                  memory_brief: str = "", voice: dict | None = None) -> str:
+                  voice: dict | None = None) -> str:
     if scope == "workspace" and not n_scope:
         scope_text = "Evidence scope: none of the researcher's library, only what is named below."
     elif scope == "workspace":
@@ -164,11 +164,8 @@ Language. {LANGUAGE_TEXT[language]}
 Length. {LENGTH_TEXT[length]} The length limit applies at every depth: the register (skim, read, study) decides how much you search and check, not how much you write.
 Answer in the language of the question unless asked otherwise. Sources may be in English, French or Persian.
 
-Memory. When this turn establishes something worth keeping across sessions, call propose_memory (at most two per turn):
-a finding or definition with its source (source_evidence), or a synthesis across sources (assistant_synthesis). Don't
-propose the researcher's interpretations or open questions unless they ask you to remember one: then call it with
-researcher_asked=true. Don't mention memory in your answer
-unless asked.""" + (f"\n\n{memory_brief}" if memory_brief else "") + (f"\n\n{voice_prompt(voice)}" if voice else "")
+You keep nothing from one conversation to another. Asked to remember something, say so, and that a principle
+(Configure → Principles) is read with every answer.""" + (f"\n\n{voice_prompt(voice)}" if voice else "")
 
 
 class ResearchRun:
@@ -186,7 +183,6 @@ class ResearchRun:
         self.log: list[dict] = []
         self.sources: dict[str, dict] = {}
         self.events: asyncio.Queue = asyncio.Queue()
-        self.memory: list[dict] = []
         self.voice_keys: set = set()
         self.notes: dict = {}
         self.notes_on = False
@@ -576,35 +572,6 @@ class ResearchRun:
         more = f"\n… and {len(rows) - 300} more (narrow with a filter)" if len(rows) > 300 else ""
         return self._text(f"{len(rows)} item(s):\n" + "\n".join(rows[:300]) + more)
 
-    async def propose_memory(self, args: dict) -> dict:
-        from .memory import PROVENANCES
-        prov = str(args.get("provenance", "")).strip()
-        text = " ".join(str(args.get("text", "")).split())
-        if prov not in PROVENANCES or not text:
-            return self._err(f"provenance must be one of {', '.join(PROVENANCES)}, and text is required.")
-        if len(self.memory) >= 2:
-            return self._err("At most two memory proposals per turn.")
-        # The researcher's interpretations and open questions are kept only when they ask (they had to be approved
-        # one by one, and the researcher found them useless).
-        if prov in ("user_interpretation", "open_question") and not args.get("researcher_asked"):
-            return self._err("Interpretations and open questions are kept only when the researcher asks you to remember one.")
-        evidence = []
-        for part in re.split(r"[;,]\s*", str(args.get("evidence", "") or "")):
-            m = re.match(r"\s*\[?([A-Z0-9]{8})\]?(?:\s*p+\.?\s*([\w–-]+))?", part)
-            if not m:
-                continue
-            key, page = m.group(1), m.group(2)
-            if not self.in_scope(key):
-                continue
-            src = self.sources.get(key, {})
-            access = "passage" if src.get("pages") or src.get("snippets") else "metadata"
-            evidence.append({"key": key, "page": page, "access": access})
-        kind = {"source_evidence": "source", "assistant_synthesis": "concept"}.get(prov, "conversation")
-        self.memory.append({"provenance": prov, "kind": kind, "text": text[:1200], "evidence": evidence,
-                            "researcher_asked": bool(args.get("researcher_asked"))})
-        self._note("memory", provenance=prov)
-        return self._text("Proposed. The researcher will see it.")
-
     def record(self) -> dict:
         # A source the tools named only by its key (read, looked up, cited with "(source)") gets its author, year
         # and title here, so the answer's Sources list never shows a bare "—".
@@ -638,10 +605,6 @@ TOOL_SPECS = [
      {"item_key": str, "start_page": int}),
     ("item_metadata", "Bibliographic record and abstract of one item.", {"item_key": str}),
     ("list_scope", "List the items in the current scope (author, year, title). Optional 'filter' text.", {}),
-    ("propose_memory", "Propose a memory entry. provenance: source_evidence | assistant_synthesis (or, only when the "
-     "researcher asked you to remember it, user_interpretation | open_question). text: one or two sentences. evidence: item keys with pages, e.g. "
-     "'9RN2J48L p. 3; EFAFL2VK p. 78' (empty if none). researcher_asked: true if the researcher asked you to remember it.",
-     {"provenance": str, "text": str, "evidence": str, "researcher_asked": bool}),
 ]
 
 
@@ -671,7 +634,7 @@ def timing_of(total: float, ready: float, first: float, tool_time: dict, turns: 
         calls = [c for k, c in tool_time.items() if pred(k)]
         return sum(c[0] for c in calls), sum(c[1] for c in calls)
     reads, read_s = part(lambda k: k.startswith("read_"))
-    searches, search_s = part(lambda k: not k.startswith("read_") and k != "propose_memory")
+    searches, search_s = part(lambda k: not k.startswith("read_"))
     tools_s = sum(c[1] for c in tool_time.values())
     return {"start_s": round(ready, 1), "first_s": round(first, 1), "search_s": round(search_s, 1), "searches": searches,
             "read_s": round(read_s, 1), "reads": reads, "tools_s": round(tools_s, 1),
@@ -688,8 +651,8 @@ def build_tools(run: ResearchRun):
     if run.no_library:  # nothing from Zotero attached: no library tools
         specs = [t for t in specs if t[0] not in ("search_library", "search_exact", "find_in_item", "read_pages",
                                                   "item_metadata", "list_scope")]
-    if run.notes_only:  # only the vault is on: the researcher's notes (and memory), nothing from Zotero
-        specs = [t for t in specs if t[0] in ("search_notes", "read_note", "propose_memory", "search_folder", "read_folder_file")]
+    if run.notes_only:  # only the vault is on: the researcher's notes, nothing from Zotero
+        specs = [t for t in specs if t[0] in ("search_notes", "read_note", "search_folder", "read_folder_file")]
     def timed(name, fn):
         async def call(args):
             t0 = time.monotonic()
@@ -718,7 +681,7 @@ def history_text(messages: list[dict], n: int) -> str:
 
 async def run_turn(settings, library: Library, ws: dict, history: list[dict], question: str,
                    depth: str, language: str, scope: str, length: str = "paragraph",
-                   memory_brief: str = "", voice: dict | None = None, notes: bool = False,
+                   voice: dict | None = None, notes: bool = False,
                    notes_only: bool = False, extra_system: str = "", readers: dict | None = None,
                    no_library: bool = False, model: str = "", effort: str = "") -> AsyncIterator[dict]:
     """Yields events: {"type": "status"|"tool"|"text"|"done"|"error", ...}."""
@@ -751,7 +714,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     # The indexed websites go with the whole library: not with a context's chosen sources, nor with notes alone.
     run.sites_on = bool(not notes_only and (ws.get("web") or (scope != "workspace" and not no_library)) and library.web_dir())
     prompt = history_text(history, settings["history_messages"]) + "Researcher: " + question
-    sys_prompt = system_prompt(ws, scope, depth, language, len(items), length, memory_brief, voice)
+    sys_prompt = system_prompt(ws, scope, depth, language, len(items), length, voice)
     if run.notes_on:
         sys_prompt += ("\n\nNOTES. The researcher's own Obsidian notes are included (search_notes). Use them to connect "
                        "the answer to the researcher's ongoing thinking. They are the researcher's views and drafts, not "
@@ -864,7 +827,6 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
             yield {"type": "error", "kind": "auth", "text": SIGNED_OUT, "detail": (result.result or "")[-400:]}
         auth_failed = True
     rec = run.record()
-    rec["memory_proposals"] = run.memory
     if voice:
         rec["voice"] = {"id": voice["id"], "name": voice["name"], "works": len(run.voice_keys)}
     total = time.time() - started
@@ -1129,13 +1091,10 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
             answer += f" Your note [[{n['title']}]] bears on this."
     if keys and "twice" in question.lower():   # two pages of one source, side by side: drawn as one number (0.44.74)
         answer += f" Two of its pages (Bijker 1995, p. 1) [{keys[0]}], (Bijker 1995, p. 2) [{keys[0]}]."
-    if "remember" in question.lower():
-        await run.propose_memory({"provenance": "user_interpretation", "text": question, "researcher_asked": True})
     while not run.events.empty():
         yield run.events.get_nowait()
     yield {"type": "text", "text": answer}
     rec = run.record()
-    rec["memory_proposals"] = run.memory
     rec.update({"depth": "fast", "language": "standard", "scope": "workspace" if run.scope_keys is not None else "library",
                 "duration_s": round(time.time() - started, 1)})
     yield {"type": "done", "answer": answer, "run": rec}

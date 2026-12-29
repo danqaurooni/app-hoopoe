@@ -103,7 +103,6 @@ struct PaletteView: View {
         .frame(width: 660)
         .onAppear {
             spec = model.paletteSpec(kind)
-            if !model.pendingQuery.isEmpty { query = model.pendingQuery; model.pendingQuery = "" }
             focused = true
             refresh(debounce: false)
         }
@@ -254,7 +253,6 @@ extension AppModel {
         switch kind {
         case .conversations: return conversationsSpec()
         case .commands: return commandsSpec()
-        case .collections: return collectionsSpec()
         case .sources(let wid): return sourcesSpec(wid)
         case .skills: return skillsSpec()
         }
@@ -335,7 +333,6 @@ extension AppModel {
                 return .close
             }),
             ("Sources: search, add, remove, open", "magnifyingglass", { self.switchPalette(.sources(nil)) }),
-            ("Scope: add or remove", "tag", { self.switchPalette(.collections) }),
             ("Add a skill…", "sparkles", { self.switchPalette(.skills) }),
             ("Attach a file…", "paperclip", { self.attachFiles(); return .close }),
             ("New skill…", "sparkles", { self.newSkill(); return .close }),
@@ -419,44 +416,6 @@ extension AppModel {
     func conversationHits(_ q: String) -> [Source] {
         conversations.filter { $0.id != currentID && !$0.isDeleted && (q.isEmpty || matches(q, $0.title)) }
             .sorted { $0.time > $1.time }.prefix(q.isEmpty ? 5 : 3).map { Source(conversation: $0, when: Self.when($0.time)) }
-    }
-
-    /// Collections: Zotero tags and contexts, checked on and off in batches.
-    func collectionsSpec() -> PalSpec {
-        PalSpec(placeholder: "Scope: your library's tags and saved scopes", scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
-            let tags = await self.loadTags()
-            let q = q.lowercased()
-            @MainActor func tagItem(_ t: TagInfo, _ section: String) -> PalItem {
-                let a = Attachment(type: "collection", id: t.tag), on = self.has(a)
-                return PalItem(id: section + "|tag:" + t.tag, section: section, symbol: "tag", title: t.tag, accessory: t.count, checked: on, selKey: "tag:" + t.tag,
-                               actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
-                                         PalAction(label: "Show its items", symbol: "list.bullet") { self.pendingQuery = "/scope: \(t.tag)"; return self.switchPalette(.sources(nil)) }])
-            }
-            @MainActor func ctxItem(_ w: ContextSet, _ section: String) -> PalItem {
-                let a = Attachment(type: "context", id: w.id), on = self.has(a)
-                return PalItem(id: section + "|ctx:" + w.id, section: section, symbol: KindIcon.context, title: w.title, sub: "Scope", accessory: "\(w.nItems)", checked: on, selKey: "ctx:" + w.id,
-                               actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
-                                         PalAction(label: "Edit its sources", symbol: "list.bullet") { self.switchPalette(.sources(w.id)) }])
-            }
-            let fits: (String) -> Bool = { q.isEmpty || $0.lowercased().contains(q) }
-            let onCtx = self.contexts.filter { self.has(Attachment(type: "context", id: $0.id)) && fits($0.title) }
-            let onTags = tags.filter { self.has(Attachment(type: "collection", id: $0.tag)) && fits($0.tag) }
-            let otherCtx = self.contexts.filter { !self.has(Attachment(type: "context", id: $0.id)) && fits($0.title) }
-            let otherTags = tags.filter { !self.has(Attachment(type: "collection", id: $0.tag)) && fits($0.tag) }
-            return onCtx.map { ctxItem($0, "In this conversation") } + onTags.map { tagItem($0, "In this conversation") }
-                + otherCtx.map { ctxItem($0, "Scopes") } + otherTags.prefix(300).map { tagItem($0, "Library tags") }
-        }, many: { items in
-            let picked = items.map { a -> Attachment in
-                a.selKey.hasPrefix("ctx:") ? Attachment(type: "context", id: String(a.selKey.dropFirst(4))) : Attachment(type: "collection", id: String(a.selKey.dropFirst(4)))
-            }
-            let add = picked.filter { !self.has($0) }, rem = picked.filter { self.has($0) }
-            func n(_ x: [Attachment]) -> String { "\(x.count) item\(x.count == 1 ? "" : "s") of context" }
-            var acts: [PalAction] = []
-            if !add.isEmpty { acts.append(PalAction(label: "Add \(n(add))", symbol: "plus") { add.forEach(self.toggle); return .keep }) }
-            if !rem.isEmpty { acts.append(PalAction(label: "Remove \(n(rem))", symbol: "minus") { rem.forEach(self.toggle); return .keep }) }
-            if rem.count > add.count { acts.reverse() }
-            return acts
-        }, empty: { q in "Nothing in your scope matches “\(q)”" })
     }
 
     /// Sources: Zotero search with /author: /year: /title: /context: /type:. In a context, its own items come

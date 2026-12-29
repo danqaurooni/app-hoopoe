@@ -93,8 +93,6 @@ input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;bor
 .tagchip button:hover{opacity:1}
 .via{font-size:10.5px;border-radius:6px;padding:0 5px;background:var(--hover);color:var(--muted);flex:none}
 .mem{padding:8px 0;border-bottom:1px solid var(--line)}
-.mem .tx{margin-top:3px;white-space:pre-wrap;border-radius:4px}
-.mem .tx[contenteditable=true]{background:var(--field);box-shadow:0 0 0 1px var(--accent);padding:2px 4px}
 .mem.archived{opacity:.55}
 
 /* ---------- tooltips ---------- */
@@ -267,8 +265,7 @@ pre.log::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 28%,tr
 pre.log::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 45%,transparent)}
 
 /* the Corpus: the index card on top (Update, Repeat), the tabs under it */
-.idxcard .dot.ok,#updState .dot.ok{color:#5fb36a}.idxcard .dot.warn,#updState .dot.warn{color:var(--warn)}
-.lnk{color:var(--accent);cursor:pointer}
+.idxcard .dot.ok{color:#5fb36a}.idxcard .dot.warn{color:var(--warn)}
 .btn.ib{width:30px;height:30px;padding:0;justify-content:center}
 .btn.ib.on{border-color:var(--accent);color:var(--accent)}
 .under{margin:8px 0 0 22px}
@@ -381,11 +378,11 @@ body[data-part=settings] #ixCard,body[data-part=settings] #ixNotes,body[data-par
 .snapinfo{background:color-mix(in srgb,var(--accent) 6%,transparent)}
 .snapinfo .sc .btn.ib{margin-left:-2px}
 /* Buttons in rows and over lists: small, text only, everywhere (0.44.41; until then only the Corpus's) */
-.srow .btn,.lhead .btn,.cxv .btn{
+.srow .btn,.lhead .btn{
   justify-content:center;font-size:12px;padding:3px 10px;border-radius:6px;border:0;color:var(--text);
   background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 20%,transparent),0 .5px 1px rgba(0,0,0,.18)}
-.srow .btn:hover:not(:disabled),.lhead .btn:hover:not(:disabled),.cxv .btn:hover:not(:disabled){background:color-mix(in srgb,var(--text) 13%,transparent)}
-.srow .btn:disabled,.lhead .btn:disabled,.cxv .btn:disabled{opacity:.5}
+.srow .btn:hover:not(:disabled),.lhead .btn:hover:not(:disabled){background:color-mix(in srgb,var(--text) 13%,transparent)}
+.srow .btn:disabled,.lhead .btn:disabled{opacity:.5}
 .srow .btn.primary,.lhead .btn.primary{background:var(--accent);color:var(--on-accent)}.srow .btn.danger,.lhead .btn.danger{color:var(--err)}
 /* notices: a row with a small amber dot, in the text's color */
 body[data-part] .srcstate:not(:empty){color:var(--text);font-size:12.5px;position:relative;padding-left:14px;margin:6px 0}
@@ -446,15 +443,10 @@ body[data-part] .idxcard{display:block;background:var(--field);border:0;border-r
 .sl label{font-weight:500;cursor:default}
 .srow.stack{grid-template-columns:1fr}.srow.stack .sc{justify-content:flex-start;max-width:none;flex-wrap:wrap}
 .srow.stack .swatches{gap:8px}.srow.stack .icons{margin:2px 0 0}
-#pane-appearance,#pane-updates{max-width:640px;margin:0 auto}
+#pane-appearance{max-width:640px;margin:0 auto}
 #pane-appearance>h3.sh:first-child{margin-top:18px}
-#updState .big{font-weight:500}#updState .muted,#updState .err{font-size:12px}
 
 /* A context's sources, a row each (0.44.29): Everything · Some of it · Off; chips with a sign; a field to add */
-.cxrow{display:grid;grid-template-columns:104px 1fr;gap:8px 12px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
-.cxrow:first-child{border-top:0}
-.cxk{display:flex;gap:7px;align-items:center;color:var(--muted);padding-top:3px}
-.cxv{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
 .cxchip{display:inline-flex;align-items:center;gap:5px;border-radius:6px;padding:2px 3px 2px 4px;font-size:12.5px;background:color-mix(in srgb,var(--ok) 11%,transparent);max-width:100%;min-width:0}
 .cxchip.out{background:color-mix(in srgb,var(--err) 10%,transparent)}
 .cxchip .sg{border:0;background:none;font:700 13px/1 inherit;font-family:inherit;width:16px;color:var(--ok);cursor:pointer;padding:0}
@@ -490,14 +482,9 @@ body[data-part] .srcstate.inform:not(:empty)::before{background:color-mix(in srg
 #ixCard .ixctl .tb:disabled:not(.big){display:none}   /* only what can be used now (0.44.44): Stop and Start Over were greyed glyphs while idle */
 body.inpanel #fbView.view{padding-top:34px}
 #fbView>.fbtext{display:block;width:100%;resize:vertical;font-size:15px;line-height:1.45;min-height:120px}
-/* A scope's memory entries and their actions (0.44.44) */
-.mem .memacts{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:4px}
-.mem .memflag{font-size:12px;margin-top:2px}
-.mem textarea.f{width:100%}
-.memacts .btn,.cfgfoot .btn{justify-content:center;font-size:12px;padding:3px 10px;border-radius:6px;border:0;color:var(--text);background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 20%,transparent),0 .5px 1px rgba(0,0,0,.18)}
-.memacts .btn.primary{background:var(--accent);color:var(--on-accent)}
+.cfgfoot .btn{justify-content:center;font-size:12px;padding:3px 10px;border-radius:6px;border:0;color:var(--text);background:color-mix(in srgb,var(--text) 8%,transparent);box-shadow:0 0 0 .5px color-mix(in srgb,var(--text) 20%,transparent),0 .5px 1px rgba(0,0,0,.18)}
 /* #1: a card's actions are the small row buttons; Delete… stays red text */
-.memacts .btn.danger,.cfgfoot .btn.danger{background:transparent;box-shadow:none;color:var(--err)}
+.cfgfoot .btn.danger{background:transparent;box-shadow:none;color:var(--err)}
 /* Help → How Hoopoe Works (0.44.44) */
 #hwView>*{max-width:640px;margin-left:auto;margin-right:auto}
 body.inpanel #hwView.view{padding-top:34px}

@@ -73,7 +73,7 @@ extension AppModel {
             ctxItems = [:]
             if let cid { await show(cid, tables, fields, text: did["text"] as? String, redo: redo) }
             if case .configure = screen { _ = try? await pageWeb?.evaluateJavaScript("undone(); 0") }
-            else if !tables.isDisjoint(with: ["workspaces", "prompts", "voices", "memories", "principles"]) {
+            else if !tables.isDisjoint(with: ["workspaces", "prompts", "voices", "principles"]) {
                 notify("\(redo ? "Done again" : "Undone"): \(name.lowercased())", .ok)   // nothing on screen shows it
             }
         }
@@ -98,6 +98,5 @@ extension AppModel {
         if inText { await loadComments() }
         if redo { if draft == text { draft = "" } }
         else if let text, currentID == cid, draft.isEmpty { draftsReturned += 1; draft = text; focusAsk += 1 }
-        if tables.contains("memories") { await loadMemory() }
     }
 }
