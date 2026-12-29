@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.73, 2026-12-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.74, 2026-12-29.)
 
 ## To do
 
@@ -388,6 +388,8 @@ What's still open, newest state on top of each section. Updated with every chang
 264. **0.44.72 — One scope menu, opened by \\** (2026-12-29; one-menu.html). One list in place of the + and − ones: the notebooks by name, the web, the whole library with its tags and works. In is ink, out is grey; ↵ adds the chosen row or takes it out, and the list stays open. + and − are only text now. Each notebook goes in or out by itself. *Fixed on the way.* With only one notebook in scope, not the main one, notes found by their words were dropped: they were taken for the main notebook's. *Checks.* bench/own_scope.py (two notebooks); mac_screens.sh.
 
 265. **0.44.73 — Changes that concern the conversation** (2026-12-29). The line about changed sources listed everything new in the library. In a narrowed scope it lists what changed in it; in the whole library (and whole notebooks) only the works and notes the conversation has used. Earlier questions' lines are read by the same rule. *Fixed.* A duplicate trashed by hand or by a tool, with another title, year or author than the copy kept, was still said to be deleted: a kept copy is now known by the old citation key in its Extra, by DOI, or by first name and title. The circular arrow before each line is gone. *Checks.* bench/own_scope.py.
+
+266. **0.44.74 — Searches that failed until a restart** (2026-12-29). *Cause.* Several parts of Hoopoe imported numpy, chromadb and zotero-mcp at the same moment after it started; Python can leave one half-loaded for good, and every search then says "maximum recursion depth exceeded". The library search had a guard since long ago; the notes, the sites, the list of works and the reranker didn't. They load once now, in one order (loads.py). Also: a work whose file was replaced in Zotero kept its old file's place in memory until a restart; it is looked up again when the library changes. Two citations of one source side by side are one number, and answers are told to put each after its own words. *Checks.* bench/loads.py (36 of 36; the unguarded imports broke in 34 of 36).
 
 ## Known limits
 

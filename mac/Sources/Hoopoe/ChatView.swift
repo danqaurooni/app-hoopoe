@@ -537,6 +537,23 @@ struct MessageRow: View {
         return out
     }
 
+    /// Numbers side by side name each source once: "2, 2" (two pages of one source) is "2", the first page's (0.44.74).
+    static func once(_ s: String) -> String {
+        let mark = #"\[\d+\]\(hoopoe://cite/[^)\s]*\)"#
+        guard let runs = try? NSRegularExpression(pattern: "\(mark)(?:[\\s,;]*\(mark))+"), let one = try? NSRegularExpression(pattern: mark) else { return s }
+        let ns = s as NSString
+        var out = "", last = 0
+        for m in runs.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
+            let marks = one.matches(in: s, range: m.range).map { ns.substring(with: $0.range) }
+            var seen = Set<Substring>()
+            let kept = marks.filter { seen.insert($0.prefix { $0 != "]" }).inserted }
+            guard kept.count < marks.count else { continue }
+            out += ns.substring(with: NSRange(location: last, length: m.range.location - last)) + kept.joined(separator: ",")
+            last = m.range.location + m.range.length
+        }
+        return out + ns.substring(from: last)
+    }
+
     static func render(_ text: String, dots: Bool = false, read: Set<String>? = nil, sources: [Source] = [], curly: Bool = false) -> AttributedString {
         var numbers: [String: Int] = [:]
         // Which key a citation means. A parenthesis can cite several sources ("Qi 2011; Jacobsen et al. 2022") with
@@ -657,6 +674,7 @@ struct MessageRow: View {
             }
             s = out + ns.substring(from: last)
         }
+        if dots { s = once(s) }
         // Inline Markdown only keeps line breaks; give lists and headings a plain-text form first.
         s = s.split(separator: "\n", omittingEmptySubsequences: false).map { line -> String in
             var l = String(line)

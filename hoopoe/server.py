@@ -37,7 +37,7 @@ from . import scope as scopes
 from . import undo, vault
 from .records import DEVICE, Store
 from . import models as model_lists
-from . import paths, repeat, updates, zotero_tags
+from . import loads, paths, repeat, updates, zotero_tags
 from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, Reranker
 from .words import count
 
@@ -330,6 +330,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         settings.save(skills_seeded=seeded)
     library = Library(settings.tool_path("zotero_cli"), settings["zotero_mcp_config"])
     library.catalog.refresh()   # read before the first @
+    loads.warm()
     library.reranker = Reranker(lambda: settings.get("rerank_model") or RERANK_DEFAULT)
     library.rerank_on = lambda: bool(settings.get("rerank"))
     token = token or secrets.token_urlsafe(24)

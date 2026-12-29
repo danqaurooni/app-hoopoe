@@ -154,7 +154,7 @@ is "−Whole library" "$(scope)" "-Whole library"
 type_ '\\'; sleep 0.8; type_ "#bench"; shot 12d-tags 1.5; osa -e "$SE to key code 36" >/dev/null; shot 12e-tag-in-lit 0.6; cliclick m:600,200; shot 12e-tag-in 2; echo "scope: $(scope)"; esc
 osa -e "$SE to key code 53" >/dev/null; shot 12f-line 1.5; click 330 ${LY:-506}; shot 12f-line-open 1.5; click 330 ${LY2:-506}; sleep 1
 type_ '5 + 3 - 2 \\ 1' ; shot 12g-prose 1.2; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
-type_ "Were the designs alike?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 12h-asked-in-scope 1; is "the changes went with the question" "$(scope)" ""
+type_ "Were the designs alike, twice?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 12h-asked-in-scope 1; is "the changes went with the question" "$(scope)" ""
 key z "command down"; sleep 2; is "Command-Z: they wait again" "$([ -n "$(scope)" ] && echo waiting)" waiting; shot 12i-undone 1
 click ${TX:-290} ${TY:-98}; shot 12j-ribbon-again 2; click 424 622; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ '\\'; sleep 0.8; type_ "#large"; sleep 1.2; osa -e "$SE to key code 36" >/dev/null; sleep 1; esc; shot 12k-large-tag 2.5; cliclick m:520,220; sleep 0.3; osa -e "$SE to key code 53" >/dev/null; shot 12l-after 1; osa -e "$SE to key code 53" >/dev/null; sleep 1
 # how hard the app works while nothing happens: at rest it uses next to none; more is a loop (0.44.71), and its stack is printed
@@ -181,7 +181,7 @@ P
 click 110 300; sleep 1.5; click 110 $CY; sleep 2.5; shot 13a-margin-citations 1; rest "with comments, citations shown"
 click ${EX:-962} ${EY:-178}; shot 13b-margin-comments 1.5; rest "with comments shown"; click ${EX:-962} ${EY:-178}; shot 13c-margin-back 1.5
 wins(){ osa -e "$SE to tell process \"Hoopoe\" to count windows"; }; w0=$(wins)
-for y in 440 448 456 464 472 480 488; do cliclick c:${NX:-366},$y; sleep 1.2; [ "$(wins)" -gt "$w0" ] && break; done
+for y in $(seq 352 8 488); do cliclick c:${NX:-366},$y; sleep 1.2; [ "$(wins)" -gt "$w0" ] && break; done
 check "a citation opens its source" "$([ "$(wins)" -gt "$w0" ] && echo 1)" "no window"; [ "$(wins)" -gt "$w0" ] && { shot 13c-source-of-citation 2; esc; sleep 1.5; }
 cliclick dc:${WX:-420},${WY:-470}; sleep 1; key m "command down, option down"; sleep 0.8; type_ "Is that so?"; shot 13d-comment-written 1; osa -e "$SE to key code 36" >/dev/null; shot 13e-comment-asked 4
 key i "command down, option down"; shot 13f-swapped-by-key 1.2; key i "command down, option down"; sleep 1; osa -e "$SE to key code 53" >/dev/null
@@ -189,7 +189,7 @@ key i "command down, option down"; shot 13f-swapped-by-key 1.2; key i "command d
 echo "Bicycles in Coventry, a note." > /tmp/coventry-note.md
 key a "command down, shift down"; sleep 2; key g "command down, shift down"; sleep 1.5; type_ "/tmp/coventry-note.md"; sleep 1.5
 osa -e "$SE to key code 36" >/dev/null; sleep 1.5; osa -e "$SE to key code 36" >/dev/null; shot 14a-file-chip 3
-type_ "And in the note?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 14b-file-asked 1
+type_ "And in the note, twice?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 14b-file-asked 1
 click ${TX:-245} ${TY:-102}; shot 14c-file-in-ribbon 2; click ${TX:-245} ${TY:-102}; sleep 1
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3

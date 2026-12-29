@@ -32,6 +32,8 @@ def library_version() -> int | None:
 
 def zotero_db() -> Path | None:
     try:
+        from . import loads
+        loads.reader()
         from zotero_mcp.local_db import LocalZoteroReader
         p = Path(LocalZoteroReader().db_path)
     except Exception:

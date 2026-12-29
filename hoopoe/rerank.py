@@ -106,6 +106,8 @@ class Reranker:
                 return self._model
             self._model, self.state, self.error = None, "loading", ""
             path, qwen = resolve(name)
+            from . import loads
+            loads.search()      # numpy whole before torch asks for it
             try:
                 import torch
                 import transformers

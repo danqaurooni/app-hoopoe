@@ -17,6 +17,8 @@ import time
 import unicodedata
 from pathlib import Path
 
+from . import loads
+
 log = logging.getLogger("hoopoe.catalog")
 AGAIN = 2.0    # seconds between two readings at least: Zotero writes in bursts
 PATIENCE = 0.3   # how long a search waits for a fresh reading before it answers from the last one
@@ -149,6 +151,7 @@ class Catalog:
     def _load(self) -> None:
         t = time.time()
         try:
+            loads.reader()
             from zotero_mcp.local_db import LocalZoteroReader
             with LocalZoteroReader() as r:   # reads past Zotero's lock, with its latest writes
                 sig = self._signature(str(r.db_path))

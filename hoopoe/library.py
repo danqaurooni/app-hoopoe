@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from . import paths
+from . import loads, paths
 from .catalog import Catalog, fold, ranking
 from typing import Iterable
 
@@ -130,6 +130,7 @@ class Library:
         self._search = None
         self._read_path = None
         self._pdf_cache: dict = {}
+        self._pdf_at = None
         self.catalog = Catalog()   # titles, people, years and tags in memory, for the lists that answer as you type
         # Optional reranking (Settings → Corpus): rerank_on says whether it's on; reranker does it;
         # on_rerank_error hears (once per error) why it couldn't, and the search goes on in the index's order.
@@ -422,6 +423,7 @@ class Library:
         if not path:
             raise LibraryError("No websites index yet. List a site in the Corpus → Sources, then Update.")
         if getattr(self, "_web_path", None) != path:
+            loads.search()
             import chromadb
             self._web_col = chromadb.PersistentClient(path=path).get_collection("web_pages")
             self._web_path = path
@@ -446,6 +448,7 @@ class Library:
         if not path:
             raise LibraryError("No notebooks index yet. Tick a notebook in the Corpus → Sources, then Update.")
         if getattr(self, "_notes_path", None) != path:
+            loads.search()
             import chromadb
             self._notes_col = chromadb.PersistentClient(path=path).get_collection("obsidian_notes")
             self._notes_path = path
@@ -469,10 +472,14 @@ class Library:
 
     def pdf_attachment(self, key: str) -> tuple[str, str] | None:
         """(attachment key, file path) of an item's first PDF on disk, or None."""
-        if key in self._pdf_cache:
-            return self._pdf_cache[key]
+        if self._pdf_at != self.catalog._sig:      # the library changed: a work may have another file now (0.44.74)
+            self._pdf_cache, self._pdf_at = {}, self.catalog._sig
+        known = self._pdf_cache.get(key)
+        if known and os.path.exists(known[1]):
+            return known
         found = None
         try:
+            loads.reader()
             from zotero_mcp.local_db import LocalZoteroReader
             with LocalZoteroReader() as reader:
                 for a in reader.get_attachment_paths(key):
@@ -491,6 +498,7 @@ class Library:
         if pdf:
             return {"key": pdf[0], "path": pdf[1], "kind": "pdf"}
         try:
+            loads.reader()
             from zotero_mcp.local_db import LocalZoteroReader
             with LocalZoteroReader() as reader:
                 for a in reader.get_attachment_paths(key):
@@ -691,8 +699,8 @@ class Library:
         return str(out)
 
     def _semantic(self):
-        # One thread at a time: a question's first searches run side by side, and two threads importing zotero-mcp
-        # (and with it numpy) at once can leave numpy half-loaded, which fails with "maximum recursion depth exceeded".
+        # One thread at a time: a question's first searches run side by side (the libraries themselves: loads.py).
+        loads.search()
         with _load_lock:
             target = self.read_copy()
             if self._search is None or target != self._read_path:  # a newer read copy was published

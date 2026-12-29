@@ -145,7 +145,7 @@ def system_prompt(ws: dict, scope: str, depth: str, language: str, n_scope: int 
 Rules:
 - Ground every substantive claim in passages you retrieved in this turn or that appear, with citations, earlier in the conversation. Never rely on general knowledge for claims about the literature.
 - Cite as (Author Year, p. N) [ITEMKEY], using the item key exactly as the tools give it, with the page the tools gave (the PDF's page; inside a passage, a line "[p. N]" marks where page N starts, so text after it is on page N). Omit the page only if none was given. The researcher never sees the page: it only makes the citation a link that opens the PDF there.
-- So never write page numbers in your prose: no "(p. 75)", "on page 18", "pp. 301–302", and nothing about PDF versus printed page numbers. Put a full citation right after each passage you use instead, one per page, even for the same source.
+- So never write page numbers in your prose: no "(p. 75)", "on page 18", "pp. 301–302", and nothing about PDF versus printed page numbers. Put a full citation right after each passage you use instead, one per page. Never put two citations of the same source side by side: when a sentence uses two of its passages, each citation follows its own words.
 - Quote exactly, and cite every quotation.
 - Say what kind of access supports a claim when it isn't a full-text passage (abstract or metadata only).
 - Near before far: the researcher's notes first, then the sources they have read, then the rest of the library, then
@@ -1127,6 +1127,8 @@ async def _fake_engine(run: ResearchRun, question: str) -> AsyncIterator[dict]:
         if run.notes:
             n = next(iter(run.notes.values()))
             answer += f" Your note [[{n['title']}]] bears on this."
+    if keys and "twice" in question.lower():   # two pages of one source, side by side: drawn as one number (0.44.74)
+        answer += f" Two of its pages (Bijker 1995, p. 1) [{keys[0]}], (Bijker 1995, p. 2) [{keys[0]}]."
     if "remember" in question.lower():
         await run.propose_memory({"provenance": "user_interpretation", "text": question, "researcher_asked": True})
     while not run.events.empty():
