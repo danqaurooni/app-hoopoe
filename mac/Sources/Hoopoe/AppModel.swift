@@ -1145,7 +1145,9 @@ final class AppModel {
         if again != nil { body["retry"] = true }
         undoneInApp = []
         let named = mentions.filter { q.contains($0.key) }.map(\.value)
-        if !named.isEmpty { body["mentions"] = Array(Set(named)) }
+        let convs = Set(conversations.map(\.id)), works = Set(named).subtracting(convs)
+        if !works.isEmpty { body["mentions"] = Array(works) }
+        if works.count < Set(named).count { body["conversations"] = Array(convs.intersection(named)) }
         stopped = false
         askTask = Task {
             var answered = false, failed = false

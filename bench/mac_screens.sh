@@ -106,6 +106,12 @@ menu Hoopoe "Check for Updates…"; sleep 2; shot 09c-notice 1; sleep 6
 curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/maintenance/update -d '{}' >/dev/null
 for i in $(seq 12); do sleep 2; screencapture -x "/tmp/n$i.png"; done   # the app looks every 20 s: the picture with its notice is kept
 for i in 1 3 5 7 9 11; do cp "/tmp/n$i.png" "shots/09d-update-end-$(printf %02d $i).png"; done
+# a citation's source, with the page as printed and as the PDF counts; then its next page
+for c in ${CITES:-447 475}; do
+  key 1 "control down"; sleep 1; click 110 $CY; sleep 2; click $c ${CITEY:-486}; shot "09e-source-$c" 3
+  osa -e "$SE to key code 119" >/dev/null; shot "09e-source-$c-end" 1.5; esc; sleep 1
+done
+key 1 "control down"; sleep 1; click 110 $CY; sleep 2
 # undo and redo, from the keyboard: the conversation on screen pinned, then trashed; a rename; a question; a skill
 get(){ curl -s -H 'x-hoopoe-token: bench' "$B$1"; }
 pins(){ get /api/conversations | python3 -c 'import json,sys; print(sum(bool(c["pinned"]) for c in json.load(sys.stdin)))'; }
@@ -127,6 +133,12 @@ key 2 "control down"; sleep 1.5; click 110 196; sleep 2; click 600 170; shot 09l
 key k "command down"; shot 09m-palette 1.5; esc
 menu Edit "$(osa -e "$SE to tell process \"Hoopoe\" to get name of menu item 1 of menu \"Edit\" of menu bar 1")"; shot 09n-undone-from-configure 2
 key 1 "control down"; sleep 1
+# another conversation, named with @ (the list is read again after an undo)
+curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/conversations -d '{"title":"Hunger and method","description":"","context":[{"type":"library"}],"controls":{}}' >/dev/null
+menu Conversation "Pin"; sleep 1.5; osa -e "$SE to key code 53" >/dev/null; key z "command down"; sleep 2; click 424 622
+osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ "@"; shot 09o-at-conversations 1.5; type_ "hun"; shot 09p-at-hunger 1.5
+for i in 1 2 3 4 5; do osa -e "$SE to key code 125" >/dev/null; done; osa -e "$SE to key code 36" >/dev/null; type_ "what did it say?"; shot 09q-at-conversation-named 1; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 09r-asked-of-it 1
+check "a conversation named with @ goes with the question" "$(for c in $(get /api/conversations | python3 -c 'import json,sys; print(*[c["id"] for c in json.load(sys.stdin)])'); do get /api/conversations/$c/messages; done | grep -c '"conversations":\["')" "none sent"
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"

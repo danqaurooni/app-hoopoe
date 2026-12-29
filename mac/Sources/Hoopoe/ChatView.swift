@@ -733,20 +733,21 @@ struct Composer: View {
         slashIndex = 0
         guard !atOpen, new.count == old.count + 1, new.hasSuffix("@"),
               new.dropLast().last.map({ $0.isWhitespace }) ?? true else { return }
-        atText = ""; atHits = []; atIndex = 0; atDone = ""
+        atText = ""; atHits = model.conversationHits(""); atIndex = 0; atDone = ""
         atOpen = true
     }
     /// Looks what's typed in the search field up in Zotero (title, author, year), a moment after typing stops.
     private func lookUp() {
         atSearch?.cancel()
         let q = atText.trimmingCharacters(in: .whitespaces)
-        guard atOpen, q.count >= 2, let api = model.api else { atHits = []; return }
+        guard atOpen, q.count >= 2, let api = model.api else { atHits = model.conversationHits(q); return }
         atSearch = Task {
             try? await Task.sleep(for: .milliseconds(60))
             guard !Task.isCancelled else { return }
             let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=40", as: [Source].self)) ?? []
             guard !Task.isCancelled, atText.trimmingCharacters(in: .whitespaces) == q else { return }
-            atHits = hits; atIndex = 0; atDone = q
+            // Conversations come after the first works, where the arrows reach them; the first work stays Return's.
+            atHits = hits.prefix(5) + model.conversationHits(q) + hits.dropFirst(5); atIndex = 0; atDone = q
         }
     }
     /// The list closed: Esc leaves the "@" as typed; ⌫ in the empty search field takes it back. The keyboard returns.
@@ -757,9 +758,9 @@ struct Composer: View {
     }
     /// The item chosen: the "@" becomes "@Author Year", sent with the question as that item's key.
     private func mention(_ s: Source) {
-        let who = s.authors.isEmpty ? String(s.title.prefix(30)) : s.authors
+        let who = s.authors.isEmpty || s.isConversation ? String(s.title.prefix(s.isConversation ? 60 : 30)) : s.authors
         var label = "@" + who + (s.year.isEmpty ? "" : " " + s.year)
-        if let other = model.mentions[label], other != s.key { label += " [" + s.key + "]" }   // two items, one name
+        if let other = model.mentions[label], other != s.key { label += " [" + s.key.prefix(8) + "]" }   // two items, one name
         model.mentions[label] = s.key
         var d = model.draft
         if d.hasSuffix("@") { d.removeLast() }
@@ -943,16 +944,7 @@ struct ComposerOptions: View {
     var body: some View {
         OptionsRow(spacing: 10) {
             HStack(spacing: 6) {
-                Menu {
-                    Button("Attach a File…", systemImage: "doc") { model.attachFiles() }
-                    Button("Add Memory of a Conversation…", systemImage: "brain") { model.palette = .memory }
-                    Button("Reference a Conversation…", systemImage: "bubble.left.and.bubble.right") { model.palette = .reference }
-                } label: {
-                    Image(systemName: "plus").font(.system(size: 13, weight: .medium)).frame(width: 24, height: 24).contentShape(Rectangle())
-                }
-                .plainMenu()
-                .help(model.hotkeys.hint("Attach a file, a conversation’s memory or a reference", "attach"))
-                .optionRing("attach")
+                IconButton("paperclip", help: model.hotkeys.hint("Attach a file", "attach")) { model.attachFiles() }.optionRing("attach")
                 IconButton("mic", help: "Dictate") { model.dictate() }.optionRing("mic")
                 Menu {
                     Button("Start Dictation") { model.dictate() }
@@ -1408,8 +1400,8 @@ struct CitePreviewView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(info.map { $0.title.isEmpty ? "Untitled" : $0.title } ?? " ")
                         .font(.headline).lineLimit(2)
-                    Text(info.map { [$0.authors, $0.year].filter { !$0.isEmpty }.joined(separator: " · ") } ?? " ")
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(info.map { [$0.authors, $0.year, pageLine].filter { !$0.isEmpty }.joined(separator: " · ") } ?? " ")
+                        .font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
                 if !cite.quote.isEmpty, found == false {
@@ -1427,7 +1419,7 @@ struct CitePreviewView: View {
             Group {
                 if let info {
                     if info.kind == "pdf", let path = info.path {
-                        PDFPreview(path: path, page: Int(cite.page) ?? 1, quote: cite.quote, current: $pdfPage, found: $found)
+                        PDFPreview(path: path, page: Int(cite.page) ?? 1, quote: cite.quote, current: $pdfPage, printed: $printed, found: $found)
                     } else {
                         epub(info)
                     }
@@ -1447,6 +1439,12 @@ struct CitePreviewView: View {
     }
 
     @Local private var pdfPage = 0
+    @Local private var printed = ""
+    /// The page in view, as printed and as the PDF counts: "p. 103 · PDF p. 118"; one number when they're the same.
+    private var pageLine: String {
+        guard pdfPage > 0 else { return "" }
+        return printed == "\(pdfPage)" ? "p. \(printed)" : (printed.isEmpty ? "" : "p. \(printed) · ") + "PDF p. \(pdfPage)"
+    }
     @Local private var found: Bool? = nil   // whether the quotation was found (nil: none to find, or still looking)
     private var currentPDFPage: String { pdfPage > 0 ? "\(pdfPage)" : cite.page }
 
@@ -1760,7 +1758,7 @@ struct MentionMenu: View {
     }
     private func by(_ s: Source) -> String { s.authors + (s.year.isEmpty ? "" : " " + s.year) }
     private func rowHeight(_ s: Source) -> CGFloat {
-        max(16, Self.high(s.title, Self.titleFont, titles), Self.high(by(s), Self.nameFont, names)) + 11
+        max(16, Self.high(s.title, Self.titleFont, titles), Self.high(by(s), Self.nameFont, s.isConversation ? names - 20 : names)) + 11
     }
 
     var body: some View {
@@ -1769,7 +1767,7 @@ struct MentionMenu: View {
         let rows = hits.map(rowHeight)
         VStack(alignment: .leading, spacing: 0) {
             if hits.isEmpty {
-                Text(typed.count < 2 ? "Title, author or year"
+                Text(typed.count < 2 ? "Title, author, year or conversation"
                      : done ? "No matches" : "Looking…")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .padding(.horizontal, 10).padding(.vertical, 6)
@@ -1782,7 +1780,7 @@ struct MentionMenu: View {
                                 Button { pick(s) } label: {
                                     HStack(alignment: .top, spacing: 12) {
                                         Text(s.title).font(.system(size: 13)).frame(width: titles, alignment: .leading)   // in full, wrapped
-                                        Text(by(s)).font(.system(size: 12)).foregroundStyle(.secondary)
+                                        (s.isConversation ? Text(Image(systemName: "bubble.left")) + Text(" " + by(s)) : Text(by(s))).font(.system(size: 12)).foregroundStyle(.secondary)
                                             .multilineTextAlignment(.trailing).frame(width: names, alignment: .trailing)
                                     }
                                     .padding(.horizontal, 10).padding(.top, 5)
@@ -1801,7 +1799,7 @@ struct MentionMenu: View {
             Divider().padding(.vertical, 3)
             HStack(spacing: 6) {
                 Text("@").font(.system(size: 13, weight: .semibold)).foregroundStyle(model.accent)
-                TextField("Search your library", text: $text)
+                TextField("Search your library and conversations", text: $text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .focused($focused)

@@ -256,9 +256,7 @@ extension AppModel {
         case .commands: return commandsSpec()
         case .collections: return collectionsSpec()
         case .sources(let wid): return sourcesSpec(wid)
-        case .reference: return attachSpec("conversation")
-        case .memory: return attachSpec("memory")
-        case .skills: return attachSpec("prompt")
+        case .skills: return skillsSpec()
         }
     }
 
@@ -338,10 +336,8 @@ extension AppModel {
             }),
             ("Sources: search, add, remove, open", "magnifyingglass", { self.switchPalette(.sources(nil)) }),
             ("Scope: add or remove", "tag", { self.switchPalette(.collections) }),
-            ("Reference a conversation…", "bubble.left.and.bubble.right", { self.switchPalette(.reference) }),
-            ("Add memory of a conversation…", "brain", { self.switchPalette(.memory) }),
             ("Add a skill…", "sparkles", { self.switchPalette(.skills) }),
-            ("Attach a file…", "doc", { self.attachFiles(); return .close }),
+            ("Attach a file…", "paperclip", { self.attachFiles(); return .close }),
             ("New skill…", "sparkles", { self.newSkill(); return .close }),
             ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
             ("Start dictation", "mic", { self.dictate(); return .close }),
@@ -397,37 +393,32 @@ extension AppModel {
         })
     }
 
-    /// What this conversation may also read or follow: other conversations ("conversation") or skills ("prompt").
-    /// ↵ or a click adds or removes one.
-    func attachSpec(_ type: String) -> PalSpec {
-        let skills = type == "prompt"
-        return PalSpec(placeholder: skills ? "Add a skill to this conversation" : type == "memory" ? "Use the memory of a conversation" : "Reference another conversation",
-                       scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
-            @MainActor func toggleItem(_ a: Attachment, sub: String? = nil, extra: [PalAction] = []) -> PalItem {
-                let l = self.label(a), on = self.has(a)
-                return PalItem(id: a.key, section: skills ? "Skills" : type == "memory" ? "Memory of" : "Conversations", symbol: l.symbol, title: l.title, sub: sub ?? l.sub, checked: on,
-                               actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep }] + extra)
+    /// The skills this conversation follows: ↵ or a click adds or removes one.
+    func skillsSpec() -> PalSpec {
+        PalSpec(placeholder: "Add a skill to this conversation",
+                scope: currentID == nil ? "→ the new conversation" : "→ this conversation", search: { q in
+            var out = self.prompts.filter { q.isEmpty || self.matches(q, $0.name, $0.body) }.map { p in
+                let a = Attachment(type: "prompt", id: p.id), l = self.label(a), on = self.has(a)
+                return PalItem(id: a.key, section: "Skills", symbol: l.symbol, title: l.title, sub: l.sub, checked: on,
+                               actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
+                                         PalAction(label: "Edit…", symbol: "pencil") { self.editSkill(p.id); return .close }])
             }
-            if skills {
-                var out = self.prompts.filter { q.isEmpty || self.matches(q, $0.name, $0.body) }.map { p in
-                    toggleItem(Attachment(type: "prompt", id: p.id), extra: [PalAction(label: "Edit…", symbol: "pencil") { self.editSkill(p.id); return .close }])
-                }
-                if q.isEmpty || self.matches(q, "new skill") {
-                    out.append(PalItem(id: "pr:new", section: "Skills", symbol: "plus", title: "New skill…", sub: "Written like a SKILL.md",
-                                       actions: [PalAction(label: "Write", symbol: "pencil") { self.newSkill(); return .close }]))
-                }
-                if q.isEmpty || self.matches(q, "import skill") {
-                    out.append(PalItem(id: "pr:import", section: "Skills", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a skill's SKILL.md",
-                                       actions: [PalAction(label: "Choose a file", symbol: "square.and.arrow.down") { self.importSkills(); return .close }]))
-                }
-                return out
+            if q.isEmpty || self.matches(q, "new skill") {
+                out.append(PalItem(id: "pr:new", section: "Skills", symbol: "plus", title: "New skill…", sub: "Written like a SKILL.md",
+                                   actions: [PalAction(label: "Write", symbol: "pencil") { self.newSkill(); return .close }]))
             }
-            // Referenced ones first, then the most recent.
-            let others = self.conversations.filter { $0.id != self.currentID && !$0.isDeleted && (q.isEmpty || self.matches(q, $0.title)) }
-            let on = others.filter { self.has(Attachment(type: type, id: $0.id)) }
-            let rest = others.filter { c in !on.contains { $0.id == c.id } }.prefix(q.isEmpty ? 12 : 30)
-            return (on + rest).map { c in toggleItem(Attachment(type: type, id: c.id), sub: Self.when(c.time)) }
+            if q.isEmpty || self.matches(q, "import skill") {
+                out.append(PalItem(id: "pr:import", section: "Skills", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a skill's SKILL.md",
+                                   actions: [PalAction(label: "Choose a file", symbol: "square.and.arrow.down") { self.importSkills(); return .close }]))
+            }
+            return out
         })
+    }
+
+    /// The conversations the @ list offers beside the library's works: the last ones, or those whose title has the words.
+    func conversationHits(_ q: String) -> [Source] {
+        conversations.filter { $0.id != currentID && !$0.isDeleted && (q.isEmpty || matches(q, $0.title)) }
+            .sorted { $0.time > $1.time }.prefix(q.isEmpty ? 5 : 3).map { Source(conversation: $0, when: Self.when($0.time)) }
     }
 
     /// Collections: Zotero tags and contexts, checked on and off in batches.

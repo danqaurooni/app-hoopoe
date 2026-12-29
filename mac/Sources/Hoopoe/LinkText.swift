@@ -158,6 +158,15 @@ struct LinkText: NSViewRepresentable {
             for m in rx.matches(in: out.string, range: NSRange(location: 0, length: out.length)) {
                 out.addAttribute(.foregroundColor, value: accent, range: m.range)   // its color alone: a tint filled the line's spacing too
             }
+            // Another conversation's title, likewise.
+            let all = out.string as NSString
+            if all.contains("@") {
+                let titles = MainActor.assumeIsolated { AppModel.live?.conversations.map { "@" + $0.title.prefix(60) } ?? [] }
+                for t in titles where t.count > 1 {
+                    let r = all.range(of: t)
+                    if r.location != NSNotFound { out.addAttribute(.foregroundColor, value: accent, range: r) }
+                }
+            }
         }
         return out
     }

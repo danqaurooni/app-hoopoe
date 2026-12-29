@@ -135,6 +135,7 @@ class AskConv(BaseModel):
     model: str = ""
     effort: str = ""
     retry: bool = False   # the same question again after it failed (signing in again): not added a second time
+    conversations: list = []   # other conversations named with @: read for this question and the later ones (0.44.67)
     mentions: list = []   # Zotero item keys named with @ in the question: in scope for this question and the conversation's later ones (0.44.43)
 
 
@@ -1506,9 +1507,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             readable.update(a["id"] for a in conv_atts)
         if cid:
             mems += store.memories(cid, include_archived=False)
-        # Memory brought in from other conversations (the + under the question box).
+        # What was noted in the other conversations it reads ("memory": added alone, before 0.44.67).
         for a in ctx:
-            if a["type"] == "memory" and a.get("id"):
+            if a["type"] in ("memory", "conversation") and a.get("id"):
                 mems += store.memories_of_conversation(a["id"])
         if readable:
             readers["conversation"] = lambda x: conv_full(x) if x in readable else ""
@@ -1691,12 +1692,18 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         ctx = clean_context(store.conversation(cid)["context"])
         store.update_conversation(cid, controls=clean_controls({**saved_controls, "named": ((store.conversation(cid) or {}).get("controls") or {}).get("named")}))
         t_ctx = time.time()
-        bc = await asyncio.to_thread(build_context, ctx, cid, q)
+        asked = [m["run"] for m in store.messages(cid) if m["role"] == "user" and isinstance(m.get("run"), dict)]
+        there = lambda i: i != cid and (c := store.conversation(i)) and not c["deleted"]
+        named = [i for i in dict.fromkeys(str(i) for i in body.conversations) if there(i)][:10]
+        convs = dict.fromkeys(named + [i for r in asked for i in (r.get("conversations") or []) if there(i)])
+        have = {a.get("id") for a in ctx if a["type"] == "conversation"}
+        bc = await asyncio.to_thread(build_context, ctx + [{"type": "conversation", "id": i} for i in convs if i not in have], cid, q)
+        if named:
+            bc["extra"] += "\n\nCONVERSATIONS NAMED WITH @ IN THIS QUESTION: " + ", ".join(f"“{store.conversation(i)['title']}” (id {i})" for i in named)
         keys = [k for k in dict.fromkeys(str(k) for k in body.mentions) if re.fullmatch(r"[A-Z0-9]{8}", k)][:20]
         # Items added with @ stay in this conversation's scope for its later questions too (0.44.43: one question only).
         # Each question's own are kept with it (its message's "mentions"), so they come back after a restart.
-        earlier = [str(k) for m in store.messages(cid) if m["role"] == "user" and isinstance(m.get("run"), dict)
-                   for k in (m["run"].get("mentions") or [])]
+        earlier = [str(k) for r in asked for k in (r.get("mentions") or [])]
         added = [k for k in dict.fromkeys(keys + earlier) if re.fullmatch(r"[A-Z0-9]{8}", k)][:40]
         if added:   # @: these items join the scope, whatever the context; the context itself is unchanged
             try:
@@ -1727,7 +1734,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         else:
             act = undo.Act("Question")
             with journal.within(act):
-                store.add_message(cid, "user", q_saved, {**controls, "context": ctx, **({"mentions": keys} if keys else {})})
+                store.add_message(cid, "user", q_saved, {**controls, "context": ctx, **({"mentions": keys} if keys else {}),
+                                                       **({"conversations": named} if named else {})})
             journal.push(act)
         act.open = act.waiting = True     # the answer is part of it
         log("ask.start", conversation=cid, context=[a["type"] for a in ctx], scope=bc["scope"], extra_chars=len(bc["extra"]), mentions=keys, added=added,

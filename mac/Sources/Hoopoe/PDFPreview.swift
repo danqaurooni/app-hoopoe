@@ -9,9 +9,10 @@ struct PDFPreview: NSViewRepresentable {
     let page: Int              // 1-based
     var quote = ""
     @Binding var current: Int  // the page in view, 1-based
+    @Binding var printed: String   // the number printed on it ("" when nothing says)
     @Binding var found: Bool?  // nil: nothing to look for, or still looking
 
-    func makeCoordinator() -> Coordinator { Coordinator(current: $current) }
+    func makeCoordinator() -> Coordinator { Coordinator(current: $current, printed: $printed) }
 
     func makeNSView(context: Context) -> PDFView {
         let v = PDFView()
@@ -24,9 +25,11 @@ struct PDFPreview: NSViewRepresentable {
         v.pageShadowsEnabled = true
         if let doc = PDFDocument(url: URL(fileURLWithPath: path)) {
             v.document = doc
+            context.coordinator.pages = PrintedPages(doc)
             if let p = doc.page(at: max(0, min(doc.pageCount - 1, page - 1))) {
                 DispatchQueue.main.async {
                     v.go(to: p)
+                    context.coordinator.tell(v)
                     v.window?.makeFirstResponder(v)   // the arrow keys move through this document, not the window behind
                 }
             }
@@ -75,10 +78,18 @@ struct PDFPreview: NSViewRepresentable {
 
     final class Coordinator: NSObject {
         let current: Binding<Int>
-        init(current: Binding<Int>) { self.current = current }
+        let printed: Binding<String>
+        var pages: PrintedPages?
+        init(current: Binding<Int>, printed: Binding<String>) { self.current = current; self.printed = printed }
         @objc func changed(_ n: Notification) {
-            guard let v = n.object as? PDFView, let p = v.currentPage, let doc = v.document else { return }
-            current.wrappedValue = doc.index(for: p) + 1
+            guard let v = n.object as? PDFView else { return }
+            MainActor.assumeIsolated { tell(v) }
+        }
+        @MainActor func tell(_ v: PDFView) {
+            guard let p = v.currentPage, let doc = v.document else { return }
+            let i = doc.index(for: p)
+            current.wrappedValue = i + 1
+            printed.wrappedValue = pages?.number(at: i) ?? ""
         }
     }
 }
