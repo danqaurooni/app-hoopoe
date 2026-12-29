@@ -18,7 +18,6 @@ from .catalog import fold
 from .library import LibraryError, item_summary
 
 SOURCES = {"vault": "notebooks", "web": "the web"}
-SHOWN = 8      # works named under a term
 
 
 def default() -> dict:
@@ -193,8 +192,8 @@ def view(src: dict, works: Works) -> dict:
     if lib["on"] and lib["start"] == "all":
         terms.append({"sign": "+", "kind": "all", "id": "all", "name": "Whole library", "n": len(left), "works": left})
     terms.reverse(); outs.reverse()
-    for t in terms:      # the last ones added to the library first
-        ks = sorted(t["works"], key=lambda k: -(works.catalog.get(k) or {}).get("added", 0))[:SHOWN]
+    for t in terms:      # every one, by name; the whole library is only counted: it leaves nothing out
+        ks = [] if t["kind"] == "all" else sorted(t["works"], key=lambda k: (fold(works.label(k)), k))
         t["works"] = [{"key": k, "label": works.label(k), "title": works.title(k)} for k in ks]
     for t in outs:
         t["works"] = []
@@ -202,7 +201,7 @@ def view(src: dict, works: Works) -> dict:
         if (src.get(kind) or {}).get("on"):
             only = [r[2] for r in src[kind].get("rules", []) if r[0] == "+"]
             terms.append({"sign": "+", "kind": kind, "id": kind, "name": "Notebooks" if kind == "vault" else "Web", "n": 0,
-                          "works": [{"key": "", "label": x.rstrip("/").split("/")[-1], "title": x} for x in only[:SHOWN]]})
+                          "works": [{"key": "", "label": x.rstrip("/").split("/")[-1], "title": x} for x in only]})
     fo = src.get("folder") or {}
     if fo.get("on") and fo.get("path"):
         terms.append({"sign": "+", "kind": "folder", "id": "folder", "name": fo["path"].rstrip("/").split("/")[-1], "n": 0, "works": []})
@@ -249,4 +248,4 @@ def news(src: dict, since: float, works: Works, notes: dict | None = None) -> li
         for path, at in notes.items():
             if at > since:
                 out.append({"k": "note", "key": path, "by": path.rsplit("/", 1)[-1].removesuffix(".md"), "title": path, "tag": ""})
-    return out[:200]
+    return out

@@ -30,6 +30,7 @@ def value(v):
     return vals[v]
 
 
+con.execute("INSERT OR IGNORE INTO tags (tagID, name) VALUES (?, 'large_tag')", (tag + 1,))   # one with many works
 for n in range(N):
     item += 1
     key = "".join(rng.choice(string.ascii_uppercase.replace("O", "") + "23456789") for _ in range(8))
@@ -38,6 +39,8 @@ for n in range(N):
     title = PERSIAN + f" {n}" if n % 97 == 0 else " ".join(rng.choice(W) for _ in range(rng.choice((3, 6, 12, 40)))).capitalize()
     for f, v in (("title", title), ("date", str(rng.randint(1900, 2026)))):
         con.execute("INSERT INTO itemData (itemID, fieldID, valueID) VALUES (?, ?, ?)", (item, fid[f], value(v)))
+    if n % 34 == 0:
+        con.execute("INSERT INTO itemTags (itemID, tagID, type) VALUES (?, ?, 0)", (item, tag + 1))
     for i, last in enumerate(rng.sample(L, rng.choice((1, 1, 2, 5)))):
         if last not in people:
             who += 1; people[last] = who

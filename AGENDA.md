@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.69, 2026-12-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.70, 2026-12-29.)
 
 ## To do
 
@@ -380,6 +380,8 @@ What's still open, newest state on top of each section. Updated with every chang
 260. **0.44.68 — A conversation's own scope: + and −, the ribbon, the lines** (2026-12-28; dynamic-scope.html to ribbon-v2.html). *+ and −.* Typed in the question box at the start or after a space, **+** lists what can be added to the scope and **−** what can be removed: the whole library, the notebooks, the web, tags (#) and works, with how many works each would add or remove; what is in scope is in ink, what is out grey. The last one said decides ("−whole library", "+#face", "−one work"). "5 + 3", "- an item" and "-3" stay prose. The change is this conversation's: it gets its own copy of the sources ("own" among its attachments, hoopoe/scope.py); the saved scope stays as it is until the change is saved to it. *Ribbon.* The conversation's name is in the ribbon, with how many works are in scope (lit when it changes). It pulls down over the conversation (a click, or a drag): scope, date, voice; the summary (about 100 words, after every answer; the Abstract tab is gone); what is in scope, each work under what brought it in. The large title on the page is gone. *Lines.* A line above a question says what was added and removed since the one before, and what changed by itself: works new in the library or a tag, a new file, a deletion, a note edited (as the Corpus last read it). It unfolds; the one since the last question can be undone change by change, and offers to ask again when the last answer cites a changed source. *Fixed on the way.* "Add Scope…" and "Add Sources…" change this conversation, not the saved scope. A click on something just above the open question box was lost: the box folded as the button went down, and the page moved from under it; it folds after the click now. *Gone.* The unused library, notebooks and web switches. *Checks.* bench/own_scope.py; mac_screens.sh types − and +.
 
 261. **0.44.69 — Merged duplicates aren't deletions** (2026-12-29). The line in a conversation said a work was deleted when one of its two copies had been merged into the other: Zotero puts the discarded copy in its trash. A copy in the trash is now passed over when the library notes that another item replaces it, or still has a work with the same title, authors and year; and the copy kept isn't called new.
+
+262. **0.44.70 — Details in full** (2026-12-29). The ribbon's sources named eight works of a tag "and 168 more", and an unfolded line stopped at twelve changes. Both list everything now, a tag's works by name; the whole library gives only its count. A line's own sentence stays short.
 
 ## Known limits
 

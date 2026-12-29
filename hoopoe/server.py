@@ -1906,7 +1906,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 if last_asked(cid):
                     ops = next((a["ops"] for a in full if a["type"] == "changes"), [])
                     new = await asyncio.to_thread(lambda: scope_news(scope_of(ctx)[2], cid))
-                    since = {**({"ops": ops} if ops else {}), **({"news": new[:40]} if new else {})}
+                    since = {**({"ops": ops} if ops else {}), **({"news": new} if new else {})}
             except LibraryError:
                 pass
             act = undo.Act("Question")

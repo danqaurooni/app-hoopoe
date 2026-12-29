@@ -152,7 +152,7 @@ osa -e "$SE to key code 53" >/dev/null; shot 12f-line 1.5; click 330 ${LY:-506};
 type_ "5 + 3 - 2"; shot 12g-prose 1.2; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
 type_ "Were the designs alike?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 12h-asked-in-scope 1; is "the changes went with the question" "$(scope)" ""
 key z "command down"; sleep 2; is "Command-Z: they wait again" "$([ -n "$(scope)" ] && echo waiting)" waiting; shot 12i-undone 1
-click ${TX:-290} ${TY:-98}; shot 12j-ribbon-again 2; osa -e "$SE to key code 53" >/dev/null; sleep 1
+click ${TX:-290} ${TY:-98}; shot 12j-ribbon-again 2; click 424 622; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ "+"; sleep 0.8; type_ "#large"; sleep 1.2; osa -e "$SE to key code 36" >/dev/null; shot 12k-large-tag 2.5; cliclick m:520,220; sleep 0.3; osa -e "$SE to key code 53" >/dev/null; shot 12l-after 1; osa -e "$SE to key code 53" >/dev/null; sleep 1
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"

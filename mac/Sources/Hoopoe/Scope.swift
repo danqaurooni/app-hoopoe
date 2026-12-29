@@ -393,7 +393,7 @@ struct RibbonPullDown: View {
     }
 }
 
-/// "#face 12   Hu 1944, Goffman 1955, … and 4 more". The pointer over it offers to take it out (or back in).
+/// "#face 12", and under it all its works: "Goffman 1955, Hu 1944, …". The pointer over it offers to take it out (or back in).
 struct ScopeTermRow: View {
     @Environment(AppModel.self) private var model
     let term: ScopeTerm
@@ -407,8 +407,6 @@ struct ScopeTermRow: View {
             t.foregroundColor = .secondary
             out += (i == 0 ? AttributedString() : AttributedString(", ")) + t
         }
-        let more = term.n - term.works.count
-        if more > 0, !term.works.isEmpty { out += AttributedString(" and \(more.formatted()) more") }
         return out
     }
 
@@ -495,14 +493,13 @@ struct ScopeLine: View {
                             if live { act("Undo") { model.changeScope(["drop": i]) } }
                         }
                     }
-                    ForEach(Array(news.prefix(12).enumerated()), id: \.offset) { _, n in
+                    ForEach(Array(news.enumerated()), id: \.offset) { _, n in
                         line("↻", n.said) {
                             if cited.contains(n.key), n.k != "gone", !model.busy, let q = model.messages.last(where: { $0.role == "user" })?.content {
                                 act("Ask Again") { model.draft = q; model.send() }
                             }
                         }
                     }
-                    if news.count > 12 { Text("and \((news.count - 12).formatted()) more").padding(.leading, 20) }
                 }
                 .transition(.opacity)
             }

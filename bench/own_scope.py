@@ -51,6 +51,7 @@ check("the first question reports nothing", "ops" not in said() and "news" not i
 v = do(sign="-", kind="all", id="all")
 check("−Whole library: nothing left but the notebooks", v["n"] == 0 and ops(v) == [("-", "Whole library")], v)
 v = do(sign="+", kind="tag", id=T); check("then +#tag: its works alone", v["n"] == n, v)
+check("  all of them named", all(len(t["works"]) == t["n"] for t in v["terms"] if t["kind"] == "tag"), v)
 one = next(k for k in sorted(everything) if True)
 label = next(r for r in menu("-", "") if r["kind"] == "tag" and r["ok"])
 check("− offers only what is in", all(r["state"] != "out" for r in menu("-") if r["ok"]) and not next(r for r in menu("-") if r["kind"] == "all")["n"] == N, menu("-"))
