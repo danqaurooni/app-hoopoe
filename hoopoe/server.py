@@ -73,9 +73,15 @@ INDEX_KEYS = {
 }
 
 
+def count(n: int, one: str, many: str = "") -> str:
+    """"1 source", "2 sources"."""
+    return f"{n:,} {one if n == 1 else many or one + 's'}"
+
+
 def said(key: str, value: str) -> str:
     """A setting's change as the Activity list says it: "Read whole books: on", not "WHOLE_TEXT set to yes"."""
     label = INDEX_KEYS.get(key, (key,))[0]
+    value = value.replace("|", ", ").replace(str(Path.home()), "~")     # several folders, kept with a "|" between
     return f"{label}: " + {"yes": "on", "no": "off"}.get(value, value or "(empty)")
 
 # Settings in the Corpus pane that are Hoopoe's own (kept in its settings, not the index tool's index.conf).
@@ -787,14 +793,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         store.update_conversation(c["id"], context=ctx, controls=clean_controls({**body.controls, "named": bool(body.title.strip())}))
         return store.conversation(c["id"])
 
-    @app.get("/api/collections/items")
-    async def collection_items(tag: str):
-        try:
-            m = await asyncio.to_thread(library.resolve_tags, [tag])
-        except LibraryError as e:
-            raise HTTPException(502, str(e))
-        return sorted(({"key": k, **v} for k, v in m["items"].items()), key=lambda x: (x.get("authors") or "", x.get("year") or ""))
-
     @app.get("/api/library/search")
     async def library_search(q: str = "", within: str = "", limit: int = 25):
         """Zotero search with /author: /year: /title: /scope: /type:. `within` = a context's id: only its items.
@@ -1179,7 +1177,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             except Exception as e:
                 log("comment.error", f"A comment's answer failed: {e}", level="error")
                 yield _sse({"type": "error", "text": f"Couldn't answer: {e}"})
-        log("comment", f"Comment on {len(c['quote'])} characters")
+        log("comment", f"Comment on {count(len(c['quote']), 'character')}")
         return StreamingResponse(gen(), media_type="text/event-stream")
 
     @app.patch("/api/comments/{rid}")
@@ -1999,8 +1997,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                  f"(first reply after {tm.get('first_s', 0)} s)"]
                         parts += [f"{names.get(k, k)} {v[1]} s ×{v[0]}" for k, v in sorted((tm.get("tools") or {}).items(), key=lambda kv: -kv[1][1])
                                   if k != "propose_memory"]
-                        log("ask.done", f"Answered in {round(time.time() - t0)} s ({ev['run'].get('searches', 0)} searches, "
-                            f"{len(ev['run'].get('sources', []))} sources)" + ("" if ev["answer"] else ": no answer"),
+                        log("ask.done", f"Answered in {round(time.time() - t0)} s ({count(ev['run'].get('searches', 0), 'search', 'searches')}, "
+                            f"{count(len(ev['run'].get('sources', [])), 'source')})" + ("" if ev["answer"] else ": no answer"),
                             "info" if ev["answer"] else "warn", conversation=cid, s=round(time.time() - t0, 1),
                             chars=len(ev["answer"] or ""), searches=ev["run"].get("searches"), stop=ev["run"].get("stop"),
                             context_s=ctx_s, timing=tm, took=", ".join(parts), model=controls["model"], effort=controls["effort"], depth=controls.get("depth"))
@@ -2123,7 +2121,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         fid = time.strftime("%Y%m%d%H%M%S") + "-" + secrets.token_hex(3)
         (att_dir / f"{fid}.txt").write_text(text, encoding="utf-8")
         (att_dir / f"{fid}.json").write_text(json.dumps({"name": body.name, "chars": len(text)}), encoding="utf-8")
-        log("file.add", f"Attached file “{body.name}” ({len(text):,} characters)", file=fid)
+        log("file.add", f"Attached file “{body.name}” ({count(len(text), 'character')})", file=fid)
         return {"type": "file", "id": fid, "name": body.name, "chars": len(text)}
 
     # ---------- the vault, chosen among the ones Obsidian knows ----------
@@ -2230,16 +2228,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def voice_get(vid: str):
         v = store.voice(vid) or _404()
         return voice_out(v)
-
-    @app.post("/api/voices/preview")
-    async def voice_preview(body: VoiceIn):
-        try:
-            found, excluded = await asyncio.to_thread(resolve_voice, {"authors": body.authors or [],
-                                                                      "include": body.include or [], "exclude": body.exclude or []})
-        except LibraryError as e:
-            raise HTTPException(502, str(e))
-        return {"n_works": len(found), "works": [{"key": k, **x} for k, x in found.items()],
-                "excluded": [{"key": k, **x} for k, x in excluded.items()]}
 
     @app.get("/api/creators")
     async def creators(q: str = ""):
@@ -2557,19 +2545,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         elif force:
             log("update.check", latest=r.get("latest"), current=r["current"])   # technical: no message
         return {**r, **update_prefs()}
-
-    @app.post("/api/update/settings")
-    async def update_settings(body: dict):
-        changes = {}
-        if "mode" in body:
-            if body["mode"] not in updates.MODES:
-                raise HTTPException(400, f"Unknown update mode: {body['mode']}")
-            changes["update_mode"] = body["mode"]
-        if "check_daily" in body:
-            changes["update_check"] = bool(body["check_daily"])
-        if changes:
-            settings.save(**changes)
-        return update_prefs()
 
     @app.post("/api/update/download")
     async def update_download(body: dict):

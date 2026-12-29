@@ -10,7 +10,7 @@ Each page of the web interface is opened as the Mac app opens it. A page fails o
   5. a notice shown after a setting is changed
   6. a popover that Esc doesn't close
   7. a setting that Settings' search can't find (its name missing from SettingsIndex in mac/Sources/Hoopoe/Models.swift)
-  8. wording: "1 PDFs"-style plurals, or "0 failed"
+  8. wording: "1 PDFs"-style plurals, "0 failed", or folders joined with "|"
   9. an empty state longer than one short line (8 words)
  10. a visible control taken out of the keyboard's reach (tabindex="-1")
  11. a switch between choices that opens with none marked
@@ -147,7 +147,7 @@ def check(pg, name, emb):
                     pg.keyboard.press("Escape")
     # 8: wording
     text = pg.evaluate("document.body.innerText")
-    for m in re.finditer(r"(?<![\d.,])1 (PDFs|items|notes|files|passages|reports|conversations|works|sites|days|hours|minutes)\b|\b0 failed\b", text):
+    for m in re.finditer(r"(?<![\d.,])1 (PDFs|items|notes|files|passages|reports|conversations|works|sites|days|hours|minutes|sources|searches|pages|characters|websites|notebooks)\b|\b0 failed\b|\w\|/", text):
         fail(name, 8, f"wording: “{m.group(0)}”")
     # 9: empty states
     for t in pg.evaluate("[...document.querySelectorAll('.cfgempty, p.muted')].filter(e => e.offsetParent).map(e => e.textContent.trim())"):

@@ -566,6 +566,7 @@ struct ScopeMenu: View {
     let width: CGFloat
     let room: CGFloat
     let close: (_ keep: String?) -> Void   // what is left in the box: `\` and more, or nothing (nil)
+    let left: () -> Void                   // the keyboard went elsewhere
     static let key = "\\"
     @Local private var text = ""
     @Local private var rows: [ScopeRow] = []
@@ -575,13 +576,12 @@ struct ScopeMenu: View {
     @FocusState private var focused: Bool
     private static let high: CGFloat = 26, head: CGFloat = 24, gap: CGFloat = 11
 
-    private func look() async {
-        let q = text
+    private func look(_ q: String) async {
         if looked { try? await Task.sleep(for: .milliseconds(50)) }
         guard !Task.isCancelled else { return }
         await model.scopeTask?.value
         let got = await model.scopeRows(q) ?? []
-        guard !Task.isCancelled, q == text else { return }
+        guard !Task.isCancelled else { return }
         rows = got; index = 0; looked = true
     }
     private func toggle(_ i: Int) {
@@ -660,7 +660,8 @@ struct ScopeMenu: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
         .onAppear { focused = true }
-        .task(id: text) { await look() }
+        .onChange(of: focused) { was, now in if was, !now { Task { try? await Task.sleep(for: .milliseconds(250)); if !focused, NSApp.isActive { left() } } } }
+        .task(id: text) { await look(text) }
     }
 
     private func row(_ r: ScopeRow, _ inner: CGFloat, chosen: Bool) -> some View {

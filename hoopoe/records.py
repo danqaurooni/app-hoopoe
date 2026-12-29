@@ -526,17 +526,6 @@ class Store:
         r = self.db.execute("SELECT * FROM projects WHERE id=? AND deleted=0", (pid,)).fetchone()
         return {"id": r["id"], **json.loads(r["data"]), "created": r["created"], "updated": r["updated"]} if r else None
 
-    def save_project(self, pid: str | None, **data) -> dict:
-        if pid and self.project(pid):
-            self.append("project.updated", {"id": pid, **data})
-        else:
-            pid = str(uuid.uuid4())
-            self.append("project.created", {"id": pid, "name": "", "description": "", "instructions": "", "files": [], **data})
-        return self.project(pid)
-
-    def delete_project(self, pid: str) -> None:
-        self.append("project.deleted", {"id": pid})
-
     def memories_of_conversation(self, cid: str) -> list[dict]:
         """A conversation's memory: entries kept for it, or that came from it (wherever they were kept)."""
         rows = self.db.execute("SELECT workspace_id FROM memories WHERE deleted=0 AND (workspace_id=? OR origin LIKE ?)",

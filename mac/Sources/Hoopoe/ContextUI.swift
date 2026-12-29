@@ -2,10 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-// The conversation's voice and context, at the top right of the window (and in the New conversation sheet):
-// the voice as its icon and name; the context as a lopsided spiderweb, with a small dot when it isn't simply the
-// whole library. The context's popover is one strip: Library, Vaults, Web (a preset, each whole) | saved contexts
-// (the floppy disk) | a new context (+), which opens the context editor and comes back with it chosen.
+// The scope's icon, the New Conversation sheet, and a conversation's export.
 
 /// The lopsided web ("F · Leaning"), drawn from the same numbers as the prototype, so it looks the same.
 struct SpiderWeb: Shape {
@@ -40,68 +37,6 @@ enum ContextChoice {
         env.filter { $0.type != "library" && $0.type != "vault" && $0.type != "context" } + [Attachment(type: "context", id: id)]   // the web stays as it was
     }
     static func context(_ env: [Attachment]) -> String? { env.first { $0.type == "context" }?.id }
-}
-
-/// The strip: [saved context ▾] | [+]. Your notebooks and library are always there (0.36); the web is switched under
-/// the question box.
-struct ContextStrip: View {
-    @Environment(AppModel.self) private var model
-    let env: [Attachment]
-    var padded = true        // in its popover; not in a sheet's row
-    let set: ([Attachment]) -> Void
-
-    var body: some View {
-        let saved = ContextChoice.context(env)
-        HStack(spacing: 5) {
-            Menu {
-                Button { set(env.filter { $0.type != "context" }) } label: { if saved == nil { Label("None", systemImage: "checkmark") } else { Text("None") } }
-                Divider()
-                ForEach(model.contexts) { w in
-                    Button { set(ContextChoice.use(env, context: w.id)) } label: {
-                        if saved == w.id { Label(w.title, systemImage: "checkmark") } else { Text(w.title) }
-                    }
-                }
-                if model.contexts.isEmpty { Text("No saved scopes yet") }
-            } label: {
-                StripTile(on: saved != nil, wide: true) {
-                    HStack(spacing: 3) { FloppyGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineJoin: .round)).frame(width: 15, height: 15)
-                                         Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)) }
-                }
-            }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            .help(saved.flatMap { id in model.contexts.first { $0.id == id }?.title } ?? "A saved scope")
-            Divider().frame(height: 26)
-            Button { model.newContextThen { id in set(ContextChoice.use(env, context: id)) } } label: {
-                StripTile(on: false, dashed: true) { Image(systemName: "plus") }
-            }
-            .buttonStyle(.plain)
-            .focusable()
-            .onKeyPress(.space) { model.newContextThen { id in set(ContextChoice.use(env, context: id)) }; return .handled }
-            .help("New scope")
-        }
-        .padding(padded ? 7 : 0)
-    }
-}
-
-struct StripTile<C: View>: View {
-    @Environment(AppModel.self) private var model
-    let on: Bool
-    var wide = false
-    var dashed = false
-    var fit = false          // as wide as its content (an icon and a name, as in the Project and Voice menus)
-    @ViewBuilder let content: () -> C
-    var body: some View {
-        content()
-            .font(.system(size: fit ? 12 : 15))
-            .foregroundStyle(on ? model.accent : dashed ? model.accent : Color.secondary)
-            .padding(.horizontal, fit ? 10 : 0)
-            .frame(width: fit ? nil : wide ? 50 : 38, height: 36)
-            .frame(minWidth: 38)
-            .background(RoundedRectangle(cornerRadius: 9).fill(on || dashed ? Color(nsColor: .controlBackgroundColor) : Color.primary.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? model.accent : Color.primary.opacity(0.12),
-                                                                     style: StrokeStyle(lineWidth: 1.5, dash: dashed ? [3, 2] : [])))
-            .contentShape(Rectangle())
-    }
 }
 
 let sheetWidth: CGFloat = 560   // the New Conversation sheet (its page)
@@ -167,40 +102,9 @@ extension AppModel {
         }
     }
 
-    /// New context… from a context popover: the editor opens over the window; Save and Use comes back here with it.
-    func newContextThen(_ use: @escaping (String) -> Void) {
-        guard let url = webURL("newcontext&return=1&panel=1") else { return }
-        contextSavedThen = use
-        Panels.shared.show("newcontext", model: self, windowButtons: true, onClose: { [weak self] in self?.contextSavedThen = nil }) {
-            WebPane(url: url, model: self, onClose: { Panels.shared.close("newcontext") })
-                .frame(width: 640, height: min(700, (NSScreen.main?.visibleFrame.height ?? 800) - 80))
-        }
-    }
-
     /// The context editor saved a new context.
     func contextSaved(_ id: String) {
-        Task {
-            await reloadAll()
-            if let use = contextSavedThen {
-                contextSavedThen = nil
-                Panels.shared.close("newcontext")
-                use(id)
-            }
-        }
-    }
-}
-
-/// Saved contexts: a floppy disk (Apple's symbols have none), drawn as a line icon.
-struct FloppyGlyph: Shape {
-    func path(in r: CGRect) -> Path {
-        let s = min(r.width, r.height) / 24
-        func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: r.minX + x * s, y: r.minY + y * s) }
-        var path = Path()
-        path.move(to: p(4, 3.5)); path.addLine(to: p(16.5, 3.5)); path.addLine(to: p(20.5, 7.5))
-        path.addLine(to: p(20.5, 20.5)); path.addLine(to: p(3.5, 20.5)); path.addLine(to: p(3.5, 4)); path.closeSubpath()
-        path.addRect(CGRect(origin: p(7.5, 3.5), size: CGSize(width: 8 * s, height: 5 * s)))      // the shutter
-        path.addRect(CGRect(origin: p(6.5, 12.5), size: CGSize(width: 11 * s, height: 8 * s)))    // the label
-        return path
+        Task { await reloadAll() }
     }
 }
 

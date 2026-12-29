@@ -356,7 +356,6 @@ final class AppModel {
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
     var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there
     var newConvHeight: CGFloat = 300   // the New Conversation sheet's height, as its page says (height:)
-    var contextSavedThen: ((String) -> Void)? = nil   // New context… from a popover: what to do with the context once saved
     var signIn: SignInState? = nil                 // the Sign In to Claude sheet, while it's open
     var signInRetry: (question: String, conversation: String)? = nil
     var signedInAt: Date? = nil

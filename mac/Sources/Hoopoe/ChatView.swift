@@ -107,6 +107,7 @@ struct ChatView: View {
                     .background(.regularMaterial, in: Capsule())
                     .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1)))
                     .padding(.top, 10)
+                    .offset(x: model.sidenotes.shift)     // over the text, not the margin
                     .transition(.opacity)
                 }
             }
@@ -697,7 +698,6 @@ struct Composer: View {
     @Local private var atIndex = 0
     @Local private var atOpen = false           // the @ list is open; the keyboard is in its search field (0.42.9)
     @Local private var atText = ""
-    @Local private var atSearch: Task<Void, Never>?
     @Local private var scopeMenu = false       // the scope's list is open (Scope.swift)
     @Local private var atDone = ""             // the words last looked up (so "nothing matches" isn't "looking")
 
@@ -717,31 +717,31 @@ struct Composer: View {
               new.dropLast().last?.isWhitespace ?? true else { return }
         scopeMenu = true
     }
-    private func closeScope(_ keep: String?) {
+    private func closeScope(_ keep: String?, returns: Bool = true) {
+        guard scopeMenu else { return }
         scopeMenu = false
         if !model.draft.isEmpty { model.draft.removeLast() }
         if let keep { model.draft += keep } else if model.draft.hasSuffix(" ") { model.draft.removeLast() }
-        model.focusAsk += 1
+        if returns { model.focusAsk += 1 }
     }
-    /// Looks what's typed in the search field up in Zotero (title, author, year), a moment after typing stops.
-    private func lookUp() {
-        atSearch?.cancel()
-        let q = atText.trimmingCharacters(in: .whitespaces)
-        guard atOpen, q.count >= 2, let api = model.api else { atHits = model.conversationHits(q); return }
-        atSearch = Task {
-            try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled else { return }
-            let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=40", as: [Source].self)) ?? []
-            guard !Task.isCancelled, atText.trimmingCharacters(in: .whitespaces) == q else { return }
-            // Conversations come after the first works, where the arrows reach them; the first work stays Return's.
-            atHits = hits.prefix(5) + model.conversationHits(q) + hits.dropFirst(5); atIndex = 0; atDone = q
-        }
+    /// Looks the words up in the library (title, author, year), a moment after typing stops. The words are handed in,
+    /// and a later word cancels it (0.44.75): it used to read the field itself, sometimes a letter late, then dropped
+    /// its own answer as out of date, and the list said "Looking…" for good.
+    private func lookUp(_ q: String) async {
+        guard q.count >= 2, let api = model.api else { atHits = model.conversationHits(q); atIndex = 0; atDone = q; return }
+        try? await Task.sleep(for: .milliseconds(60))
+        guard !Task.isCancelled else { return }
+        let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=40", as: [Source].self)) ?? []
+        guard !Task.isCancelled else { return }
+        // Conversations come after the first works, where the arrows reach them; the first work stays Return's.
+        atHits = Array(hits.prefix(5)) + model.conversationHits(q) + Array(hits.dropFirst(5)); atIndex = 0; atDone = q
     }
     /// The list closed: Esc leaves the "@" as typed; ⌫ in the empty search field takes it back. The keyboard returns.
-    private func closeAt(removeAt: Bool) {
-        atOpen = false; atHits = []; atSearch?.cancel()
+    private func closeAt(removeAt: Bool, returns: Bool = true) {
+        guard atOpen else { return }
+        atOpen = false; atHits = []
         if removeAt, model.draft.hasSuffix("@") { model.draft.removeLast() }
-        model.focusAsk += 1
+        if returns { model.focusAsk += 1 }
     }
     /// The item chosen: the "@" becomes "@Author Year", sent with the question as that item's key.
     private func mention(_ s: Source) {
@@ -897,16 +897,16 @@ struct Composer: View {
     /// window), so nothing moves as they open and close.
     private var lists: some View {
         VStack(spacing: 0) {
-            let items = slashItems
+            let items = slashItems, typed = atText.trimmingCharacters(in: .whitespaces)
             if atOpen {
-                MentionMenu(text: $atText, index: $atIndex, hits: atHits, done: atDone == atText.trimmingCharacters(in: .whitespaces),
+                MentionMenu(text: $atText, index: $atIndex, hits: atHits, done: atDone == typed,
                             width: model.composerFrame.width > 0 ? min(model.composerFrame.width, model.textWidth) : model.textWidth,
                             room: model.composerFrame.minY - 60,
-                            pick: { mention($0) }, close: { closeAt(removeAt: $0) })
-                    .onChange(of: atText) { lookUp() }
+                            pick: { mention($0) }, close: { closeAt(removeAt: $0) }, left: { closeAt(removeAt: false, returns: false) })
+                    .task(id: typed) { await lookUp(typed) }
             } else if scopeMenu {
                 ScopeMenu(width: model.composerFrame.width > 0 ? min(model.composerFrame.width, model.textWidth) : model.textWidth,
-                          room: model.composerFrame.minY - 60, close: closeScope)
+                          room: model.composerFrame.minY - 60, close: { closeScope($0) }, left: { closeScope(nil, returns: false) })
             } else if !items.isEmpty {
                 SlashMenu(items: items, index: min(slashIndex, items.count - 1), voices: items.first?.voice != nil) { choose($0) }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1683,6 +1683,7 @@ struct MentionMenu: View {
     let room: CGFloat    // from the window's bar to the box: the list is never taller
     let pick: (Source) -> Void
     let close: (Bool) -> Void
+    let left: () -> Void     // the keyboard went elsewhere (a click in the conversation): the list closes (0.44.75)
     @FocusState private var focused: Bool
 
     // Every size here is worked out from the width given, never measured from what is drawn (0.44.65): the list used to
@@ -1765,6 +1766,7 @@ struct MentionMenu: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
         .onAppear { focused = true }
+        .onChange(of: focused) { was, now in if was, !now { Task { try? await Task.sleep(for: .milliseconds(250)); if !focused, NSApp.isActive { left() } } } }
     }
 }
 

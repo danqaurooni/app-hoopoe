@@ -72,7 +72,9 @@ key 1 "control down"; sleep 1; click 110 $CY; sleep 2; click 424 622; sleep 0.8
 type_ "@"; shot 01u-at-empty 1; type_ "Hu"; shot 01v-at-hu 1.5; check "the app answers with the @ list full" "$(answers)" "no answer in 15 s"
 for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do osa -e "$SE to key code 125" >/dev/null; done; shot 01w-at-down 1
 osa -e "$SE to key code 36" >/dev/null; shot 01x-at-picked 1.5
-type_ "@"; sleep 0.8; type_ "chu"; shot 01y-at-chu 1.2; click 400 400; shot 01y-at-clicked 1.5; check "and after a click on it" "$(answers)" "no answer in 15 s"
+type_ "@"; sleep 0.8; type_ "chu"; shot 01y-at-chu 1.2
+for w in bow cheng latour star hume qi; do osa -e "$SE to keystroke \"a\" using {command down}" >/dev/null; type_ "$w"; shot 01y-fast-$w 1; done     # typed fast: never left "Looking…" (0.44.75)
+click 400 400; shot 01y-at-clicked 1.5; check "and after a click on it" "$(answers)" "no answer in 15 s"
 osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ "/"; shot 01z-slash 1; esc; osa -e "$SE to key code 51" >/dev/null; sleep 0.5
 
 # New Conversation: one sheet, its scope opening in it

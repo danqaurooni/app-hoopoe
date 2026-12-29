@@ -628,7 +628,6 @@ async function ctxItems(wid, force) {
    sign to flip it). On with no chips: all of it. An existing context saves as you change it; a new one with Save (or
    Save and Use, when it was opened from the New conversation sheet, which then gets it). ---------- */
 const CX_SRC = [["library", "Library", "library"], ["vault", "Notebooks", "vault"], ["web", "Websites", "globe"], ["folder", "Folder", "folder"]];
-const CX_HINT = {library: "Add a tag or an item…", vault: "Add a notebook or a folder…", web: "Add a site…", folder: "Narrow to a subfolder or a kind of file…"};
 async function openCtxView(wid) {
   S.cxView = wid; showView("ctxView");
   let d;
@@ -2035,9 +2034,6 @@ const CFG = {
 const SLOW = matchMedia("(prefers-reduced-motion: reduce)").matches ? .01 : 2.5;
 const GRIP = `<svg viewBox="0 0 8 14" width="8" height="14" aria-hidden="true"><circle cx="2" cy="2" r="1.2"/><circle cx="6" cy="2" r="1.2"/><circle cx="2" cy="7" r="1.2"/><circle cx="6" cy="7" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="6" cy="12" r="1.2"/></svg>`;
 const SKILL_NEW = "---\nname: \ndescription: When these instructions apply\n---\n\n# Instructions\n\n- ";
-// Its description; with none, the first line of its body that isn't front matter or a heading (0.44.44)
-const skillDesc = b => ((b || "").match(/^description:\s*(.+)$/m) || [])[1]
-  || ((b || "").replace(/^---[\s\S]*?\n---\s*\n/, "").split("\n").map(l => l.trim()).find(l => l && !l.startsWith("#")) || "").slice(0, 160);
 async function openConfigure(section, openId) {
   if (!CFG[section]) section = "principles";
   S.cfg = {section, open: null, list: [], inCard: false};

@@ -397,7 +397,11 @@ final class PencilLayout: NSLayoutManager {
         let selection = color == .selectedTextBackgroundColor || color == .unemphasizedSelectedTextBackgroundColor
             || (color.type == .catalog && color.colorNameComponent.hasSuffix("electedTextBackgroundColor"))
         if selection || (color.type == .componentBased && color.alphaComponent == 0) || Self.isSelectionGrey(color) { return }
-        super.fillBackgroundRectArray(rects, count: count, forCharacterRange: range, color: color)
+        // A tint covers the words, not the room between the lines, which AppKit counts to the line above it (0.44.75).
+        let style = range.location < (textStorage?.length ?? 0) ? textStorage?.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle : nil
+        let room = style?.lineSpacing ?? 0
+        let fitted = (0..<count).map { i -> NSRect in var r = rects[i]; if r.height > room + 8 { r.size.height -= room }; return r }
+        fitted.withUnsafeBufferPointer { if let p = $0.baseAddress { super.fillBackgroundRectArray(p, count: count, forCharacterRange: range, color: color) } }
     }
     /// The grey of a selection left without the keyboard, when it comes as plain numbers instead of by its name.
     private static func isSelectionGrey(_ c: NSColor) -> Bool {

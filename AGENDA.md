@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.74, 2026-12-29.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.75, 2026-12-30.)
 
 ## To do
 
@@ -390,6 +390,8 @@ What's still open, newest state on top of each section. Updated with every chang
 265. **0.44.73 — Changes that concern the conversation** (2026-12-29). The line about changed sources listed everything new in the library. In a narrowed scope it lists what changed in it; in the whole library (and whole notebooks) only the works and notes the conversation has used. Earlier questions' lines are read by the same rule. *Fixed.* A duplicate trashed by hand or by a tool, with another title, year or author than the copy kept, was still said to be deleted: a kept copy is now known by the old citation key in its Extra, by DOI, or by first name and title. The circular arrow before each line is gone. *Checks.* bench/own_scope.py.
 
 266. **0.44.74 — Searches that failed until a restart** (2026-12-29). *Cause.* Several parts of Hoopoe imported numpy, chromadb and zotero-mcp at the same moment after it started; Python can leave one half-loaded for good, and every search then says "maximum recursion depth exceeded". The library search had a guard since long ago; the notes, the sites, the list of works and the reranker didn't. They load once now, in one order (loads.py). Also: a work whose file was replaced in Zotero kept its old file's place in memory until a restart; it is looked up again when the library changes. Two citations of one source side by side are one number, and answers are told to put each after its own words. *Checks.* bench/loads.py (36 of 36; the unguarded imports broke in 34 of 36).
+
+267. **0.44.75 — A review by the checklist** (2026-12-30). All 21 rules passed; every screen was then looked at, light and dark. *Fixed.* The @ list could say "Looking…" for good after fast typing: it read its field a letter late, then dropped its own answer (0.44.71 took this for a slow server). The @ and scope lists close on a click elsewhere. A comment's highlight covers its words, not the gap under them. The bar for words typed to find sits over the text, not the margin. The Activity Log says "1 source", and lists folders with commas; the wording rule now catches both. *Removed.* What nothing used any more: the old scope strip and its icon, three server routes, the projects' writers, a setting. README: panes that are gone from Settings.
 
 ## Known limits
 

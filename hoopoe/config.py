@@ -36,7 +36,6 @@ DEFAULTS: dict = {
     # The app icon: tile color ("accent" follows the accent color) and the font of its wordmark.
     "icon_style": "tips",       # the app icon: ink, tips (the default), wash, seal or dark (0.44.49)
     "palette": "grey",          # the theme: grey (with blue), patina or sand (Settings → Appearance)
-    "question_style": "filled", # your questions' bubbles: filled with the accent, or tinted with it
     "icon_color": "#7a2a24",
     # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
     "voice_searches": 40,
