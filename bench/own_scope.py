@@ -90,7 +90,23 @@ if db.exists():
     nw = {(x["k"], x["key"]) for x in view()["news"]}
     check("a new work with the tag, and one deleted, are reported", nw == {("new", "NEWWRK23"), ("gone", own[0])}, nw)
     ask(); check("  and go with the next question", {x["k"] for x in said().get("news", [])} == {"new", "gone"}, said().get("news"))
-    con.execute("DELETE FROM deletedItems WHERE itemID=?", (gone,)); con.execute("DELETE FROM itemTags WHERE itemID=?", (iid,)); con.execute("DELETE FROM items WHERE itemID=?", (iid,)); con.commit()
+    # a second copy of a work, merged into the first: the work is still there
+    con.execute("DELETE FROM deletedItems WHERE itemID=?", (gone,))
+    twin = iid + 1; at = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() + 5))
+    con.execute("INSERT INTO items (itemID,itemTypeID,dateAdded,dateModified,clientDateModified,libraryID,key,version,synced) SELECT ?,itemTypeID,?,?,?,1,'TWINWRK2',1,1 FROM items WHERE itemID=?", (twin, "2020-01-01 10:00:00", at, at, gone))
+    for t, cols in (("itemData", "fieldID,valueID"), ("itemCreators", "creatorID,creatorTypeID,orderIndex"), ("itemTags", "tagID,type")):
+        con.execute(f"INSERT INTO {t} (itemID,{cols}) SELECT ?,{cols} FROM {t} WHERE itemID=?", (twin, gone))
+    con.execute("INSERT INTO deletedItems (itemID,dateDeleted) VALUES (?,?)", (twin, at)); con.commit(); time.sleep(3); view(); time.sleep(1)
+    nw = [(x["k"], x["key"]) for x in view()["news"] if x["key"] != "NEWWRK23"]
+    check("a second copy of a work, merged away: not said to be deleted", not nw, nw)
+    # the other way round: the new copy is kept, the one there before goes
+    con.execute("UPDATE items SET dateAdded=? WHERE itemID=?", (at, twin)); con.execute("UPDATE deletedItems SET itemID=? WHERE itemID=?", (gone, twin)); con.commit(); time.sleep(3); view(); time.sleep(1)
+    nw = [(x["k"], x["key"]) for x in view()["news"] if x["key"] != "NEWWRK23"]
+    check("  nor is the copy kept said to be new", not nw, nw)
+    con.execute("DELETE FROM deletedItems WHERE itemID=?", (gone,))
+    for t in ("deletedItems", "itemData", "itemCreators", "itemTags", "items"):
+        con.execute(f"DELETE FROM {t} WHERE itemID=?", (twin,))
+    con.execute("DELETE FROM itemTags WHERE itemID=?", (iid,)); con.execute("DELETE FROM items WHERE itemID=?", (iid,)); con.commit(); time.sleep(3); view(); time.sleep(1)
 
 api(P, method="DELETE"); api(f"/api/contexts/{W['id']}", method="DELETE")
 print(f"\n{bad} failure{'' if bad == 1 else 's'}")

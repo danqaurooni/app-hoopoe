@@ -59,7 +59,10 @@ class Works:
         return self.tag(value) if kind == "tag" else {value} & self.all
 
     def label(self, key: str) -> str:
-        s = item_summary(self.catalog.get(key) or {})
+        return self.label_of(self.catalog.get(key) or {})
+
+    def label_of(self, item: dict) -> str:
+        s = item_summary(item)
         return f"{s['authors']} {s['year']}"
 
     def title(self, key: str) -> str:
@@ -215,6 +218,12 @@ def news(src: dict, since: float, works: Works, notes: dict | None = None) -> li
         return []
     out, lib = [], ordered(src["library"])
     got = works.inside(lib)
+    # Two copies of a work merged into one, or one of them deleted: the work is still there, so nothing is said of the
+    # copy in the trash; nor is the copy kept "new" when the other was there before (0.44.69).
+    def work(i): return fold(i["title"]).strip(" ."), works.label_of(i)
+    here = {work(i) for i in works.catalog.items()} if any(g["at"] > since for g in works.catalog.gone()) else set()
+    before = {work(g) for g in works.catalog.gone() if g["at"] > since and g.get("added", 0) <= since}
+    merged = works.catalog.merged()
     plus = [r[2].lstrip("#") for r in lib["rules"] if r[:2] == ["+", "tag"]]
     for i in works.catalog.items():
         k = i["key"]
@@ -222,19 +231,20 @@ def news(src: dict, since: float, works: Works, notes: dict | None = None) -> li
             continue
         e = {"key": k, "by": works.label(k), "title": i["title"]}
         if i.get("added", 0) > since:
+            if work(i) in before:
+                continue
             tag = next((t for t in plus if any(t.lower() == x.lower() for x in i["tags"])), "")
             out.append({"k": "new", **e, "tag": tag})
         elif any(t > since for t in i.get("files", [])):
             out.append({"k": "file", **e, "tag": ""})
     for g in works.catalog.gone():
-        if g["at"] > since:
+        if g["at"] > since and g["key"] not in merged and work(g) not in here:
             was = lib["on"] and lib["start"] == "all"
             for sign, kind, value, *_ in lib["rules"]:
                 if value == g["key"] if kind == "item" else value.lstrip("#").lower() in [t.lower() for t in g["tags"]]:
                     was = sign == "+"
             if was:
-                s = item_summary(g)
-                out.append({"k": "gone", "key": g["key"], "by": f"{s['authors']} {s['year']}", "title": g["title"], "tag": ""})
+                out.append({"k": "gone", "key": g["key"], "by": works.label_of(g), "title": g["title"], "tag": ""})
     if notes and (src.get("vault") or {}).get("on"):
         for path, at in notes.items():
             if at > since:

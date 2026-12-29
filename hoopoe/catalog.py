@@ -51,6 +51,15 @@ def _when(t) -> float:
         return 0.0
 
 
+def replaced(con: sqlite3.Connection) -> set[str]:
+    """The keys of items another item replaces: what Zotero writes when duplicates are merged."""
+    try:
+        return {str(o).rsplit("/", 1)[-1] for (o,) in con.execute(
+            "SELECT r.object FROM itemRelations r JOIN relationPredicates p USING (predicateID) WHERE p.predicate = 'dc:replaces'")}
+    except sqlite3.Error:
+        return set()
+
+
 def read(con: sqlite3.Connection) -> tuple[list[dict], dict[str, int], list[dict]]:
     """([an item: key, title, date, itemType, creators, tags (as Zotero's API names them), and _hay, what is searched],
     {tag: how many items have it}, [the same for each item in the trash, with "at": when it went there]) for the
@@ -106,6 +115,7 @@ class Catalog:
         self._tags: dict[str, int] = {}
         self._by_key: dict[str, dict] = {}
         self._gone: list[dict] = []
+        self._merged: set[str] = set()
         self._sig = None
         self._read_at = 0.0
         self._reading = False
@@ -127,7 +137,9 @@ class Catalog:
             with LocalZoteroReader() as r:   # reads past Zotero's lock, with its latest writes
                 sig = self._signature(str(r.db_path))
                 items, tags, gone = read(r._get_connection())
+                merged = replaced(r._get_connection())
             self._items, self._tags, self._by_key, self._gone = items, tags, {i["key"]: i for i in items}, gone
+            self._merged = merged
             self._sig, self._db, self.error = sig, str(r.db_path), ""
             log.info("catalog: %d items, %d tags in %.2f s", len(items), len(tags), time.time() - t)
         except Exception as e:   # no database here, or another shape: the caller asks Zotero instead
@@ -170,6 +182,10 @@ class Catalog:
     def gone(self) -> list[dict]:
         """What is in the library's trash."""
         return self._gone
+
+    def merged(self) -> set[str]:
+        """The copies merged into another item, by Zotero's own note of it ("replaces")."""
+        return self._merged
 
     def tags(self) -> dict[str, int]:
         return self._tags
