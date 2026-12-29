@@ -1,4 +1,4 @@
-"""A conversation's own scope: + and − (hoopoe/scope.py), as the app uses them, and what the next question can reach
+"""A conversation's own scope (hoopoe/scope.py), changed as the scope menu changes it, and what the next question can reach
 (0.44.68). Needs the bench running (bench/run.sh).
 
     python3 bench/own_scope.py
@@ -29,7 +29,7 @@ cid = api("/api/conversations", {"title": "Own scope check", "description": "", 
 P = f"/api/conversations/{cid}"
 ctx = lambda: next(c for c in api("/api/conversations") if c["id"] == cid)["context"]
 view = lambda: api("/api/scope", {"context": ctx(), "conversation": cid})
-menu = lambda sign, q="": api("/api/scope/menu", {"context": ctx(), "sign": sign, "q": q})
+menu = lambda q="", **k: api("/api/scope/menu", {"context": ctx(), "q": q, **k})
 def do(**k):
     api(P, {"context": api("/api/scope/change", {"context": ctx(), "conversation": cid, **k})["context"]}, "PATCH"); return view()
 def ask():
@@ -41,9 +41,12 @@ ops = lambda v: [(o[0], o[3]) for o in v["ops"]]
 
 v = view(); N = v["n"]
 check("starts as the whole library and the notebooks", [t["name"] for t in v["terms"]] == ["Whole library", "Notebooks"] and not v["edited"] and N > 5, v)
-rows = menu("+")
-check("+ on everything has nothing but the web to add", [r["name"] for r in rows if r["ok"]] == ["Web"], rows)
-tag = next(r for r in menu("-") if r["kind"] == "tag" and r["n"] > 1); T, n = tag["id"], tag["n"]
+rows = menu()
+check("the menu: the notebooks, the web, the library, its tags", [r["kind"] for r in rows][:4] == ["notebook", "web", "all", "tag"] and {r["kind"] for r in rows[3:]} == {"tag"}, rows)
+check("  all in but the web", [r["name"] for r in rows if r["state"] != "in"] == ["Web"], rows)
+BOOK = rows[0]["id"]
+size = lambda t: sum(1 for w in api("/api/library/search?q=%2Fscope%3A" + t + "&limit=100"))
+T = next(r["id"] for r in rows if r["kind"] == "tag" and size(r["id"]) > 1); n = size(T)
 check("− before the first question changes the scope, and has nothing to report", (v := do(sign="-", kind="tag", id=T))["n"] == N - n and v["edited"] and not v["ops"], v)
 api("/api/undo", {}); check("⌘Z takes it back", view()["n"] == N and not view()["edited"], view())
 everything = ask()
@@ -52,11 +55,15 @@ v = do(sign="-", kind="all", id="all")
 check("−Whole library: nothing left but the notebooks", v["n"] == 0 and ops(v) == [("-", "Whole library")], v)
 v = do(sign="+", kind="tag", id=T); check("then +#tag: its works alone", v["n"] == n, v)
 check("  all of them named", all(len(t["works"]) == t["n"] for t in v["terms"] if t["kind"] == "tag"), v)
-one = next(k for k in sorted(everything) if True)
-label = next(r for r in menu("-", "") if r["kind"] == "tag" and r["ok"])
-check("− offers only what is in", all(r["state"] != "out" for r in menu("-") if r["ok"]) and not next(r for r in menu("-") if r["kind"] == "all")["n"] == N, menu("-"))
+rows = menu()
+check("the menu then: that tag in, the library in part, its works named", next(r for r in rows if r["id"] == T)["state"] == "in"
+      and next(r for r in rows if r["kind"] == "all")["state"] == "part" and sum(r["kind"] == "item" and r["state"] == "in" for r in rows) == n, rows)
+keep = [[r["kind"], r["id"]] for r in rows]
 own = [w["key"] for t in v["terms"] for w in t["works"] if w["key"]]
 v = do(sign="-", kind="item", id=own[0]); check("−one of its works", v["n"] == n - 1 and any(t["sign"] == "-" for t in v["terms"]), v)
+now = menu(of=keep)
+check("  the same rows, as they are now", [[r["kind"], r["id"]] for r in now] == keep and next(r for r in now if r["id"] == own[0])["state"] == "out"
+      and next(r for r in now if r["id"] == T)["state"] == "part", now)
 v = do(sign="+", kind="item", id=own[0]); check("+ it again: the last one said wins, and it cancels out", v["n"] == n and ops(v) == [("-", "Whole library"), ("+", "#" + T)], v)
 other = next(k for k in sorted(everything) if k not in own)
 v = do(sign="+", kind="item", id=other); check("+ a work from outside", v["n"] == n + 1 and len(v["ops"]) == 3, v)
@@ -68,7 +75,43 @@ api("/api/undo", {"redo": True}); check("⇧⌘Z asks it again", not view()["ops
 v = do(sign="+", kind="web", id="web"); check("+Web", any(a["type"] == "web" for a in ctx()) and ops(v) == [("+", "Web")], v)
 v = do(sign="-", kind="vault", id="vault"); check("−Notebooks", not any(t["kind"] == "vault" for t in v["terms"]), v)
 v = do(drop=0); check("one change taken back, the other kept", ops(v) == [("-", "Notebooks")] and not any(a["type"] == "web" for a in ctx()), v)
-v = do(sign="+", kind="vault", id="vault"); check("back as it was: nothing to report", not v["ops"], v)
+v = do(sign="+", kind="notebook", id=BOOK); check("the only notebook, added by its name: back as it was: nothing to report", not v["ops"], v)
+
+# several notebooks, one by one
+import sys; sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # noqa: E702
+from hoopoe.scope import _set_notebook, notebook
+B = ["Field", "Field notes", "Drafts"]
+st = lambda p: "".join(notebook(p, n)[0] for n in B)
+p = {"on": True, "rules": []}
+steps = [("-", "Field", "oii"), ("-", "Drafts", "oio"), ("+", "Drafts", "oii"), ("+", "Field", "iii"), ("-", "Field", "oii"), ("-", "Field notes", "ooi"),
+         ("-", "Drafts", "ooo"), ("+", "Drafts", "ooi"), ("+", "Field", "ioi"), ("+", "Field notes", "iii")]
+got = []
+for sg, nm, want in steps:
+    p = _set_notebook(p, sg, nm, B); got.append(st(p) == want)
+check("notebooks go in and out one by one", all(got) and p == {"on": True, "rules": []}, (got, p))
+p = {"on": True, "rules": [["+", "folder", "Field/2025", ""], ["+", "vault", "Drafts", ""]]}
+check("  a folder of one: in part", st(p) == "poi", st(p))
+check("  taking it out leaves the other", st(_set_notebook(p, "-", "Field", B)) == "ooi")
+
+# two notebooks for real: a question reads only those in
+home = Path(os.environ.get("BENCH_HOME", "/home/claude/benchhome"))
+if home.is_dir():
+    (home / "Drafts").mkdir(exist_ok=True); (home / "Drafts/Bicycle draft.md").write_text("The bicycle and the engine treated alike, the designs of the two.")
+    api("/api/vaults/select", {"names": ["Notes", "Drafts"]})
+    c2 = api("/api/conversations", {"title": "Two notebooks", "description": "", "context": L, "controls": {}})["id"]
+    keep_cid, cid = (cid, P), c2; P = f"/api/conversations/{c2}"
+    def notes():
+        raw = api("/api/ask", {"question": "bicycle", "conversation_id": cid, "context": ctx()})
+        done = next(e for e in (json.loads(l[5:]) for l in raw.splitlines() if l.startswith("data:")) if e.get("type") == "done")
+        return json.dumps(done["run"].get("notes"))
+    check("the menu names both", [r["name"] for r in menu() if r["kind"] == "notebook"] == ["Notes", "Drafts"], menu()[:3])
+    v = do(sign="-", kind="notebook", id="Notes"); x = notes()
+    check("−Notes: only Drafts is read", "Drafts" in x or "Bicycle draft" in x and "Notes:" not in x, x)
+    check("  and the ribbon names it", [w["label"] for t in v["terms"] if t["kind"] == "vault" for w in t["works"]] == ["Drafts"], v["terms"])
+    do(sign="+", kind="notebook", id="Notes"); v = do(sign="-", kind="notebook", id="Drafts"); x = notes()
+    check("the other way round", "Bicycle draft" not in x and x not in ("[]", "null"), x)
+    api(P, method="DELETE"); cid, P = keep_cid
+    api("/api/vaults/select", {"names": ["Notes"]}); (home / "Drafts/Bicycle draft.md").unlink(); (home / "Drafts").rmdir()
 
 W = api(f"/api/contexts/new/keep", {"context": ctx(), "title": "Own scope kept"}); api(P, {"context": W["context"]}, "PATCH")
 v = view(); check("saved as a new scope, it reads the same", v["name"] == "Own scope kept" and not v["edited"] and v["n"] == n + 1, v)

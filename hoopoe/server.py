@@ -568,7 +568,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         src = clean_sources(src)
         lib = src["library"]
         if lib.get("start"):
-            works = scopes.Works(library.catalog)
+            works = scopes.Works(library.catalog, notebooks())
             for sign, keys in (("+", add), ("-", remove)):
                 for k in keys:
                     src, _ = scopes.change(src, sign, "item", k, "", works)
@@ -632,7 +632,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if not lib.get("on"):
             return {"tags": [], "items": {}, "off": True}
         if lib.get("start"):
-            return scopes.manifest(lib, scopes.Works(library.catalog))
+            return scopes.manifest(lib, scopes.Works(library.catalog, notebooks()))
         rules = lib.get("rules", [])
         tags = [v.lstrip("#") for s, k, v, *_ in rules if s == "+" and k == "tag"]
         inc = [v for s, k, v, *_ in rules if s == "+" and k == "item"]
@@ -935,7 +935,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         log("principles", f"Principles saved ({len(principles())})")
         return principles()
 
-    # ---------- a conversation's scope: + and − in the question box, and the ribbon's pull-down (0.44.68) ----------
+    # ---------- a conversation's scope: the menu in the question box, and the ribbon's pull-down (0.44.68) ----------
+
+    def notebooks() -> list[str]:
+        """The notebooks Hoopoe reads, by name."""
+        return [v for v in settings.get("vaults") or [settings.get("vault_name")] if v]
 
     def scope_of(ctx: list) -> tuple[dict | None, dict, dict]:
         """(the saved scope it starts from, that scope's sources, the conversation's own)."""
@@ -948,15 +952,15 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return max((m["created"] for m in store.messages(cid) if m["role"] == "user"), default=0) if cid else 0
 
     def notes_read() -> dict:
-        """{a note's path: when it was edited}, as the Corpus last read them."""
+        """{its notebook, a tab, its path: when it was edited}, as the Corpus last read them."""
         try:
-            return {k.split("\t", 1)[-1]: v[0] for k, v in json.loads((paths.index_conf_dir() / "notes.manifest").read_text()).items()}
+            return {k: v[0] for k, v in json.loads((paths.index_conf_dir() / "notes.manifest").read_text()).items()}
         except (OSError, ValueError):
             return {}
 
     def scope_news(src: dict, cid: str | None) -> list:
         since = last_asked(cid)
-        return scopes.news(src, since, scopes.Works(library.catalog), notes_read()) if since else []
+        return scopes.news(src, since, scopes.Works(library.catalog, notebooks()), notes_read()) if since else []
 
     def scope_apply(ctx: list, op: dict, works) -> tuple[list, list]:
         """(the attachments with one change made to the scope, the change as it's reported)."""
@@ -968,7 +972,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             now = [{"type": "context", "id": new["id"]}] if new else [{"type": "library"}, {"type": "vault"}]
             return rest + now + web, ["=", "scope", new["id"] if new else "", new["title"] if new else "Library and notebooks", None]
         kind, value = op["kind"], str(op["id"])
-        name = {"all": "Whole library", "vault": "Notebooks", "web": "Web"}.get(kind) or ("#" + value.lstrip("#") if kind == "tag" else works.label(value))
+        name = {"all": "Whole library", "vault": "Notebooks", "web": "Web"}.get(kind) or ("#" + value.lstrip("#") if kind == "tag" else value if kind == "notebook" else works.label(value))
         n = {**src, "library": scopes.ordered(src["library"])}
         n, d = scopes.change(n, op["sign"], kind, value, name, works)
         if kind == "web":
@@ -976,11 +980,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         now = [{"type": "context", "id": w["id"]}] if w else [{"type": "library"}, {"type": "vault"}]
         whole = {**base, "web": {**base["web"], "on": n["web"]["on"]}}      # the web is a switch, not an edit
         own = [] if scopes.same(n, whole, works) else [{"type": "own", "id": "own", "sources": n}]
-        return rest + now + web + own, [op["sign"], kind, value, name, None if kind in ("vault", "web") else abs(d)]
+        return rest + now + web + own, [op["sign"], kind, value, name, None if kind in ("vault", "web", "notebook") else abs(d)]
 
     def scope_do(ctx: list, ops: list, cid: str | None) -> list:
         """The changes made, one after the other, and kept with the conversation until its next question."""
-        works = scopes.Works(library.catalog)
+        works = scopes.Works(library.catalog, notebooks())
         ch = next((a for a in ctx if a["type"] == "changes"), None)
         ctx = [a for a in ctx if a["type"] != "changes"]
         at = ch["at"] if ch else [a for a in ctx if a["type"] in SCOPE_PART]
@@ -1013,7 +1017,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         ctx, cid = clean_context(body.get("context")), body.get("conversation") or None
 
         def go():
-            works = scopes.Works(library.catalog)
+            works = scopes.Works(library.catalog, notebooks())
             w, _, src = scope_of(ctx)
             ch = next((a for a in ctx if a["type"] == "changes"), None)
             man = scopes.manifest(src["library"], works)
@@ -1027,8 +1031,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     @app.post("/api/scope/menu")
     async def scope_menu(body: dict):
         try:
-            return await quick(lambda: scopes.menu(scope_of(clean_context(body.get("context")))[2], "-" if body.get("sign") == "-" else "+",
-                                                               str(body.get("q") or "")[:200], scopes.Works(library.catalog)))
+            of = body.get("of")
+            of = [(str(k), str(i)) for k, i in of[:200]] if isinstance(of, list) else None
+            return await quick(lambda: scopes.menu(scope_of(clean_context(body.get("context")))[2], str(body.get("q") or "")[:200],
+                                                   scopes.Works(library.catalog, notebooks()), of))
         except LibraryError as e:
             raise HTTPException(502, str(e))
 
@@ -1050,7 +1056,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                       if o.get("sign") in ("+", "-") and o.get("kind") in ("tag", "item")][:500], cid)
             if "to" in body:
                 return scope_do(ctx, [{"to": str(body["to"] or "")}], cid)
-            if body.get("sign") not in ("+", "-") or body.get("kind") not in ("all", "tag", "item", "vault", "web"):
+            if body.get("sign") not in ("+", "-") or body.get("kind") not in ("all", "tag", "item", "vault", "notebook", "web"):
                 raise HTTPException(400, "Not a change.")
             return scope_do(ctx, [{k: body.get(k) for k in ("sign", "kind", "id")}], cid)
         try:
@@ -1063,7 +1069,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         """The conversation's own scope saved: into the saved scope it started from ("new": a new one with that name)."""
         ctx = clean_context(body.get("context"))
         w, _, src = scope_of(ctx)
-        src = clean_sources(await asyncio.to_thread(lambda: scopes.plain(src, scopes.Works(library.catalog))))
+        src = clean_sources(await asyncio.to_thread(lambda: scopes.plain(src, scopes.Works(library.catalog, notebooks()))))
         m = await asyncio.to_thread(resolve_sources, src)
         if wid == "new":
             title = str(body.get("title") or "").strip()[:80]

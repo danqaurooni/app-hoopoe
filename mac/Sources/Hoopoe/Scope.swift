@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// A conversation's scope (0.44.68): `+` and `−` in the question box change it, for this conversation only; the ribbon
+// A conversation's scope (0.44.68): the menu `\` opens in the question box changes it, for this conversation only; the ribbon
 // holds its count and pulls down to its works and the conversation's summary; a line in the conversation says what
 // changed since the last question. The rules are the server's (hoopoe/scope.py): the app sends the attachments, and
 // gets them back changed.
@@ -91,11 +91,15 @@ struct ScopeView: Decodable, Hashable {
     func holds(_ key: String) -> Bool { keys.contains(key) != whole }
 }
 
-/// A row of the + and − menus.
-struct ScopeRow: Decodable, Hashable, Identifiable {
-    let kind: String, id: String, name: String, sub: String, state: String
-    let n: Int
-    let ok: Bool
+/// A row of the scope menu.
+struct ScopeRow: Decodable, Hashable {
+    let kind: String, id: String, name: String, sub: String
+    var state: String       // in, out, or part of it
+    /// What Return does: what is in goes out; what is out, or only partly in, comes in.
+    var sign: String { state == "in" ? "-" : "+" }
+    /// The notebooks, the web, and the library with its tags and works.
+    var group: Int { kind == "notebook" ? 0 : kind == "web" ? 1 : 2 }
+    var heading: String? { kind == "tag" ? "Tags" : kind == "item" ? "Items" : nil }
 }
 
 extension AppModel {
@@ -117,11 +121,13 @@ extension AppModel {
         if let was, was.n != v.n || was.terms.map(\.row) != v.terms.map(\.row) { scopeLit += 1 }
     }
 
-    func scopeRows(_ sign: String, _ q: String) async -> [ScopeRow] {
-        guard let api else { return [] }
+    /// The scope menu's rows: what matches the words, or (`of`) the same rows as they are now.
+    func scopeRows(_ q: String, of rows: [ScopeRow]? = nil) async -> [ScopeRow]? {
+        guard let api else { return nil }
         var b = scopeBody
-        b["sign"] = sign; b["q"] = q
-        return (try? await api.send("/api/scope/menu", body: b, as: [ScopeRow].self)) ?? []
+        b["q"] = q
+        if let rows { b["of"] = rows.map { [$0.kind, $0.id] } }
+        return try? await api.send("/api/scope/menu", body: b, as: [ScopeRow].self)
     }
 
     /// Changes this conversation's scope; one at a time, in the order asked.
@@ -550,46 +556,56 @@ struct ScopeLine: View {
     }
 }
 
-// MARK: - the + and − menus
+// MARK: - the scope menu
 
-/// The list `+` (what can be added) or `−` (what can be removed) opens over the question box, with its search field.
-/// What is in scope is in ink, what is out is grey; the number is how many works a row would add or remove. Its sizes
-/// are fixed, never measured (see MentionMenu).
+/// The list `\` opens over the question box, with its search field: the notebooks, the web, the library with its tags and
+/// its works. What is in scope is in ink, what is out is grey. Return (or a click) adds the row chosen, or takes it out,
+/// and the list stays as it is, for the next one; Esc closes it. Its sizes are fixed, never measured (see MentionMenu).
 struct ScopeMenu: View {
     @Environment(AppModel.self) private var model
-    let sign: String                 // "+" or "-"
     let width: CGFloat
     let room: CGFloat
-    let close: (_ keep: String?) -> Void   // what is left in the box: the sign as typed, more, or nothing (nil)
+    let close: (_ keep: String?) -> Void   // what is left in the box: `\` and more, or nothing (nil)
+    static let key = "\\"
     @Local private var text = ""
     @Local private var rows: [ScopeRow] = []
     @Local private var index = 0
     @Local private var looked = false
+    @Local private var asked = 0
     @FocusState private var focused: Bool
-    private static let high: CGFloat = 26
-
-    private var free: [Int] { rows.indices.filter { rows[$0].ok } }
+    private static let high: CGFloat = 26, head: CGFloat = 24, gap: CGFloat = 11
 
     private func look() async {
         let q = text
         if looked { try? await Task.sleep(for: .milliseconds(50)) }
         guard !Task.isCancelled else { return }
-        let got = await model.scopeRows(sign, q)
+        await model.scopeTask?.value
+        let got = await model.scopeRows(q) ?? []
         guard !Task.isCancelled, q == text else { return }
         rows = got; index = 0; looked = true
     }
-    private func pick(_ r: ScopeRow, stay: Bool = false) {
-        guard r.ok else { return }
-        model.changeScope(sign, r.kind, r.id)
-        if stay {
-            text = ""
-            Task { await model.scopeTask?.value; await look() }
-        } else { close(nil) }
+    private func toggle(_ i: Int) {
+        guard rows.indices.contains(i) else { return }
+        index = i
+        let r = rows[i]
+        model.changeScope(r.sign, r.kind, r.id)
+        rows[i].state = r.state == "in" ? "out" : "in"     // at once; the others when the server has said
+        asked += 1
+        let mine = asked, shown = text
+        Task {
+            await model.scopeTask?.value
+            guard mine == asked, shown == text, let now = await model.scopeRows("", of: rows), mine == asked, shown == text, now.count == rows.count else { return }
+            rows = now
+        }
     }
-    private func pickChosen(stay: Bool) { if free.indices.contains(index) { pick(rows[free[index]], stay: stay) } }
+    private func line(_ i: Int) -> Bool { i > 0 && rows[i].group != rows[i - 1].group }
+    private func heading(_ i: Int) -> String? { i == 0 || rows[i].kind != rows[i - 1].kind ? rows[i].heading : nil }
+    private var tall: CGFloat {
+        rows.indices.reduce(0) { $0 + Self.high + (line($1) ? Self.gap : 0) + (heading($1) == nil ? 0 : Self.head) }
+    }
 
     var body: some View {
-        let inner = max(200, width - 28), chosen = free.indices.contains(index) ? free[index] : -1
+        let inner = max(200, width - 28)
         VStack(alignment: .leading, spacing: 0) {
             if rows.isEmpty {
                 Text(looked ? "No matches" : "Looking…").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -599,33 +615,42 @@ struct ScopeMenu: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(rows.indices, id: \.self) { i in
-                                row(rows[i], inner)
-                                    .background(i == chosen ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                                    .onTapGesture { pick(rows[i], stay: NSEvent.modifierFlags.contains(.shift)) }
+                                VStack(alignment: .leading, spacing: 0) {
+                                    if line(i) {
+                                        Rectangle().fill(Color.primary.opacity(0.12)).frame(width: inner, height: 1).padding(.horizontal, 10).padding(.vertical, 5)
+                                    }
+                                    if let h = heading(i) {
+                                        Text(h).font(.system(size: 11)).foregroundStyle(.secondary)
+                                            .padding(.horizontal, 10).padding(.top, 4).frame(height: Self.head, alignment: .leading)
+                                    }
+                                    row(rows[i], inner, chosen: i == index)
+                                        .onTapGesture { toggle(i) }
+                                }
+                                .id(i)
                             }
                         }
                     }
-                    .frame(height: min(CGFloat(rows.count) * Self.high, max(104, min(390, room - 70))))
-                    .onChange(of: index) { if chosen >= 0 { proxy.scrollTo(chosen) } }
+                    .frame(height: min(tall, max(104, min(390, room - 70))))
+                    .onChange(of: index) { proxy.scrollTo(index) }
                 }
             }
             Divider().padding(.vertical, 3)
             HStack(spacing: 6) {
-                Text(sign == "-" ? "−" : "+").font(.system(size: 14, weight: .semibold)).foregroundStyle(model.accent)
-                TextField(sign == "-" ? "Remove a work or a tag" : "Add a work or a tag", text: $text)
+                Text(Self.key).font(.system(size: 14, weight: .semibold)).foregroundStyle(model.accent)
+                TextField("Find a notebook, tag or work", text: $text)
                     .textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
-                    .onSubmit { pickChosen(stay: false) }
-                    .onKeyPress(keys: [.return, KeyEquivalent("\u{03}")]) { p in pickChosen(stay: p.modifiers.contains(.shift)); return .handled }
+                    .onSubmit { toggle(index) }
+                    .onKeyPress(keys: [.return, KeyEquivalent("\u{03}")]) { _ in toggle(index); return .handled }
                     .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { p in
-                        index = p.key == .upArrow ? max(0, index - 1) : min(max(free.count - 1, 0), index + 1)
+                        index = p.key == .upArrow ? max(0, index - 1) : min(max(rows.count - 1, 0), index + 1)
                         return .handled
                     }
-                    .onKeyPress(.tab) { pickChosen(stay: false); return .handled }
-                    .onKeyPress(.escape) { close(sign); return .handled }
+                    .onKeyPress(.tab) { .handled }
+                    .onKeyPress(.escape) { close(nil); return .handled }
                     .onKeyPress(.delete) { if text.isEmpty { close(nil); return .handled }; return .ignored }
                     .onChange(of: text) { old, new in
-                        // "- an item", "-3": prose, not a change to the scope
-                        if old.isEmpty, new.count == 1, let c = new.first, c.isWhitespace || c.isNumber { close(sign + new) }
+                        // "\ " and "\1" are text, not a search
+                        if old.isEmpty, new.count == 1, let c = new.first, c.isWhitespace || c.isNumber { close(Self.key + new) }
                     }
             }
             .padding(.horizontal, 10).padding(.vertical, 4)
@@ -638,22 +663,24 @@ struct ScopeMenu: View {
         .task(id: text) { await look() }
     }
 
-    private func row(_ r: ScopeRow, _ inner: CGFloat) -> some View {
-        let count = r.ok ? (r.n > 0 && r.kind != "item" ? (sign == "-" ? "−" : "+") + r.n.formatted() : "") : r.state == "in" ? "in" : "out"
-        return HStack(spacing: 10) {
+    private func row(_ r: ScopeRow, _ inner: CGFloat, chosen: Bool) -> some View {
+        HStack(spacing: 10) {
             Text(r.name).font(.system(size: 13, weight: r.state == "in" ? .semibold : .regular))
                 .foregroundStyle(r.state == "out" ? Color.secondary : Color.primary).lineLimit(1)
                 .frame(maxWidth: r.sub.isEmpty ? .infinity : (inner * 0.34).rounded(), alignment: .leading)
             if !r.sub.isEmpty {
                 Text(r.sub).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(count).font(.system(size: 12)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+            if chosen {
+                Text(r.sign == "-" ? "−" : "+").font(.system(size: 14, weight: .semibold)).foregroundStyle(model.accent).fixedSize()
+            }
         }
         .padding(.horizontal, 10)
         .frame(width: inner + 20, height: Self.high)
+        .background(chosen ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
-        .opacity(r.ok ? 1 : 0.55)
         .help(r.sub.isEmpty ? r.name : "\(r.name): \(r.sub)")
         .accessibilityElement(children: .combine)
+        .accessibilityValue(r.state == "in" ? "In scope" : r.state == "part" ? "Partly in scope" : "Not in scope")
     }
 }

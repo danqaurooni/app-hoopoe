@@ -1,6 +1,7 @@
-"""A conversation's own scope (0.44.68): what `+` and `−` in the question box do, and what the ribbon's pull-down shows.
+"""A conversation's own scope (0.44.68): what the scope menu (`\\` in the question box) does, and what the ribbon's
+pull-down shows.
 
-A conversation starts in a saved scope, or in the whole library and the notebooks. The first `+` or `−` gives it a copy of
+A conversation starts in a saved scope, or in the whole library and the notebooks. The first change gives it a copy of
 those sources ("own" among its attachments), which is then its alone; the saved scope stays as it is. What was added and
 removed since the last question is kept beside it ("changes"), until a question is asked: it goes with the question then.
 
@@ -36,10 +37,11 @@ def ordered(lib: dict) -> dict:
 
 class Works:
     """The library as the rules see it: every work's key, and each tag's."""
-    def __init__(self, catalog):
+    def __init__(self, catalog, notebooks: list[str] = ()):
         if not catalog.ready():
             raise LibraryError("The library couldn't be read.")
         self.catalog = catalog
+        self.notebooks = list(notebooks)      # the ones Hoopoe reads, by name
         self.all = {i["key"] for i in catalog.items()}
         self._tags: dict[str, set] | None = None
 
@@ -101,11 +103,52 @@ def plain(src: dict, works: Works) -> dict:
     return src
 
 
+# ---------- the notebooks, one by one (0.44.72) ----------
+
+def _of(rule: list, name: str) -> bool:
+    """Whether a notebooks' rule is about this one, or a folder in it."""
+    return rule[1] in ("vault", "folder") and (rule[2] == name or rule[2].startswith(name + "/"))
+
+
+def notebook(part: dict, name: str) -> str:
+    """in, out, or part (some of its folders)."""
+    rules = [r for r in part.get("rules", []) if r[1] in ("vault", "folder")]
+    if not part.get("on") or ["-", "vault", name] in [r[:3] for r in rules]:
+        return "out"
+    mine = [r for r in rules if _of(r, name)]
+    if any(r[0] == "+" for r in rules) and ["+", "vault", name] not in [r[:3] for r in mine]:
+        return "part" if any(r[0] == "+" for r in mine) else "out"
+    return "part" if any(r[0] == "-" for r in mine) else "in"
+
+
+def _set_notebook(part: dict, sign: str, name: str, names: list[str]) -> dict:
+    def lists(rs): return any(r[0] == "+" and r[1] in ("vault", "folder") for r in rs)
+    rules = part.get("rules", [])
+    listed = lists(rules)
+    if not part.get("on"):
+        rules, listed = [], True
+    rules = [r for r in rules if not _of(r, name)]
+    if (sign == "+") == listed:      # a list of the ones in gets it; "all of them" gets it as left out
+        rules = rules + [[sign, "vault", name, name]]
+    out = {**part, "on": True, "rules": rules}
+    if listed and not lists(rules):
+        return {**out, "on": False, "rules": []}
+    states = [notebook(out, n) for n in names]
+    if names and all(x == "out" for x in states):
+        return {**out, "on": False, "rules": []}
+    if names and all(x == "in" for x in states):
+        out["rules"] = [r for r in rules if r[1] not in ("vault", "folder")]
+    return out
+
+
 def change(src: dict, sign: str, kind: str, value: str, name: str, works: Works) -> tuple[dict, int]:
     """(the sources with one thing added or removed, by how many works they grew or shrank)."""
     src = copy.deepcopy(src)
     if kind in SOURCES:
         src[kind] = {**src.get(kind, {"rules": []}), "on": sign == "+"}
+        return src, 0
+    if kind == "notebook":
+        src["vault"] = _set_notebook(src.get("vault") or {}, sign, value, works.notebooks)
         return src, 0
     lib, n0 = ordered(src["library"]), len(works.inside(src["library"]))
     if kind == "all":
@@ -129,47 +172,56 @@ def same(a: dict, b: dict, works: Works) -> bool:
     return key(a) == key(b)
 
 
-# ---------- the menus: `+` offers only what is out, `−` only what is in ----------
+# ---------- the menu: what is in, and what is not ----------
 
-def menu(src: dict, sign: str, q: str, works: Works, sites: bool = True) -> list[dict]:
-    """The rows, each {kind, id, name, sub, state: in|out|part, n: works it would add or remove, ok: can be picked}."""
-    now = works.inside(src["library"])
+def menu(src: dict, q: str, works: Works, of: list | None = None) -> list[dict]:
+    """The rows, each {kind, id, name, sub, state: in|out|part}: the notebooks, the web, the whole library, its tags, its
+    works. `of`: only these [kind, id], as they are now (the list keeps its rows while it changes the scope)."""
+    lib = ordered(src["library"])
+    now = works.inside(lib)
     q = q.strip()
     only_tags, words = q.startswith("#"), fold(q.lstrip("#")).split()
 
-    def row(kind, id_, name, sub, w):
-        n = len(w - now) if sign == "+" else len(w & now)
-        state = "in" if w and w <= now else "part" if w & now else "out"
-        return {"kind": kind, "id": id_, "name": name, "sub": sub, "state": state, "n": n, "ok": n > 0}
+    def row(kind, id_):
+        name, sub = id_, ""
+        if kind == "notebook":
+            state = notebook(src.get("vault") or {}, id_)
+        elif kind == "web":
+            name, state = "Web", "in" if (src.get("web") or {}).get("on") else "out"
+        else:
+            w = works.all if kind == "all" else works.named(kind, id_)
+            state = "in" if w and w <= now else "part" if w & now else "out"
+            if kind == "item":
+                name, sub = works.label(id_), works.title(id_)
+            else:
+                name = "Whole library" if kind == "all" else "#" + id_
+        return {"kind": kind, "id": id_, "name": name, "sub": sub, "state": state}
+
+    if of is not None:
+        return [row(k, i) for k, i in of]
 
     def fits(text):
         text = fold(text)
         return all(any(p.startswith(w) for p in text.replace("-", " ").split()) or w in text for w in words)
     out = []
     if not only_tags:
-        if fits("whole library all everything"):
-            out.append(row("all", "all", "Whole library", "", works.all))
-        for kind, name in SOURCES.items():
-            if fits(name):
-                on = bool((src.get(kind) or {}).get("on"))
-                out.append({"kind": kind, "id": kind, "name": "Notebooks" if kind == "vault" else "Web", "sub": "", "state": "in" if on else "out",
-                            "n": 0, "ok": on != (sign == "+")})
+        out += [("notebook", n) for n in works.notebooks if fits(n + " notebooks")]
+        out += [("web", "web")] if fits("web") else []
+        out += [("all", "all")] if fits("whole library") else []
     tags = [(t, n) for t, n in works.catalog.tags().items() if fits(t)]
     first = lambda t: not (words and fold(t).startswith(words[0]))   # noqa: E731
-    rows = [row("tag", t, "#" + t, "", works.tag(t)) for t, _ in sorted(tags, key=lambda x: (first(x[0]), -x[1], x[0].lower()))[:60]]
-    rows.sort(key=lambda r: not r["ok"])      # what can be picked first
-    out += rows[:8 if q else 6]
+    tags.sort(key=lambda x: (first(x[0]), -x[1], x[0].lower()))
+    out += [("tag", t) for t, _ in tags[:60 if only_tags else 12]]
     if only_tags:
-        return out + rows[8:40]
-    named = [r[2] for r in ordered(src["library"])["rules"] if r[1] == "item"]
+        return [row(*r) for r in out]
     if words:
         from .library import rank
         found = [i["key"] for i in rank(works.catalog.find(" ".join(words)), " ".join(words))]
-    else:
-        found = named if sign == "-" else []
-    items = [row("item", k, works.label(k), works.title(k), {k}) for k in found[:200] if k in works.all]
-    items.sort(key=lambda r: not r["ok"])
-    return out + items[:40]
+    else:      # those named one by one, then the others in it, unless everything is
+        found = [r[2] for r in lib["rules"] if r[1] == "item"]
+        if lib["start"] != "all":
+            found += sorted(now, key=lambda k: (fold(works.label(k)), k))
+    return [row(*r) for r in out + [("item", k) for k in list(dict.fromkeys(k for k in found if k in works.all))[:40]]]
 
 
 # ---------- the pull-down: each work under the term that decided it ----------
@@ -200,6 +252,8 @@ def view(src: dict, works: Works) -> dict:
     for kind in SOURCES:
         if (src.get(kind) or {}).get("on"):
             only = [r[2] for r in src[kind].get("rules", []) if r[0] == "+"]
+            if kind == "vault":      # every notebook in it, by name
+                only = list(dict.fromkeys([n for n in works.notebooks if notebook(src[kind], n) == "in"] + only))
             terms.append({"sign": "+", "kind": kind, "id": kind, "name": "Notebooks" if kind == "vault" else "Web", "n": 0,
                           "works": [{"key": "", "label": x.rstrip("/").split("/")[-1], "title": x} for x in only]})
     fo = src.get("folder") or {}
@@ -245,7 +299,8 @@ def news(src: dict, since: float, works: Works, notes: dict | None = None) -> li
             if was:
                 out.append({"k": "gone", "key": g["key"], "by": works.label_of(g), "title": g["title"], "tag": ""})
     if notes and (src.get("vault") or {}).get("on"):
-        for path, at in notes.items():
-            if at > since:
+        for name, at in notes.items():
+            book, _, path = name.rpartition("\t")
+            if at > since and not (book and notebook(src["vault"], book) == "out"):
                 out.append({"k": "note", "key": path, "by": path.rsplit("/", 1)[-1].removesuffix(".md"), "title": path, "tag": ""})
     return out

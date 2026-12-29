@@ -680,7 +680,7 @@ struct Composer: View {
     @Local private var atOpen = false           // the @ list is open; the keyboard is in its search field (0.42.9)
     @Local private var atText = ""
     @Local private var atSearch: Task<Void, Never>?
-    @Local private var scopeSign = ""          // "+" or "-": its list is open (Scope.swift)
+    @Local private var scopeMenu = false       // the scope's list is open (Scope.swift)
     @Local private var atDone = ""             // the words last looked up (so "nothing matches" isn't "looking")
 
     /// An "@" just typed, at the start or after a space: the list opens, and the keyboard goes to its search field,
@@ -693,19 +693,14 @@ struct Composer: View {
         atText = ""; atHits = model.conversationHits(""); atIndex = 0; atDone = ""
         atOpen = true
     }
-    /// A "+" or "−" just typed, at the start or after a space, and nothing more for a moment ("5 + 3", "a - b" and "-3"
-    /// are prose): its list opens.
+    /// A "\" just typed, at the start or after a space: the scope's list opens.
     private func opensScope(_ old: String, _ new: String) {
-        guard scopeSign.isEmpty, !atOpen, new.count == old.count + 1, let c = new.last, "+-−".contains(c) else { return }
-        let before = new.dropLast()
-        guard before.last?.isWhitespace ?? true, !(before.last { !$0.isWhitespace }?.isNumber ?? false) else { return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(160))
-            if model.draft == new, model.composerFocused { scopeSign = c == "+" ? "+" : "-" }
-        }
+        guard !scopeMenu, !atOpen, new.count == old.count + 1, new.hasSuffix(ScopeMenu.key),
+              new.dropLast().last?.isWhitespace ?? true else { return }
+        scopeMenu = true
     }
     private func closeScope(_ keep: String?) {
-        scopeSign = ""
+        scopeMenu = false
         if !model.draft.isEmpty { model.draft.removeLast() }
         if let keep { model.draft += keep } else if model.draft.hasSuffix(" ") { model.draft.removeLast() }
         model.focusAsk += 1
@@ -827,7 +822,7 @@ struct Composer: View {
                                   onTyped: { model.typedInBox = $0 },
                                   onKey: key)
                         .onChange(of: model.draft) { old, new in draftChanged(from: old, to: new) }
-                        .onChange(of: atOpen || !scopeSign.isEmpty || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
+                        .onChange(of: atOpen || scopeMenu || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
                         .padding(.vertical, 4)
                     if model.busy && model.busyIn == (model.currentID ?? "") {
                         // While the answer is being written, the send button stops it.
@@ -891,8 +886,8 @@ struct Composer: View {
                             room: model.composerFrame.minY - 60,
                             pick: { mention($0) }, close: { closeAt(removeAt: $0) })
                     .onChange(of: atText) { lookUp() }
-            } else if !scopeSign.isEmpty {
-                ScopeMenu(sign: scopeSign, width: model.composerFrame.width > 0 ? min(model.composerFrame.width, model.textWidth) : model.textWidth,
+            } else if scopeMenu {
+                ScopeMenu(width: model.composerFrame.width > 0 ? min(model.composerFrame.width, model.textWidth) : model.textWidth,
                           room: model.composerFrame.minY - 60, close: closeScope)
             } else if !items.isEmpty {
                 SlashMenu(items: items, index: min(slashIndex, items.count - 1), voices: items.first?.voice != nil) { choose($0) }

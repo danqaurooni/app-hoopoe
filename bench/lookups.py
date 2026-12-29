@@ -24,7 +24,7 @@ async def main():
         await asyncio.sleep(0.5)
         bad = 0
         for what, go in (("the @ list", lambda: c.get("/api/library/search?q=wheels")), ("the scope", lambda: c.post("/api/scope", json=ctx)),
-                         ("the scope's menu", lambda: c.post("/api/scope/menu", json={**ctx, "sign": "+", "q": "w"}))):
+                         ("the scope's menu", lambda: c.post("/api/scope/menu", json={**ctx, "q": "w"}))):
             t = time.time(); r = await go(); s = time.time() - t
             ok = r.status_code == 200 and s < 1
             bad += not ok

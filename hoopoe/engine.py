@@ -296,7 +296,7 @@ class ResearchRun:
         if self.library.notes_dir():  # by meaning, from the notes index
             try:
                 hits = [dict(h, path=pid(h.get("vault") or self.vault_name, h["path"]))
-                        for h in await asyncio.to_thread(self.library.notes_search, q, 8)]
+                        for h in await asyncio.to_thread(self.library.notes_search, q, 60 if self.vault_in or self.vault_out else 8)]
             except LibraryError as e:
                 problems.append(str(e))
         if vault.cli():  # by words, from Obsidian itself, in each vault
@@ -305,14 +305,14 @@ class ResearchRun:
                 try:
                     for h in await asyncio.to_thread(vault.search, q, v, 8):
                         if pid(v, h["path"]) not in have:
-                            hits.append({"path": pid(v, h["path"]), "title": h["title"], "heading": "", "text": h["text"]})
+                            hits.append({"path": pid(v, h["path"]), "vault": v, "title": h["title"], "heading": "", "text": h["text"]})
                 except vault.VaultError as e:
                     problems.append(str(e))
         if self.vault_in or self.vault_out:
             def vp(h):
                 v, _, rest = h["path"].partition(":") if several else ("", "", h["path"])
                 return (v or h.get("vault") or self.vault_name, rest or h["path"])
-            hits = [h for h in hits if self.note_ok(*vp(h))]
+            hits = [h for h in hits if self.note_ok(*vp(h))][:8 * (1 + len(self.vaults or [1]))]
         if not hits and problems:
             return self._err("; ".join(problems))
         self._note("notes", query=q, results=len(hits))
@@ -740,6 +740,9 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
     if ws.get("vaults"):   # a context that takes in only some vaults
         run.vaults = [v for v in run.vaults if v in ws["vaults"]] or list(ws["vaults"])
     run.vault_in, run.vault_out = list(ws.get("vault_in") or []), list(ws.get("vault_out") or [])
+    run.vaults = [v for v in run.vaults if v not in run.vault_out] or run.vaults   # not searched for nothing
+    if run.vaults and run.vault_name not in run.vaults:   # a note named without its notebook is in the first of them
+        run.vault_name = run.vaults[0]
     run.notes_on = bool(notes and (library.notes_dir() or vault.cli()))
     run.notes_only = notes_only and run.notes_on
     run.read_keys = await asyncio.to_thread(library.read_keys, settings.get("read_tag") or "read")
