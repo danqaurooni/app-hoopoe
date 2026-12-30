@@ -241,3 +241,4 @@ if d.get("lastExceptionBacktrace"): show(d["lastExceptionBacktrace"]); print("CR
 show(d["threads"][d["faultingThread"]]["frames"])
 P
 done
+[ "$cr" = 0 ]   # a crash fails the run
