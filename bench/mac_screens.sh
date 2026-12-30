@@ -23,6 +23,7 @@ echo "reduce motion now: $(defaults read com.apple.universalaccess reduceMotion 
 # macOS asks whether the bench's Python may look at the local network: answered first, or its box covers the app
 for i in 1 2 3; do osa -e "$SE to tell process \"UserNotificationCenter\" to click button 1 of window 1" >/dev/null; sleep 0.5; done
 # the opener, filmed (one picture takes about as long as the opener), then a frame every 0.35 s
+curl -s -X POST -H 'x-hoopoe-token: bench' -H 'content-type: application/json' -d '{"name":"Bijker","authors":["Bijker, Wiebe E."]}' http://127.0.0.1:8790/api/voices | head -c 160; echo   # a voice, there from the start
 screencapture -v -V 7 -x shots/opener.mov & sleep 1.2
 open mac/build/Hoopoe.app; wait
 ffmpeg -loglevel error -i shots/opener.mov -vf "fps=1/0.35,crop=iw*0.34:ih*0.5:iw*0.33:ih*0.18" shots/00-opener-%02d.png || echo "no film of the opener"
@@ -164,7 +165,7 @@ books(){ click 424 622; osa -e "$SE to key code 125 using {control down, option 
   if [ -n "$STOPS" ]; then osa -e "$SE to key code 124" >/dev/null; sleep 0.2; osa -e "$SE to key code 124" >/dev/null; sleep 0.2; STOPS=""; fi   # the row keeps its place
   osa -e "$SE to key code 36" >/dev/null; sleep 1.2; }
 key 1 "control down"; sleep 1; click 110 $CY; sleep 2.5; click ${TX:-290} ${TY:-98}; shot 12a-ribbon-open 2
-click 600 420; shot 12a-ribbon-clicked-away 1; click ${TX:-290} ${TY:-98}; sleep 1; click 424 622; click ${TX:-290} ${TY:-98}; sleep 1; type_ "w"; shot 12a-ribbon-typed-away 1
+click 470 460; shot 12a-ribbon-clicked-away 1; click ${TX:-290} ${TY:-98}; sleep 1; click 424 622; click ${TX:-290} ${TY:-98}; sleep 1; type_ "w"; shot 12a-ribbon-typed-away 1
 osa -e "$SE to key code 51" >/dev/null
 mkdir -p ~/Drafts; echo "A draft about bicycles." > ~/Drafts/Bicycles.md
 curl -s -o /dev/null -X POST -H 'x-hoopoe-token: bench' -H 'content-type: application/json' -d '{"names":["Notes","Drafts"]}' "$B/api/vaults/select"
@@ -181,8 +182,7 @@ key z "command down"; sleep 2; is "Command-Z: they wait again" "$([ -n "$(scope)
 click 424 622; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
 books; again "#large"; osa -e "$SE to key code 36" >/dev/null; sleep 1; again ""; osa -e "$SE to key code 51" >/dev/null; shot 12k-large-tag 2; esc; shot 12l-after 1
 # a voice named with @: it answers that question, and the conversation's own stays
-curl -s -o /dev/null -X POST -H 'x-hoopoe-token: bench' -H "$J" -d '{"name":"Bijker","authors":["Bijker, Wiebe E."]}' $B/api/voices
-key 2 "control down"; sleep 2; key 1 "control down"; sleep 1.5; click 110 $CY; sleep 2; click 424 622
+click 110 $CY; sleep 2; click 424 622
 type_ "@"; shot 15a-at-voices 1.2; type_ "bijk"; shot 15b-at-voice 1.5; osa -e "$SE to key code 36" >/dev/null; sleep 0.6; type_ "were they alike?"; shot 15c-voice-named 1
 osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 15d-voice-answered 1
 is "the voice named answers, the conversation keeps its own" "$(for c in $(get /api/conversations | python3 -c 'import json,sys; print(*[c["id"] for c in json.load(sys.stdin)])'); do get /api/conversations/$c/messages; done | python3 -c 'import sys,json
