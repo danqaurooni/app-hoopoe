@@ -191,7 +191,7 @@ while i < len(t):
   m,i=d.raw_decode(t,i); n+=sum(1 for x in m if x["role"]=="assistant" and ((x.get("run") or {}).get("voice") or {}).get("name")=="Bijker")
 print(n)') $(get /api/conversations | python3 -c 'import json,sys; print(sum(bool((c["controls"] or {}).get("voice")) for c in json.load(sys.stdin)))')" "1 0"
 # how hard the app works while nothing happens: at rest it uses next to none; more is a loop (0.44.71), and its stack is printed
-rest(){ sleep 1.5; p=$(pgrep -x Hoopoe | head -1); t0=$(ps -o cputime= -p $p | awk -F'[:.]' '{print ($1*60+$2)*100+$3}'); sleep 3; t1=$(ps -o cputime= -p $p | awk -F'[:.]' '{print ($1*60+$2)*100+$3}'); c=$(((t1 - t0) / 3))
+rest(){ sleep 1.5; p=$(pgrep -x Hoopoe | head -1); [ -z "$p" ] && { check "at rest $1" "" "Hoopoe isn't running"; return; }; t0=$(ps -o cputime= -p $p | awk -F'[:.]' '{print ($1*60+$2)*100+$3}'); sleep 3; t1=$(ps -o cputime= -p $p | awk -F'[:.]' '{print ($1*60+$2)*100+$3}'); c=$(((t1 - t0) / 3))
   check "at rest $1" "$([ "$c" -lt 40 ] && echo 1)" "$c% of a processor"
   if [ "$c" -ge 40 ]; then sample $p 2 -file /tmp/s.txt >/dev/null 2>&1; echo "SAMPLE $1"; grep -m1 -A130 "Call graph" /tmp/s.txt | cut -c1-190 | sed 's/^/S| /'; fi; }
 rest "in a conversation"
@@ -228,3 +228,16 @@ menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"
 ls shots | wc -l
+# a crash: the app may have been opened again by the next key, so the reports say it, not the window
+sleep 5; cr=$(ls ~/Library/Logs/DiagnosticReports/Hoopoe*.ips 2>/dev/null | wc -l | tr -d ' '); check "no crash" "$([ "$cr" = 0 ] && echo 1)" "$cr"
+for f in ~/Library/Logs/DiagnosticReports/Hoopoe*.ips; do [ -f "$f" ] && python3 - "$f" <<'P'
+import json, sys
+t = open(sys.argv[1]).read(); h, b = t.split("\n", 1); d = json.loads(b)
+print("CRASH", d.get("captureTime"), d.get("exception"), d.get("termination"), d.get("asi"), d.get("lastExceptionBacktrace") and "ObjC exception")
+im = d["usedImages"]
+def show(fr):
+    for x in fr[:45]: print("CRASH  ", im[x["imageIndex"]].get("name"), x.get("symbol"), x.get("sourceFile"), x.get("sourceLine"), x.get("imageOffset"))
+if d.get("lastExceptionBacktrace"): show(d["lastExceptionBacktrace"]); print("CRASH ---")
+show(d["threads"][d["faultingThread"]]["frames"])
+P
+done
