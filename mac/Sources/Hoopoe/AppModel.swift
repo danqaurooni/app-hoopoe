@@ -117,6 +117,15 @@ final class AppModel {
         get { mentionsBy[currentID ?? ""] ?? [:] }
         set { mentionsBy[currentID ?? ""] = newValue }
     }
+    /// What this text names with @, in its order: a work's key, a conversation's id, or "voice:" and a voice's id.
+    func named(in q: String) -> [String] {
+        let m = mentions
+        return QuestionField.ranges(of: Array(m.keys), in: q).compactMap { m[(q as NSString).substring(with: $0)] }
+    }
+    /// The voice this text asks: the first it names. One named later is only a name.
+    func voiceNamed(in q: String) -> String? {
+        named(in: q).first { $0.hasPrefix("voice:") }.map { String($0.dropFirst(6)) }.flatMap { id in voices.contains { $0.id == id } ? id : nil }
+    }
     @ObservationIgnored var drafts: [String: String] = (UserDefaults.standard.dictionary(forKey: "drafts") as? [String: String]) ?? [:]
     @ObservationIgnored private var draftSave: Task<Void, Never>?
     private func saveDraftsSoon() {
@@ -249,9 +258,11 @@ final class AppModel {
     var columns: NavigationSplitViewVisibility = .all
     // The conversation's scope and its ribbon (Scope.swift)
     var scopeView: ScopeView?
-    var scopeLit = 0                 // bumped when the scope changes: the ribbon's count lights up
+    var scopeLit = 0                 // bumped when the scope changes: the books light up
     var ribbonOpen = false
     var ribbonDrag: CGFloat = 0
+    @ObservationIgnored var ribbonFrame: CGRect = .zero, titleFrame: CGRect = .zero   // in the window: a click elsewhere closes the ribbon
+    var scopeMenuOpen = false        // the scope's list, over the question box (the books in its row)
     @ObservationIgnored var scopeOf = ""
     @ObservationIgnored var scopeTask: Task<Void, Never>?
     var undoState = UndoState()      // what ⌘Z and ⇧⌘Z would do (Undo.swift)
@@ -283,8 +294,10 @@ final class AppModel {
 
     /// A click in the main window: in the question box (or its lists) opens it; anywhere else closes it.
     func clicked(_ e: NSEvent) {
-        guard let w = e.window, w === mainWindow, let cv = w.contentView, screen == .chat, !composerMenu else { return }
+        guard let w = e.window, w === mainWindow, let cv = w.contentView, screen == .chat else { return }
         let p = CGPoint(x: e.locationInWindow.x, y: cv.bounds.height - e.locationInWindow.y)
+        if ribbonOpen, !ribbonFrame.contains(p), !titleFrame.contains(p) { setRibbon(false) }   // (the title closes it itself)
+        guard !composerMenu else { return }
         let inside = composerFrame.insetBy(dx: -4, dy: -4).contains(p)
         composerFolds += 1
         if inside { composerOpen = true; return }
@@ -302,13 +315,12 @@ final class AppModel {
     var sidebarFocused = false
 
     // The options in the question box, while it is open: attach and dictate on the left; on the right, groups in the
-    // order chosen by dragging them (voice, depth, length, language, model, sources by default). ⌃⌥↓ from the
+    // order chosen by dragging them (scope, voice, depth, length, language, model by default). ⌃⌥↓ from the
     // question box puts the keyboard in them.
     var optionsFocused = false
     var optionIndex = 0
     var cheatSheetShown = false        // the ⓘ card, opened from the keyboard
-    // Voice and sources moved to the title bar (0.24): the conversation's, not each answer's.
-    static let optionGroups = ["depth", "length", "language", "model"]
+    static let optionGroups = ["scope", "voice", "depth", "length", "language", "model"]
     var spaceOrder: [Space] = AppModel.validSpaces(UserDefaults.standard.stringArray(forKey: "spaceOrder")) {
         didSet { let v = spaceOrder.map(\.rawValue); UserDefaults.standard.set(v, forKey: "spaceOrder"); sharePref("space_order", v) }
     }
@@ -317,7 +329,8 @@ final class AppModel {
     }
     static func validOrder(_ v: [String]?) -> [String] {
         let known = (v ?? []).filter { optionGroups.contains($0) }
-        return known + optionGroups.filter { !known.contains($0) }
+        let new = optionGroups.filter { !known.contains($0) }     // scope and voice (0.44.77) come before an order kept from before
+        return new.filter { ["scope", "voice"].contains($0) } + known + new.filter { !["scope", "voice"].contains($0) }
     }
     /// Moves a group of options to just before another (dragged onto it), or to the end.
     func moveOptionGroup(_ id: String, before target: String?) {
@@ -344,7 +357,7 @@ final class AppModel {
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var summary: ConvSummary? = nil          // the conversation on screen's Abstract
     var margin = MarginSide.cites   // what the column beside the answers shows (Margin.swift)
-    var justAttached: Set<String> = []   // files put in the question box since the last question: chips there; then in the ribbon
+    var justAttached: Set<String> = []   // files put in the question box since the last question: chips there; then in the scope's list
     var summarizing = false
     var askTask: Task<Void, Never>? = nil   // the answer being written: Stop (⌃C) cancels it
     var stopped = false
@@ -744,7 +757,7 @@ final class AppModel {
     }
     func openNumbered(_ n: Int) { let ids = numbered; if n >= 1, n <= ids.count { open(ids[n - 1]) } }
 
-    func voiceName(_ id: String) -> String { id.isEmpty ? "Neutral" : voices.first { $0.id == id }?.name ?? "a deleted voice" }
+    func voiceName(_ id: String) -> String { id.isEmpty ? "Hoopoe" : voices.first { $0.id == id }?.name ?? "a deleted voice" }
 
     // MARK: - opening and making conversations
 
@@ -760,7 +773,7 @@ final class AppModel {
         openFailed = nil
         loadDraft()
         env = c.context
-        scopeView = nil; ribbonOpen = false; ribbonDrag = 0
+        scopeView = nil; ribbonOpen = false; ribbonDrag = 0; scopeMenuOpen = false
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
         messages = []
@@ -1151,7 +1164,8 @@ final class AppModel {
         if let id = currentID { body["conversation_id"] = id }
         if again != nil { body["retry"] = true }
         undoneInApp = []
-        let named = mentions.filter { q.contains($0.key) }.map(\.value)
+        if let v = voiceNamed(in: q) { body["voice_once"] = v }
+        let named = self.named(in: q).filter { !$0.hasPrefix("voice:") }
         let convs = Set(conversations.map(\.id)), works = Set(named).subtracting(convs)
         if !works.isEmpty { body["mentions"] = Array(works) }
         if works.count < Set(named).count { body["conversations"] = Array(convs.intersection(named)) }
@@ -1177,7 +1191,7 @@ final class AppModel {
                             await loadConversations()
                         }
                     case "controls":
-                        // The saved settings change only for an explicit /voice; "elaborate" and the like change this answer only.
+                        // "elaborate" and the like change this answer only.
                         if let c: Controls = decodeJSON(ev["controls"]), currentID == convID { controls = c }
                         if let once = ev["once"] as? [String], !once.isEmpty, let answer = ev["answer"] as? [String: Any] {
                             notify("This answer only: " + once.map { k in "\(Controls.choices.first { $0.id == k }?.title ?? k.capitalized) \(Controls.label(k, answer[k] as? String ?? ""))" }.joined(separator: ", "))
@@ -1488,7 +1502,7 @@ final class AppModel {
         switch optionStop {
         case "attach": attachFiles()
         case "mic": dictate()
-        case "context": go(.configure("contexts"))
+        case "scope": leaveOptions(); scopeMenuOpen = true
         case "info": cheatSheetShown.toggle()
         default: changeOption(1)
         }
@@ -1500,7 +1514,7 @@ final class AppModel {
         switch optionStop {
         case "attach": return "Attach a file · Return"
         case "mic": return "Dictate · Return"
-        case "context": return "The scope this conversation starts in · click to choose"
+        case "scope": return "Scope: \(scopeSaid) · Return"
         case "voice": return "Voice: \(voiceName(controls.voice)) · ↑↓ to change"
         case let k? where ["depth", "length", "language"].contains(k):
             return "\(Controls.choices.first { $0.id == k }!.title): \(ch(k)) · ↑↓ to change"

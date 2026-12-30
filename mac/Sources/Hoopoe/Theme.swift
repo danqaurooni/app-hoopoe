@@ -22,6 +22,9 @@ enum Surface {
     static let pane = surface("pane")
     static let middle = surface("middle")
     static let field = surface("field")
+    /// A voice: its name in a question, and its icon while someone other than Hoopoe answers.
+    static let voice = Color(nsColor: voiceTint)
+    static let voiceTint = NSColor(name: nil) { NSColor(hex: $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? "9FC4B7" : "3F7A69") }
 }
 
 /// The earth accents of the warm themes, each with a lighter shade for dark mode (so links stay readable).
@@ -39,16 +42,16 @@ extension NSColor {
 enum KindIcon {
     static let conversation = "bubble.left.and.bubble.right"
     static let voice = "person.wave.2"
-    static let context = "hoopoe.web"   // drawn by Hoopoe (WebGlyph): Apple has no spider web
+    static let context = "hoopoe.books"   // drawn by Hoopoe (BooksGlyph): lying down, so not the Corpus's standing books
     static let skill = "sparkles"
 }
 
-/// An icon by name: Apple's symbols, plus the ones Hoopoe draws itself ("hoopoe.web").
+/// An icon by name: Apple's symbols, plus the ones Hoopoe draws itself ("hoopoe.books").
 struct Symbol: View {
     let name: String
     init(_ name: String) { self.name = name }
     var body: some View {
-        if name == "hoopoe.web" { WebGlyph() }
+        if name == "hoopoe.books" { BooksGlyph().stroke(style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round)).frame(width: 16, height: 16) }
         else if name == "hoopoe.copy" { CopyGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)).frame(width: 14, height: 14) }
         else { Image(systemName: name) }
     }
@@ -70,10 +73,18 @@ struct CopyGlyph: Shape {
     }
 }
 
-/// Contexts: the lopsided spider web of the title bar (SpiderWeb, in ContextUI.swift), at symbol size.
-struct WebGlyph: View {
-    var body: some View {
-        SpiderWeb().stroke(style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round)).frame(width: 16, height: 16)
+/// Scopes: three books in a pile, their spines banded, of uneven lengths (ribbon options, icon 2).
+struct BooksGlyph: Shape {
+    func path(in r: CGRect) -> Path {
+        let k = min(r.width, r.height) / 16
+        var p = Path()
+        for (x, y, w, h) in [(2.8, 2.6, 9.4, 3.4), (4.2, 6.0, 9.8, 3.4), (1.8, 9.4, 11.4, 3.9)] {
+            p.addRoundedRect(in: CGRect(x: r.minX + x * k, y: r.minY + y * k, width: w * k, height: h * k), cornerSize: CGSize(width: 0.8 * k, height: 0.8 * k))
+        }
+        for (x, y, h) in [(5.0, 2.6, 3.4), (11.6, 6.0, 3.4), (4.2, 9.4, 3.9), (6.0, 9.4, 3.9)] {
+            p.move(to: CGPoint(x: r.minX + x * k, y: r.minY + y * k)); p.addLine(to: CGPoint(x: r.minX + x * k, y: r.minY + (y + h) * k))
+        }
+        return p
     }
 }
 

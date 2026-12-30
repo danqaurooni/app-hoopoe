@@ -508,7 +508,7 @@ struct ViewMenu: View {
             .pickerStyle(.inline)
             Picker("Voice", selection: $model.view.voice) {
                 Text("All voices").tag("*")
-                Text("Neutral only").tag("")
+                Text("Hoopoe only").tag("")
                 ForEach(model.voices) { v in Text("\(v.name) only").tag(v.id) }
             }
             .pickerStyle(.inline)

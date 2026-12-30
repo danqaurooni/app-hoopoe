@@ -11,6 +11,8 @@ It fails on:
   5. a description under a setting longer than 8 words (a caption Text on a Settings page)
   6. a notice longer than 9 words, or ending with a full stop
   7. wording: "0 failed", or a count followed by a plural without a check for one
+  8. a view with a text field that opens as a window, a sheet or a page, without putting the cursor in it (0.44.77)
+  9. the main window's keys not switched off while a sheet is up, or a web page's window not given the keyboard (0.44.77)
 What it can't see (how a screen looks, whether it jumps, what Esc really does on screen) is for the Mac screens job
 on GitHub (Actions → Mac screens), run when asked.
 """
@@ -149,6 +151,28 @@ for f, t in FILES.items():
             near = t[max(0, m.start() - 160):m.end() + 40]
             if not re.search(r"== 1|!= 1|plural|\^\[", near):
                 fail(f"{f}:{line_of(t, m.start())}", 7, f"a count without a check for one: “{s[:60]}”")
+
+# 8: what opens takes the keyboard. (Settings: its list, which the arrows move. The rest are fields inside a page already open.)
+OPENS = ("SignInSheet", "PaletteView", "TextQuestionView", "AllConversationsPage", "FindBar", "MentionMenu", "ScopeMenu", "CommentDraftCard", "SettingsWindow")
+for name in OPENS:
+    f = next((f for f in FILES if re.search(rf"struct {name}\b", FILES[f])), None)
+    v = view(f, name) if f else ""
+    if "TextField(" not in v:
+        fail(name, 8, "no longer has a text field: take it off the list")
+    elif ".focused(" not in v or not re.search(r"\w*[fF]ocused = true", v):
+        fail(name, 8, "opens without the cursor in its field (.focused, set in onAppear)")
+for f, t in FILES.items():      # a new sheet or window with a field has to be on the list
+    for m in re.finditer(r"(?:\.sheet\(|Panels\.shared\.show\()", t):
+        for v in re.findall(r"\b([A-Z]\w+)\(", trailing(t, m.end())):
+            home = next((g for g in FILES if re.search(rf"struct {v}\b", FILES[g])), None)
+            if home and "TextField(" in view(home, v) and v not in OPENS:
+                fail(f"{f}:{line_of(t, m.start())}", 8, f"{v} has a text field: put the cursor in it, and add it to the list here")
+# 9: the keyboard belongs to the window in front
+app, pane = FILES["HoopoeApp.swift"], FILES["WebPane.swift"]
+if not re.search(r"let onSheet = .*sheetParent", app) or not re.search(r"let sheetOpen = onSheet \|\|", app):
+    fail("HoopoeApp.swift", 9, "a sheet in front doesn't stop the main window's keys (sheetOpen)")
+if "if WebPane.ownWindow(loaded) { WebPane.takeKeyboard(webView) }" not in pane or "tabFocusesLinks = true" not in pane:
+    fail("WebPane.swift", 9, "a page that is a window isn't given the keyboard, or Tab skips its buttons")
 
 print("\n".join(fails) if fails else "The native screens keep the basics (as far as their source shows).")
 print(f"{len(fails)} failure(s).")

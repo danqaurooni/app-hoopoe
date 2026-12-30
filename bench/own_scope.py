@@ -77,6 +77,24 @@ v = do(sign="-", kind="vault", id="vault"); check("−Notebooks", not any(t["kin
 v = do(drop=0); check("one change taken back, the other kept", ops(v) == [("-", "Notebooks")] and not any(a["type"] == "web" for a in ctx()), v)
 v = do(sign="+", kind="notebook", id=BOOK); check("the only notebook, added by its name: back as it was: nothing to report", not v["ops"], v)
 
+v = do(only={"kind": "tag", "id": T}); check("only #tag: its works, and nothing else", v["n"] == n and [t["kind"] for t in v["terms"]] == ["tag"], v)
+v = do(only={"kind": "web", "id": "web"}); check("  only the web", v["n"] == 0 and [t["kind"] for t in v["terms"]] == ["web"], v)
+v = do(only={"kind": "notebook", "id": BOOK}); check("  only a notebook", v["n"] == 0 and [t["kind"] for t in v["terms"]] == ["vault"], v)
+v = do(only={"kind": "all", "id": "all"}); check("  only the library", v["n"] == N and [t["kind"] for t in v["terms"]] == ["all"], v)
+v = do(to="")
+do(only={"kind": "tag", "id": T}); do(sign="+", kind="item", id=other); do(sign="+", kind="notebook", id=BOOK)     # as it was, for what follows
+
+# a voice named with @ in a question (0.44.77)
+V = api("/api/voices", {"name": "Bench voice", "authors": ["Bijker, Wiebe E."]})["id"]
+def answers(**k):
+    api("/api/ask", {"question": "@Bench voice: were they alike?", "conversation_id": cid, "context": ctx(), **k})
+    m = api(P + "/messages")
+    return ((m[-1]["run"].get("voice") or {}).get("name"), next(c for c in api("/api/conversations") if c["id"] == cid)["controls"].get("voice"), m[-1]["id"])
+a = answers(voice_once=V); check("the voice named answers; the conversation keeps its own", a[:2] == ("Bench voice", ""), a)
+api(P + "/messages/" + a[2], method="DELETE"); a = answers(retry=True); check("  regenerated, it answers again", a[:2] == ("Bench voice", ""), a)
+a = answers(); check("  the next question is Hoopoe's", a[:2] == (None, ""), a)
+api("/api/voices/" + V, method="DELETE")
+
 # several notebooks, one by one
 import sys; sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # noqa: E702
 from hoopoe.scope import _set_notebook, notebook

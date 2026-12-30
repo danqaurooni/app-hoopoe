@@ -1,5 +1,5 @@
-"""A conversation's own scope (0.44.68): what the scope menu (`\\` in the question box) does, and what the ribbon's
-pull-down shows.
+"""A conversation's own scope (0.44.68): what the scope menu (the books under the question box) does and
+shows.
 
 A conversation starts in a saved scope, or in the whole library and the notebooks. The first change gives it a copy of
 those sources ("own" among its attachments), which is then its alone; the saved scope stays as it is. What was added and
@@ -225,7 +225,7 @@ def menu(src: dict, q: str, works: Works, of: list | None = None) -> list[dict]:
     return [row(*r) for r in out + [("item", k) for k in list(dict.fromkeys(k for k in found if k in works.all))[:40]]]
 
 
-# ---------- the pull-down: each work under the term that decided it ----------
+# ---------- the scope as it stands: each work under the term that decided it ----------
 
 def view(src: dict, works: Works) -> dict:
     lib = ordered(src["library"])

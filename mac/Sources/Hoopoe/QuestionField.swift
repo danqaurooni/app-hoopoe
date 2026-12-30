@@ -12,6 +12,7 @@ struct QuestionField: NSViewRepresentable {
     let font: NSFont
     let accent: NSColor
     let tokens: [String]          // the names of the items chosen with @ ("@Winner 1993")
+    let voices: Set<String>       // those of them that are voices ("@Deleuze"), in their own color
     let focusToken: Int           // bumped: the box takes the keyboard
     let onFocus: (Bool) -> Void
     let place: String             // the conversation: another one's words aren't this one's typing
@@ -48,7 +49,7 @@ struct QuestionField: NSViewRepresentable {
         context.coordinator.view = tv
         context.coordinator.parent = self
         context.coordinator.tellTyped()   // a new box: nothing typed in it yet
-        DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
+        DispatchQueue.main.async { tv.takeKeyboard() }
         return sv
     }
 
@@ -76,7 +77,7 @@ struct QuestionField: NSViewRepresentable {
         c.restyle()
         if c.focusToken != focusToken {
             c.focusToken = focusToken
-            DispatchQueue.main.async { tv.window?.makeFirstResponder(tv) }
+            DispatchQueue.main.async { tv.takeKeyboard() }
         }
     }
 
@@ -90,19 +91,20 @@ struct QuestionField: NSViewRepresentable {
         return CGSize(width: width, height: min(max(h, line), line * CGFloat(maxLines)))
     }
 
-    /// Where the tokens are in the text.
+    /// Where the tokens are in the text, in its order. The longest name wins: "@Deleuze 1990" isn't "@Deleuze".
     static func ranges(of tokens: [String], in s: String) -> [NSRange] {
         let ns = s as NSString
         var out: [NSRange] = []
-        for t in tokens where !t.isEmpty {
+        for t in tokens.sorted(by: { $0.count > $1.count }) where !t.isEmpty {
             var from = 0
             while from < ns.length {
                 let r = ns.range(of: t, range: NSRange(location: from, length: ns.length - from))
                 if r.location == NSNotFound { break }
-                out.append(r); from = NSMaxRange(r)
+                if !out.contains(where: { NSIntersectionRange($0, r).length > 0 }) { out.append(r) }
+                from = NSMaxRange(r)
             }
         }
-        return out
+        return out.sorted { $0.location < $1.location }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -123,7 +125,8 @@ struct QuestionField: NSViewRepresentable {
             ts.beginEditing()
             ts.setAttributes(base, range: NSRange(location: 0, length: ts.length))
             for r in QuestionField.ranges(of: p.tokens, in: tv.string) {
-                ts.addAttributes([.foregroundColor: p.accent, .backgroundColor: p.accent.withAlphaComponent(0.15)], range: r)
+                let tint = p.voices.contains((tv.string as NSString).substring(with: r)) ? Surface.voiceTint : p.accent
+                ts.addAttributes([.foregroundColor: tint, .backgroundColor: tint.withAlphaComponent(0.15)], range: r)
             }
             ts.endEditing()
             tv.typingAttributes = base
@@ -173,7 +176,17 @@ struct QuestionField: NSViewRepresentable {
 final class QuestionTextView: NSTextView {
     var placeholder = ""
     var onFocus: (Bool) -> Void = { _ in }
+    private var wanted = false      // asked for before it was in the window (a new conversation's box, fading in)
 
+    func takeKeyboard() {
+        guard let window else { wanted = true; return }
+        wanted = false
+        window.makeFirstResponder(self)
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if wanted, window != nil { DispatchQueue.main.async { [weak self] in self?.takeKeyboard() } }
+    }
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
         if ok { onFocus(true) }

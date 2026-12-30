@@ -80,6 +80,12 @@ function iconize(root = document) {
 /* Replace an element's content only when it changed: a poll that redraws the same thing leaves the page still. */
 function setHTML(el, html) { if (typeof el === "string") el = $(el); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
 /* to the Mac app (its message handler, "hoopoe") */
+/* The cursor in a field, and the keyboard with it: the app gives the page's window the keys (0.44.77). */
+function grab(el) {
+  if (!el) return;
+  if (!document.body.classList.contains("ready")) { requestAnimationFrame(() => el.isConnected && grab(el)); return; }   // a page still hidden can't have the cursor
+  tell("focus"); el.focus();
+}
 function tell(msg) { try { const h = window.webkit.messageHandlers; h.hoopoe.postMessage(msg); return true; } catch (e) { return false; } }
 
 /* ---------- client log (attached to problem reports) ---------- */
@@ -298,6 +304,14 @@ document.addEventListener("keydown", e => {
     e.preventDefault();
     els[(i + (e.shiftKey ? els.length - 1 : 1) + (i < 0 && e.shiftKey ? 1 : 0)) % els.length].focus();
   } else if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); closeModal(); }
+});
+/* A page that is a window of its own: Tab goes round inside it, never out to the window behind (0.44.77). */
+document.addEventListener("keydown", e => {
+  if (e.key !== "Tab" || S.modals.length || e.defaultPrevented || !(new URLSearchParams(location.search).get("panel") || S.embedKind === "feedback")) return;
+  const els = [...document.querySelectorAll(FOCUSABLE)].filter(x => x.getClientRects().length && getComputedStyle(x).visibility === "visible");
+  if (!els.length) return e.preventDefault();
+  const at = els.indexOf(document.activeElement);
+  if (at === (e.shiftKey ? 0 : els.length - 1) || at < 0) { e.preventDefault(); els[e.shiftKey ? els.length - 1 : 0].focus(); }
 });
 document.addEventListener("mousedown", e => { if (S.modals.length && e.target.classList && e.target.classList.contains("overlay")) closeModal(); });
 
@@ -641,7 +655,7 @@ async function openCtxView(wid) {
     ${wid === "new" ? "" : `<div id="cxConvs"></div>`}`;
   $("cxName").addEventListener("input", () => cxChanged());
   cxDraw(); await cxConvs();
-  if (wid === "new") $("cxName").focus();
+  if (wid === "new") grab($("cxName"));
 }
 /* The conversations that use the scope on screen; read again when the app's list changes (it calls this) and when the
    window comes back to the front. */
@@ -699,7 +713,7 @@ async function openNewConv(voice, context) {
   S.cx = {id: "new", title: "", sources: NC_DEFAULT()}; S.nc = {saved: "", touched: false};
   let voices = [], scopes = [];
   try { [voices, scopes] = await Promise.all([api("/api/voices", {quiet: true}), api("/api/contexts", {quiet: true})]); } catch (e) {}
-  $("ncVoice").innerHTML = `<option value="">Neutral</option>` + voices.map(v => `<option value="${esc(v.id)}" ${v.id === voice ? "selected" : ""}>${esc(v.name)}</option>`).join("");
+  $("ncVoice").innerHTML = `<option value="">Hoopoe</option>` + voices.map(v => `<option value="${esc(v.id)}" ${v.id === voice ? "selected" : ""}>${esc(v.name)}</option>`).join("");
   $("ncSaved").innerHTML = `<option value="">Custom</option>` + scopes.map(w => `<option value="${esc(w.id)}">${esc(w.title)}</option>`).join("");
   $("ncSaved").onchange = () => ncUse($("ncSaved").value);
   $("ncFold").onclick = () => ncFold(!$("ncEdit").hidden ? false : true);
@@ -713,7 +727,7 @@ async function openNewConv(voice, context) {
   });
   if (context && scopes.some(w => w.id === context)) { $("ncSaved").value = context; await ncUse(context); } else cxDraw();
   new ResizeObserver(() => tell("height:" + Math.ceil($("ncView").getBoundingClientRect().height + 4))).observe($("ncView"));
-  $("ncName").focus();
+  grab($("ncName"));
 }
 async function ncUse(id) {
   S.nc.saved = id; S.nc.touched = false;
@@ -1850,7 +1864,7 @@ async function loadActivity() {
 /* ---------- feedback ---------- */
 function openFeedback() {
   S.fbBack = S.screen === "settings" ? S.settingsTab : null;   // from Feedback Reports: back there; else the window closes
-  $("fbText").value = ""; showView("fbView"); $("fbText").focus(); clog("feedback.open");
+  $("fbText").value = ""; showView("fbView"); grab($("fbText")); clog("feedback.open");
 }
 function fbCancel() { if (S.fbBack) showSettings(S.fbBack); else cxCancel(); }
 // ↵ in the new voice's name creates it (when there's something to create).
@@ -2094,7 +2108,7 @@ async function cfgOpen(id) {
   card.querySelectorAll("textarea").forEach(cfgGrow);
   $("cfgCards").classList.add("has"); card.classList.add("open");
   setTimeout(() => { if (turn === cfgTurn && S.cfg.open === card.dataset.id) card.classList.add("still"); }, 300 * SLOW);
-  if (focus) { focus.focus({preventScroll: true}); if (focus === $("cfgName")) focus.select(); else focus.setSelectionRange(focus.value.length, focus.value.length); }
+  if (focus) { tell("focus"); focus.focus({preventScroll: true}); if (focus === $("cfgName")) focus.select(); else focus.setSelectionRange(focus.value.length, focus.value.length); }
   const view = $("cfgView").parentElement.scrollHeight > $("cfgView").parentElement.clientHeight ? $("cfgView").parentElement : $("cfgView"), t0 = performance.now();
   (function hold(t) {
     if (turn !== cfgTurn || !card.isConnected) return;
@@ -2299,7 +2313,7 @@ async function cfgNew() {
     else if (s === "contexts") {
       const c = await api("/api/contexts", {method: "POST", body: JSON.stringify({title: "New scope", sources: NC_DEFAULT()}), quiet: true});
       x = {id: c.id, name: c.title}; tell("contexts");
-    } else { if (list.some(v => v.id === "new")) return $("cfgName") && $("cfgName").focus(); x = {id: "new", name: ""}; }
+    } else { if (list.some(v => v.id === "new")) return grab($("cfgName")); x = {id: "new", name: ""}; }
   } catch (e) { errN(e.message); return; }
   if (s === "skills") tell("changed");
   x.fresh = true;

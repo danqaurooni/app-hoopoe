@@ -673,7 +673,8 @@ def history_text(messages: list[dict], n: int) -> str:
         return ""
     lines = []
     for m in messages[-n:]:
-        who = "Researcher" if m["role"] == "user" else "Assistant"
+        as_ = (m.get("run") or {}).get("voice") if m["role"] != "user" else None     # which voice answered, if one did
+        who = "Researcher" if m["role"] == "user" else f"Assistant, as {as_['name']}" if isinstance(as_, dict) and as_.get("name") else "Assistant"
         content = m["content"] if m["role"] == "user" else m["content"][:3000]
         lines.append(f"{who}: {content}")
     return "Earlier in this conversation:\n\n" + "\n\n".join(lines) + "\n\n---\n\n"
@@ -735,6 +736,8 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
 
     if _fake():
         async for ev in _fake_engine(run, question):
+            if voice and ev["type"] == "done":
+                ev["run"]["voice"] = {"id": voice["id"], "name": voice["name"], "works": len(run.voice_keys)}
             yield ev
         return
 

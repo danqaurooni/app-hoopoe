@@ -4,7 +4,7 @@ import WebKit
 
 /// One page from Hoopoe's server (a Settings pane, Feedback, a voice, a context) inside a window of the app.
 /// The page talks to the app in short messages: "close" (Esc with nothing open, or nothing left to show),
-/// "typing"/"idle" (a text field has the keyboard), "nav:<voice|context|conversation>:<id>",
+/// "typing"/"idle" (a text field has the keyboard), "focus" (it put its cursor in one itself), "nav:<voice|context|conversation>:<id>",
 /// and others below; anything else means it changed something, so the app's lists refresh.
 struct WebPane: NSViewRepresentable {
     let url: URL
@@ -47,6 +47,7 @@ struct WebPane: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Holder {
         let config = WKWebViewConfiguration()
+        config.preferences.tabFocusesLinks = true   // Tab reaches every control, not only the text fields (0.44.77)
         config.userContentController.add(context.coordinator, name: "hoopoe")
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
@@ -84,6 +85,17 @@ struct WebPane: NSViewRepresentable {
         return URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "part" }?.value
     }
 
+    /// A page that is a window of its own (a sheet, a form, Feedback): it has the keyboard from the start (0.44.77). The page's
+    /// own cursor isn't enough: until the web view is the window's first responder, keys go past it, to the window behind.
+    static func ownWindow(_ u: URL?) -> Bool {
+        let s = u?.absoluteString ?? ""
+        return s.contains("panel=1") || s.contains("embed=feedback")
+    }
+    static func takeKeyboard(_ web: WKWebView?) {
+        guard let web, let w = web.window, w.firstResponder !== web else { return }
+        w.makeFirstResponder(web)
+    }
+
     static func dismantleNSView(_ holder: Holder, coordinator: Coordinator) {
         holder.web.configuration.userContentController.removeScriptMessageHandler(forName: "hoopoe")
         MainActor.assumeIsolated { coordinator.model.webTyping = false }
@@ -96,7 +108,12 @@ struct WebPane: NSViewRepresentable {
         weak var holder: Holder?
         init(model: AppModel, onClose: @escaping () -> Void) { self.model = model; self.onClose = onClose }
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { MainActor.assumeIsolated { holder?.loaded() } }
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            MainActor.assumeIsolated {
+                holder?.loaded()
+                if WebPane.ownWindow(loaded) { WebPane.takeKeyboard(webView) }
+            }
+        }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { MainActor.assumeIsolated { holder?.loaded() } }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { MainActor.assumeIsolated { holder?.loaded() } }
 
@@ -105,6 +122,7 @@ struct WebPane: NSViewRepresentable {
             MainActor.assumeIsolated {
                 switch text {
                 case "close": onClose()
+                case "focus": WebPane.takeKeyboard(message.webView)     // the page put its cursor in a field
                 case let s where s.hasPrefix("deleted:"):   // a page deleted something: said here, with its Undo
                     let name = String(s.dropFirst(8))
                     Task { await model.said(name + " deleted", before: nil) }

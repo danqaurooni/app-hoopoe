@@ -156,6 +156,7 @@ struct ProjectPage: View {
     @Environment(AppModel.self) private var model
     let id: String
     @Local private var selection: String? = nil
+    @FocusState private var listFocused: Bool
 
     var body: some View {
         let convs = model.projectConversations(id)
@@ -176,6 +177,7 @@ struct ProjectPage: View {
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
+            .focused($listFocused).onAppear { listFocused = true }
             .onKeyPress(.return) { if let s = selection { model.open(s); return .handled }; return .ignored }
         }
         .page()

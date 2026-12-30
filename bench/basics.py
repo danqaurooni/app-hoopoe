@@ -17,6 +17,8 @@ Each page of the web interface is opened as the Mac app opens it. A page fails o
  12. two elements with the same id (the second is never filled: New Scope came up empty, 0.44.59)
  13. a page's tabs, or its first line of settings, at another height than on the other pages of its kind
  14. text cut off with nothing to say so (a path stopped mid-word, 0.44.62)
+ 15. a window with something to fill in that opens with the cursor anywhere but in its first field (0.44.77)
+ 16. a window whose Tab leaves it, or misses one of its controls: Tab goes round inside, there and back (0.44.77)
 Prints each failure; exits 1 if there are any.
 """
 import json
@@ -37,6 +39,7 @@ PAGES = [
     ("Configure · Principles", "configure&section=principles"), ("Configure · Skills", "configure&section=skills"),
     ("Configure · Scopes", "configure&section=contexts"), ("Configure · Voices", "configure&section=voices"),
     ("New Scope", "newcontext&panel=1"), ("New Conversation", "newconv&panel=1"), ("How Hoopoe Works", "howitworks&panel=1"),
+    ("New Feedback", "feedback&new=1&panel=1"),
 ]
 SHIFTS = """window.__shifts=[];new PerformanceObserver(l=>{for(const e of l.getEntries()) if(!e.hadRecentInput) window.__shifts.push({v:e.value,
   src:(e.sources||[]).map(s=>s.node&&s.node.nodeType===1?(s.node.tagName.toLowerCase()+(s.node.id?'#'+s.node.id:'')+(typeof s.node.className=='string'&&s.node.className?'.'+s.node.className.split(' ')[0]:'')):'text').join(', ')})}).observe({type:'layout-shift',buffered:true});"""
@@ -79,6 +82,23 @@ def check(pg, name, emb):
           return (box || [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) && (box || c.overflowX === 'hidden') && c.textOverflow !== 'ellipsis';
         }).map(e => (e.value || e.textContent).trim().slice(0, 50))"""):
         fail(name, 14, f"cut off: “{t}”")
+    # 15 and 16: the pages that are a window of their own
+    if "panel=1" in emb:
+        at = "() => { const a = document.activeElement; return a && a !== document.body ? (a.id || a.textContent.trim().slice(0, 30) || a.tagName) : ''; }"
+        first = pg.evaluate("() => { const e = [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]),textarea')].find(x => x.offsetParent && !x.disabled && !x.readOnly); return e ? e.id || e.tagName : null; }")
+        now = pg.evaluate(at)
+        if name.startswith("New ") and now != first:
+            fail(name, 15, f"opens with the cursor in {now or 'nothing'}, not in {first}")
+        for key in ("Tab", "Shift+Tab"):
+            pg.keyboard.press("Tab")
+            start, was = pg.evaluate(at), ""
+            for _ in range(80):
+                pg.keyboard.press(key); here = pg.evaluate(at)
+                if here in ("", start):
+                    break
+                was = here
+            if here != start or not start:
+                fail(name, 16, f"{key} {'leaves the window' if not here else 'does not come back round'} after {was or start}")
     # 12: ids are one of a kind
     for d in pg.evaluate("() => { const n = {}; document.querySelectorAll('[id]').forEach(e => n[e.id] = (n[e.id] || 0) + 1); return Object.keys(n).filter(k => n[k] > 1); }"):
         fail(name, 12, f"two elements are #{d}")

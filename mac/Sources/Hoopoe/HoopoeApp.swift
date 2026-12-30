@@ -108,6 +108,7 @@ struct HoopoeCommands: Commands {
                 .keyboardShortcut(model.hotkeys.shortcut("previousComment")).disabled(model.comments.isEmpty)
         }
         CommandMenu("Conversation") {
+            Group {
             // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift). The ⌃⌥-arrow moves between the parts
             // of the window aren't listed (0.37.4): they work from RootView's key watcher.
             Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut(model.hotkeys.shortcut("addSources"))
@@ -124,6 +125,8 @@ struct HoopoeCommands: Commands {
             Button(model.current?.archived == true ? "Unarchive" : "Archive") { if let id = model.currentID { model.toggleArchive(id) } }.keyboardShortcut(model.hotkeys.shortcut("archive")).disabled(model.currentID == nil)
             Button("Move to Trash") { if let id = model.currentID { model.trash(id) } }
                 .keyboardShortcut(model.hotkeys.shortcut("trash")).disabled(model.currentID == nil)
+            }
+            .disabled(model.newConversationSheet || model.signIn != nil)   // a sheet in front: nothing happens to the conversation behind it
         }
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { Task { await model.checkUpdates(manual: true) } }.keyboardShortcut(model.hotkeys.shortcut("checkUpdates"))
@@ -223,7 +226,9 @@ struct RootView: View {
                 }
                 model.tintCaret()
                 let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
-                let sheetOpen = model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
+                // While a sheet is up (New Conversation, the sign-in), the keys are its own: nothing here moves the window behind.
+                let onSheet = NSApp.keyWindow?.sheetParent != nil || NSApp.keyWindow?.attachedSheet != nil
+                let sheetOpen = onSheet || model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
                 // The options under the question box, when they have the keyboard: arrows, Tab, Return, Space.
                 if model.optionsFocused, !sheetOpen, !(NSApp.keyWindow is NSPanel), model.optionKey(e) { return nil }
                 // Esc in the main window: a step back toward the conversation. Pages from the server handle it
@@ -276,8 +281,8 @@ struct RootView: View {
                 // The keys of the Go and Format menus, which are gone (0.37.4): still Settings → Hotkeys', still working.
                 if !sheetOpen, !(NSApp.keyWindow is NSPanel), model.menulessKey(e) { return nil }
                 // ⌃Tab, ⌃⇧Tab (Settings → Hotkeys): the next or previous Hoopoe window.
-                if model.palette == nil, model.hotkeys.matches("nextWindow", e) { model.cycleWindows(1); return nil }
-                if model.palette == nil, model.hotkeys.matches("previousWindow", e) { model.cycleWindows(-1); return nil }
+                if !onSheet, model.palette == nil, model.hotkeys.matches("nextWindow", e) { model.cycleWindows(1); return nil }
+                if !onSheet, model.palette == nil, model.hotkeys.matches("previousWindow", e) { model.cycleWindows(-1); return nil }
                 // ⌘1–⌘9: the conversations numbered in the list.
                 if mods == .command, !sheetOpen, model.settingsTab == nil,
                    let ch = e.charactersIgnoringModifiers, let n = Int(ch), (1...9).contains(n) {
@@ -387,7 +392,7 @@ struct WindowControls: View {
     }
 }
 
-/// One opaque header across the middle, level with the traffic lights: the title, and how many works are in scope.
+/// One opaque header across the middle, level with the traffic lights: the title.
 struct PaneHeader: View {
     @Environment(AppModel.self) private var model
 
@@ -398,13 +403,12 @@ struct PaneHeader: View {
                 WindowControls()
             }
             let chat = model.screen == .chat
-            if chat && !model.idle { RibbonTitle() }     // a conversation's: pulls down to its scope and summary (Scope.swift)
+            if chat && !model.idle { RibbonTitle() }     // a conversation's: pulls down to its summary (Scope.swift)
             else {
                 Text(model.screenTitle).lineLimit(2).fixedSize(horizontal: false, vertical: true)   // wraps; the ribbon holds two lines
                     .font(.system(size: 15, weight: .semibold))
             }
             Spacer(minLength: 8)
-            if chat && !model.idle { RibbonCount() }
         }
         .font(.system(size: 13))
         .padding(.horizontal, 16)

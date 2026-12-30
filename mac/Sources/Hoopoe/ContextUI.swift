@@ -2,33 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-// The scope's icon, the New Conversation sheet, and a conversation's export.
-
-/// The lopsided web ("F · Leaning"), drawn from the same numbers as the prototype, so it looks the same.
-struct SpiderWeb: Shape {
-    func path(in rect: CGRect) -> Path {
-        let s = min(rect.width, rect.height) / 24, ox = rect.minX, oy = rect.minY
-        var seed: Int64 = 29
-        func rnd() -> Double { seed = (seed * 16807) % 2147483647; return Double(seed - 1) / 2147483646 }
-        let hub = (14.0, 12.0)
-        let spokes: [(Double, Double)] = [(-100, 9), (-50, 8), (0, 7), (50, 8), (100, 9), (150, 12.5), (200, 12), (245, 10.5)]
-        let rings = [0.3, 0.6, 0.9], sag = 0.8
-        let pts = spokes.map { (a, l) -> (Double, Double, Double) in let t = a * .pi / 180; return (cos(t), sin(t), l) }
-        func p(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: ox + x * s, y: oy + y * s) }
-        var path = Path()
-        for (x, y, l) in pts { path.move(to: p(hub.0, hub.1)); path.addLine(to: p(hub.0 + x * l, hub.1 + y * l)) }
-        for f in rings {
-            let P = pts.map { (x, y, l) -> (Double, Double) in let k = f * (0.85 + 0.3 * rnd()); return (hub.0 + x * l * k, hub.1 + y * l * k) }
-            for i in 0..<P.count {
-                let a = P[i], b = P[(i + 1) % P.count], mx = (a.0 + b.0) / 2, my = (a.1 + b.1) / 2, sg = sag * (0.6 + 0.8 * rnd())
-                let qx = hub.0 + (mx - hub.0) * (1 - 0.22 * sg), qy = hub.1 + (my - hub.1) * (1 - 0.22 * sg) + 0.6 * sg * rnd()
-                path.move(to: p(a.0, a.1))
-                path.addQuadCurve(to: p(b.0, b.1), control: p(qx, qy))
-            }
-        }
-        return path
-    }
-}
+// The New Conversation sheet, and a conversation's export.
 
 /// Context choices as pure functions on a list of attachments (the live conversation's, or the sheet's draft).
 enum ContextChoice {

@@ -380,7 +380,7 @@ extension AppModel {
                 PalItem(id: "cmd:" + c.0, section: "Commands", symbol: c.1, title: c.0, actions: [PalAction(label: "Run", symbol: c.1) { c.2() }])
             }
             if !q.isEmpty {
-                let voices = [("", "Neutral")] + self.voices.map { ($0.id, $0.name) }
+                let voices = [("", "Hoopoe")] + self.voices.map { ($0.id, $0.name) }
                 out += voices.filter { self.matches(q, "voice", $0.1) }.map { v in
                     PalItem(id: "voice:" + v.0, section: "Voices", symbol: KindIcon.voice, title: "Voice: \(v.1)", checked: self.controls.voice == v.0,
                             actions: [PalAction(label: "Use in this conversation", symbol: "person.wave.2") { self.setControl("voice", v.0); return .close }])
@@ -410,6 +410,11 @@ extension AppModel {
             }
             return out
         })
+    }
+
+    /// The voices the @ list offers, first: all of them, or those whose name has the words; none once the question names one.
+    func voiceHits(_ q: String) -> [Source] {
+        voiceNamed(in: draft) != nil ? [] : voices.filter { q.isEmpty || matches(q, $0.name) }.map { Source(voice: $0) }
     }
 
     /// The conversations the @ list offers beside the library's works: the last ones, or those whose title has the words.

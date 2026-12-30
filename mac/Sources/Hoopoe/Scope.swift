@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-// A conversation's scope (0.44.68): the menu `\` opens in the question box changes it, for this conversation only; the ribbon
-// holds its count and pulls down to its works and the conversation's summary; a line in the conversation says what
-// changed since the last question. The rules are the server's (hoopoe/scope.py): the app sends the attachments, and
-// gets them back changed.
+// A conversation's scope (0.44.68): the books in the question box's row open a list that changes it, for this conversation
+// only; lines in the conversation say what was changed, and what changed by itself. The ribbon has the conversation's name and,
+// pulled down, its summary (0.44.77). The rules are the server's (hoopoe/scope.py): the app sends the attachments, and gets
+// them back changed.
 
 /// Any JSON, kept as it came: what the server put among a conversation's attachments and the app only carries.
 enum JSONValue: Codable, Hashable {
@@ -97,9 +97,11 @@ struct ScopeRow: Decodable, Hashable {
     var state: String       // in, out, or part of it
     /// What Return does: what is in goes out; what is out, or only partly in, comes in.
     var sign: String { state == "in" ? "-" : "+" }
-    /// The notebooks, the web, and the library with its tags and works.
-    var group: Int { kind == "notebook" ? 0 : kind == "web" ? 1 : 2 }
-    var heading: String? { kind == "tag" ? "Tags" : kind == "item" ? "Items" : nil }
+    /// The files attached, the saved scopes, the notebooks, the web, and the library with its tags and works.
+    var group: Int { ["file": 0, "saved": 1, "notebook": 2, "web": 3][kind] ?? 4 }
+    var heading: String? { ["file": "Attached", "saved": "Saved scopes", "tag": "Tags", "item": "Items"][kind] }
+    /// Only these can be in the scope by themselves, or be asked about.
+    var source: Bool { kind != "file" && kind != "saved" }
 }
 
 extension AppModel {
@@ -145,6 +147,22 @@ extension AppModel {
                 if let id { await patch(id, ["context": next.map(\.dict)]) }
             } catch { fail(error) }
         }
+    }
+    /// The rows the app knows by itself: the files earlier questions took, and the saved scopes.
+    func ownRows(_ q: String) -> [ScopeRow] {
+        let q = q.trimmingCharacters(in: .whitespaces).lowercased(), v = scopeView
+        let files = env.filter { ["file", "note"].contains($0.type) && !justAttached.contains($0.key) }
+            .map { ScopeRow(kind: "file", id: $0.key, name: label($0).title, sub: "", state: "in") }
+        let saved = ([("", "Library and notebooks")] + contexts.map { ($0.id, $0.title) })
+            .map { ScopeRow(kind: "saved", id: $0.0, name: $0.1, sub: "", state: v?.from == $0.0 && v?.edited != true ? "in" : "out") }
+        return (files + saved).filter { q.isEmpty || $0.name.lowercased().contains(q) }
+    }
+    /// The scope in a few words, for the books' help: "#face, Notebooks and 2 more, without Hu 1944".
+    var scopeSaid: String {
+        guard let v = scopeView else { return "" }
+        func some(_ a: [String]) -> String { a.count > 3 ? a.prefix(2).joined(separator: ", ") + " and \(a.count - 2) more" : a.joined(separator: ", ") }
+        let plus = v.terms.filter { $0.sign == "+" }.map(\.name), minus = v.terms.filter { $0.sign == "-" }.map(\.name)
+        return (plus.isEmpty ? "nothing" : some(plus)) + (minus.isEmpty ? "" : ", without " + some(minus))
     }
     func changeScope(_ sign: String, _ kind: String, _ id: String) { changeScope(["sign": sign, "kind": kind, "id": id]) }
 
@@ -242,7 +260,8 @@ struct RibbonTitle: View {
                     .onChanged { model.ribbonDrag = model.ribbonOpen ? min(0, $0.translation.height) : max(0, $0.translation.height) }
                     .onEnded { model.ribbonDropped($0.translation.height) })
                 .contextMenu { if model.currentID != nil { Button("Rename…") { model.renameHere += 1 } } }
-                .help(model.ribbonOpen ? "Hide the scope and summary" : "Show the scope and summary")
+                .help(model.ribbonOpen ? "Hide the summary" : "Show the summary")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.titleFrame = $0 }
                 .padding(.leading, -8)
             }
         }
@@ -260,35 +279,7 @@ extension AppModel {
     }
 }
 
-/// How many works are in scope; it lights up when that changes.
-struct RibbonCount: View {
-    @Environment(AppModel.self) private var model
-    @Local private var lit = false
-    var body: some View {
-        if let v = model.scopeView {
-            Button { model.setRibbon(!model.ribbonOpen) } label: {
-                Text(v.n == 1 ? "1 work" : "\(v.n.formatted()) works").monospacedDigit()
-                    .contentTransition(.numericText(value: Double(v.n)))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(lit ? model.accent : Color.secondary)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(model.accent.opacity(lit ? 0.16 : 0)))
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .help("Works in scope")
-            .task(id: model.scopeLit) {
-                guard model.scopeLit > 0 else { return }
-                withAnimation(Motion.easeOut(0.12)) { lit = true }
-                try? await Task.sleep(for: .seconds(1.6))
-                withAnimation(Motion.easeOut(0.4)) { lit = false }
-            }
-        }
-    }
-}
-
-/// The ribbon pulled down over the conversation: the scope's name, when it started and its voice; then the summary, and
-/// beside it what is in scope.
+/// The ribbon pulled down over the conversation: its summary, and when it started. Nothing is set here (0.44.77).
 struct RibbonPullDown: View {
     @Environment(AppModel.self) private var model
     @Local private var tall: CGFloat = 0      // the content's own height (it doesn't depend on the height given here)
@@ -313,69 +304,32 @@ struct RibbonPullDown: View {
         .overlay(alignment: .bottom) { if h > 0 { Divider() } }
         .allowsHitTesting(h > 0)
         .accessibilityHidden(h == 0)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.ribbonFrame = $0 }
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            head
-            HStack(alignment: .top, spacing: 22) {
-                summary.frame(maxWidth: .infinity, alignment: .topLeading)
+        HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 5) { heading("Summary"); summary }
+                .frame(maxWidth: 680, alignment: .topLeading)
+            Spacer(minLength: 0)
+            if let c = model.current {
                 Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1).frame(maxHeight: .infinity)
-                sources.frame(maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 5) { heading("Started"); Text(started(c)).font(.system(size: 13)) }
+                    .frame(width: 110, alignment: .topLeading)
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var head: some View {
-        HStack(spacing: 7) {
-            Symbol(KindIcon.context).scaleEffect(0.8)
-            Menu {
-                let v = model.scopeView
-                Button { model.changeScope(["to": ""]) } label: { mark("Library and notebooks", (v?.from ?? "") == "") }
-                ForEach(model.contexts) { w in Button { model.changeScope(["to": w.id]) } label: { mark(w.title, v?.from == w.id) } }
-                Divider()
-                if v?.edited == true {
-                    if v?.from != "" { Button("Save to “\(v?.name ?? "")”") { model.keepScope(new: false) } }
-                    Button("Save as New Scope…") { model.keepScope(new: true) }
-                    Button("Discard the Changes") { model.changeScope(["to": v?.from ?? ""]) }
-                    Divider()
-                }
-                Button("Edit Scopes…") { model.go(.configure("contexts")) }
-            } label: {
-                Text((model.scopeView?.name ?? " ") + (model.scopeView?.edited == true ? ", edited" : "")).lineLimit(1)
-            }
-            .plainMenu().fixedSize()
-            .help("This conversation's scope")
-            if let c = model.current { dot; Text(started(c)).fixedSize() }
-            dot
-            Menu {
-                Picker("Voice", selection: Binding(get: { model.controls.voice }, set: { model.setControl("voice", $0) })) {
-                    Text("Neutral").tag("")
-                    ForEach(model.voices) { v in Text(v.name).tag(v.id) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Text(model.controls.voice.isEmpty ? "Neutral voice" : model.voiceName(model.controls.voice))
-            }
-            .plainMenu().fixedSize()
-            .help("The voice of this conversation's answers")
-        }
-        .font(.system(size: 12.5))
-        .foregroundStyle(.secondary)
-    }
-    private var dot: some View { Circle().fill(.tertiary).frame(width: 3, height: 3) }
-    @ViewBuilder private func mark(_ t: String, _ on: Bool) -> some View {
-        if on { Label(t, systemImage: "checkmark") } else { Text(t) }
-    }
+    private func heading(_ t: String) -> some View { Text(t).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary) }
     private func started(_ c: Conversation) -> String {
         let d = Date(timeIntervalSince1970: c.created), cal = Calendar.current
-        if cal.isDateInToday(d) { return "Started today" }
-        if cal.isDateInYesterday(d) { return "Started yesterday" }
-        return "Started " + (cal.isDate(d, equalTo: Date(), toGranularity: .year)
-                             ? d.formatted(.dateTime.month(.abbreviated).day()) : d.formatted(.dateTime.month(.abbreviated).day().year()))
+        if cal.isDateInToday(d) { return "Today" }
+        if cal.isDateInYesterday(d) { return "Yesterday" }
+        return cal.isDate(d, equalTo: Date(), toGranularity: .year)
+                             ? d.formatted(.dateTime.month(.abbreviated).day()) : d.formatted(.dateTime.month(.abbreviated).day().year())
     }
 
     @ViewBuilder private var summary: some View {
@@ -386,92 +340,6 @@ struct RibbonPullDown: View {
         } else {
             Text(model.summarizing ? "Summarizing…" : "The summary comes with the first answer").font(.system(size: 13)).foregroundStyle(.secondary)
         }
-    }
-
-    @ViewBuilder private var sources: some View {
-        if let v = model.scopeView {
-            VStack(alignment: .leading, spacing: 9) {
-                // Files sent with an earlier question: read with every question since. First: a tag's works can be a long list.
-                let files = model.env.filter { ["file", "note"].contains($0.type) && !model.justAttached.contains($0.key) }
-                if !files.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Attached").fontWeight(.medium)
-                        ForEach(files, id: \.key) { AttachedLine(a: $0) }
-                    }
-                }
-                ForEach(v.terms, id: \.row) { ScopeTermRow(term: $0) }
-                if v.terms.isEmpty { Text("Nothing in scope").foregroundStyle(.secondary) }
-            }
-            .font(.system(size: 12.5))
-        }
-    }
-}
-
-/// A file attached to the conversation; the pointer over it offers to take it out.
-struct AttachedLine: View {
-    @Environment(AppModel.self) private var model
-    let a: Attachment
-    @Local private var over = false
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(model.label(a).title).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
-            Button { model.remove(a) } label: {
-                Image(systemName: "minus").font(.system(size: 10, weight: .semibold)).frame(width: 18, height: 14).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).foregroundStyle(.secondary).opacity(over ? 1 : 0).help("Remove from this conversation")
-        }
-        .contentShape(Rectangle())
-        .onHover { over = $0 }
-        .contextMenu { AttachmentActions(a: a) }
-    }
-}
-
-/// "#face 12", and under it all its works: "Goffman 1955, Hu 1944, …". The pointer over it offers to take it out (or back in).
-struct ScopeTermRow: View {
-    @Environment(AppModel.self) private var model
-    let term: ScopeTerm
-    @Local private var over = false
-
-    private var works: AttributedString {
-        var out = AttributedString()
-        for (i, w) in term.works.enumerated() {
-            var t = AttributedString(w.label)
-            if !w.key.isEmpty { t.link = URL(string: "hoopoe://cite/\(w.key)") }
-            t.foregroundColor = .secondary
-            out += (i == 0 ? AttributedString() : AttributedString(", ")) + t
-        }
-        return out
-    }
-
-    var body: some View {
-        let out = term.sign == "-"
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text((out ? "−" : "") + term.name).fontWeight(out ? .regular : .medium).fixedSize(horizontal: false, vertical: true)
-                if term.n > 0, term.kind != "item" { Text(term.n.formatted()).foregroundStyle(.tertiary).monospacedDigit() }
-                Spacer(minLength: 4)
-                if term.kind != "folder" {
-                    Button { model.changeScope(out ? "+" : "-", term.kind, term.id) } label: {
-                        Image(systemName: out ? "plus" : "minus").font(.system(size: 10, weight: .semibold)).frame(width: 18, height: 14).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
-                    .opacity(over ? 1 : 0)
-                    .help(out ? "Put back in scope" : "Take out of scope")
-                }
-            }
-            .foregroundStyle(out ? Color.secondary : Color.primary)
-            if !term.works.isEmpty {
-                Text(term.kind == "item" ? AttributedString(term.works[0].title) : works)
-                    .foregroundStyle(.secondary).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                    .environment(\.openURL, OpenURLAction { url in
-                        if let key = url.pathComponents.last { model.citePreview = CitePreview(key: key, page: "1") }
-                        return .handled
-                    })
-            }
-        }
-        .contentShape(Rectangle())
-        .onHover { over = $0 }
     }
 }
 
@@ -558,19 +426,21 @@ struct ScopeLine: View {
 
 // MARK: - the scope menu
 
-/// The list `\` opens over the question box, with its search field: the notebooks, the web, the library with its tags and
-/// its works. What is in scope is in ink, what is out is grey. Return (or a click) adds the row chosen, or takes it out,
-/// and the list stays as it is, for the next one; Esc closes it. Its sizes are fixed, never measured (see MentionMenu).
+/// The list the books in the question box's row open over it, with its search field: the files attached, the saved scopes,
+/// the notebooks, the web, the library with its tags and its works. What is in scope is in ink, what is out is grey.
+/// Return (or a click) adds the row chosen, or takes it out, and the list stays as it is, for the next one; Only (⌥↵) leaves
+/// just that row in scope; a saved scope is used in place of this one. Changes can be saved at the list's foot. Esc closes it.
+/// Its sizes are fixed, never measured (see MentionMenu).
 struct ScopeMenu: View {
     @Environment(AppModel.self) private var model
     let width: CGFloat
     let room: CGFloat
-    let close: (_ keep: String?) -> Void   // what is left in the box: `\` and more, or nothing (nil)
+    let close: () -> Void
     let left: () -> Void                   // the keyboard went elsewhere
-    static let key = "\\"
     @Local private var text = ""
     @Local private var rows: [ScopeRow] = []
     @Local private var index = 0
+    @Local private var over = -1            // the row under the pointer
     @Local private var looked = false
     @Local private var asked = 0
     @FocusState private var focused: Bool
@@ -582,20 +452,40 @@ struct ScopeMenu: View {
         await model.scopeTask?.value
         let got = await model.scopeRows(q) ?? []
         guard !Task.isCancelled else { return }
-        rows = got; index = 0; looked = true
+        rows = model.ownRows(q) + got; index = 0; looked = true
     }
     private func toggle(_ i: Int) {
         guard rows.indices.contains(i) else { return }
         index = i
         let r = rows[i]
+        if r.kind == "file" {
+            if let a = model.env.first(where: { $0.key == r.id }) { model.remove(a) }
+            rows.remove(at: i); index = min(i, max(rows.count - 1, 0)); return
+        }
+        if r.kind == "saved" { model.changeScope(["to": r.id]); close(); return }
         model.changeScope(r.sign, r.kind, r.id)
         rows[i].state = r.state == "in" ? "out" : "in"     // at once; the others when the server has said
+        reread()
+    }
+    /// This row's source alone in scope.
+    private func only(_ i: Int) {
+        guard rows.indices.contains(i), rows[i].source else { return }
+        index = i
+        model.changeScope(["only": ["kind": rows[i].kind, "id": rows[i].id]])
+        for j in rows.indices where rows[j].source { rows[j].state = j == i ? "in" : "out" }
+        reread()
+    }
+    /// The rows as they now are; the list keeps them, and its place.
+    private func reread() {
         asked += 1
         let mine = asked, shown = text
         Task {
             await model.scopeTask?.value
-            guard mine == asked, shown == text, let now = await model.scopeRows("", of: rows), mine == asked, shown == text, now.count == rows.count else { return }
-            rows = now
+            let of = rows.filter(\.source)
+            guard mine == asked, shown == text, let now = await model.scopeRows("", of: of), mine == asked, shown == text, now.count == of.count else { return }
+            await model.loadScope()      // whether it is still the saved scope
+            guard mine == asked, shown == text else { return }
+            rows = model.ownRows(shown) + now; index = min(index, max(rows.count - 1, 0))
         }
     }
     private func line(_ i: Int) -> Bool { i > 0 && rows[i].group != rows[i - 1].group }
@@ -623,8 +513,9 @@ struct ScopeMenu: View {
                                         Text(h).font(.system(size: 11)).foregroundStyle(.secondary)
                                             .padding(.horizontal, 10).padding(.top, 4).frame(height: Self.head, alignment: .leading)
                                     }
-                                    row(rows[i], inner, chosen: i == index)
+                                    row(i, inner)
                                         .onTapGesture { toggle(i) }
+                                        .onHover { h in if h { over = i } else if over == i { over = -1 } }
                                 }
                                 .id(i)
                             }
@@ -636,24 +527,20 @@ struct ScopeMenu: View {
             }
             Divider().padding(.vertical, 3)
             HStack(spacing: 6) {
-                Text(Self.key).font(.system(size: 14, weight: .semibold)).foregroundStyle(model.accent)
-                TextField("Find a notebook, tag or work", text: $text)
+                Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .semibold)).foregroundStyle(model.accent)
+                TextField("Find a scope, notebook, tag or work", text: $text)
                     .textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
                     .onSubmit { toggle(index) }
-                    .onKeyPress(keys: [.return, KeyEquivalent("\u{03}")]) { _ in toggle(index); return .handled }
+                    .onKeyPress(keys: [.return, KeyEquivalent("\u{03}")]) { p in if p.modifiers.contains(.option) { only(index) } else { toggle(index) }; return .handled }
                     .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { p in
                         index = p.key == .upArrow ? max(0, index - 1) : min(max(rows.count - 1, 0), index + 1)
                         return .handled
                     }
                     .onKeyPress(.tab) { .handled }
-                    .onKeyPress(.escape) { close(nil); return .handled }
-                    .onKeyPress(.delete) { if text.isEmpty { close(nil); return .handled }; return .ignored }
-                    .onChange(of: text) { old, new in
-                        // "\ " and "\1" are text, not a search
-                        if old.isEmpty, new.count == 1, let c = new.first, c.isWhitespace || c.isNumber { close(Self.key + new) }
-                    }
+                    .onKeyPress(.escape) { close(); return .handled }
             }
             .padding(.horizontal, 10).padding(.vertical, 4)
+            foot
         }
         .padding(4)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -664,15 +551,37 @@ struct ScopeMenu: View {
         .task(id: text) { await look(text) }
     }
 
-    private func row(_ r: ScopeRow, _ inner: CGFloat, chosen: Bool) -> some View {
-        HStack(spacing: 10) {
+    /// What can be done with a changed scope.
+    @ViewBuilder private var foot: some View {
+        HStack(spacing: 14) {
+            if let v = model.scopeView, v.edited {
+                if v.from != "" { Button("Save to “\(v.name)”") { model.keepScope(new: false) } }
+                Button("Save as New Scope…") { close(); model.keepScope(new: true) }
+                Button("Discard the Changes") { model.changeScope(["to": v.from]); close() }
+            }
+            Spacer(minLength: 0)
+            Button("Edit Scopes…") { close(); model.go(.configure("contexts")) }
+        }
+        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+        .padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 5)
+    }
+
+    private func row(_ i: Int, _ inner: CGFloat) -> some View {
+        let r = rows[i], chosen = i == index
+        return HStack(spacing: 10) {
             Text(r.name).font(.system(size: 13, weight: r.state == "in" ? .semibold : .regular))
                 .foregroundStyle(r.state == "out" ? Color.secondary : Color.primary).lineLimit(1)
                 .frame(maxWidth: r.sub.isEmpty ? .infinity : (inner * 0.34).rounded(), alignment: .leading)
             if !r.sub.isEmpty {
                 Text(r.sub).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if chosen {
+            if r.source, chosen || over == i {
+                Button("Only") { only(i) }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize()
+                    .help("Leave just this in scope (⌥↵)")
+            }
+            if r.kind == "saved" {
+                if r.state == "in" { Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(model.accent) }
+            } else if chosen || over == i {
                 Text(r.sign == "-" ? "−" : "+").font(.system(size: 14, weight: .semibold)).foregroundStyle(model.accent).fixedSize()
             }
         }

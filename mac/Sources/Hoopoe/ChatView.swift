@@ -417,6 +417,9 @@ struct MessageRow: View {
             // answer, and on any other only while the pointer is over it.
             let chrome = model.messages.last?.id == message.id || hover
             VStack(alignment: .leading, spacing: 6) {
+                if let v = message.run?.voice {      // someone other than Hoopoe answered
+                    Text(v).font(.system(size: 13, weight: .semibold)).foregroundStyle(Surface.voice)
+                }
                 // AppKit-drawn, so the pointer turns into a hand over citations and note links. Its comments sit in a
                 // margin beside it, each card level with its passage.
                 let af = ConversationFont.resolve(model.answerFont, size: model.respSize)
@@ -698,43 +701,34 @@ struct Composer: View {
     @Local private var atIndex = 0
     @Local private var atOpen = false           // the @ list is open; the keyboard is in its search field (0.42.9)
     @Local private var atText = ""
-    @Local private var scopeMenu = false       // the scope's list is open (Scope.swift)
     @Local private var atDone = ""             // the words last looked up (so "nothing matches" isn't "looking")
 
     /// An "@" just typed, at the start or after a space: the list opens, and the keyboard goes to its search field,
     /// where any words (spaces too: "logic of sense") look for an item.
     private func draftChanged(from old: String, to new: String) {
         slashIndex = 0
-        opensScope(old, new)
+        if !new.isEmpty, model.composerFocused { model.setRibbon(false) }
         guard !atOpen, new.count == old.count + 1, new.hasSuffix("@"),
               new.dropLast().last.map({ $0.isWhitespace }) ?? true else { return }
-        atText = ""; atHits = model.conversationHits(""); atIndex = 0; atDone = ""
+        atText = ""; atHits = model.voiceHits("") + model.conversationHits(""); atIndex = 0; atDone = ""
         atOpen = true
     }
-    /// A "\" just typed, at the start or after a space: the scope's list opens.
-    private func opensScope(_ old: String, _ new: String) {
-        guard !scopeMenu, !atOpen, new.count == old.count + 1, new.hasSuffix(ScopeMenu.key),
-              new.dropLast().last?.isWhitespace ?? true else { return }
-        scopeMenu = true
-    }
-    private func closeScope(_ keep: String?, returns: Bool = true) {
-        guard scopeMenu else { return }
-        scopeMenu = false
-        if !model.draft.isEmpty { model.draft.removeLast() }
-        if let keep { model.draft += keep } else if model.draft.hasSuffix(" ") { model.draft.removeLast() }
+    private func closeScope(returns: Bool = true) {
+        guard model.scopeMenuOpen else { return }
+        model.scopeMenuOpen = false
         if returns { model.focusAsk += 1 }
     }
     /// Looks the words up in the library (title, author, year), a moment after typing stops. The words are handed in,
     /// and a later word cancels it (0.44.75): it used to read the field itself, sometimes a letter late, then dropped
     /// its own answer as out of date, and the list said "Looking…" for good.
     private func lookUp(_ q: String) async {
-        guard q.count >= 2, let api = model.api else { atHits = model.conversationHits(q); atIndex = 0; atDone = q; return }
+        guard q.count >= 2, let api = model.api else { atHits = model.voiceHits(q) + model.conversationHits(q); atIndex = 0; atDone = q; return }
         try? await Task.sleep(for: .milliseconds(60))
         guard !Task.isCancelled else { return }
         let hits = (try? await api.get("/api/library/search?q=\(q.urlQuery)&limit=40", as: [Source].self)) ?? []
         guard !Task.isCancelled else { return }
-        // Conversations come after the first works, where the arrows reach them; the first work stays Return's.
-        atHits = Array(hits.prefix(5)) + model.conversationHits(q) + Array(hits.dropFirst(5)); atIndex = 0; atDone = q
+        // Voices first (few, and called by name). Conversations come after the first works, where the arrows reach them.
+        atHits = model.voiceHits(q) + Array(hits.prefix(5)) + model.conversationHits(q) + Array(hits.dropFirst(5)); atIndex = 0; atDone = q
     }
     /// The list closed: Esc leaves the "@" as typed; ⌫ in the empty search field takes it back. The keyboard returns.
     private func closeAt(removeAt: Bool, returns: Bool = true) {
@@ -745,6 +739,15 @@ struct Composer: View {
     }
     /// The item chosen: the "@" becomes "@Author Year", sent with the question as that item's key.
     private func mention(_ s: Source) {
+        if s.isVoice {      // asked by name: "@Deleuze: …" at the start of a question
+            var d = model.draft
+            if d.hasSuffix("@") { d.removeLast() }
+            model.mentions["@" + s.title] = s.key
+            model.draft = d + "@" + s.title + (d.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? ": " : " ")
+            atOpen = false; atHits = []; atIndex = 0
+            model.focusAsk += 1
+            return
+        }
         let who = s.authors.isEmpty || s.isConversation ? String(s.title.prefix(s.isConversation ? 60 : 30)) : s.authors
         var label = "@" + who + (s.year.isEmpty ? "" : " " + s.year)
         if let other = model.mentions[label], other != s.key { label += " [" + s.key.prefix(8) + "]" }   // two items, one name
@@ -796,33 +799,21 @@ struct Composer: View {
         }
     }
 
-    /// "/" at the start of the box with no space yet: the skills (and /voice) whose name has what follows, those
-    /// starting with it first. "/voice " and a few letters: the voices.
+    /// "/" at the start of the box with no space yet: the skills whose name has what follows, those
+    /// starting with it first.
     private var slashItems: [SlashItem] {
         let d = model.draft
         guard d.hasPrefix("/"), d != slashClosed, !d.contains("\n") else { return [] }
         func match(_ all: [SlashItem], _ q: String) -> [SlashItem] {
             all.filter { $0.key.hasPrefix(q) } + all.filter { !$0.key.hasPrefix(q) && $0.key.contains(q) }
         }
-        if let m = d.range(of: #"^/voice\s+"#, options: [.regularExpression, .caseInsensitive]) {
-            let q = String(d[m.upperBound...]).lowercased()
-            guard !q.contains(where: \.isWhitespace) else { return [] }
-            let all = [SlashItem(key: "neutral", label: "Neutral", voice: "")]
-                + model.voices.map { SlashItem(key: $0.slug.lowercased() + " " + $0.name.lowercased(), label: $0.name, voice: $0.id) }
-            return match(all, q)
-        }
         guard !d.contains(where: \.isWhitespace) else { return [] }
         let all = model.prompts.filter { $0.id != "skill-comments" }   // (that one answers comments, not questions)
-            .map { SlashItem(key: $0.slug, label: "/" + $0.slug) } + [SlashItem(key: "voice", label: "/voice")]
+            .map { SlashItem(key: $0.slug, label: "/" + $0.slug) }
         return match(all, String(d.dropFirst()).lowercased())
     }
     private func choose(_ item: SlashItem) {
-        if let v = item.voice {   // a voice: the conversation's from now on, and the box is empty again
-            model.setControl("voice", v)
-            model.draft = ""
-        } else {
-            model.draft = item.label + " "   // a skill (or /voice, whose voices then show)
-        }
+        model.draft = item.label + " "
         slashIndex = 0
         model.focusAsk += 1
     }
@@ -833,14 +824,15 @@ struct Composer: View {
             VStack(alignment: .leading, spacing: 8) {
                 AttachedChips()
                 HStack(alignment: .bottom, spacing: 8) {
-                    QuestionField(text: $model.draft, placeholder: "Ask about your sources", font: questionFont,
-                                  accent: NSColor(model.accent), tokens: Array(model.mentions.keys), focusToken: model.focusAsk,
+                    QuestionField(text: $model.draft, placeholder: model.controls.voice.isEmpty ? "Ask about your sources" : "Ask \(model.voiceName(model.controls.voice)) about your sources", font: questionFont,
+                                  accent: NSColor(model.accent), tokens: Array(model.mentions.keys),
+                                  voices: Set(model.mentions.filter { $0.value.hasPrefix("voice:") }.keys), focusToken: model.focusAsk,
                                   onFocus: { f in model.composerFocused = f; if f { model.leaveOptions() } },
                                   place: "\(model.currentID ?? "") \(model.draftsReturned)",
                                   onTyped: { model.typedInBox = $0 },
                                   onKey: key)
                         .onChange(of: model.draft) { old, new in draftChanged(from: old, to: new) }
-                        .onChange(of: atOpen || scopeMenu || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
+                        .onChange(of: atOpen || model.scopeMenuOpen || !slashItems.isEmpty, initial: true) { model.composerMenu = $1 }
                         .padding(.vertical, 4)
                     if model.busy && model.busyIn == (model.currentID ?? "") {
                         // While the answer is being written, the send button stops it.
@@ -904,11 +896,11 @@ struct Composer: View {
                             room: model.composerFrame.minY - 60,
                             pick: { mention($0) }, close: { closeAt(removeAt: $0) }, left: { closeAt(removeAt: false, returns: false) })
                     .task(id: typed) { await lookUp(typed) }
-            } else if scopeMenu {
+            } else if model.scopeMenuOpen {
                 ScopeMenu(width: model.composerFrame.width > 0 ? min(model.composerFrame.width, model.textWidth) : model.textWidth,
-                          room: model.composerFrame.minY - 60, close: { closeScope($0) }, left: { closeScope(nil, returns: false) })
+                          room: model.composerFrame.minY - 60, close: { closeScope() }, left: { closeScope(returns: false) })
             } else if !items.isEmpty {
-                SlashMenu(items: items, index: min(slashIndex, items.count - 1), voices: items.first?.voice != nil) { choose($0) }
+                SlashMenu(items: items, index: min(slashIndex, items.count - 1)) { choose($0) }
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -921,7 +913,7 @@ struct Composer: View {
 }
 
 /// The row of options under the question box: attach and dictate on the left; to the right, right-aligned, the groups
-/// (voice, depth, length, language, model, sources by default), which ⌘-drag puts in another order. Each stop has
+/// (scope, voice, depth, length, language, model by default), which ⌘-drag puts in another order. Each stop has
 /// a ring while the keyboard is on it.
 struct ComposerOptions: View {
     @Environment(AppModel.self) private var model
@@ -936,14 +928,11 @@ struct ComposerOptions: View {
             HStack(spacing: 6) {
                 IconButton("paperclip", help: model.hotkeys.hint("Attach a file", "attach")) { model.attachFiles() }.optionRing("attach")
                 IconButton("mic", help: "Dictate") { model.dictate() }.optionRing("mic")
-                Menu {
-                    Button("Start Dictation") { model.dictate() }
-                    Button("Dictation Language and Shortcut…") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+                    .contextMenu {
+                        Button("Dictation Language and Shortcut…") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") { NSWorkspace.shared.open(url) }
+                        }
                     }
-                } label: { Image(systemName: "chevron.down").font(.caption2).frame(height: 18) }
-                    .plainMenu()
-                    .help("Dictation options")
             }
             .fixedSize()
             ForEach(model.optionOrder, id: \.self) { g in
@@ -996,6 +985,7 @@ struct ComposerOptions: View {
 
     @ViewBuilder private func group(_ g: String) -> some View {
         switch g {
+        case "scope": ScopeButton().optionRing("scope")
         case "voice": VoiceMenu().optionRing("voice")
         case "model":
             HStack(spacing: 6) {
@@ -1160,31 +1150,52 @@ private struct ModelCheatSheet: View {
     }
 }
 
-/// Who answers: Neutral, or a voice. Its own control, apart from the answer settings.
+/// The scope, as an icon: what it is shows on hover, a click opens its list. The books light up when the scope changes.
+struct ScopeButton: View {
+    @Environment(AppModel.self) private var model
+    @Local private var lit = false
+
+    var body: some View {
+        IconButton(KindIcon.context, help: "Scope: " + model.scopeSaid, tint: lit || model.scopeMenuOpen ? model.accent : .primary) {
+            if model.scopeMenuOpen { model.focusAsk += 1 }
+            model.scopeMenuOpen.toggle()
+        }
+        .task(id: model.scopeLit) {
+            guard model.scopeLit > 0 else { return }
+            withAnimation(Motion.easeOut(0.12)) { lit = true }
+            try? await Task.sleep(for: .seconds(1.6))
+            withAnimation(Motion.easeOut(0.4)) { lit = false }
+        }
+    }
+}
+
+/// Who answers, as an icon: Hoopoe, or a voice, and then in the voices' color; so too while the question names one with @.
 struct VoiceMenu: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let v = model.controls.voice
+        let once = model.voiceNamed(in: model.draft), v = once ?? model.controls.voice
+        let said = "Voice: " + model.voiceName(v) + (once == nil ? "" : ", for this question")
         Menu {
             Picker("Voice", selection: Binding(get: { model.controls.voice }, set: { model.setControl("voice", $0) })) {
-                Text("Neutral").tag("")
+                Text("Hoopoe").tag("")
                 ForEach(model.voices) { v in Text(v.name).tag(v.id) }
             }
             .pickerStyle(.inline)
+            Divider()
+            Button("Edit Voices…") { model.go(.configure("voices")) }
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "person.wave.2")
-                Text(model.voiceName(v)).lineLimit(1).truncationMode(.tail).frame(maxWidth: 140, alignment: .leading).fixedSize()
-            }
+            Image(systemName: KindIcon.voice).foregroundStyle(v.isEmpty ? Color.primary : Surface.voice)
+                .frame(width: 22, height: 20).contentShape(Rectangle())
         }
         .plainMenu()
-        .help("Voice: " + model.voiceName(v))
+        .help(said)
+        .accessibilityLabel(said)
     }
 }
 
 /// Skills, referenced conversations and the files attached since the last question, above the question: × removes one. Once
-/// a question has taken the files, the ribbon lists them.
+/// a question has taken the files, the scope's list has them.
 struct AttachedChips: View {
     @Environment(AppModel.self) private var model
 
@@ -1662,11 +1673,10 @@ struct StepList: View {
     }
 }
 
-/// One line of the "/" list: a skill or /voice by its name, or (after "/voice ") a voice.
+/// One line of the "/" list: a skill by its name.
 struct SlashItem: Identifiable, Hashable {
     let key: String          // what typing matches
     let label: String        // what shows
-    var voice: String? = nil // a voice's id ("" for neutral); nil for a skill
     var id: String { key }
 }
 
@@ -1698,7 +1708,7 @@ struct MentionMenu: View {
     }
     private func by(_ s: Source) -> String { s.authors + (s.year.isEmpty ? "" : " " + s.year) }
     private func rowHeight(_ s: Source) -> CGFloat {
-        max(16, Self.high(s.title, Self.titleFont, titles), Self.high(by(s), Self.nameFont, s.isConversation ? names - 20 : names)) + 11
+        max(16, Self.high(s.title, Self.titleFont, titles), Self.high(by(s), Self.nameFont, s.isConversation || s.isVoice ? names - 20 : names)) + 11
     }
 
     var body: some View {
@@ -1707,7 +1717,7 @@ struct MentionMenu: View {
         let rows = hits.map(rowHeight)
         VStack(alignment: .leading, spacing: 0) {
             if hits.isEmpty {
-                Text(typed.count < 2 ? "Title, author, year or conversation"
+                Text(typed.count < 2 ? "A voice, title, author, year or conversation"
                      : done ? "No matches" : "Looking…")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .padding(.horizontal, 10).padding(.vertical, 6)
@@ -1720,7 +1730,7 @@ struct MentionMenu: View {
                                 Button { pick(s) } label: {
                                     HStack(alignment: .top, spacing: 12) {
                                         Text(s.title).font(.system(size: 13)).frame(width: titles, alignment: .leading)   // in full, wrapped
-                                        (s.isConversation ? Text(Image(systemName: "bubble.left")) + Text(" " + by(s)) : Text(by(s))).font(.system(size: 12)).foregroundStyle(.secondary)
+                                        (s.isConversation || s.isVoice ? Text(Image(systemName: s.isVoice ? KindIcon.voice : "bubble.left")) + Text(" " + by(s)) : Text(by(s))).font(.system(size: 12)).foregroundStyle(.secondary)
                                             .multilineTextAlignment(.trailing).frame(width: names, alignment: .trailing)
                                     }
                                     .padding(.horizontal, 10).padding(.top, 5)
@@ -1739,7 +1749,7 @@ struct MentionMenu: View {
             Divider().padding(.vertical, 3)
             HStack(spacing: 6) {
                 Text("@").font(.system(size: 13, weight: .semibold)).foregroundStyle(model.accent)
-                TextField("Search your library and conversations", text: $text)
+                TextField("Search voices, your library and conversations", text: $text)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .focused($focused)
@@ -1775,7 +1785,6 @@ struct SlashMenu: View {
     @Environment(AppModel.self) private var model
     let items: [SlashItem]
     let index: Int
-    let voices: Bool
     let pick: (SlashItem) -> Void
 
     var body: some View {
@@ -1783,7 +1792,7 @@ struct SlashMenu: View {
             ForEach(Array(items.prefix(8).enumerated()), id: \.element.id) { i, item in
                 Button { pick(item) } label: {
                     Text(item.label)
-                        .font(voices ? .system(size: 13) : .system(size: 13, design: .monospaced))
+                        .font(.system(size: 13, design: .monospaced))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))

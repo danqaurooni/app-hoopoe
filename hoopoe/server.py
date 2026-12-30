@@ -139,6 +139,7 @@ class AskConv(BaseModel):
     model: str = ""
     effort: str = ""
     retry: bool = False   # the same question again after it failed (signing in again): not added a second time
+    voice_once: str = ""  # a voice named with @: it answers this question, the conversation's voice stays as it is (0.44.77)
     conversations: list = []   # other conversations named with @: read for this question and the later ones (0.44.67)
     mentions: list = []   # Zotero item keys named with @ in the question: in scope for this question and the conversation's later ones (0.44.43)
 
@@ -879,7 +880,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         """File → Rebuild from Saved Records: the cache made again from the records (nothing saved is changed)."""
         n = await asyncio.to_thread(store.rebuild)
         v = await asyncio.to_thread(store.verify)
-        log("cache.rebuild", f"Rebuilt the conversations from {n} saved record(s): {v['conversations']} conversations, "
+        log("cache.rebuild", f"Rebuilt the conversations from {n} saved record(s): {v['conversations']} conversation{'' if v['conversations'] == 1 else 's'}, "
             f"{v['messages']} messages")
         return {"records": n, **v}
 
@@ -911,7 +912,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         log("principles", f"Principles saved ({len(principles())})")
         return principles()
 
-    # ---------- a conversation's scope: the menu in the question box, and the ribbon's pull-down (0.44.68) ----------
+    # ---------- a conversation's scope: the menu under the question box (0.44.68) ----------
 
     def notebooks() -> list[str]:
         """The notebooks Hoopoe reads, by name."""
@@ -999,7 +1000,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/scope")
     async def scope_view(body: dict):
-        """What the ribbon's pull-down shows of these attachments: the scope's name, its works, each under what brought
+        """The scope these attachments make: the scope's name, its works, each under what brought
         it in, what was changed since the last question, and what changed by itself."""
         ctx, cid = clean_context(body.get("context")), body.get("conversation") or None
 
@@ -1027,7 +1028,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.post("/api/scope/change")
     async def scope_change(body: dict):
-        """{context} with one thing added or removed ({sign, kind, id}), another saved scope ({to}), or one of the
+        """{context} with one thing added or removed ({sign, kind, id}), one thing alone ({only: {kind, id}}), another saved scope ({to}), or one of the
         changes taken back ({drop: its place}). The app then saves it with the conversation."""
         ctx, cid = clean_context(body.get("context")), body.get("conversation") or None
 
@@ -1043,7 +1044,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                       if o.get("sign") in ("+", "-") and o.get("kind") in ("tag", "item")][:500], cid)
             if "to" in body:
                 return scope_do(ctx, [{"to": str(body["to"] or "")}], cid)
-            if body.get("sign") not in ("+", "-") or body.get("kind") not in ("all", "tag", "item", "vault", "notebook", "web"):
+            kinds = ("all", "tag", "item", "vault", "notebook", "web")
+            if isinstance(body.get("only"), dict) and body["only"].get("kind") in kinds:      # everything else out, this in
+                it = {k: body["only"].get(k) for k in ("kind", "id")}
+                return scope_do(ctx, [{"sign": "-", "kind": k, "id": k} for k in ("all", "vault", "web")] + [{"sign": "+", **it}], cid)
+            if body.get("sign") not in ("+", "-") or body.get("kind") not in kinds:
                 raise HTTPException(400, "Not a change.")
             return scope_do(ctx, [{k: body.get(k) for k in ("sign", "kind", "id")}], cid)
         try:
@@ -1815,25 +1820,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         cid = body.conversation_id if body.conversation_id and store.conversation(body.conversation_id) else None
         controls = {"depth": body.depth, "language": body.language, "length": body.length, "voice": body.voice,
                     "model": body.model if body.model in MODELS else "", "effort": body.effort if body.effort in EFFORTS else ""}
-        changed = []
-        vm = re.match(r"^/voice(?::\s*|\s+)(\S+)\s*", q, re.I)
-        if vm:  # "/voice deleuze …" (the old "/voice:deleuze" still works): the conversation's voice from this question on
-            slug = vm.group(1).lower()
-            if slug in ("neutral", "none", "off"):
-                controls["voice"] = ""
-            else:
-                v = store.voice(slug)
-                if not v:
-                    raise HTTPException(400, f"No voice “{slug}”. Voices: {', '.join(x['slug'] for x in store.voices()) or 'none yet'}.")
-                controls["voice"] = v["id"]
-            q = q[vm.end():].strip()
-            changed = ["voice"]
-            if not q:
-                raise HTTPException(400, "Add a question after the voice.")
         skill = None
         q_raw = q
         sm = re.match(r"^/([a-z0-9][a-z0-9-]*)\b\s*", q, re.I)
-        if sm and sm.group(1).lower() != "voice":   # "/compass", "/note-relate": a skill for this question only
+        if sm:   # "/compass", "/note-relate": a skill for this question only
             skill = next((p for p in store.prompts() if skill_slug(p.get("name", "")) == sm.group(1).lower()), None)
             if not skill:
                 names = ", ".join("/" + skill_slug(p.get("name", "")) for p in store.prompts()) or "none yet"
@@ -1846,9 +1836,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                                          headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
             if not q:
                 raise HTTPException(400, f"Add a question after /{skill_slug(skill['name'])}.")
+        once_id = body.voice_once
+        if body.retry and cid and not once_id:     # asked again (regenerated, or after signing in): the voice it named then
+            once_id = next(((m.get("run") or {}).get("voice_once") for m in reversed(store.messages(cid)) if m["role"] == "user"), "") or ""
+        voice_once = store.voice(once_id) if once_id else None
         voice = store.voice(controls["voice"]) if controls.get("voice") else None
         if controls.get("voice") and not voice:
             controls["voice"] = ""   # a deleted voice
+        voice = voice_once or voice
         # The conversation's settings are defaults: "elaborate", "briefly" and the like change this answer only.
         saved_controls = dict(controls)
         controls, once = infer_controls(q, controls)
@@ -1911,7 +1906,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             act = undo.Act("Question")
             with journal.within(act):
                 store.add_message(cid, "user", q_saved, {**controls, "context": ctx, **({"mentions": keys} if keys else {}),
-                                                       **({"conversations": named} if named else {}), **since})
+                                                       **({"conversations": named} if named else {}), **({"voice_once": voice_once["id"]} if voice_once else {}), **since})
                 if ctx != full:
                     store.update_conversation(cid, context=ctx)     # its changes went with the question
             journal.push(act)
@@ -1931,9 +1926,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         async def answer():
             t0 = time.time()
             yield _sse({"type": "conversation", "id": cid})
-            if changed or once:
+            if once:
                 # controls: the conversation's (saved) settings; answer: this answer's, with the one-off changes in "once".
-                yield _sse({"type": "controls", "controls": saved_controls, "changed": changed, "once": once, "answer": controls, "default": False})
+                yield _sse({"type": "controls", "controls": saved_controls, "changed": [], "once": once, "answer": controls, "default": False})
             saved = False
             try:
                 async for ev in run_turn(settings, library, bc["ws"], history, q, controls["depth"], controls["language"],

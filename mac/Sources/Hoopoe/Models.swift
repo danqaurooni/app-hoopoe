@@ -245,6 +245,9 @@ struct Source: Decodable, Identifiable, Hashable {
     init(conversation c: Conversation, when: String) {
         key = c.id; authors = when; year = ""; title = c.title; pages = []; via = "conversation"
     }
+    /// A voice in the @ list: named in a question, it answers that question (0.44.77).
+    init(voice v: Voice) { key = "voice:" + v.id; authors = "Voice"; year = ""; title = v.name; pages = []; via = "voice" }
+    var isVoice: Bool { via == "voice" }
     var isConversation: Bool { via == "conversation" }
     var line: String { "\(authors.isEmpty ? "—" : authors) (\(year.isEmpty ? "n.d." : year)) \(title)" }
 }
@@ -257,7 +260,7 @@ struct NoteRef: Decodable, Hashable {
 struct RunInfo: Decodable, Hashable {
     var sources: [Source] = []
     var notes: [NoteRef] = []
-    var voice: String?
+    var voice: String?            // the name of the voice that answered (none: Hoopoe)
     var log: [Step] = []          // what Hoopoe did to answer, in order (shown above the answer)
     var duration: Double?         // how long it took, in seconds (Hoopoe's preparing included, since 0.44.35)
     var timing: Timing?           // where that time went (the foot's breakdown)
@@ -281,12 +284,13 @@ struct RunInfo: Decodable, Hashable {
             case prepare = "prepare_s", start = "start_s", search = "search_s", read = "read_s", claude = "claude_s"
         }
     }
+    private struct Named: Decodable { let name: String }
     init() {}
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         sources = (try? c.decode([Source].self, forKey: .sources)) ?? []
         notes = (try? c.decode([NoteRef].self, forKey: .notes)) ?? []
-        voice = try? c.decode(String.self, forKey: .voice)
+        voice = (try? c.decode(Named.self, forKey: .voice))?.name
         log = (try? c.decode([Step].self, forKey: .log)) ?? []
         duration = try? c.decode(Double.self, forKey: .duration)
         timing = try? c.decode(Timing.self, forKey: .timing)
@@ -519,7 +523,7 @@ enum PaletteKind: Identifiable, Hashable {
 struct ViewOptions: Codable, Equatable {
     var sort = "activity"   // activity (last message) | created | title
     var since = "any"       // any | day | week | month: last activity within
-    var voice = "*"         // * = all; "" = neutral; else a voice id
+    var voice = "*"         // * = all; "" = Hoopoe; else a voice id
     var group = "date"      // date | none (View all)
     init() {}
     init(from decoder: Decoder) throws {   // a missing key (saved by an earlier version) keeps its default

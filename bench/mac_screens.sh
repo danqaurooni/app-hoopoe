@@ -81,7 +81,13 @@ osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/d
 key n "command down"; sleep 3
 S="$(sheet)"; echo "sheet: $S"; read -r X Y W H <<< "$S"
 check "Command-N opens the New Conversation sheet" "$([ "$S" != none ] && echo 1)" "$S"
-type_ "Wheels and magic"; shot 02-new-conversation 1
+# the keyboard is the sheet's: the cursor in the name, Tab to the next control, and the arrows leave the conversation behind alone
+focus(){ osa -e "$SE to tell process \"Hoopoe\" to get {role, value} of (value of attribute \"AXFocusedUIElement\")"; }
+behind(){ osa -e "$SE to tell process \"Hoopoe\" to get value of static texts of window 1" | cut -c1-200; }
+type_ "Wheels and magic"; shot 02-new-conversation 1; F="$(focus)"; check "New Conversation opens with the cursor in the name" "$(echo "$F" | grep -c 'Wheels and magic')" "$F"
+osa -e "$SE to key code 125" -e "$SE to key code 125" >/dev/null; shot 02b-arrows-in-sheet 1
+osa -e "$SE to key code 48" >/dev/null; sleep 0.4; F2="$(focus)"; check "Tab goes to the next control in it" "$(echo "$F2" | grep -cE 'AXPopUpButton|AXMenuButton')" "$F2"
+for i in 1 2 3 4 5; do osa -e "$SE to key code 48" >/dev/null; sleep 0.2; done; F3="$(focus)"; check "and round, back to the name" "$(echo "$F3" | grep -c 'Wheels and magic')" "$F3"; shot 02c-tabbed-round 0.5
 if [ "$S" != none ]; then
   click $((X + W - 60)) $((Y + 129)); sleep 1; S2="$(sheet)"; echo "scope open: $S2"; read -r X Y W H2 <<< "$S2"
   check "the sheet grows when the scope opens" "$([ "${H2:-0}" -gt "$((H + 60))" ] && echo 1)" "$H to $H2"
@@ -92,6 +98,11 @@ if [ "$S" != none ]; then
   esc; shot 06-after-esc-in-field 1
   esc; esc; S3="$(sheet)"; check "Esc closes the sheet" "$([ "$S3" = none ] && echo 1)" "$S3"
 fi
+# started: the cursor is in the question box, at once
+key n "command down"; sleep 3; type_ "Cursor check"; osa -e "$SE to key code 36" >/dev/null; sleep 3; type_ "typed at once"; F="$(focus)"; shot 06b-started 0.5
+check "a new conversation starts with the cursor in the question box" "$(echo "$F" | grep -c 'typed at once')" "$F"
+osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; menu Conversation "Move to Trash"; sleep 1.5
+menu Help "Send Feedback…"; sleep 2.5; type_ "It broke"; F="$(focus)"; check "Feedback opens with the cursor in it" "$(echo "$F" | grep -c 'It broke')" "$F"; shot 06c-feedback 0.5; esc; esc
 echo "online site names: $(curl -s -m 8 -w ' [HTTP %{http_code}]' 'https://autocomplete.clearbit.com/v1/companies/suggest?query=nytimes' | tail -c 300)"
 
 # the status list and its Esc are photographed with the window; Settings: each page, a search, Esc
@@ -141,24 +152,44 @@ menu Conversation "Pin"; sleep 1.5; osa -e "$SE to key code 53" >/dev/null; key 
 osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ "@"; shot 09o-at-conversations 1.5; type_ "hun"; shot 09p-at-hunger 1.5
 for i in 1 2 3 4 5; do osa -e "$SE to key code 125" >/dev/null; done; osa -e "$SE to key code 36" >/dev/null; type_ "what did it say?"; shot 09q-at-conversation-named 1; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 09r-asked-of-it 1
 check "a conversation named with @ goes with the question" "$(for c in $(get /api/conversations | python3 -c 'import json,sys; print(*[c["id"] for c in json.load(sys.stdin)])'); do get /api/conversations/$c/messages; done | grep -c '"conversations":\["')" "none sent"
-# the scope: the ribbon pulled down; its menu, from \ in the question box; the line; the question that takes the changes; undo
+# the ribbon, pulled down: a click elsewhere closes it, and so does typing. The scope: its list, from the books in the question
+# box's row (here by the keyboard: ⌃⌥↓, → →, Return); the line; the question that takes the changes; undo
 scope(){ get /api/conversations | python3 -c 'import json,sys
 for c in json.load(sys.stdin):
   o=next((a["ops"] for a in c["context"] if a["type"]=="changes"),None)
   if o is not None: print("; ".join(x[0]+x[3] for x in o))'; }
+again(){ osa -e "$SE to keystroke \"a\" using {command down}" >/dev/null; type_ "$1"; sleep 1.2; }     # other words in the list's search
+STOPS="-e 1"
+books(){ click 424 622; osa -e "$SE to key code 125 using {control down, option down}" >/dev/null; sleep 0.5
+  if [ -n "$STOPS" ]; then osa -e "$SE to key code 124" >/dev/null; sleep 0.2; osa -e "$SE to key code 124" >/dev/null; sleep 0.2; STOPS=""; fi   # the row keeps its place
+  osa -e "$SE to key code 36" >/dev/null; sleep 1.2; }
 key 1 "control down"; sleep 1; click 110 $CY; sleep 2.5; click ${TX:-290} ${TY:-98}; shot 12a-ribbon-open 2
+click 600 420; shot 12a-ribbon-clicked-away 1; click ${TX:-290} ${TY:-98}; sleep 1; click 424 622; click ${TX:-290} ${TY:-98}; sleep 1; type_ "w"; shot 12a-ribbon-typed-away 1
+osa -e "$SE to key code 51" >/dev/null
 mkdir -p ~/Drafts; echo "A draft about bicycles." > ~/Drafts/Bicycles.md
 curl -s -o /dev/null -X POST -H 'x-hoopoe-token: bench' -H 'content-type: application/json' -d '{"names":["Notes","Drafts"]}' "$B/api/vaults/select"
-click 424 622; type_ '\\'; shot 12b-menu 1.8; osa -e "$SE to key code 125" -e "$SE to key code 36" >/dev/null; shot 12b-notebook-out 1.5; is "−one notebook" "$(scope)" "-Drafts"
+books; shot 12b-menu 1; again "Drafts"; osa -e "$SE to key code 36" >/dev/null; shot 12b-notebook-out 1.5; is "−one notebook" "$(scope)" "-Drafts"
 osa -e "$SE to key code 36" >/dev/null; sleep 1.2; is "and back in, the menu still open" "$(scope)" ""
-type_ "whole"; sleep 1; osa -e "$SE to key code 36" >/dev/null; shot 12c-whole-out 2; esc
+again "whole"; osa -e "$SE to key code 36" >/dev/null; shot 12c-whole-out 2; esc
 is "−Whole library" "$(scope)" "-Whole library"
-type_ '\\'; sleep 0.8; type_ "#bench"; shot 12d-tags 1.5; osa -e "$SE to key code 36" >/dev/null; shot 12e-tag-in-lit 0.6; cliclick m:600,200; shot 12e-tag-in 2; echo "scope: $(scope)"; esc
-osa -e "$SE to key code 53" >/dev/null; shot 12f-line 1.5; click 330 ${LY:-506}; shot 12f-line-open 1.5; click 330 ${LY2:-506}; sleep 1
-type_ '5 + 3 - 2 \\ 1' ; shot 12g-prose 1.2; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
+books; again "#bench"; shot 12d-tags 1; osa -e "$SE to key code 36" >/dev/null; shot 12e-tag-in-lit 0.6; cliclick m:600,200; shot 12e-tag-in 2; echo "scope: $(scope)"
+osa -e "$SE to key code 36 using {option down}" >/dev/null; sleep 1.5; is "Only: that tag and nothing else" "$(scope | tr -d ' ' | grep -c 'Notebooks.*#bench')" 1; shot 12e-tag-only 0.5; esc
+shot 12f-line 1.5; click 330 ${LY:-506}; shot 12f-line-open 1.5; click 330 ${LY2:-506}; sleep 1
+click 424 622; type_ '5 + 3 - 2 \\ 1' ; shot 12g-prose 1.2; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
 type_ "Were the designs alike, twice?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 12h-asked-in-scope 1; is "the changes went with the question" "$(scope)" ""
 key z "command down"; sleep 2; is "Command-Z: they wait again" "$([ -n "$(scope)" ] && echo waiting)" waiting; shot 12i-undone 1
-click ${TX:-290} ${TY:-98}; shot 12j-ribbon-again 2; click 424 622; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ '\\'; sleep 0.8; type_ "#large"; sleep 1.2; osa -e "$SE to key code 36" >/dev/null; sleep 1; esc; shot 12k-large-tag 2.5; cliclick m:520,220; sleep 0.3; osa -e "$SE to key code 53" >/dev/null; shot 12l-after 1; osa -e "$SE to key code 53" >/dev/null; sleep 1
+click 424 622; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
+books; again "#large"; osa -e "$SE to key code 36" >/dev/null; sleep 1; again ""; osa -e "$SE to key code 51" >/dev/null; shot 12k-large-tag 2; esc; shot 12l-after 1
+# a voice named with @: it answers that question, and the conversation's own stays
+curl -s -o /dev/null -X POST -H 'x-hoopoe-token: bench' -H "$J" -d '{"name":"Bijker","authors":["Bijker, Wiebe E."]}' $B/api/voices
+key 2 "control down"; sleep 2; key 1 "control down"; sleep 1.5; click 110 $CY; sleep 2; click 424 622
+type_ "@"; shot 15a-at-voices 1.2; type_ "bijk"; shot 15b-at-voice 1.5; osa -e "$SE to key code 36" >/dev/null; sleep 0.6; type_ "were they alike?"; shot 15c-voice-named 1
+osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 15d-voice-answered 1
+is "the voice named answers, the conversation keeps its own" "$(for c in $(get /api/conversations | python3 -c 'import json,sys; print(*[c["id"] for c in json.load(sys.stdin)])'); do get /api/conversations/$c/messages; done | python3 -c 'import sys,json
+t=sys.stdin.read(); d=json.JSONDecoder(); i=0; n=0
+while i < len(t):
+  m,i=d.raw_decode(t,i); n+=sum(1 for x in m if x["role"]=="assistant" and ((x.get("run") or {}).get("voice") or {}).get("name")=="Bijker")
+print(n)') $(get /api/conversations | python3 -c 'import json,sys; print(sum(bool((c["controls"] or {}).get("voice")) for c in json.load(sys.stdin)))')" "1 0"
 # how hard the app works while nothing happens: at rest it uses next to none; more is a loop (0.44.71), and its stack is printed
 rest(){ sleep 1.5; p=$(pgrep -x Hoopoe | head -1); t0=$(ps -o cputime= -p $p | awk -F'[:.]' '{print ($1*60+$2)*100+$3}'); sleep 3; t1=$(ps -o cputime= -p $p | awk -F'[:.]' '{print ($1*60+$2)*100+$3}'); c=$(((t1 - t0) / 3))
   check "at rest $1" "$([ "$c" -lt 40 ] && echo 1)" "$c% of a processor"
@@ -187,12 +218,12 @@ for y in $(seq 352 8 488); do cliclick c:${NX:-366},$y; sleep 1.2; [ "$(wins)" -
 check "a citation opens its source" "$([ "$(wins)" -gt "$w0" ] && echo 1)" "no window"; [ "$(wins)" -gt "$w0" ] && { shot 13c-source-of-citation 2; esc; sleep 1.5; }
 cliclick dc:${WX:-420},${WY:-470}; sleep 1; key m "command down, option down"; sleep 0.8; type_ "Is that so?"; shot 13d-comment-written 1; osa -e "$SE to key code 36" >/dev/null; shot 13e-comment-asked 4
 key i "command down, option down"; shot 13f-swapped-by-key 1.2; key i "command down, option down"; sleep 1; osa -e "$SE to key code 53" >/dev/null
-# a file attached: a chip in the box, then, once a question took it, under "Attached" in the ribbon
+# a file attached: a chip in the box, then, once a question took it, under "Attached" in the scope's list
 echo "Bicycles in Coventry, a note." > /tmp/coventry-note.md
 key a "command down, shift down"; sleep 2; key g "command down, shift down"; sleep 1.5; type_ "/tmp/coventry-note.md"; sleep 1.5
 osa -e "$SE to key code 36" >/dev/null; sleep 1.5; osa -e "$SE to key code 36" >/dev/null; shot 14a-file-chip 3
 type_ "And in the note, twice?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 14b-file-asked 1
-click ${TX:-245} ${TY:-102}; shot 14c-file-in-ribbon 2; click ${TX:-245} ${TY:-102}; sleep 1
+books; shot 14c-file-in-scope-list 1; esc
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"
