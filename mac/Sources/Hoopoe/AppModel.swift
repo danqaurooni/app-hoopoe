@@ -261,7 +261,8 @@ final class AppModel {
     var scopeLit = 0                 // bumped when the scope changes: the books light up
     var ribbonOpen = false
     var ribbonDrag: CGFloat = 0
-    @ObservationIgnored var ribbonFrame: CGRect = .zero, titleFrame: CGRect = .zero   // in the window: a click elsewhere closes the ribbon
+    @ObservationIgnored var ribbonFrame: CGRect = .zero   // in the window, as the title's: a click elsewhere closes the ribbon
+    @ObservationIgnored var titleFrame: CGRect = .zero
     var scopeMenuOpen = false        // the scope's list, over the question box (the books in its row)
     @ObservationIgnored var scopeOf = ""
     @ObservationIgnored var scopeTask: Task<Void, Never>?
