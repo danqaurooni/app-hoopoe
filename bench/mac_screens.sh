@@ -181,15 +181,6 @@ type_ "Were the designs alike, twice?"; osa -e "$SE to key code 36" >/dev/null; 
 key z "command down"; sleep 2; is "Command-Z: they wait again" "$([ -n "$(scope)" ] && echo waiting)" waiting; shot 12i-undone 1
 click 424 622; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
 books; again "#large"; osa -e "$SE to key code 36" >/dev/null; sleep 1; again ""; osa -e "$SE to key code 51" >/dev/null; shot 12k-large-tag 2; esc; shot 12l-after 1
-# a voice named with @: it answers that question, and the conversation's own stays
-click 110 $CY; sleep 2; click 424 622
-type_ "@"; shot 15a-at-voices 1.2; type_ "bijk"; shot 15b-at-voice 1.5; osa -e "$SE to key code 36" >/dev/null; sleep 0.6; type_ "were they alike?"; shot 15c-voice-named 1
-osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 15d-voice-answered 1
-is "the voice named answers, the conversation keeps its own" "$(for c in $(get /api/conversations | python3 -c 'import json,sys; print(*[c["id"] for c in json.load(sys.stdin)])'); do get /api/conversations/$c/messages; done | python3 -c 'import sys,json
-t=sys.stdin.read(); d=json.JSONDecoder(); i=0; n=0
-while i < len(t):
-  m,i=d.raw_decode(t,i); n+=sum(1 for x in m if x["role"]=="assistant" and ((x.get("run") or {}).get("voice") or {}).get("name")=="Bijker")
-print(n)') $(get /api/conversations | python3 -c 'import json,sys; print(sum(bool((c["controls"] or {}).get("voice")) for c in json.load(sys.stdin)))')" "1 0"
 # how hard the app works while nothing happens: at rest it uses next to none; more is a loop (0.44.71), and its stack is printed
 rest(){ sleep 1.5; p=$(pgrep -x Hoopoe | head -1); [ -z "$p" ] && { check "at rest $1" "" "Hoopoe isn't running"; return; }; t0=$(ps -o cputime= -p $p | awk -F'[:.]' '{print ($1*60+$2)*100+$3}'); sleep 3; t1=$(ps -o cputime= -p $p | awk -F'[:.]' '{print ($1*60+$2)*100+$3}'); c=$(((t1 - t0) / 3))
   check "at rest $1" "$([ "$c" -lt 40 ] && echo 1)" "$c% of a processor"
@@ -224,6 +215,15 @@ key a "command down, shift down"; sleep 2; key g "command down, shift down"; sle
 osa -e "$SE to key code 36" >/dev/null; sleep 1.5; osa -e "$SE to key code 36" >/dev/null; shot 14a-file-chip 3
 type_ "And in the note, twice?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 14b-file-asked 1
 books; shot 14c-file-in-scope-list 1; esc
+# a voice named with @: it answers that question, and the conversation's own stays
+click 110 $CY; sleep 2; click 424 622
+type_ "@"; shot 15a-at-voices 1.2; type_ "bijk"; shot 15b-at-voice 1.5; osa -e "$SE to key code 36" >/dev/null; sleep 0.6; type_ "were they alike?"; shot 15c-voice-named 1
+osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 15d-voice-answered 1
+is "the voice named answers, the conversation keeps its own" "$(for c in $(get /api/conversations | python3 -c 'import json,sys; print(*[c["id"] for c in json.load(sys.stdin)])'); do get /api/conversations/$c/messages; done | python3 -c 'import sys,json
+t=sys.stdin.read(); d=json.JSONDecoder(); i=0; n=0
+while i < len(t):
+  m,i=d.raw_decode(t,i); n+=sum(1 for x in m if x["role"]=="assistant" and ((x.get("run") or {}).get("voice") or {}).get("name")=="Bijker")
+print(n)') $(get /api/conversations | python3 -c 'import json,sys; print(sum(bool((c["controls"] or {}).get("voice")) for c in json.load(sys.stdin)))')" "1 0"
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"

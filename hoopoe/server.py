@@ -1123,7 +1123,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, "Select the words to comment on first.")
         rid = "c_" + uuid.uuid4().hex[:12]
         store.append("comment.created", {"id": rid, "conversation_id": cid, "message_id": mid, "quote": quote,
-                                         "start": int(body.get("start") or 0), "length": int(body.get("length") or len(quote))})
+                                         "start": max(0, int(body.get("start") or 0)), "length": max(0, int(body.get("length") or len(quote)))})
         return store.comment(rid)
 
     @app.post("/api/comments/{rid}/ask")

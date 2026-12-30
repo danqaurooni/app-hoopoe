@@ -63,7 +63,8 @@ extension AppModel {
         guard let m = messages.first(where: { $0.id == c.message_id }) else { return nil }
         let text = String(rendered(m).characters) as NSString
         let at = NSRange(location: c.start, length: c.length)
-        if NSMaxRange(at) <= text.length, text.substring(with: at) == c.quote { return at }
+        // (a place outside the text, however it came to be saved, must not bring the app down: it did, 0.44.77)
+        if at.location >= 0, at.length >= 0, NSMaxRange(at) <= text.length, text.substring(with: at) == c.quote { return at }
         // (a comment made before 0.44.14 quotes the straight marks the answer then showed)
         for q in [c.quote, MessageRow.curl(c.quote), c.quote.replacingOccurrences(of: #"[*_`]"#, with: "", options: .regularExpression)] {
             var found: [NSRange] = [], from = 0
