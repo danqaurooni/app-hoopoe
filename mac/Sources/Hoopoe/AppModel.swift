@@ -204,7 +204,11 @@ final class AppModel {
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
     var history: [Nav] = [.conversation(nil)]
     var historyIndex = 0
-    var palette: PaletteKind?
+    var palette: PaletteKind?                                 // ⌘K, and the kind it shows (Palette.swift)
+    @ObservationIgnored var paletteSubject: [PalItem] = []    // what it offers first, for what had the keyboard
+    var paletteMore = 0                                       // bumped: ⌘K again, what can be done with the row chosen
+    var citeStop: CiteStop?                                   // the citation the keyboard is on (Keyboard.swift)
+    var optionLit: String?                                    // the option just set by typing "/": lit for a moment
     var citePreview: CitePreview?
     var cmdHeld = false         // ⌘ held for a moment: rows show their shortcut
     var focusAsk = 0
@@ -752,6 +756,7 @@ final class AppModel {
         openFailed = nil
         loadDraft()
         env = c.context
+        citeStop = nil; Peek.shared.close()
         scopeView = nil; ribbonOpen = false; ribbonDrag = 0; scopeMenuOpen = false
         controls = c.controls ?? Controls()
         if !controls.voice.isEmpty, !voices.contains(where: { $0.id == controls.voice }) { controls.voice = "" }
@@ -815,7 +820,7 @@ final class AppModel {
             (Self.spaceKeys[0], { self.goSpace(self.spaceOrder[0]) }), (Self.spaceKeys[1], { self.goSpace(self.spaceOrder[1]) }),
             (Self.spaceKeys[2], { self.goSpace(self.spaceOrder[2]) }), ("nextSpace", { self.stepSpace(1) }), ("previousSpace", { self.stepSpace(-1) }),
             ("goConversations", { self.focusSection("conversations") }), ("allConversations", { self.go(.allConversations) }),
-            ("archived", { self.showArchive() }),
+            ("archived", { self.showArchive() }), ("showInLibrary", { self.showSourceInLibrary() }),
             ("trashList", { self.archiveMode = false; self.trashMode = true }),
         ]
         for (k, run) in go where hotkeys.matches(k, e) { run(); return true }
@@ -955,14 +960,6 @@ final class AppModel {
         switch which {
         case "contexts", "voices", "skills", "principles": go(.configure(which))
         default: goSpace(.conversations); focusSidebar += 1   // the list is in the Conversations space
-        }
-    }
-    /// Conversation → Add Sources… (⌘R): on a voice's page, its works; elsewhere, the conversation's.
-    func addSourcesCommand() {
-        if screen == .configure("voices"), let d = config.detail {   // the open voice's works
-            d.worksAsk += 1
-        } else {
-            palette = .sources
         }
     }
     func openVoice(_ id: String) {

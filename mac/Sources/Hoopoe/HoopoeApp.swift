@@ -53,7 +53,7 @@ struct HoopoeCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
-        // Mac-standard: Settings ⌘,  New ⌘N  Open ⌘O  Find ⌘F  Back ⌘[  Forward ⌘]  Toggle Sidebar ⌃⌘S.
+        // Mac-standard: Settings ⌘,  New ⌘N  Find ⌘F  Back ⌘[  Forward ⌘]  Toggle Sidebar ⌃⌘S.
         // ⌘1–⌘9 open the conversations the list numbers while ⌘ is held (handled in RootView, not as menu items).
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { model.showSettings() }.keyboardShortcut(",")
@@ -62,8 +62,6 @@ struct HoopoeCommands: Commands {
             Button("New Conversation…") { model.askNewConversation() }.keyboardShortcut(model.hotkeys.shortcut("newConversation"))
             Button("New Voice…") { model.newVoice() }.keyboardShortcut(model.hotkeys.shortcut("newVoice"))
             Button("New Scope…") { model.newContext() }.keyboardShortcut(model.hotkeys.shortcut("newContext"))
-            Divider()
-            Button("Open Conversation…") { model.palette = .conversations }.keyboardShortcut(model.hotkeys.shortcut("openConversation"))
             Divider()
             Button("Rebuild from Saved Records…") { model.rebuildRecords() }
         }
@@ -80,7 +78,7 @@ struct HoopoeCommands: Commands {
         FormatCommands(model: model)
         SidebarCommands()
         CommandGroup(after: .sidebar) {
-            Button("Command Palette…") { model.palette = .commands }.keyboardShortcut(model.hotkeys.shortcut("palette"))
+            Button("Command Palette…") { model.paletteKey() }.keyboardShortcut(model.hotkeys.shortcut("palette"))
             Divider()
             // Comments in the margin of the answers (as in Google Docs).
             Button(model.margin == .comments ? "Show Citations" : "Show Comments") {
@@ -99,10 +97,12 @@ struct HoopoeCommands: Commands {
             Group {
             // Every key here can be changed in Settings → Hotkeys (Hotkeys.swift). The ⌃⌥-arrow moves between the parts
             // of the window aren't listed (0.37.4): they work from RootView's key watcher.
-            Button("Add Sources…") { model.addSourcesCommand() }.keyboardShortcut(model.hotkeys.shortcut("addSources"))
-            Button("Add Skill…") { model.palette = .skills }.keyboardShortcut(model.hotkeys.shortcut("addSkill"))
             Button("Attach a File…") { model.attachFiles() }.keyboardShortcut(model.hotkeys.shortcut("attach"))
             Button("Stop the Answer") { model.stopAnswer() }.keyboardShortcut(model.hotkeys.shortcut("stop")).disabled(!model.busy)
+            Divider()
+            Button("Copy the Answer") { model.copyAnswer() }.keyboardShortcut(model.hotkeys.shortcut("copyAnswer")).disabled(model.screen != .chat || model.messages.isEmpty)
+            Button("Quote in the Question") { model.quoteHere() }.keyboardShortcut(model.hotkeys.shortcut("quote")).disabled(model.screen != .chat || model.messages.isEmpty)
+            Button("Regenerate") { model.regenerateLast() }.keyboardShortcut(model.hotkeys.shortcut("regenerate")).disabled(model.screen != .chat || model.busy || model.messages.isEmpty)
             Divider()
             Button("New Skill…") { model.newSkill() }.keyboardShortcut(model.hotkeys.shortcut("newSkill"))
             Button("Import Skill…") { model.importSkills() }.keyboardShortcut(model.hotkeys.shortcut("importSkill"))
@@ -112,7 +112,7 @@ struct HoopoeCommands: Commands {
             Button("Rename…") { if let id = model.currentID { model.rename(id) } }.keyboardShortcut(model.hotkeys.shortcut("rename")).disabled(model.currentID == nil)
             Button(model.current?.archived == true ? "Unarchive" : "Archive") { if let id = model.currentID { model.toggleArchive(id) } }.keyboardShortcut(model.hotkeys.shortcut("archive")).disabled(model.currentID == nil)
             Button("Move to Trash") { if let id = model.currentID { model.trash(id) } }
-                .keyboardShortcut(model.hotkeys.shortcut("trash")).disabled(model.currentID == nil)
+                .keyboardShortcut(model.hotkeys.shortcut("trash")).disabled(model.currentID == nil || model.screen != .chat)   // ⌘⌫ elsewhere never reaches the conversation behind
             }
             .disabled(model.newConversationSheet || model.signIn != nil)   // a sheet in front: nothing happens to the conversation behind it
         }
@@ -151,8 +151,8 @@ struct RootView: View {
         .onChange(of: model.notices) { NoticeWindow.shared.place() }
         .onChange(of: model.noticePosition) { NoticeWindow.shared.place() }
         // Palettes, the citation preview, Settings and Feedback: movable windows over this one (see Panels).
-        .onChange(of: model.palette) { _, k in
-            if let k { Panels.shared.show("palette", model: model, onClose: { model.palette = nil }) { PaletteView(kind: k) } }
+        .onChange(of: model.palette != nil) { _, open in
+            if open { Panels.shared.show("palette", model: model, onClose: { model.palette = nil }) { PaletteView() } }
             else { Panels.shared.close("palette") }
         }
         .onChange(of: model.citePreview?.id) { _, _ in
@@ -216,6 +216,13 @@ struct RootView: View {
                 // While a sheet is up (New Conversation, the sign-in), the keys are its own: nothing here moves the window behind.
                 let onSheet = NSApp.keyWindow?.sheetParent != nil || NSApp.keyWindow?.attachedSheet != nil
                 let sheetOpen = onSheet || model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
+                // ⌥⌘↵: a note's button, from any window.
+                if model.hotkeys.matches("pressNote", e), model.notices.contains(where: { $0.action != nil }) { model.pressNote(); return nil }
+                if !sheetOpen, !(NSApp.keyWindow is NSPanel) {
+                    // On a citation ⌘⌫ is its source's, not the conversation's; in Configure, the cards' keys.
+                    if model.citeStop != nil, mods == .command, e.keyCode == 51 { model.leaveOut(); return nil }
+                    if model.settingsTab == nil, model.cardKey(e) { return nil }
+                }
                 // The options under the question box, when they have the keyboard: arrows, Tab, Return, Space.
                 if model.optionsFocused, !sheetOpen, !(NSApp.keyWindow is NSPanel), model.optionKey(e) { return nil }
                 // Esc in the main window: a step back toward the conversation; the separate windows close.
@@ -234,6 +241,12 @@ struct RootView: View {
                     if model.sideSearchFocused { model.focusAsk += 1; return nil }
                     if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
                     if !model.keyFind.isEmpty, fr is TranscriptTextView { return e }      // then the words being found
+                    if let tv = fr as? TranscriptTextView, tv.messageID != nil {
+                        if tv.stop != nil { return e }                  // from a citation, back to the word
+                        if tv.selectedRange().length == 0, model.commentDraft == nil, model.focusedComment == nil, !model.ribbonOpen, !model.findOpen {
+                            model.focusAsk += 1; return nil             // from a word, to the question
+                        }
+                    }
                     // A page's field first (its list, a mistake), then its open card.
                     if FieldEsc.take() { return nil }
                     if case .configure = model.screen, model.config.close() { return nil }
@@ -359,10 +372,10 @@ struct WindowControls: View {
                 .help(model.columns == .detailOnly ? "Show the sidebar (⌃⌘S)" : "Hide the sidebar (⌃⌘S)")
             Button { model.goBack() } label: { Image(systemName: "chevron.left") }
                 .buttonStyle(HoverStyle(width: 28, height: 28))
-                .disabled(!model.canGoBack).help(model.hotkeys.hint("Back", "back"))
+                .disabled(!model.canGoBack).keyHint(model.hotkeys.key("back")?.display, .bottom, x: 0, y: 6).help(model.hotkeys.hint("Back", "back"))
             Button { model.goForward() } label: { Image(systemName: "chevron.right") }
                 .buttonStyle(HoverStyle(width: 28, height: 28))
-                .disabled(!model.canGoForward).help(model.hotkeys.hint("Forward", "forward"))
+                .disabled(!model.canGoForward).keyHint(model.hotkeys.key("forward")?.display, .bottom, x: 0, y: 6).help(model.hotkeys.hint("Forward", "forward"))
         }
         .font(.system(size: 15))
         .foregroundStyle(.secondary)
@@ -407,7 +420,7 @@ struct NoticesView: View {
                         .foregroundStyle(n.level == .error ? .red : n.level == .warn ? .orange : n.level == .ok ? .green : .secondary)
                     Text(n.text).font(.callout).fixedSize(horizontal: false, vertical: true)
                     if let a = n.action {
-                        Button(a.label) { a.run(); model.notices.removeAll { $0.id == n.id } }
+                        Button(a.label) { a.run(); model.notices.removeAll { $0.id == n.id } }   // its key: over the note, while ⌘ is held
                             .buttonStyle(.link).font(.callout.weight(.medium))
                     }
                 }
@@ -415,6 +428,7 @@ struct NoticesView: View {
                 .frame(maxWidth: 360, alignment: .leading)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
                 .shadow(radius: 6, y: 2)
+                .keyHint(n.id == model.notices.last { $0.action != nil }?.id ? model.hotkeys.key("pressNote")?.display : nil)
                 .contentShape(RoundedRectangle(cornerRadius: 10))
                 .onHover { model.hoveredNotice = $0 ? n.id : (model.hoveredNotice == n.id ? nil : model.hoveredNotice) }
                 .onTapGesture { model.notices.removeAll { $0.id == n.id } }

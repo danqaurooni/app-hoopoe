@@ -483,18 +483,10 @@ enum Screen: Equatable {
     case corpus(String)    // the Corpus space, on one of its parts: "sources", "snapshots", "log"
 }
 
-enum PaletteKind: Identifiable, Hashable {
-    case conversations, commands
-    case sources               // this conversation's
-    case skills                // skills this conversation follows
-    var id: String {
-        switch self {
-        case .conversations: return "conversations"
-        case .commands: return "commands"
-        case .sources: return "sources"
-        case .skills: return "skills"
-        }
-    }
+/// What ⌘K shows: everything, or one kind.
+enum PaletteKind: String, CaseIterable {
+    case everything, commands, conversations, sources, scopes, voices, skills
+    var title: String { rawValue.capitalized }
 }
 
 /// How the conversations are listed (the sliders over Recents and on View all), as in Claude Desktop: sorted, filtered,
@@ -573,6 +565,7 @@ struct PalItem: Identifiable {
     var title: String
     var sub: String = ""
     var accessory: String = ""
+    var key = ""         // the key that does the same, shown at the right
     var checked = false
     var selKey = ""   // non-empty: the item can be checked, for acting on several at once
     var actions: [PalAction]
@@ -582,6 +575,7 @@ struct PalSpec {
     var placeholder: String
     var scope: String = ""
     var search: @MainActor (String) async -> [PalItem]
+    var more: (@MainActor (String) async -> [PalItem])? = nil      // slower, listed under the rest once found
     var many: (@MainActor ([PalItem]) -> [PalAction])? = nil
     /// Set: the boxes show membership (checked = in it). Space checks or unchecks, ⌫ unchecks, ↵ runs the first action.
     var setChecked: (@MainActor ([PalItem], Bool) async -> Void)? = nil

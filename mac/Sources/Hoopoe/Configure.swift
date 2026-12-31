@@ -35,6 +35,9 @@ struct ConfigCard: Identifiable, Equatable {
     var detail: CardDetail?
     var fresh: String?                // just made: the cursor goes in its name
     var problem = ""
+    var cursor: String?               // the card the arrows are on
+    var inCards = true                // ← leaves the cards for the sections
+    var keyed = false                 // moved by keys: the ring shows where
     @ObservationIgnored weak var model: AppModel?
     @ObservationIgnored private let saver = SaveSoon()
     @ObservationIgnored private var turn = 0
@@ -48,7 +51,7 @@ struct ConfigCard: Identifiable, Equatable {
     // ---------- the list ----------
 
     func load(_ s: String) async {
-        if section != s { finish(); section = s; cards = []; open = nil; detail = nil; fresh = nil }
+        if section != s { finish(); section = s; cards = []; open = nil; detail = nil; fresh = nil; cursor = nil }
         guard let api else { return }
         do {
             let path = ["principles": "principles", "skills": "prompts", "contexts": "contexts", "voices": "voices"][s] ?? s
@@ -97,7 +100,7 @@ struct ConfigCard: Identifiable, Equatable {
         let above = was.flatMap { w in cards.firstIndex { $0.key == w } }, here = cards.firstIndex { $0.key == key }
         withAnimation(Motion.snappy(0.26)) {
             if let above, let here, above < here { shift((heights[was!] ?? 0) + (gone == nil ? 0 : 52)) }
-            open = key; detail = d
+            open = key; detail = d; cursor = key; inCards = true; keyed = false
             if let gone { cards.removeAll { $0.key == gone } }
         }
     }
@@ -123,6 +126,9 @@ struct ConfigCard: Identifiable, Equatable {
     }
     private func remove(_ key: String) {
         saver.drop()
+        if cursor == key, let i = cards.firstIndex(where: { $0.key == key }) {      // to the next card, or the one before
+            cursor = cards.indices.contains(i + 1) ? cards[i + 1].key : i > 0 ? cards[i - 1].key : nil
+        }
         withAnimation(Motion.snappy(0.26)) { if open == key { open = nil; detail = nil }; cards.removeAll { $0.key == key } }
     }
 
@@ -295,6 +301,9 @@ struct ConfigureDetail: View {
                         }
                         .buttonStyle(.plain)
                         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
+                        .overlay { if ringed(ConfigPage.newRow) { RoundedRectangle(cornerRadius: 10).strokeBorder(model.accent, lineWidth: 2) } }
+                        .keyHint(model.hotkeys.key("newConversation")?.display, .trailing, x: -10, y: 0)
+                        .id(ConfigPage.newRow)
                         if tab == "skills" {
                             Button("Import…") { model.importSkills() }.rowButton().help("Import .md files, or drop them here")
                         }
@@ -307,6 +316,7 @@ struct ConfigureDetail: View {
             .scrollPosition($place)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, v in y = v }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+            .onChange(of: page.cursor) { if page.keyed, page.open == nil, let k = page.cursor { withAnimation(Motion.easeOut(0.12)) { proxy.scrollTo(k) } } }
             .onChange(of: page.open) {
                 guard let k = page.open else { return }
                 Task {      // once open: all of it in view, if it fits
@@ -326,8 +336,10 @@ struct ConfigureDetail: View {
             page.shift = { d in place.scrollTo(y: max(0, y - d)) }
             await page.load(tab)
         }
-        .onDisappear { if page.section == tab { page.finish() } }     // another section, already in its place, stays as it is
+        .onDisappear { if page.section == tab { page.finish(); page.cursor = nil; page.inCards = true; page.keyed = false } }     // another section, already in its place, stays as it is
     }
+
+    private func ringed(_ key: String) -> Bool { page.keyed && page.inCards && page.open == nil && page.cursor == key }
 
     /// Principles are dragged by their grip into another order, the others moving aside.
     private func grip(_ key: String) -> AnyGesture<Void>? {
@@ -362,7 +374,7 @@ private struct CardView: View {
     @FocusState private var naming: Bool
 
     var body: some View {
-        let open = page.open == card.key
+        let open = page.open == card.key, ring = !open && page.keyed && page.inCards && page.cursor == card.key
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 9) {
                 if let rank, let drag {
@@ -397,7 +409,7 @@ private struct CardView: View {
         }
         .background(Surface.field)
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(open ? model.accent.opacity(0.7) : Color.primary.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ring ? model.accent : open ? model.accent.opacity(0.7) : Color.primary.opacity(0.1), lineWidth: ring ? 2 : 1))
         .shadow(color: .black.opacity(open ? 0.08 : 0.03), radius: open ? 10 : 1, y: open ? 4 : 1)
         .opacity(page.open == nil || open || over ? 1 : 0.5)
         .onHover { over = $0 }

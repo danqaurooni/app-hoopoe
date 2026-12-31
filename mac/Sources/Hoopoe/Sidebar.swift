@@ -87,6 +87,7 @@ struct SpaceControl: View {
                     .offset(x: dragging == sp ? dragX : 0)
                     .zIndex(dragging == sp ? 1 : 0)
                     .onTapGesture { model.goSpace(sp) }
+                    .keyHint(key(sp), .topTrailing, x: 3, y: -6)
                     .accessibilityElement().accessibilityLabel(sp.title).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                     .accessibilityAction { model.goSpace(sp) }
                     .help(help(sp))
@@ -144,9 +145,9 @@ struct SpaceControl: View {
     }
 
     /// "Corpus (⌃3)": the space's name and the key of its place (Settings → Hotkeys).
-    private func help(_ sp: Space) -> String {
-        guard let n = model.spaceOrder.firstIndex(of: sp), let k = model.hotkeys.key(AppModel.spaceKeys[n]) else { return sp.title }
-        return sp.title + " (" + k.display + ")"
+    private func help(_ sp: Space) -> String { sp.title + (key(sp).map { " (" + $0 + ")" } ?? "") }
+    private func key(_ sp: Space) -> String? {
+        model.spaceOrder.firstIndex(of: sp).flatMap { model.hotkeys.key(AppModel.spaceKeys[$0])?.display }
     }
 
     @ViewBuilder private func icon(_ sp: Space) -> some View {
@@ -453,11 +454,13 @@ struct ShortcutBadge: View {
         // As wide as its key needs: "1" fits a square, "⌥⌘1" doesn't (a fixed 18 points cut it to "…").
         Text(text)
             .font(.caption.monospacedDigit().weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.black.opacity(0.85))      // a keycap: dark on light, in dark mode too
             .lineLimit(1).fixedSize()
             .padding(.horizontal, 4)
             .frame(minWidth: 18, minHeight: 18)
-            .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+            .background(Color(white: 0.97), in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.black.opacity(0.2), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
     }
 }
 

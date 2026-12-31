@@ -203,7 +203,8 @@ extension AppModel {
     /// The comment selected text would get, from the keyboard (⌥⌘M) or the menu.
     func commentOnSelection(in window: NSWindow?) {
         guard let tv = window?.firstResponder as? TranscriptTextView, let mid = tv.messageID else { NSSound.beep(); return }
-        let r = tv.selectedRange()
+        // With nothing selected: on the sentence the keyboard is in.
+        let r = tv.selectedRange().length > 0 ? tv.selectedRange() : tv.sentenceRange ?? NSRange()
         guard r.length > 0 else { NSSound.beep(); return }
         SelectionMenu.shared.close()
         startComment(messageID: mid, range: r, quote: (tv.string as NSString).substring(with: r))

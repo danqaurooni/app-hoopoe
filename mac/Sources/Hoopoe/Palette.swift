@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// One search-and-act window for conversations, commands, sources, scopes and Zotero tags, referenced conversations
-/// and skills.
-/// ↑↓ move, ↵ acts, ⇧↑↓ or ⌘-click select several, ⌘K shows what can be done, Esc clears the selection or closes.
+/// ⌘K: one window to do, open or find anything (0.44.81: it was four). First what can be done with whatever had the
+/// keyboard (Keyboard.swift), then commands, conversations, scopes, voices, skills and the library's works; Tab shows one
+/// kind only. ↑↓ move, ↵ acts, ⇧↑↓ or ⌘-click select several, ⌘K again shows what else can be done with a row, Esc clears
+/// the selection or closes.
 /// In a membership list (a conversation's sources) the boxes show what is in it: Space checks or unchecks, ⌫ unchecks.
 struct PaletteView: View {
     @Environment(AppModel.self) private var model
-    let kind: PaletteKind
+    private var kind: PaletteKind { model.palette ?? .everything }
 
     @Local private var query = ""
     @Local private var items: [PalItem] = []
@@ -42,9 +43,11 @@ struct PaletteView: View {
                         guard membership, keyboardMode || query.isEmpty || press.modifiers.contains(.command), !targets.isEmpty else { return .ignored }
                         setChecked(targets, false); return .handled
                     }
-                    .onKeyPress(KeyEquivalent("k"), phases: .down) { press in
-                        guard press.modifiers.contains(.command) else { return .ignored }
-                        showActionMenu(); return .handled
+                    .onKeyPress(keys: [.tab, KeyEquivalent("\u{19}")]) { press in      // Tab, ⇧Tab: the next kind, or the one before
+                        let all = PaletteKind.allCases, back = press.modifiers.contains(.shift) || press.key != .tab
+                        let i = all.firstIndex(of: kind) ?? 0
+                        model.palette = all[(i + (back ? all.count - 1 : 1)) % all.count]
+                        return .handled
                     }
                     .onKeyPress(.escape) {
                         if !picked.isEmpty { picked = [:]; return .handled }
@@ -53,6 +56,19 @@ struct PaletteView: View {
                 if let scope = spec?.scope, !scope.isEmpty { Text(scope).font(.caption).foregroundStyle(.secondary) }
             }
             .padding(14)
+            HStack(spacing: 4) {
+                ForEach(PaletteKind.allCases, id: \.self) { k in
+                    Button { model.palette = k; focused = true } label: {
+                        Text(k.title).font(.system(size: 12, weight: k == kind ? .semibold : .regular))
+                            .foregroundStyle(k == kind ? .primary : .secondary)
+                            .padding(.horizontal, 9).padding(.vertical, 4)
+                            .background(k == kind ? Color.primary.opacity(0.1) : .clear, in: Capsule()).contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain).focusable(false)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10).padding(.bottom, 9)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -106,6 +122,14 @@ struct PaletteView: View {
             focused = true
             refresh(debounce: false)
         }
+        .onChange(of: kind) {
+            guard model.palette != nil else { return }      // closing
+            picked = [:]; keyboardMode = false; index = 0; items = []
+            spec = model.paletteSpec(kind)
+            refresh(debounce: false)
+            focused = true
+        }
+        .onChange(of: model.paletteMore) { showActionMenu() }
         .onChange(of: query) { keyboardMode = false; index = 0; refresh(debounce: true) }   // a new search starts at its best match
     }
 
@@ -120,10 +144,10 @@ struct PaletteView: View {
 
     private var hint: String {
         if membership {
-            return (picked.isEmpty ? "" : "\(picked.count) selected · ") + "Space checks or unchecks · ⌫ removes · ↵ opens · ⌘K more"
+            return (picked.isEmpty ? "" : "\(picked.count) selected · ") + "Space checks or unchecks · ⌫ removes · ⌘K more"
         }
         if !picked.isEmpty { return "\(picked.count) selected · Esc clears · ⌘K more" }
-        return spec?.many != nil ? "Click or Space checks · ⌘-click keeps others · ⇧↑↓ extends · ⌘K more" : "⌘K more"
+        return "⇥ one kind only · ⌘K more"
     }
 
     /// What ↵ does. In a membership list: the highlighted item's first action (open it), never adding or removing.
@@ -167,6 +191,11 @@ struct PaletteView: View {
             var fresh: [String: PalItem] = [:]
             for k in picked.keys { if let it = result.first(where: { $0.selKey == k }) { fresh[k] = it } }
             picked = fresh
+            if let more = spec.more {
+                let rest = await more(q)
+                guard !Task.isCancelled else { return }
+                items = result + rest
+            }
         }
     }
 
@@ -238,6 +267,7 @@ struct PalRow: View {
                 if !item.sub.isEmpty { Text(item.sub).font(.caption).foregroundStyle(.secondary).lineLimit(2).truncationMode(.middle).help(item.sub) }
             }
             Spacer(minLength: 8)
+            if !item.key.isEmpty { KeyCap(text: item.key) }
             if !item.accessory.isEmpty { Text(item.accessory).font(.caption).foregroundStyle(.secondary) }
             if item.checked && !membership { Image(systemName: "checkmark").foregroundStyle(model.accent) }
         }
@@ -251,18 +281,65 @@ struct PalRow: View {
 extension AppModel {
     func paletteSpec(_ kind: PaletteKind) -> PalSpec {
         switch kind {
+        case .everything: return everythingSpec()
         case .conversations: return conversationsSpec()
+        case .scopes: return scopesSpec()
+        case .voices: return voicesSpec()
         case .commands: return commandsSpec()
         case .sources: return sourcesSpec()
         case .skills: return skillsSpec()
         }
     }
 
-    /// Opens another palette once this one has closed.
-    func switchPalette(_ k: PaletteKind) -> PalResult {
-        palette = nil
-        Task { try? await Task.sleep(for: .milliseconds(250)); palette = k }
-        return .handled
+    /// Every kind at once. Nothing typed: what can be done here, the last conversations, the commands. Typed: what matches
+    /// in each; the works of the library last, as they take a moment.
+    private func everythingSpec() -> PalSpec {
+        let commands = commandsSpec(), conversations = conversationsSpec(), scopes = scopesSpec(), voices = voicesSpec(), skills = skillsSpec(), sources = sourcesSpec()
+        return PalSpec(placeholder: "Do, open or find anything", search: { q in
+            let here = self.paletteSubject.filter { q.isEmpty || self.matches(q, $0.title) }
+            if q.trimmingCharacters(in: .whitespaces).isEmpty {
+                return here + Array(await conversations.search("").filter { $0.section == "Recent" }.prefix(5)) + (await commands.search(""))
+            }
+            var out = here + (await commands.search(q))
+            out += await conversations.search(q).prefix(12)
+            out += await scopes.search(q)
+            out += await voices.search(q)
+            out += await skills.search(q).filter { !$0.id.hasPrefix("pr:") }       // (New, Import: among the commands)
+            return out
+        }, more: { q in q.count > 1 ? Array(await sources.search(q).prefix(8)) : [] })
+    }
+
+    /// The saved scopes: ↵ gives this conversation that scope.
+    private func scopesSpec() -> PalSpec {
+        PalSpec(placeholder: "Search scopes", search: { q in
+            let v = self.scopeView
+            @MainActor func item(_ id: String, _ title: String, _ sub: String) -> PalItem {
+                var acts = [PalAction(label: "Use in This Conversation", symbol: KindIcon.context) {
+                    if self.screen != .chat { self.goSpace(.conversations) }
+                    self.changeScope(["to": id]); return .close
+                }]
+                if !id.isEmpty { acts.append(PalAction(label: "Edit…", symbol: "pencil") { self.openContext(id); return .close }) }
+                return PalItem(id: "context:" + id, section: "Scopes", symbol: KindIcon.context, title: title, sub: sub, checked: v?.from == id && v?.edited != true, actions: acts)
+            }
+            return ([item("", "Library and notebooks", "")] + self.contexts.map { item($0.id, $0.title, $0.nItems == 1 ? "1 source" : "\($0.nItems) sources") })
+                .filter { q.isEmpty || self.matches(q, $0.title) }
+        })
+    }
+
+    /// The voices: ↵ has one answer in this conversation.
+    private func voicesSpec() -> PalSpec {
+        PalSpec(placeholder: "Search voices", search: { q in
+            @MainActor func item(_ id: String, _ name: String, _ sub: String) -> PalItem {
+                var acts = [PalAction(label: "Use in This Conversation", symbol: KindIcon.voice) {
+                    if self.screen != .chat { self.goSpace(.conversations) }
+                    self.setControl("voice", id); self.lightOption("voice"); return .close
+                }]
+                if !id.isEmpty { acts.append(PalAction(label: "Edit…", symbol: "pencil") { self.openVoice(id); return .close }) }
+                return PalItem(id: "voice:" + id, section: "Voices", symbol: KindIcon.voice, title: name, sub: sub, checked: self.controls.voice == id, actions: acts)
+            }
+            return ([item("", "Hoopoe", "")] + self.voices.map { item($0.id, $0.name, $0.nWorks == 1 ? "1 work" : "\($0.nWorks) works") })
+                .filter { q.isEmpty || self.matches(q, $0.title) }
+        })
     }
 
     private func matches(_ q: String, _ fields: String...) -> Bool {
@@ -282,7 +359,7 @@ extension AppModel {
         }
         actions.append(PalAction(label: "Move to Trash", symbol: "trash") { self.trash(c.id); return .keep })
         return PalItem(id: c.id, section: section, symbol: c.archived ? "archivebox" : c.pinned ? "pin" : "bubble.left", title: c.title,
-                       sub: c.snippet ?? env(c), accessory: Self.when(c.time), actions: actions)
+                       sub: c.snippet ?? env(c), accessory: Self.when(c.time), key: numbered.firstIndex(of: c.id).map { "⌘\($0 + 1)" } ?? "", actions: actions)
     }
     private func env(_ c: Conversation) -> String { c.context.map { label($0).title }.joined(separator: " · ") }
     static func when(_ t: Double) -> String {
@@ -294,16 +371,8 @@ extension AppModel {
     }
 
     func conversationsSpec() -> PalSpec {
-        PalSpec(placeholder: "Search conversations, voices and scopes", search: { q in
+        PalSpec(placeholder: "Search conversations", search: { q in
             let live = self.conversations.filter { !$0.isDeleted }
-            let voices = self.voices.filter { !q.isEmpty && self.matches(q, $0.name) }.map { v in
-                PalItem(id: "voice:" + v.id, section: "Voices", symbol: KindIcon.voice, title: v.name, sub: v.nWorks == 1 ? "1 work" : "\(v.nWorks) works",
-                        actions: [PalAction(label: "Open", symbol: KindIcon.voice) { self.openVoice(v.id); return .close }])
-            }
-            let contexts = self.contexts.filter { !q.isEmpty && self.matches(q, $0.title) }.map { w in
-                PalItem(id: "context:" + w.id, section: "Scopes", symbol: KindIcon.context, title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources",
-                        actions: [PalAction(label: "Open", symbol: KindIcon.context) { self.openContext(w.id); return .close }])
-            }
             if q.trimmingCharacters(in: .whitespaces).isEmpty {
                 let pinned = live.filter { $0.pinned && !$0.archived }.map { self.convItem($0, section: "Pinned") }
                 let recent = live.filter { !$0.pinned && !$0.archived }.prefix(15).map { self.convItem($0, section: "Recent") }
@@ -321,74 +390,68 @@ extension AppModel {
             }
             return found.filter { !$0.archived }.prefix(30).map { self.convItem($0, section: "Conversations") }
                 + found.filter(\.archived).prefix(15).map { self.convItem($0, section: "Archived conversations") }
-                + voices + contexts
         }, empty: { q in q.isEmpty ? "No conversations yet" : "No matches" })
     }
 
     func commandsSpec() -> PalSpec {
-        var cmds: [(String, String, () -> PalResult)] = [
-            ("New conversation", "plus", { self.newConversation(); return .close }),
-            ("Find in conversations", "magnifyingglass", {
+        var cmds: [(String, String, String, () -> PalResult)] = [
+            ("New conversation", "plus", "newConversation", { self.newConversation(); return .close }),
+            ("Find in conversations", "magnifyingglass", "find", {
                 Task { try? await Task.sleep(for: .milliseconds(250)); self.searchConversations() }   // once this window is gone
                 return .close
             }),
-            ("Sources: search, add, remove, open", "magnifyingglass", { self.switchPalette(.sources) }),
-            ("Add a skill…", "sparkles", { self.switchPalette(.skills) }),
-            ("Attach a file…", "paperclip", { self.attachFiles(); return .close }),
-            ("New skill…", "sparkles", { self.newSkill(); return .close }),
-            ("Import skill…", "square.and.arrow.down", { self.importSkills(); return .close }),
-            ("Start dictation", "mic", { self.dictate(); return .close }),
-            (margin == .comments ? "Show citations" : "Show comments", "text.bubble", { self.swapMargin(); return .close }),
-            ("All conversations", "list.bullet", { self.go(.allConversations); return .close }),
-            ("Show voices", KindIcon.voice, { self.focusSection("voices"); return .close }),
-            ("Show scopes", KindIcon.context, { self.focusSection("contexts"); return .close }),
-            ("Show skills", KindIcon.skill, { self.focusSection("skills"); return .close }),
-            ("New voice…", KindIcon.voice, { self.newVoice(); return .close }),
-            ("New scope…", KindIcon.context, { self.newContext(); return .close }),
-            ("Show archived conversations", "archivebox", { self.showArchive(); return .close }),
-            ("Show the trash", "trash", { self.archiveMode = false; self.trashMode = true; self.screen = .chat; return .close }),
-            ("Empty the trash", "trash", { self.emptyTrash(); return .close }),
-            ("Settings", "gearshape", { self.showSettings(); return .close }),
-            ("Corpus", "books.vertical", { self.go(.corpus(self.lastCorpus)); return .close }),
-            ("Activity log", "waveform.path.ecg", { self.showActivityLog(); return .close }),
-            ("Hotkeys", "keyboard", { self.showSettings("hotkeys"); return .close }),
-            ("Sound", "speaker.wave.2", { self.showSettings("sound"); return .close }),
-            ("Snapshots", "externaldrive", { self.go(.corpus("snapshots")); return .close }),
-            ("Corpus settings", "books.vertical", { self.showSettings("corpus"); return .close }),
-            ("Status of connections", "checklist", { self.needsOpen = true; Task { await self.loadNeeds(fresh: true) }; return .close }),
-            ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
-            ("AI model usage", "gauge.with.dots.needle.33percent", {
+            ("Add or remove sources…", "books.vertical", "", { self.palette = .sources; return .handled }),
+            ("Add a skill…", "sparkles", "", { self.palette = .skills; return .handled }),
+            ("Attach a file…", "paperclip", "attach", { self.attachFiles(); return .close }),
+            ("New skill…", "sparkles", "newSkill", { self.newSkill(); return .close }),
+            ("Import skill…", "square.and.arrow.down", "importSkill", { self.importSkills(); return .close }),
+            ("Start dictation", "mic", "dictate", { self.dictate(); return .close }),
+            (margin == .comments ? "Show citations" : "Show comments", "text.bubble", "rightSidebar", { self.swapMargin(); return .close }),
+            ("All conversations", "list.bullet", "allConversations", { self.go(.allConversations); return .close }),
+            ("Show voices", KindIcon.voice, "", { self.focusSection("voices"); return .close }),
+            ("Show scopes", KindIcon.context, "", { self.focusSection("contexts"); return .close }),
+            ("Show skills", KindIcon.skill, "", { self.focusSection("skills"); return .close }),
+            ("New voice…", KindIcon.voice, "newVoice", { self.newVoice(); return .close }),
+            ("New scope…", KindIcon.context, "newContext", { self.newContext(); return .close }),
+            ("Show archived conversations", "archivebox", "archived", { self.showArchive(); return .close }),
+            ("Show the trash", "trash", "trashList", { self.archiveMode = false; self.trashMode = true; self.screen = .chat; return .close }),
+            ("Empty the trash", "trash", "", { self.emptyTrash(); return .close }),
+            ("Settings", "gearshape", "settings", { self.showSettings(); return .close }),
+            ("Corpus", "books.vertical", spaceOrder.firstIndex(of: .corpus).map { Self.spaceKeys[$0] } ?? "", { self.go(.corpus(self.lastCorpus)); return .close }),
+            ("Activity log", "waveform.path.ecg", "", { self.showActivityLog(); return .close }),
+            ("Hotkeys", "keyboard", "", { self.showSettings("hotkeys"); return .close }),
+            ("Sound", "speaker.wave.2", "", { self.showSettings("sound"); return .close }),
+            ("Snapshots", "externaldrive", "", { self.go(.corpus("snapshots")); return .close }),
+            ("Corpus settings", "books.vertical", "", { self.showSettings("corpus"); return .close }),
+            ("Status of connections", "checklist", "", { self.needsOpen = true; Task { await self.loadNeeds(fresh: true) }; return .close }),
+            ("Send feedback", "flag", "feedback", { self.showFeedback(new: true); return .close }),
+            ("AI model usage", "gauge.with.dots.needle.33percent", "", {
                 Task { await self.loadUsage(force: true); self.notify(UsageText.summary(self)) }; return .close }),
         ]
         // The index update: pause it while it runs, continue it once stopped.
         if jobStopped != nil {
-            cmds.insert(("Continue the update", "play", { self.pauseJob(false); return .close }), at: 0)
+            cmds.insert(("Continue the update", "play", "", { self.pauseJob(false); return .close }), at: 0)
         } else if jobRunning, jobKind == "update" {
-            cmds.insert(("Pause the update", "pause", { self.pauseJob(true); return .close }), at: 0)
+            cmds.insert(("Pause the update", "pause", "", { self.pauseJob(true); return .close }), at: 0)
         }
         // The conversation on screen, as in the Conversation menu.
         if let c = current {
             cmds.insert(contentsOf: [
-                ("Rename this conversation…", "pencil", { self.rename(c.id); return .close }),
-                (c.pinned ? "Unpin this conversation" : "Pin this conversation", "pin", { self.togglePin(c.id); return .close }),
-                (c.archived ? "Unarchive this conversation" : "Archive this conversation", "archivebox", { self.toggleArchive(c.id); return .close }),
-                ("Move this conversation to the trash", "trash", { self.trash(c.id); return .close }),
+                ("Rename this conversation…", "pencil", "rename", { self.rename(c.id); return .close }),
+                (c.pinned ? "Unpin this conversation" : "Pin this conversation", "pin", "pin", { self.togglePin(c.id); return .close }),
+                (c.archived ? "Unarchive this conversation" : "Archive this conversation", "archivebox", "archive", { self.toggleArchive(c.id); return .close }),
+                ("Move this conversation to the trash", "trash", "trash", { self.trash(c.id); return .close }),
             ], at: 1)
         }
         return PalSpec(placeholder: "Run a command", search: { q in
-            var out = cmds.filter { q.isEmpty || self.matches(q, $0.0) }.map { c in
-                PalItem(id: "cmd:" + c.0, section: "Commands", symbol: c.1, title: c.0, actions: [PalAction(label: "Run", symbol: c.1) { c.2() }])
+            cmds.filter { q.isEmpty || self.matches(q, $0.0) }.map { c in
+                PalItem(id: "cmd:" + c.0, section: "Commands", symbol: c.1, title: c.0, key: self.hotkeys.key(c.2)?.display ?? Self.fixedKeys[c.2] ?? "",
+                        actions: [PalAction(label: "Run", symbol: c.1) { c.3() }])
             }
-            if !q.isEmpty {
-                let voices = [("", "Hoopoe")] + self.voices.map { ($0.id, $0.name) }
-                out += voices.filter { self.matches(q, "voice", $0.1) }.map { v in
-                    PalItem(id: "voice:" + v.0, section: "Voices", symbol: KindIcon.voice, title: "Voice: \(v.1)", checked: self.controls.voice == v.0,
-                            actions: [PalAction(label: "Use in This Conversation", symbol: KindIcon.voice) { self.setControl("voice", v.0); return .close }])
-                }
-            }
-            return out
         })
     }
+
+    private static let fixedKeys = ["settings": "⌘,"]
 
     /// The skills this conversation follows: ↵ or a click adds or removes one.
     func skillsSpec() -> PalSpec {

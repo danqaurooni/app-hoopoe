@@ -257,7 +257,7 @@ struct ConfigureList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Self.sections, id: \.id) { sec in
-                SectionRow(title: sec.title, on: model.screen == .configure(sec.id),
+                SectionRow(title: sec.title, on: model.screen == .configure(sec.id), ring: model.config.keyed && !model.config.inCards,
                            add: ["principles": "New principle", "skills": "New skill, or import a SKILL.md",
                                                                "contexts": "New scope", "voices": "New voice"][sec.id],
                            onAdd: { add(sec.id) }) { model.replacePage(.configure(sec.id)) }
@@ -281,8 +281,10 @@ struct ConfigureList: View {
 struct SectionRow: View {
     let title: String
     let on: Bool
+    var ring = false       // the arrows are here, not in the cards
     let add: String?
     let onAdd: () -> Void
+    @Environment(AppModel.self) private var model
     let action: () -> Void
     @Local private var hover = false
 
@@ -298,6 +300,7 @@ struct SectionRow: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
         .background(on ? Color.primary.opacity(0.09) : hover ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        .overlay { if on, ring { RoundedRectangle(cornerRadius: 6).strokeBorder(model.accent, lineWidth: 2) } }
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
         .onHover { hover = $0 }

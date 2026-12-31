@@ -61,6 +61,7 @@ struct QuestionField: NSViewRepresentable {
         tv.onFocus = onFocus
         tv.insertionPointColor = accent
         if tv.string != text {
+            let before = c.place == place ? tv.string : ""
             if text.isEmpty || c.place != place {
                 tv.string = text
                 c.undo.removeAllActions()
@@ -70,7 +71,9 @@ struct QuestionField: NSViewRepresentable {
                 if tv.shouldChangeText(in: all, replacementString: text) { tv.textStorage?.replaceCharacters(in: all, with: text); tv.didChangeText() }
                 c.quiet = false
             }
-            tv.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            // The cursor at the end; where words were taken out (a "/" choice), there.
+            let at = (text as NSString).length < (before as NSString).length ? (text.commonPrefix(with: before) as NSString).length : (text as NSString).length
+            tv.setSelectedRange(NSRange(location: at, length: 0))
             c.tellTyped()
         }
         if c.place != place { c.place = place; c.undo.removeAllActions(); c.tellTyped() }

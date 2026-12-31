@@ -237,7 +237,9 @@ struct LinkText: NSViewRepresentable {
     func remember(_ tv: NSTextView) {
         if let i = views.first(where: { $0.value.view === tv })?.key { last = (i, tv.selectedRange()) }
     }
-    func forget() { last = nil }
+    func forget() { last = nil; home = nil }
+    /// The word Tab was pressed on, before the citations: Esc goes back to it.
+    var home: (index: Int, word: NSRange?)?
     /// One selection in the conversation: a new one in `tv` ends any left in another message or question.
     func only(_ tv: NSTextView) {
         for w in views.values {
@@ -481,6 +483,10 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     var word: NSRange? { didSet { drawWord() } }
     private var anchor: NSRange?   // where a ⇧-selection began
 
+    /// The citation the keyboard is on (Keyboard.swift): shaded, instead of a word's line.
+    var stop: NSRange? { didSet { needsDisplay = true } }
+    func word(at i: Int) -> NSRange? { wordRange(at: i) ?? wordRange(at: i, forward: false) }
+
     private var hasKeyboard: Bool { window?.firstResponder === self }
 
     private func drawWord() { needsDisplay = true }
@@ -492,6 +498,19 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     override func drawBackground(in rect: NSRect) {
         super.drawBackground(in: rect)
         let sel = selectedRange()
+        if let s = stop, hasKeyboard, let lm = layoutManager, let tc = textContainer, NSMaxRange(s) <= (string as NSString).length {
+            let o = textContainerOrigin, color = SelectionMenu.shared.model.map { NSColor($0.accent) } ?? .controlAccentColor
+            lm.enumerateEnclosingRects(forGlyphRange: lm.glyphRange(forCharacterRange: s, actualCharacterRange: nil),
+                                       withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc) { r, _ in
+                let room = (self.textStorage?.attribute(.paragraphStyle, at: s.location, effectiveRange: nil) as? NSParagraphStyle)?.lineSpacing ?? 0
+                var box = r.offsetBy(dx: o.x, dy: o.y)
+                if box.height > room + 8 { box.size.height -= room }
+                let p = NSBezierPath(roundedRect: box.insetBy(dx: -3.5, dy: 0.5), xRadius: 4, yRadius: 4)
+                color.withAlphaComponent(0.2).setFill(); p.fill()
+                color.setStroke(); p.lineWidth = 1.5; p.stroke()
+            }
+            return
+        }
         let r: NSRange? = sel.length > 0 ? sel : (hasKeyboard ? word : nil)
         guard let r, r.length > 0, let lm = layoutManager, let tc = textContainer, NSMaxRange(r) <= (string as NSString).length else { return }
         let o = textContainerOrigin
@@ -593,7 +612,11 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
         let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
         let shift = mods == .shift, plain = mods.isEmpty
         let t = MainActor.assumeIsolated { Transcript.shared }
+        if stop != nil, MainActor.assumeIsolated({ stopKey(event) }) { return }
         switch event.keyCode {
+        case 48 where (plain || shift) && t.query.isEmpty:   // Tab, ⇧Tab: the next or previous citation
+            MainActor.assumeIsolated { t.cite(shift ? -1 : 1, from: self) }
+            return
         case 123, 124, 125, 126 where [[], [.option], [.command]].contains(mods.subtracting(.shift)):   // ← → ↓ ↑
             MainActor.assumeIsolated { t.endQuery() }
             let unit: Unit = mods.contains(.option) ? .sentence : mods.contains(.command) ? .edge : .word
@@ -624,7 +647,7 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     enum Unit { case word, sentence, edge }
 
     /// The sentences or paragraphs of the text, in order.
-    private func pieces(_ by: NSString.EnumerationOptions) -> [NSRange] {
+    func pieces(_ by: NSString.EnumerationOptions) -> [NSRange] {
         let s = string as NSString
         var out: [NSRange] = []
         s.enumerateSubstrings(in: NSRange(location: 0, length: s.length), options: [by, .substringNotRequired]) { _, r, _, _ in out.append(r) }
@@ -711,6 +734,7 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
     /// A click in the conversation takes the comment column out of focus (its Show Resolved goes), as in Google Docs.
     override func mouseDown(with event: NSEvent) {
         NotificationCenter.default.post(name: .transcriptClicked, object: self)
+        MainActor.assumeIsolated { leaveStop() }
         // A click near a citation number (not on other words' letters, and not a drag to select) opens it.
         let p = convert(event.locationInWindow, from: nil)
         if event.clickCount == 1, let pad = pads.first(where: { $0.rect.contains(p) }) {
@@ -751,7 +775,7 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
         needsDisplay = true; return ok
     }
     override func resignFirstResponder() -> Bool {
-        MainActor.assumeIsolated { Transcript.shared.remember(self) }
+        MainActor.assumeIsolated { leaveStop(); Transcript.shared.remember(self) }
         let ok = super.resignFirstResponder()
         DispatchQueue.main.async { [weak self] in self?.drawWord() }   // the underline goes with the keyboard
         return ok

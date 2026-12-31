@@ -45,6 +45,7 @@ struct MarginTab: View {
                 .buttonStyle(.plain)
                 .onHover { h in withAnimation(Motion.easeOut(0.15)) { over = h } }
                 .help(toComments ? "Comments" : "Citations")
+                .keyHint(model.hotkeys.key("rightSidebar")?.display, .topLeading, x: -10, y: -9)
                 .accessibilityLabel(toComments ? "Comments" : "Citations")
                 .id(toComments)
                 .transition(.move(edge: .trailing).combined(with: .opacity))

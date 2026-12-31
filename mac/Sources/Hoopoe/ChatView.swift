@@ -350,6 +350,7 @@ struct Sidenotes: View {
     @Environment(AppModel.self) private var model
     let notes: [Sidenote]
     let lines: [Int: CGFloat]
+    let messageID: String
     let open: (URL) -> Void
     @Local private var heights: [Int: CGFloat] = [:]   // each note as laid out: in full, wrapped
 
@@ -363,6 +364,7 @@ struct Sidenotes: View {
         var floor: CGFloat = 0
         var tops: [Int: CGFloat] = [:]
         for s in notes { let y = max(lines[s.n] ?? floor, floor); tops[s.n] = y; floor = y + (heights[s.n] ?? step) + 8 }
+        let here = model.citeStop.flatMap { $0.messageID == messageID ? $0.n : nil }      // the keyboard's citation
         return ZStack(alignment: .topLeading) {
             ForEach(notes) { s in
                 Button { open(s.url) } label: {
@@ -373,8 +375,9 @@ struct Sidenotes: View {
                         if !s.title.isEmpty { Text(s.title).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true) }
                     }
                     .font(font)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(here == s.n ? .primary : .secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .background { if here == s.n { RoundedRectangle(cornerRadius: 6).fill(model.accent.opacity(0.14)).padding(.horizontal, -7).padding(.vertical, -4) } }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -447,7 +450,7 @@ struct MessageRow: View {
                                     .transition(.offset(x: 46).combined(with: .opacity))
                             } else {
                                 Sidenotes(notes: Sidenote.of(model.rendered(message), sources: message.run?.sources ?? []),
-                                          lines: marks, open: { if !handle($0) { NSWorkspace.shared.open($0) } })
+                                          lines: marks, messageID: message.id, open: { if !handle($0) { NSWorkspace.shared.open($0) } })
                                     .transition(.offset(x: 46).combined(with: .opacity))
                             }
                         }
@@ -466,14 +469,9 @@ struct MessageRow: View {
     private func handle(_ url: URL) -> Bool {
         guard url.scheme == "hoopoe" else { return false }
         let parts = url.pathComponents.filter { $0 != "/" }
-        if url.host == "cite", let key = parts.first {
+        if url.host == "cite" {
             model.showMargin(.cites)
-            let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            let page = q.first { $0.name == "page" }?.value ?? "", quote = q.first { $0.name == "q" }?.value ?? ""
-            // Always the source itself, at the page cited; with no page named, the first page Hoopoe read in it (it
-            // used to open the list of the conversation's sources instead).
-            let read = message.run?.sources.first { $0.key == key }.map { Source.inOrder($0.pages) }?.first
-            model.citePreview = CitePreview(key: key, page: page.isEmpty ? (read ?? "1") : page, quote: quote)
+            model.citePreview = model.citation(url, in: message.id)
         } else if url.host == "note", let title = parts.first {
             model.openNote(title)
         }
@@ -691,7 +689,8 @@ struct MessageRow: View {
 struct Composer: View {
     @Environment(AppModel.self) private var model
     @Local private var slashIndex = 0
-    @Local private var slashClosed = ""   // the box's text when Esc closed the skills list (it stays closed for it)
+    @Local private var slashClosed = ""   // the box's text when Esc closed the / list (it stays closed for it)
+    @Local private var caret = 0          // how far into the text the last change was
     @Local private var atHits: [Source] = []   // "@": the Zotero items matching what's typed in its search field
     @Local private var atIndex = 0
     @Local private var atOpen = false           // the @ list is open; the keyboard is in its search field (0.42.9)
@@ -702,6 +701,12 @@ struct Composer: View {
     /// where any words (spaces too: "logic of sense") look for an item.
     private func draftChanged(from old: String, to new: String) {
         slashIndex = 0
+        // Where the change was: past what both have at the start, by what was put in.
+        let same = zip(old, new).prefix { $0 == $1 }.count
+        caret = min(new.count, same + max(0, new.count - old.count))
+        // "/study " typed out: set, as if chosen from the list.
+        if new.count == old.count + 1, let typed = new.dropFirst(caret - 1).first, typed.isWhitespace, let t = slashToken(in: new, before: caret - 1),
+           let exact = settings.first(where: { $0.key == t.word }) { apply(exact, from: t.start, to: caret); return }
         if !new.isEmpty, model.composerFocused { model.setRibbon(false) }
         guard !atOpen, new.count == old.count + 1, new.hasSuffix("@"),
               new.dropLast().last.map({ $0.isWhitespace }) ?? true else { return }
@@ -794,23 +799,50 @@ struct Composer: View {
         }
     }
 
-    /// "/" at the start of the box with no space yet: the skills whose name has what follows, those
-    /// starting with it first.
+    // ---------- "/": how the question is answered ----------
+
+    /// The "/word" that ends at `at`, at the start of the question or after a space.
+    private func slashToken(in d: String, before at: Int) -> (start: Int, word: String)? {
+        let word = String(d.prefix(at).reversed().prefix { !$0.isWhitespace }.reversed())
+        guard word.hasPrefix("/"), at == d.count || d.dropFirst(at).first?.isWhitespace == true else { return nil }
+        return (at - word.count, word.dropFirst().lowercased())
+    }
+    /// What "/" sets, for the whole conversation, as the icons under the question do.
+    private var settings: [SlashItem] {
+        let c = model.controls
+        let answer = Controls.choices.flatMap { ch in
+            ch.options.map { SlashItem(kind: ch.id, value: $0.id, key: $0.label.lowercased().split(separator: " ").first.map(String.init) ?? $0.id, sub: ch.title, on: c[ch.id] == $0.id) }
+        }
+        let voices = ([("", "Hoopoe")] + model.voices.map { ($0.id, $0.name) })
+            .map { SlashItem(kind: "voice", value: $0.0, key: SlashItem.slug($0.1), sub: "Voice", on: c.voice == $0.0) }
+        return answer + voices + Controls.models.map { SlashItem(kind: "model", value: $0.id, key: $0.name.lowercased(), sub: "AI model", on: c.model == $0.id) }
+    }
+    /// The settings and skills whose name has what follows the "/", those starting with it first. A skill is for one
+    /// question, at its start: none are listed once the question has one.
     private var slashItems: [SlashItem] {
         let d = model.draft
-        guard d.hasPrefix("/"), d != slashClosed, !d.contains("\n") else { return [] }
-        func match(_ all: [SlashItem], _ q: String) -> [SlashItem] {
-            all.filter { $0.key.hasPrefix(q) } + all.filter { !$0.key.hasPrefix(q) && $0.key.contains(q) }
-        }
-        guard !d.contains(where: \.isWhitespace) else { return [] }
-        let all = model.prompts.filter { $0.id != "skill-comments" }   // (that one answers comments, not questions)
-            .map { SlashItem(key: $0.slug, label: "/" + $0.slug) }
-        return match(all, String(d.dropFirst()).lowercased())
+        guard d != slashClosed, let t = slashToken(in: d, before: min(caret, d.count)) else { return [] }
+        let skills = d.hasPrefix("/") && t.start > 0 ? [] : model.prompts.filter { $0.id != "skill-comments" }   // (that one answers comments, not questions)
+            .map { SlashItem(kind: "skill", value: $0.id, key: $0.slug, sub: "Skill, for this question", on: false) }
+        let all = settings + skills
+        return all.filter { $0.key.hasPrefix(t.word) } + all.filter { !$0.key.hasPrefix(t.word) && $0.key.contains(t.word) }
     }
     private func choose(_ item: SlashItem) {
-        model.draft = item.label + " "
+        let at = min(caret, model.draft.count)
+        guard let t = slashToken(in: model.draft, before: at) else { return }
+        apply(item, from: t.start, to: at)
+    }
+    /// The typed "/word" goes; the setting is made, or the skill put at the question's start.
+    private func apply(_ item: SlashItem, from a: Int, to b: Int) {
+        let d = model.draft, before = d.prefix(a)
+        var after = d.dropFirst(b)
+        if after.first == " ", before.isEmpty || before.last?.isWhitespace == true { after = after.dropFirst() }
+        model.draft = (item.kind == "skill" ? item.label + " " : "") + before + after
         slashIndex = 0
         model.focusAsk += 1
+        guard item.kind != "skill" else { return }
+        if !item.on { model.setControl(item.kind, item.value) }
+        model.lightOption(item.kind)
     }
 
     var body: some View {
@@ -840,6 +872,7 @@ struct Composer: View {
                         }
                         .buttonStyle(.plain)
                         .overlay { UsageRings() }
+                        .keyHint(model.hotkeys.key("stop")?.display)
                         .help(model.hotkeys.hint("Stop", "stop") + model.usageHint)
                     } else {
                         Button { model.send() } label: {
@@ -852,6 +885,7 @@ struct Composer: View {
                         .buttonStyle(.plain)
                         .disabled(!canSend)
                         .overlay { UsageRings() }
+                        .keyHint("↵")
                         .help("Send (↵)" + model.usageHint)
                     }
                 }
@@ -921,7 +955,7 @@ struct ComposerOptions: View {
     var body: some View {
         OptionsRow(spacing: 10) {
             HStack(spacing: 6) {
-                IconButton("paperclip", help: model.hotkeys.hint("Attach a file", "attach")) { model.attachFiles() }.optionRing("attach")
+                IconButton("paperclip", help: model.hotkeys.hint("Attach a file", "attach")) { model.attachFiles() }.optionRing("attach").keyHint(model.hotkeys.key("attach")?.display, .topLeading, x: -8, y: -10)
                 IconButton("mic", help: "Dictate") { model.dictate() }.optionRing("mic")
                     .contextMenu {
                         Button("Dictation Language and Shortcut…") {
@@ -956,6 +990,7 @@ struct ComposerOptions: View {
                                     })
                         }
                     }
+                    .keyHint(g == model.optionOrder.first ? "/" : nil, .topLeading, x: -6, y: -10)      // one for them all
                     .offset(x: dragging == g ? dragX : 0)
                     .zIndex(dragging == g ? 1 : 0)
                     .shadow(color: .black.opacity(dragging == g ? 0.18 : 0), radius: 4, y: 1)
@@ -1047,7 +1082,8 @@ private struct OptionRing: ViewModifier {
         content.overlay {
             RoundedRectangle(cornerRadius: 6).strokeBorder(model.accent, lineWidth: 2)
                 .padding(-3)
-                .opacity(model.optionStop == id ? 1 : 0)
+                .opacity(model.optionStop == id || model.optionLit == id ? 1 : 0)
+                .animation(Motion.easeOut(0.3), value: model.optionLit)
                 .allowsHitTesting(false)
         }
     }
@@ -1569,13 +1605,15 @@ struct AnswerFoot: View {
                 if run?.timing?.claude != nil { opener("time", said) } else { Text(said) }
             }
             Spacer(minLength: 12)
-            IconButton(copied ? "checkmark" : "hoopoe.copy", help: "Copy the answer") {
+            IconButton(copied ? "checkmark" : "hoopoe.copy", help: last ? model.hotkeys.hint("Copy the answer", "copyAnswer") : "Copy the answer") {
                 copyText(message.content)
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
             }
+            .keyHint(last ? model.hotkeys.key("copyAnswer")?.display : nil, .top, x: 0, y: -14)
             if last && !model.busy {
-                IconButton("arrow.triangle.2.circlepath", help: "Regenerate") { model.regenerate(message.id) }
+                IconButton("arrow.triangle.2.circlepath", help: model.hotkeys.hint("Regenerate", "regenerate")) { model.regenerate(message.id) }
+                    .keyHint(model.hotkeys.key("regenerate")?.display, .bottom, x: 0, y: 14)
             }
             if ago { TimelineView(.periodic(from: .now, by: 60)) { _ in
                 Text(Self.ago(message.created))
@@ -1666,11 +1704,18 @@ struct StepList: View {
     }
 }
 
-/// One line of the "/" list: a skill by its name.
+/// A row of the "/" list: a setting (its option and value) or a skill.
 struct SlashItem: Identifiable, Hashable {
+    let kind: String         // depth, length, language, voice, model or skill
+    let value: String
     let key: String          // what typing matches
-    let label: String        // what shows
-    var id: String { key }
+    let sub: String
+    let on: Bool             // set already
+    var label: String { "/" + key }
+    var id: String { kind + ":" + value }
+    static func slug(_ s: String) -> String {
+        s.lowercased().split { !$0.isLetter && !$0.isNumber }.joined(separator: "-")
+    }
 }
 
 /// The list "@" opens above the question box (0.42.9): a search field of its own, with the keyboard, so any words
@@ -1787,9 +1832,13 @@ struct SlashMenu: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
                         Button { pick(item) } label: {
-                            Text(item.label)
-                                .font(.system(size: 13, design: .monospaced))
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            HStack(spacing: 10) {
+                                Text(item.label).font(.system(size: 13, design: .monospaced))
+                                Text(item.sub).font(.system(size: 12)).foregroundStyle(.secondary)
+                                Spacer(minLength: 0)
+                                if item.on { Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(model.accent) }
+                            }
+                                .lineLimit(1)
                                 .padding(.horizontal, 10).frame(height: Self.row)
                                 .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
                                 .contentShape(Rectangle())
@@ -1804,7 +1853,7 @@ struct SlashMenu: View {
             .onChange(of: index) { scroll.scrollTo(index) }
         }
         .padding(4)
-        .frame(width: 240, alignment: .leading)
+        .frame(width: 340, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
     }

@@ -129,6 +129,10 @@ for c in ${CITES:-368 395}; do
   osa -e "$SE to key code 119" >/dev/null; shot "09e-source-$c-end" 1.5; esc; sleep 1
 done
 key 1 "control down"; sleep 1; click 110 $CY; sleep 2
+# Space on a citation: the passage, from a PDF, an EPUB and another PDF
+code(){ if [ -n "$2" ]; then osa -e "$SE to key code $1 using {$2}" >/dev/null; else osa -e "$SE to key code $1" >/dev/null; fi; sleep "${3:-0.5}"; }
+look(){ code 126 "control down, option down" 0.8; code 126 "command down"; code 48; code 49; }
+look; shot 09e-look-0 0.2; shot 09e-look-1 2.5; code 48; shot 09e-look-2 2.5; code 48; shot 09e-look-3 2.5; esc; esc; esc
 # undo and redo, from the keyboard: the conversation on screen pinned, then trashed; a rename; a question; a skill
 get(){ curl -s -H 'x-hoopoe-token: bench' "$B$1"; }
 pins(){ get /api/conversations | python3 -c 'import json,sys; print(sum(bool(c["pinned"]) for c in json.load(sys.stdin)))'; }
@@ -180,11 +184,11 @@ books; again "#bench"; shot 12d-tags 1; osa -e "$SE to key code 36" >/dev/null; 
 osa -e "$SE to key code 36 using {option down}" >/dev/null; sleep 1.5; is "Only: that tag and nothing else" "$(scope | tr -d ' ' | grep -c 'Notebooks.*#bench')" 1; shot 12e-tag-only 0.5; esc
 shot 12f-line 1.5; click 330 ${LY:-506}; shot 12f-line-open 1.5; click 330 ${LY2:-506}; sleep 1
 click 424 622; type_ '5 + 3 - 2 \\ 1' ; shot 12g-prose 1.2; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
-# ⌘R: Space puts a work in or out; ⌫ takes one that's in out (0.44.79)
-key r "command down"; sleep 1.5; type_ "wheels"; sleep 2; osa -e "$SE to key code 125" >/dev/null; sleep 0.4; s0="$(scope)"
-osa -e "$SE to key code 49" >/dev/null; sleep 2; s1="$(scope)"; shot 12h-sources-space 0.5; check "Space in Add Sources changes the scope" "$([ "$s0" != "$s1" ] && echo 1)" "$s0 to $s1"
+# ⌘K, Tab to its Sources: Space puts a work in or out; ⌫ takes one that's in out (0.44.79)
+key k "command down"; sleep 1.2; shot 12h-palette 0.3; for i in 1 2 3; do osa -e "$SE to key code 48" >/dev/null; sleep 0.4; done; sleep 0.8; type_ "wheels"; sleep 2; osa -e "$SE to key code 125" >/dev/null; sleep 0.4; s0="$(scope)"
+osa -e "$SE to key code 49" >/dev/null; sleep 2; s1="$(scope)"; shot 12h-sources-space 0.5; check "Space in Sources changes the scope" "$([ "$s0" != "$s1" ] && echo 1)" "$s0 to $s1"
 case "$s1" in *-Halden*) osa -e "$SE to key code 49" >/dev/null; sleep 2; s1="$(scope)";; esac      # out: in again
-osa -e "$SE to key code 51" >/dev/null; sleep 2; s2="$(scope)"; shot 12h-sources-delete 0.5; check "Delete in Add Sources takes the work out" "$([ "$s1" != "$s2" ] && echo 1)" "$s1 to $s2"
+osa -e "$SE to key code 51" >/dev/null; sleep 2; s2="$(scope)"; shot 12h-sources-delete 0.5; check "Delete in Sources takes the work out" "$([ "$s1" != "$s2" ] && echo 1)" "$s1 to $s2"
 esc; click 424 622
 type_ "Were the designs alike, twice?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 12h-asked-in-scope 1; is "the changes went with the question" "$(scope)" ""
 key z "command down"; sleep 2; is "Command-Z: they wait again" "$([ -n "$(scope)" ] && echo waiting)" waiting; shot 12i-undone 1
@@ -241,7 +245,7 @@ W=$(py /api/contexts '[c["id"] for c in d if c["title"]=="Wheels"][0]'); is "a n
 osa -e "$SE to key code 51" >/dev/null; sleep 1.5; is "Delete in the empty field drops the tag" "$(py /api/contexts/$W 'len(d["sources"]["library"]["rules"])')" 0; esc; shot 16c-scope-folded 1
 key n "command down, shift down"; sleep 2; type_ "Halden"; tab; type_ "Hald"; shot 17a-voice-author 2; ret; shot 17b-voice-made 4
 is "a voice is made with its first author" "$(py /api/voices 'sum(v["name"]=="Halden" for v in d)')" 1
-key r "command down"; sleep 0.8; type_ "kitchen"; shot 17c-voice-add-work 2; ret; shot 17d-voice-work-added 2; esc
+key k "command down"; sleep 1.2; shot 17c-palette-on-voice 0.3; type_ "add a work"; sleep 0.8; ret; sleep 1.2; type_ "kitchen"; shot 17c-voice-add-work 2; ret; shot 17d-voice-work-added 2; esc
 V=$(py /api/voices '[v["id"] for v in d if v["name"]=="Halden"][0]'); check "a work added to it stays" "$([ "$(py /api/voices/$V 'len(d["include"])')" = 1 ] && echo 1)" "$(py /api/voices/$V 'd["include"]')"
 click 84 223; sleep 2; click 602 168; shot 18a-skill-open 2; click 640 250; type_ "zebra "; sleep 0.3; esc; sleep 1.5; is "a skill edited, then closed at once, is saved" "$(py /api/prompts 'sum("zebra" in p["body"] for p in d)')" 1; shot 18b-skills 1
 click 84 195; sleep 2; O=$(py /api/principles '" ".join(p["id"] for p in d)')
@@ -249,6 +253,24 @@ cliclick -w 50 m:275,168 w:300 dd:275,168 dm:275,180 dm:275,200 dm:275,220 dm:27
 check "a principle dragged down is saved there" "$([ "$(py /api/principles '" ".join(p["id"] for p in d)')" != "$O" ] && echo 1)" "$O"
 N=$(py /api/principles 'len(d)'); click 602 168; sleep 1.5; click 916 263; shot 19c-principle-deleted 2; is "the trash deletes it" "$(py /api/principles 'len(d)')" $((N - 1))
 click 480 520; key z "command down"; sleep 2; shot 19d-principle-back 0.5; is "Command-Z brings it back" "$(py /api/principles 'len(d)')" "$N"
+# without the mouse (0.44.81): the citations as stops, a look, the source, the scope; "/"; a note's button; the cards
+key 1 "control down"; sleep 1.2; click 110 $CY; sleep 2.5; click 424 622; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
+code 126 "control down, option down" 0.8; code 126 "command down"; code 48; shot 23a-citation 0.8; code 49; shot 23b-look 2.5; code 48; shot 23c-look-next 2.5
+w0=$(wins); code 36 "" 2.5; check "Return on a citation opens its source" "$([ "$(wins)" -gt "$w0" ] || [ "$(wins)" -gt 1 ] && echo 1)" "$w0 to $(wins)"; shot 23d-source 0.3; esc; sleep 0.5; shot 23e-back-on-citation 0.5
+s0="$(scope)"; key k "command down"; shot 23f-palette-on-citation 1.5; esc; code 51 "command down" 2; s1="$(scope)"; check "Command-Delete leaves its source out" "$([ "$s0" != "$s1" ] && echo 1)" "$s0 to $s1"; shot 23g-left-out 0.3
+code 51 "command down" 2; is "and again puts it back" "$(scope)" "$s0"
+osa -e "$SE to key down command" >/dev/null; for i in 1 2 3 4 5; do shot 23h-command-held-$i 0.3; done; osa -e "$SE to key up command" >/dev/null; sleep 1; shot 23h-let-go 0; cliclick m:600,300; sleep 1; osa -e "$SE to key down command" >/dev/null; for i in 6 7 8; do shot 23h-command-held-$i 0.3; done; osa -e "$SE to key up command" >/dev/null
+esc; shot 23i-word 0.5; esc; type_ "How were /study they sold?"; sleep 0.8; F="$(focus)"; shot 23j-slash-set 0.2; check "/study sets it and leaves the question" "$(echo "$F" | grep -c 'How were they sold')" "$F"
+is "for the whole conversation" "$(get /api/conversations | python3 -c 'import json,sys; print(sum((c["controls"] or {}).get("depth")=="deep" for c in json.load(sys.stdin)))')" 1
+type_ " /"; shot 23k-slash-list 0.8; type_ "re"; shot 23l-slash-re 0.6; code 36 "" 1; is "/read, chosen from the list" "$(get /api/conversations | python3 -c 'import json,sys; print(sum((c["controls"] or {}).get("depth")=="deep" for c in json.load(sys.stdin)))')" 0
+osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
+d=$(binned); code 51 "command down" 1.5; is "Command-Delete in the question: the conversation, to the trash" "$(binned)" $((d + 1)); osa -e "$SE to key down command" >/dev/null; shot 23m-note-key 0.8; osa -e "$SE to key up command" >/dev/null
+code 36 "command down, option down" 2; is "Option-Command-Return presses the note's Undo" "$(binned)" "$d"
+key 2 "control down"; sleep 1.2; click 84 195; sleep 1.5; code 125; code 125; shot 24a-card-ring 0.8; O=$(py /api/principles '" ".join(p["id"] for p in d)'); code 125 "command down, option down" 1.5; shot 24b-card-moved 0.3
+check "Option-Command-Down moves the principle" "$([ "$(py /api/principles '" ".join(p["id"] for p in d)')" != "$O" ] && echo 1)" "$O"
+N=$(py /api/principles 'len(d)'); code 51 "command down" 2; is "Command-Delete deletes the card" "$(py /api/principles 'len(d)')" $((N - 1)); code 36 "command down, option down" 2; is "and its note brings it back" "$(py /api/principles 'len(d)')" "$N"
+code 126; code 36 "" 1.2; shot 24c-card-opened 0.5; esc; shot 24d-card-closed 0.8; key n "command down"; sleep 1.5; type_ "Fifth"; F="$(focus)"; check "Command-N: a new card, the cursor in its name" "$(echo "$F" | grep -c Fifth)" "$F"; shot 24e-new-card 0.5; esc
+code 126; code 123; shot 24f-sections 0.5; code 125 "" 1.2; code 124; code 125; shot 24g-next-section 0.8
 # Settings → Corpus: a mistake isn't saved, and Esc puts the value back; then what's right is, on leaving the box
 key "," "command down"; sleep 2; click 123 166; sleep 1.5; key "]" "command down, shift down"; shot 20a-settings-reading 1.2; key "]" "command down, shift down"; shot 20b-settings-search 1.2; key "]" "command down, shift down"; shot 20c-settings-upkeep 1.2; key "]" "command down, shift down"; sleep 1
 set_of(){ py /api/index/settings "next(s['value'] for s in d['settings'] if s['key']=='$1')"; }
@@ -263,6 +285,7 @@ curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/maintenance/update -d 
 key "," "command down"; sleep 2; click 918 159; shot 22a-dark-appearance 2.5; is "dark, from its switch" "$(py /api/appearance 'd["theme"]')" dark
 click 606 113; shot 22b-dark-conversations 1.2; click 704 113; shot 22c-dark-icons 1.5; click 123 166; shot 22d-dark-corpus 1.5; esc
 key 2 "control down"; sleep 1.5; click 602 168; shot 22e-dark-principle 1.5; click 84 282; sleep 1.5; click 602 220; shot 22f-dark-voice 2.5; key 3 "control down"; shot 22g-dark-sources 2; key n "command down"; shot 22h-dark-new 2; esc
+key 1 "control down"; sleep 1; click 110 $CY; sleep 2.5; look; shot 22k-dark-look 2.5; osa -e "$SE to key down command" >/dev/null; shot 22l-dark-held 1.2; osa -e "$SE to key up command" >/dev/null; key k "command down"; shot 22m-dark-palette 1.2; esc; esc; esc
 menu Help "Feedback Reports"; shot 22i-dark-feedback 2; esc; menu Help "How Hoopoe Works"; sleep 2; click 560 118; shot 22j-dark-how 1; esc
 curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/appearance -d '{"theme":"system"}' >/dev/null
 menu Help "Activity Log"; shot 10-activity-log 3

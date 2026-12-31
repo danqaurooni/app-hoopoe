@@ -79,7 +79,6 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "newConversation", group: "File", title: "New Conversation", initial: .cmd("n")),
         .init(id: "newVoice", group: "File", title: "New Voice…", initial: .cmd("n", shift: true)),
         .init(id: "newContext", group: "File", title: "New Scope…", initial: .cmd("n", option: true)),
-        .init(id: "openConversation", group: "File", title: "Open Conversation…", initial: .cmd("o")),
         .init(id: "findHere", group: "Edit", title: "Find in This Conversation…", initial: .cmd("f")),
         .init(id: "findNext", group: "Edit", title: "Find Next", initial: .cmd("g")),
         .init(id: "findPrevious", group: "Edit", title: "Find Previous", initial: .cmd("g", shift: true)),
@@ -104,8 +103,10 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "focusDown", group: "Conversation", title: "Go Down", initial: Hotkey(key: "down", option: true, control: true)),
         .init(id: "focusLeft", group: "Conversation", title: "Go Left", initial: Hotkey(key: "left", option: true, control: true)),
         .init(id: "focusRight", group: "Conversation", title: "Go Right", initial: Hotkey(key: "right", option: true, control: true)),
-        .init(id: "addSources", group: "Conversation", title: "Add Sources…", initial: .cmd("r")),
-        .init(id: "addSkill", group: "Conversation", title: "Add Skill…", initial: nil),
+        .init(id: "copyAnswer", group: "Conversation", title: "Copy the Answer", initial: .cmd("c", shift: true)),
+        .init(id: "quote", group: "Conversation", title: "Quote in the Question", initial: .cmd("u", shift: true)),
+        .init(id: "regenerate", group: "Conversation", title: "Regenerate", initial: .cmd("r", shift: true)),
+        .init(id: "showInLibrary", group: "Conversation", title: "Show the Source in the Library", initial: .cmd("l", option: true)),
         .init(id: "attach", group: "Conversation", title: "Attach a File…", initial: .cmd("a", shift: true)),
         .init(id: "stop", group: "Conversation", title: "Stop the Answer", initial: Hotkey(key: "c", control: true)),
         .init(id: "newSkill", group: "Conversation", title: "New Skill…", initial: nil),
@@ -122,14 +123,18 @@ struct Hotkey: Codable, Equatable, Hashable {
         .init(id: "link", group: "Format", title: "Link", initial: .cmd("k", shift: true)),
         .init(id: "nextWindow", group: "Window", title: "Next Hoopoe Window", initial: Hotkey(key: "tab", control: true)),
         .init(id: "previousWindow", group: "Window", title: "Previous Hoopoe Window", initial: Hotkey(key: "tab", shift: true, control: true)),
+        .init(id: "pressNote", group: "Hoopoe", title: "Press a Note's Button", initial: .cmd("return", option: true)),
         .init(id: "checkUpdates", group: "Hoopoe", title: "Check for Updates…", initial: nil),
         .init(id: "feedback", group: "Help", title: "Send Feedback…", initial: nil),
     ]
     /// Keys the app keeps for itself (shown, not changeable).
     static let fixed: [(String, String)] = [
         ("⌘,", "Settings"), ("⌃⌘S", "Show or hide the sidebar"), ("⌘1 … ⌘9", "The conversations the sidebar numbers while ⌘ is held"),
-        ("⌥⌘↑  ⌥⌘↓", "Move a pinned conversation up or down"), ("Esc", "One step back toward the conversation"),
-        ("⌘K", "In a palette: actions on the row chosen"), ("⌘Z  ⇧⌘Z", "Undo or redo typing, then what was done"),
+        ("⌥⌘↑  ⌥⌘↓", "Move a pinned conversation, or a principle, up or down"), ("Esc", "One step back toward the conversation"),
+        ("⌘K", "In the command palette: more for the row chosen"), ("⇥", "In the command palette: one kind only"),
+        ("⇥  ⇧⇥", "In an answer: the next or previous citation"), ("Space", "On a citation: its passage"), ("↵", "On a citation: its page"),
+        ("⌘⌫", "On a citation: its source out of the scope, or back"), ("/", "In the question: how it's answered"),
+        ("↑  ↓  ↵", "In Configure: choose a card, open it"), ("⌘Z  ⇧⌘Z", "Undo or redo typing, then what was done"),
     ]
 
     /// Changed keys: the command's id → its key, or nil for "no key".
