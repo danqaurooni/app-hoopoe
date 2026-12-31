@@ -88,7 +88,7 @@ behind(){ osa -e "$SE to tell process \"Hoopoe\" to get value of static texts of
 type_ "Wheels and magic"; shot 02-new-conversation 1; F="$(focus)"; check "New Conversation opens with the cursor in the name" "$(echo "$F" | grep -c 'Wheels and magic')" "$F"
 osa -e "$SE to key code 125" -e "$SE to key code 125" >/dev/null; shot 02b-arrows-in-sheet 1
 osa -e "$SE to key code 48" >/dev/null; sleep 0.4; F2="$(focus)"; check "Tab goes to the next control in it" "$(echo "$F2" | grep -cE 'AXPopUpButton|AXMenuButton')" "$F2"
-for i in 1 2 3 4 5; do osa -e "$SE to key code 48" >/dev/null; sleep 0.2; done; F3="$(focus)"; check "and round, back to the name" "$(echo "$F3" | grep -c 'Wheels and magic')" "$F3"; shot 02c-tabbed-round 0.5
+for i in 1 2 3; do osa -e "$SE to key code 48" >/dev/null; sleep 0.2; done; F3="$(focus)"; check "and round, back to the name" "$(echo "$F3" | grep -c 'Wheels and magic')" "$F3"; shot 02c-tabbed-round 0.5
 if [ "$S" != none ]; then
   click $((X + W - 60)) $((Y + 129)); sleep 1; S2="$(sheet)"; echo "scope open: $S2"; read -r X Y W H2 <<< "$S2"
   check "the sheet grows when the scope opens" "$([ "${H2:-0}" -gt "$((H + 60))" ] && echo 1)" "$H to $H2"
@@ -224,6 +224,38 @@ t=sys.stdin.read(); d=json.JSONDecoder(); i=0; n=0
 while i < len(t):
   m,i=d.raw_decode(t,i); n+=sum(1 for x in m if x["role"]=="assistant" and ((x.get("run") or {}).get("voice") or {}).get("name")=="Bijker")
 print(n)') $(get /api/conversations | python3 -c 'import json,sys; print(sum(bool((c["controls"] or {}).get("voice")) for c in json.load(sys.stdin)))')" "1 0"
+# Configure, each section: a scope narrowed, a voice made, a skill edited, principles dragged, one deleted and undone (0.44.78)
+ret(){ osa -e "$SE to key code 36" >/dev/null; }; tab(){ osa -e "$SE to key code 48" >/dev/null; sleep 0.4; }
+py(){ get "$1" | python3 -c "import json,sys; d=json.load(sys.stdin); print($2)"; }
+esc; key n "command down, option down"; sleep 2.5; type_ "Wheels"; tab; type_ "bench_h"; shot 16a-scope-suggest 1.5; ret; shot 16b-scope-token 2
+W=$(py /api/contexts '[c["id"] for c in d if c["title"]=="Wheels"][0]'); is "a new scope keeps its name and its tag" "$(py /api/contexts/$W 'd["sources"]["library"]["rules"][0][:3]')" "['+', 'tag', 'bench_history']"
+osa -e "$SE to key code 51" >/dev/null; sleep 1.5; is "Delete in the empty field drops the tag" "$(py /api/contexts/$W 'len(d["sources"]["library"]["rules"])')" 0; esc; shot 16c-scope-folded 1
+key n "command down, shift down"; sleep 2; type_ "Halden"; tab; type_ "Hald"; shot 17a-voice-author 2; ret; shot 17b-voice-made 4
+is "a voice is made with its first author" "$(py /api/voices 'sum(v["name"]=="Halden" for v in d)')" 1
+key r "command down"; sleep 0.8; type_ "kitchen"; shot 17c-voice-add-work 2; ret; shot 17d-voice-work-added 2; esc
+V=$(py /api/voices '[v["id"] for v in d if v["name"]=="Halden"][0]'); check "a work added to it stays" "$([ "$(py /api/voices/$V 'len(d["include"])')" = 1 ] && echo 1)" "$(py /api/voices/$V 'd["include"]')"
+click 84 223; sleep 2; click 602 168; shot 18a-skill-open 2; click 640 250; type_ "zebra "; sleep 0.3; esc; sleep 1.5; is "a skill edited, then closed at once, is saved" "$(py /api/prompts 'sum("zebra" in p["body"] for p in d)')" 1; shot 18b-skills 1
+click 84 195; sleep 2; O=$(py /api/principles '" ".join(p["id"] for p in d)')
+cliclick -w 50 m:275,168 w:300 dd:275,168 dm:275,180 dm:275,200 dm:275,220 dm:275,240 dm:275,262 dm:275,280 w:400; shot 19a-principle-dragged 0.2; cliclick du:275,280; sleep 2; shot 19b-principle-dropped 0.5
+check "a principle dragged down is saved there" "$([ "$(py /api/principles '" ".join(p["id"] for p in d)')" != "$O" ] && echo 1)" "$O"
+N=$(py /api/principles 'len(d)'); click 602 168; sleep 1.5; click 916 263; shot 19c-principle-deleted 2; is "the trash deletes it" "$(py /api/principles 'len(d)')" $((N - 1))
+click 480 520; key z "command down"; sleep 2; shot 19d-principle-back 0.5; is "Command-Z brings it back" "$(py /api/principles 'len(d)')" "$N"
+# Settings → Corpus: a mistake isn't saved, and Esc puts the value back; then what's right is, on leaving the box
+key "," "command down"; sleep 2; click 123 166; sleep 1.5; key "]" "command down, shift down"; shot 20a-settings-reading 1.2; key "]" "command down, shift down"; shot 20b-settings-search 1.2; key "]" "command down, shift down"; shot 20c-settings-upkeep 1.2; key "]" "command down, shift down"; sleep 1
+set_of(){ py /api/index/settings "next(s['value'] for s in d['settings'] if s['key']=='$1')"; }
+was=$(set_of READ_TAG); click 813 245; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; shot 20d-settings-mistake 1; esc; shot 20e-settings-restored 1; is "a mistake is not saved" "$(set_of READ_TAG)" "$was"
+click 813 245; osa -e "$SE to keystroke \"a\" using {command down}" >/dev/null; type_ "cited"; tab; sleep 1.5; is "a box left is saved" "$(set_of READ_TAG)" "cited"; esc; esc
+# the Corpus: its parts, its sites, when it repeats, its log
+key 3 "control down"; sleep 1.5; click 592 287; shot 21a-corpus-notebooks 2; click 681 287; sleep 1; click 640 400; type_ "iep.utm.edu"; shot 21b-corpus-websites 1; click 592 287; sleep 2; is "the sites typed are saved" "$(set_of WEB_DOMAINS | grep -c iep.utm.edu)" 1
+click 886 232; shot 21c-repeat 1.5; osa -e "$SE to key code 49" >/dev/null; sleep 0.6; type_ "weekly"; ret; shot 21d-repeat-weekly 2; esc; sleep 1; echo "repeat: $(py /api/index/repeat 'd["text"]')"
+click 84 221; shot 21e-snapshots 1.5; click 84 248; sleep 1.5; click 640 305; shot 21f-log-open 2
+curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/maintenance/update -d '{}' >/dev/null; shot 21g-log-running 1.5; sleep 12
+# in the dark: the switch itself, then a page of each kind
+key "," "command down"; sleep 2; click 918 159; shot 22a-dark-appearance 2.5; is "dark, from its switch" "$(py /api/appearance 'd["theme"]')" dark
+click 606 113; shot 22b-dark-conversations 1.2; click 704 113; shot 22c-dark-icons 1.5; click 123 166; shot 22d-dark-corpus 1.5; esc
+key 2 "control down"; sleep 1.5; click 602 168; shot 22e-dark-principle 1.5; click 84 282; sleep 1.5; click 602 220; shot 22f-dark-voice 2.5; key 3 "control down"; shot 22g-dark-sources 2; key n "command down"; shot 22h-dark-new 2; esc
+menu Help "Feedback Reports"; shot 22i-dark-feedback 2; esc; menu Help "How Hoopoe Works"; sleep 2; click 560 118; shot 22j-dark-how 1; esc
+curl -s -X POST -H 'x-hoopoe-token: bench' -H "$J" $B/api/appearance -d '{"theme":"system"}' >/dev/null
 menu Help "Activity Log"; shot 10-activity-log 3
 menu Help "How Hoopoe Works"; shot 11-how-it-works 3
 osa -e "$SE to tell process \"Hoopoe\" to get name of windows"

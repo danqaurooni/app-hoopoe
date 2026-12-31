@@ -7,12 +7,12 @@ struct API: Sendable {
 
     func url(_ path: String) -> URL { URL(string: path, relativeTo: base)!.absoluteURL }
 
-    func request(_ path: String, method: String = "GET", body: Any? = nil) -> URLRequest {
+    func request(_ path: String, method: String = "GET", body: Any? = nil, timeout: Double = 120) -> URLRequest {
         var req = URLRequest(url: url(path))
         req.httpMethod = method
         req.setValue(token, forHTTPHeaderField: "X-Hoopoe-Token")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.timeoutInterval = 120
+        req.timeoutInterval = timeout
         if let body { req.httpBody = try? JSONSerialization.data(withJSONObject: body) }
         return req
     }
@@ -26,8 +26,8 @@ struct API: Sendable {
         return nil
     }
 
-    func data(_ path: String, method: String = "GET", body: Any? = nil) async throws -> Data {
-        let (data, resp) = try await URLSession.shared.data(for: request(path, method: method, body: body))
+    func data(_ path: String, method: String = "GET", body: Any? = nil, timeout: Double = 120) async throws -> Data {
+        let (data, resp) = try await URLSession.shared.data(for: request(path, method: method, body: body, timeout: timeout))
         if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
             throw HoopoeError.message(Self.detail(data) ?? "The server answered \(h.statusCode).")
         }
@@ -46,8 +46,8 @@ struct API: Sendable {
     }
 
     @discardableResult
-    func call(_ path: String, method: String = "POST", body: Any? = nil) async throws -> [String: Any] {
-        let d = try await data(path, method: method, body: body)
+    func call(_ path: String, method: String = "POST", body: Any? = nil, timeout: Double = 120) async throws -> [String: Any] {
+        let d = try await data(path, method: method, body: body, timeout: timeout)
         return (try? JSONSerialization.jsonObject(with: d) as? [String: Any]) ?? [:]
     }
 

@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Settings and Feedback: windows over the app, like Claude's
+// MARK: - Settings: a window over the app
 
 struct SettingsWindow: View {
     @Environment(AppModel.self) private var model
     @FocusState private var listFocused: Bool
     @FocusState private var searchFocused: Bool
     @Local private var query = ""
+    @Local private var searchID = UUID()
 
     var body: some View {
         let tab = model.settingsTab ?? "appearance"
@@ -19,7 +20,10 @@ struct SettingsWindow: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Search", text: $query).textFieldStyle(.plain).focused($searchFocused)
                         .onSubmit { if let first = SettingsIndex.search(q).first { open(first) } }
-                        .onExitCommand { if query.isEmpty { model.closeSettings() } else { query = "" } }
+                        .onChange(of: query.isEmpty) {
+                            if query.isEmpty { FieldEsc.set(searchID, nil) } else { FieldEsc.set(searchID) { query = ""; return true } }
+                        }
+                        .onDisappear { FieldEsc.set(searchID, nil) }
                     if !query.isEmpty {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }.buttonStyle(.plain).help("Clear")
                     }
@@ -29,7 +33,7 @@ struct SettingsWindow: View {
                 Button("") { searchFocused = true }.keyboardShortcut("f", modifiers: .command).hidden().frame(width: 0, height: 0)
                 List(selection: Binding<String?>(get: { model.settingsTab }, set: { t in
                     query = ""   // a page chosen in the list shows, not the search's results
-                    if let t, t != model.settingsTab { model.settingsFind = nil; model.leaveSettings { model.settingsTab = t } }
+                    if let t, t != model.settingsTab { model.settingsFind = nil; model.settingsTab = t }
                 })) {
                     ForEach(settingsPanes) { p in Label(p.title, systemImage: p.symbol).chosen(model.settingsTab == p.id && q.isEmpty, model.accent).tag(p.id) }
                 }
@@ -43,31 +47,28 @@ struct SettingsWindow: View {
             Group {
                 if !q.isEmpty {
                     SettingsResults(results: SettingsIndex.search(q), query: q, open: open)
-                } else if tab == "hotkeys" {
-                    HotkeysPane()   // native: a page in the window couldn't hear keys the menus take first
-                } else if tab == "sound" {
-                    SoundPane()     // native: the sounds play in the app
-                } else if let url = model.webURL((tab == "corpus" ? "settings&tab=index&part=settings" : "settings&tab=\(tab)")
-                                                 + (model.settingsFind.map { "&find=" + $0.urlQuery } ?? "")) {
-                    WebPane(url: url, model: model, onClose: { model.closeSettings() })
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    switch tab {
+                    case "hotkeys": HotkeysPane()
+                    case "sound": SoundPane()
+                    case "corpus": CorpusPane()
+                    default: AppearancePane()
+                    }
                 }
             }
             .background(Surface.middle)
         }
         .ignoresSafeArea()   // the page and its scroll bar run to the top edge, under the (transparent) title bar
         .frame(width: 900, height: 620)
-        .background(EscCloses { model.closeSettings() })
+        .escCloses { model.closeSettings() }
         .onAppear { listFocused = true }
-        .onExitCommand { model.closeSettings() }
     }
 
-    /// A search result: its page, its tab chosen and the setting flashed (web pages: &find=; the native ones read it).
+    /// A search result: its page, its tab chosen and the setting flashed (each page reads it).
     private func open(_ e: SettingEntry) {
         query = ""
         model.settingsFind = e.label
-        if model.settingsTab != e.pane { model.leaveSettings { model.settingsTab = e.pane } }
+        model.settingsTab = e.pane
     }
 }
 
@@ -101,55 +102,7 @@ struct SettingsResults: View {
     }
 }
 
-struct FeedbackWindow: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        Group {
-            if let page = model.feedbackPage, let url = model.webURL(page) {
-                WebPane(url: url, model: model, onClose: { model.feedbackPage = nil })
-                    .padding(.top, 28)   // clear of the traffic lights
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .background(Surface.middle)
-        .frame(width: 760, height: 580)
-        .background(EscCloses { model.feedbackPage = nil })
-        .onExitCommand { model.feedbackPage = nil }
-    }
-}
-
-/// Esc closes the window it is in (an invisible button holding the Cancel shortcut).
-struct EscCloses: View {
-    let action: () -> Void
-    var body: some View {
-        Button("", action: action).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
-    }
-}
-
 // MARK: - pages opened from the sidebar
-
-/// The Configure space's middle (0.40): the item chosen in the sidebar's list (ConfigureList), whole. Principles and
-/// skills are edited here; a context's or a voice's page, and Comments, come from the server.
-struct ConfigureDetail: View {
-    @Environment(AppModel.self) private var model
-    let tab: String
-
-    /// A section's page (0.44): its items as cards that open in place, one at a time (the page's own, from the server,
-    /// as the Corpus's parts are). The page tells the app which card is open (cfgopen); the app asks for one by
-    /// address (configureAsk: a card opened from elsewhere, or a new one), which loads the page again.
-    var body: some View {
-        Group {
-            if let url = model.webURL("configure&section=\(tab)&open=\((model.configureAsk[tab] ?? "").urlQuery)") {
-                // Opened at a card only when asked (a new one, or one chosen elsewhere); come back to a section and
-                // its cards are all folded (0.44.20: the card open when you left opened again).
-                WebPane(url: url, model: model, onClose: { model.closePage() }).id(tab)
-                    .onDisappear { model.configureAsk[tab] = nil }
-            } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-        }
-    }
-}
 
 /// One context: its conversations, and a new one in it.
 struct ProjectPage: View {

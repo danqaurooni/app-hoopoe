@@ -1380,7 +1380,7 @@ struct CitePreviewView: View {
         }
         // As tall as the screen allows (a 13-inch MacBook has less than 820 points to spare).
         .frame(width: 680, height: min(820, (NSScreen.main?.visibleFrame.height ?? 900) - 40))
-        .background(EscCloses { model.citePreview = nil })
+        .escCloses { model.citePreview = nil }
         .task {
             passagePage = Int(cite.page) ?? 0   // 0: no page cited; the quotation finds the location
             info = await model.itemInfo(cite.key, page: cite.page)

@@ -643,11 +643,6 @@ class Maintenance:
         except (OSError, subprocess.SubprocessError, ValueError):
             return None
 
-    def job_only(self) -> dict | None:
-        job = self.job
-        return ({k: v for k, v in job.items() if k != "lines"} | {"tail": list(job["lines"])[-20:],
-                                                                   "progress": self._live(job["progress"])}) if job else None
-
     def _line(self, text: str):
         """A line of the task's log: kept whole in its file as it comes (0.42.6; until then only the last 400 lines,
         written at the end, so a long update's early steps were gone), and the last 400 in memory for the live view."""
@@ -1046,21 +1041,6 @@ class Maintenance:
 
 
 OBSIDIAN_ICLOUD = Path.home() / "Library" / "Mobile Documents" / "iCloud~md~obsidian" / "Documents"
-
-
-def pick(kind: str) -> str | None:
-    """Native macOS chooser via AppleScript. Returns a POSIX path, or None if cancelled."""
-    start = f' default location (POSIX file "{OBSIDIAN_ICLOUD}")' if OBSIDIAN_ICLOUD.is_dir() else ""
-    prompt = {"folder": 'choose folder with prompt "Save the snapshot in:"',
-              "file": 'choose file with prompt "Choose a snapshot (.hoopoesnap):"',
-              "vault": f'choose folder with prompt "Choose your Obsidian vault (the folder that holds .obsidian):"{start}'}[kind]
-    script = f'tell application (path to frontmost application as text) to POSIX path of ({prompt})'
-    p = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=600)
-    if p.returncode != 0:
-        if "-128" in p.stderr:  # user cancelled
-            return None
-        raise RuntimeError(p.stderr.strip() or "The chooser failed.")
-    return p.stdout.strip()
 
 
 def _tree_size(p: Path) -> int:

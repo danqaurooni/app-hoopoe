@@ -188,7 +188,6 @@ extension View {
     }
     private struct Open {
         let panel: NSPanel; let onClose: () -> Void; let observer: NSObjectProtocol; let closing: NSObjectProtocol
-        let guardClose: ((@escaping () -> Void) -> Void)?; let delegate: CloseAsker
         var backdrop: NSView? = nil
     }
     /// Behind Settings and Feedback: the main window blurs and dims (as Spotlight's backdrop), fading in and out. A
@@ -208,21 +207,14 @@ extension View {
         NSAnimationContext.runAnimationGroup { c in c.duration = Motion.t(0.22); c.timingFunction = CAMediaTimingFunction(name: .easeOut); cover.animator().alphaValue = 1 }
         return cover
     }
-    /// The red button asks the panel's guard (unsaved changes) before the panel goes.
-    final class CloseAsker: NSObject, NSWindowDelegate {
-        var ask: (() -> Bool)?
-        func windowShouldClose(_ sender: NSWindow) -> Bool { ask?() ?? true }
-    }
     private var open: [String: Open] = [:]
     private var order: [String] = []      // the most recently shown last: Esc closes that one first
     var anyOpen: Bool { !open.isEmpty }
-    /// Esc with the main window in front while panels are up: the newest one closes (asking first if it guards changes).
+    /// Esc with the main window in front while panels are up: the newest one closes.
     func closeTop() { if let id = order.last(where: { open[$0] != nil }) { request(id) } }
 
-    /// guardClose: called instead of closing at once (a click on the main window, the red button); it calls its
-    /// argument when the panel may close (e.g. after Save / Don't Save), or leaves the panel open.
     func show<V: View>(_ id: String, model: AppModel, windowButtons: Bool = false, closeButton: Bool = false, onClose: @escaping () -> Void,
-                       guardClose: ((@escaping () -> Void) -> Void)? = nil, @ViewBuilder content: () -> V) {
+                       @ViewBuilder content: () -> V) {
         close(id, notify: false)
         guard let parent = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible && $0.contentView != nil && $0.canBecomeMain }) else { return }
         let host = NSHostingController(rootView: content()
@@ -276,35 +268,23 @@ extension View {
             }
         }
         DispatchQueue.main.async { ListHighlight.off(in: panel.contentView) }
-        // A click on the main window makes it key again: that closes this one (asking first, if it has a guard).
+        // A click on the main window makes it key again: that closes this one.
         let obs = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: parent, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.request(id) }
         }
-        let asker = CloseAsker()
-        if guardClose != nil {
-            asker.ask = { [weak self] in self?.request(id); return false }   // closed (or not) by request
-        }
-        panel.delegate = asker
         // The red traffic light closes it too.
         let closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: panel, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.close(id, notify: true) }
         }
-        open[id] = Open(panel: panel, onClose: onClose, observer: obs, closing: closing, guardClose: guardClose, delegate: asker,
-                        backdrop: backdrop)
+        open[id] = Open(panel: panel, onClose: onClose, observer: obs, closing: closing, backdrop: backdrop)
         order.removeAll { $0 == id }; order.append(id)
     }
 
-    /// Close, through the panel's guard when it has one.
-    func request(_ id: String) {
-        guard let o = open[id] else { return }
-        if let g = o.guardClose { g { [weak self] in self?.close(id, notify: true) } } else { close(id, notify: true) }
-    }
-
-    /// Bring a panel back to the front with the keyboard (after "Cancel").
-    func focus(_ id: String) { open[id]?.panel.makeKeyAndOrderFront(nil) }
+    func request(_ id: String) { close(id, notify: true) }
 
     func close(_ id: String, notify: Bool = false) {
         guard let o = open.removeValue(forKey: id) else { return }
+        o.panel.makeFirstResponder(nil)      // a box being typed in is left, which saves it
         order.removeAll { $0 == id }
         NotificationCenter.default.removeObserver(o.observer)
         NotificationCenter.default.removeObserver(o.closing)
@@ -427,7 +407,7 @@ extension NSAlert {
         a.messageText = message; a.informativeText = info
         let words = message.split(separator: " ").map { String($0).trimmingCharacters(in: .punctuationCharacters) }
         let first = words.first ?? "", second = words.count > 1 ? words[1].lowercased() : ""
-        let verbs: Set = ["Delete", "Remove", "Replace", "Clear", "Restore", "Empty", "Stop", "Install", "Reinstall", "Discard", "Save", "Go", "Quit", "Import", "Export", "Reset"]
+        let verbs: Set = ["Delete", "Remove", "Replace", "Clear", "Restore", "Empty", "Stop", "Install", "Reinstall", "Discard", "Save", "Go", "Quit", "Import", "Export", "Reset", "Drop", "Start"]
         var title = verbs.contains(first) ? first : "OK"
         if (first == "Go" && second == "on") || (first == "Save" && second == "anyway") { title += " " + second.capitalized }
         a.addButton(withTitle: title)

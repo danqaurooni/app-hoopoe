@@ -14,16 +14,15 @@ extension AppModel {
     /// The undo of the text that has the keyboard, if it has anything to undo (or redo).
     private func typing(redo: Bool) -> UndoManager? {
         guard let r = NSApp.keyWindow?.firstResponder else { return nil }
-        let text = (r as? NSTextView)?.isEditable == true || (webTyping && String(describing: Swift.type(of: r)).hasPrefix("WK"))
-        guard text, let u = r.undoManager, redo ? u.canRedo : u.canUndo else { return nil }
+        guard (r as? NSTextView)?.isEditable == true, let u = r.undoManager, redo ? u.canRedo : u.canUndo else { return nil }
         return u
     }
 
     var undoTitle: String {
         if composerFocused, typedInBox { return "Undo Typing" }
-        return webTyping ? "Undo" : undoState.undo.map { "Undo \($0.name)" } ?? "Undo"
+        return undoState.undo.map { "Undo \($0.name)" } ?? "Undo"
     }
-    var redoTitle: String { composerFocused || webTyping ? "Redo" : undoState.redo.map { "Redo \($0.name)" } ?? "Redo" }
+    var redoTitle: String { composerFocused ? "Redo" : undoState.redo.map { "Redo \($0.name)" } ?? "Redo" }
 
     /// ⌘Z.
     func undoKey() {
@@ -72,7 +71,7 @@ extension AppModel {
             await reloadAll()
             ctxItems = [:]
             if let cid { await show(cid, tables, fields, text: did["text"] as? String, redo: redo) }
-            if case .configure = screen { _ = try? await pageWeb?.evaluateJavaScript("undone(); 0") }
+            if case .configure = screen { await config.undone() }
             else if !tables.isDisjoint(with: ["workspaces", "prompts", "voices", "principles"]) {
                 notify("\(redo ? "Done again" : "Undone"): \(name.lowercased())", .ok)   // nothing on screen shows it
             }

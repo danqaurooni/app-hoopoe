@@ -447,7 +447,7 @@ let settingsPanes = [SettingsPane(id: "appearance", title: "Appearance", symbol:
 // not a setting: Help → Activity Log.)
 
 /// What Settings' search looks through: every setting by its name, its page and its tab, and a few other words it
-/// may be looked for by. The web pages' names must match theirs (bench/basics.py checks each one is here).
+/// may be looked for by (bench/native_basics.py checks each one is here).
 struct SettingEntry: Identifiable, Hashable {
     let label: String, pane: String, tab: String, also: String
     var id: String { pane + "/" + label }
@@ -499,8 +499,7 @@ enum Screen: Equatable {
     case allConversations  // "View all": every conversation
     case project(String)   // one context: its conversations
     case configure(String) // Principles, Skills, Contexts, Voices ("principles", "skills", "contexts", "voices"; comments are a skill since 0.44.20)
-    case web(String)       // a page shown from Hoopoe's server: "voice&id=…", "context&id=…", "newvoice", "newcontext"
-    case corpus(String)    // the Corpus space: a part of the index page: "sources", "snapshots", "log" (0.44: no Overview; 0.44.27: no Model)
+    case corpus(String)    // the Corpus space, on one of its parts: "sources", "snapshots", "log"
 }
 
 enum PaletteKind: Identifiable, Hashable {

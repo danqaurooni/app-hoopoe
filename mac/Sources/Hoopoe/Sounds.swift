@@ -78,50 +78,35 @@ final class Sounds {
 
 /// Settings → Sound: whether Hoopoe sounds, how loud, when, and for which moments.
 struct SoundPane: View {
-    @Environment(AppModel.self) private var model
     @AppStorage("sound.on") private var on = true
     @AppStorage("sound.volume") private var volume = 0.6
     @AppStorage("sound.background") private var background = true
     @Local private var tab = 0
 
-    /// From Settings' search: the tab that holds it.
-    private func find() {
-        guard let l = model.settingsFind, let e = SettingsIndex.entries.first(where: { $0.pane == "sound" && $0.label == l }) else { return }
-        tab = e.tab == "General" ? 0 : 1; model.settingsFind = nil
-    }
+    static let tabs = ["General", "Events"]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Sound").font(.title2.weight(.semibold))
-            SettingsTabs(titles: ["General", "Events"], selection: $tab)
-            ScrollView {
-                VStack(spacing: 0) {   // rows between lines, as the web pages'
-                    Divider()
-                    if tab == 0 {
-                        SettingRow("Play sounds") { Toggle("Play sounds", isOn: $on) }
-                        SettingRow("Volume") {
-                            HStack(spacing: 8) {
-                                Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                                Slider(value: $volume, in: 0...1) { editing in if !editing { Sounds.shared.play(.answer, preview: true) } }.frame(width: 200)
-                                Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-                            }
-                        }
-                        .disabled(!on)
-                        SettingRow("Only when Hoopoe is in the background") { Toggle("Only when Hoopoe is in the background", isOn: $background).disabled(!on) }.disabled(!on)
-                    } else {
-                        ForEach(Sound.allCases) { SoundRow(sound: $0) }.disabled(!on)
+        SettingsPage(title: "Sound", tabs: Self.tabs, tab: $tab) {
+            if tab == 0 {
+                SettingRow("Play sounds") { Toggle("Play sounds", isOn: $on) }
+                SettingRow("Volume") {
+                    HStack(spacing: 8) {
+                        Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+                        Slider(value: $volume, in: 0...1) { editing in if !editing { Sounds.shared.play(.answer, preview: true) } }.frame(width: 200)
+                        Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
                     }
                 }
+                .disabled(!on)
+                SettingRow("Only when Hoopoe is in the background") { Toggle("Only when Hoopoe is in the background", isOn: $background).disabled(!on) }.disabled(!on)
+            } else {
+                ForEach(Sound.allCases) { SoundRow(sound: $0) }.disabled(!on)
             }
         }
-        .padding(.horizontal, 28).padding(.top, 25).padding(.bottom, 20)   // 25: level with the web pages' titles
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onAppear { find() }
-        .onChange(of: model.settingsFind) { find() }
+        .findsSetting("sound", tabs: Self.tabs, tab: $tab)
     }
 }
 
-/// A settings page's sections as tabs, centered under its title, as the web pages' (0.44.49, settings.html's Tabs).
+/// A settings page's sections as tabs, centered under its title (0.44.49).
 /// ⌘⇧] and ⌘⇧[ move between them.
 struct SettingsTabs: View {
     let titles: [String]
@@ -148,23 +133,6 @@ struct SettingsTabs: View {
             Button("") { selection = (selection + 1) % titles.count }.keyboardShortcut("]", modifiers: [.command, .shift]).hidden().frame(width: 0)
             Button("") { selection = (selection + titles.count - 1) % titles.count }.keyboardShortcut("[", modifiers: [.command, .shift]).hidden().frame(width: 0)
         }
-    }
-}
-
-/// A setting: its name, its control at the right, a line under it.
-struct SettingRow<Control: View>: View {
-    let name: String
-    let control: Control
-    @Environment(\.isEnabled) private var enabled
-    init(_ name: String, @ViewBuilder control: () -> Control) { self.name = name; self.control = control() }
-    var body: some View {
-        HStack(spacing: 18) {
-            Text(name).font(.system(size: 13, weight: .medium)).opacity(enabled ? 1 : 0.45)
-            Spacer()
-            control.labelsHidden().toggleStyle(.switch).controlSize(.mini)
-        }
-        .frame(minHeight: 40)
-        .overlay(alignment: .bottom) { Divider() }
     }
 }
 

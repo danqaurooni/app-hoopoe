@@ -173,13 +173,12 @@ struct RootView: View {
         }
         .onChange(of: model.settingsTab != nil) { _, open in
             if open {
-                Panels.shared.show("settings", model: model, windowButtons: true, onClose: { model.settingsTab = nil },
-                                   guardClose: { close in model.leaveSettings(then: close, stay: { Panels.shared.focus("settings") }) }) { SettingsWindow() }
+                Panels.shared.show("settings", model: model, windowButtons: true, onClose: { model.settingsTab = nil }) { SettingsWindow() }
             }
             else { Panels.shared.close("settings") }
         }
-        .onChange(of: model.feedbackPage) { _, page in
-            if page != nil { Panels.shared.show("feedback", model: model, windowButtons: true, onClose: { model.feedbackPage = nil }) { FeedbackWindow() } }
+        .onChange(of: model.feedbackPage != nil) { _, open in
+            if open { Panels.shared.show("feedback", model: model, windowButtons: true, onClose: { model.feedbackPage = nil }) { FeedbackWindow() } }
             else { Panels.shared.close("feedback") }
         }
         .tint(model.accent)
@@ -231,8 +230,7 @@ struct RootView: View {
                 let sheetOpen = onSheet || model.palette != nil || model.citePreview != nil || model.feedbackPage != nil
                 // The options under the question box, when they have the keyboard: arrows, Tab, Return, Space.
                 if model.optionsFocused, !sheetOpen, !(NSApp.keyWindow is NSPanel), model.optionKey(e) { return nil }
-                // Esc in the main window: a step back toward the conversation. Pages from the server handle it
-                // themselves (they close their own sheets first, then send "close"); the separate windows close.
+                // Esc in the main window: a step back toward the conversation; the separate windows close.
                 // Esc closes what is on top first, never the conversation under it: a sheet (New conversation, New
                 // project, sign-in) and a popover close themselves; a panel (Settings, a form, a palette) left open
                 // behind the main window closes before anything in the window does.
@@ -243,12 +241,14 @@ struct RootView: View {
                 }
                 if e.keyCode == 53, mods.isEmpty, !sheetOpen, let w = NSApp.keyWindow, !(w is NSPanel) {
                     let fr = w.firstResponder
-                    if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK") { return e }
                     // The search over the conversations: Esc clears it, then goes back to the question box.
                     if !model.sideQuery.isEmpty, model.sideSearchFocused || model.sidebarFocused { model.sideQuery = ""; return nil }
                     if model.sideSearchFocused { model.focusAsk += 1; return nil }
                     if SelectionMenu.shared.isOpen, fr is TranscriptTextView { return e }   // the pop-up over a selection closes first
                     if !model.keyFind.isEmpty, fr is TranscriptTextView { return e }      // then the words being found
+                    // A page's field first (its list, a mistake), then its open card.
+                    if FieldEsc.take() { return nil }
+                    if case .configure = model.screen, model.config.close() { return nil }
                     // View all's filter: Esc clears what's typed first.
                     if model.screen == .allConversations, let tv = fr as? NSTextView, tv.isFieldEditor, !tv.string.isEmpty { return e }
                     // The @ or / list over the question box closes itself; then the find bar closes, before anything else.
@@ -293,7 +293,6 @@ struct RootView: View {
                 guard e.keyCode == 125 || e.keyCode == 126, mods.isEmpty, !sheetOpen, !(NSApp.keyWindow is NSPanel) else { return e }
                 let fr = NSApp.keyWindow?.firstResponder
                 if fr is NSTextView || fr is NSTableView || fr is NSOutlineView { return e }   // typing, or a list that moves itself
-                if let v = fr as? NSView, String(describing: type(of: v)).hasPrefix("WK"), model.webTyping { return e }
                 model.moveWithArrows(e.keyCode == 125 ? 1 : -1)
                 return nil
             }
@@ -340,7 +339,7 @@ struct MainView: View {
         }
     }
 
-    /// Which page is shown, for the crossfade: the Corpus's parts are one page (its card stays put; WebPane shows the part).
+    /// Which page is shown, for the crossfade: the Corpus's parts are one page (its card stays put).
     private var pageKey: String {
         if case .corpus = model.screen { return "corpus" }
         return String(describing: model.screen)
@@ -356,18 +355,8 @@ struct MainView: View {
             ProjectPage(id: id)
         case .configure(let tab):
             ConfigureDetail(tab: tab)
-        case .corpus(let part):   // the Corpus space: one part of the server's index page (0.40)
-            if let url = model.webURL("settings&tab=index&part=\(part)") {
-                WebPane(url: url, model: model, onClose: { model.closePage() })   // one page for every part (see WebPane)
-            } else {
-                ProgressView()
-            }
-        case .web(let embed):
-            if let url = model.webURL(embed) {
-                WebPane(url: url, model: model, onClose: { model.closePage() })
-            } else {
-                ProgressView()
-            }
+        case .corpus(let part):
+            CorpusPage(part: part)
         }
     }
 }

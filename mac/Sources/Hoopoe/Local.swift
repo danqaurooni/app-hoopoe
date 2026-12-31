@@ -15,7 +15,7 @@ struct Local<Value>: DynamicProperty {
 }
 
 /// Hoopoe's motions, slower than the Mac's (0.44.59, motion-speeds.html's Slow: a card opens in 0.70 s). Every motion
-/// goes through here, with its usual time; as --slow in the web pages. Not the opener, which keeps time with its call,
+/// goes through here, with its usual time. Not the opener, which keeps time with its call,
 /// nor progress. With Reduce Motion on in System Settings, next to none.
 enum Motion {
     static var slow: Double { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.05 : 2.5 }

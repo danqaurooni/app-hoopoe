@@ -263,7 +263,7 @@ struct HotkeysPane: View {
                 hk.set(s, nil); return .handled
             }
         }
-        .padding(.horizontal, 28).padding(.top, 25).padding(.bottom, 20)   // 25: level with the web pages' titles
+        .padding(.horizontal, 28).padding(.top, 25).padding(.bottom, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { find() }
         .onChange(of: model.settingsFind) { find() }

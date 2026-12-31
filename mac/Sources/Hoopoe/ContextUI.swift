@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-// The New Conversation sheet, and a conversation's export.
+// A new conversation from its sheet (ScopeSources.swift), and a conversation's export.
 
 /// Context choices as pure functions on a list of attachments (the live conversation's, or the sheet's draft).
 enum ContextChoice {
@@ -13,40 +13,19 @@ enum ContextChoice {
     static func context(_ env: [Attachment]) -> String? { env.first { $0.type == "context" }?.id }
 }
 
-let sheetWidth: CGFloat = 560   // the New Conversation sheet (its page)
-
-struct NewConversationSheet: View {
-    static let width = sheetWidth
-    @Environment(AppModel.self) private var model
-
-    /// The sheet is a page (0.44.55, newconvo.html's A with scope1x.html's 2): name, voice and the scope in one place,
-    /// the scope's sources opening in the sheet itself (a second window went behind it). The page says how tall it
-    /// is (height:), and Start sends what to make (newconv:).
-    var body: some View {
-        let ctx = ContextChoice.context(model.lastNewEnv) ?? ""
-        if let url = model.webURL("newconv&panel=1&voice=\(model.controls.voice.urlQuery)&context=\(ctx.urlQuery)") {
-            WebPane(url: url, model: model, onClose: { model.newConversationSheet = false })
-                .frame(width: Self.width, height: min(model.newConvHeight, (NSScreen.main?.visibleFrame.height ?? 800) - 120))
-                .onExitCommand { model.newConversationSheet = false }
-        }
-    }
-}
-
 extension AppModel {
     /// The New conversation sheet (⌘N, the New conversation row).
-    func askNewConversation() { sideQuery = ""; newConvHeight = 300; newConversationSheet = true }
+    func askNewConversation() { sideQuery = ""; newConversationSheet = true }
 
-    /// Start, from the sheet's page: {name, voice, context} (context: a scope's id, or none for the library alone).
-    func startFromSheet(_ json: String) {
-        guard let d = json.data(using: .utf8), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return }
+    /// Start, from the sheet (scope: a saved scope's id, or none for the library alone).
+    func startFromSheet(name: String, voice: String, scope: String) {
         newConversationSheet = false
-        let ctx = o["context"] as? String ?? ""
         let plain: [Attachment] = lastNewEnv.filter { $0.type != "context" }
-        let env: [Attachment] = ctx.isEmpty ? plain + (plain.contains { $0.type == "library" } ? [] : [Attachment.library])
-                              : ContextChoice.use(lastNewEnv, context: ctx)
+        let env: [Attachment] = scope.isEmpty ? plain + (plain.contains { $0.type == "library" } ? [] : [Attachment.library])
+                              : ContextChoice.use(lastNewEnv, context: scope)
         lastNewEnv = env
         Task { await reloadAll() }   // a scope made in the sheet: in the lists
-        startConversation(name: o["name"] as? String ?? "", description: "", voice: o["voice"] as? String ?? "", env: env)
+        startConversation(name: name.trimmingCharacters(in: .whitespacesAndNewlines), description: "", voice: voice, env: env)
     }
 
     /// Start: a conversation made with its name, description, voice and context, opened, the question box ready.
@@ -74,11 +53,6 @@ extension AppModel {
                 notify("Couldn't start the conversation: \(AppModel.said(error))", .error)
             }
         }
-    }
-
-    /// The context editor saved a new context.
-    func contextSaved(_ id: String) {
-        Task { await reloadAll() }
     }
 }
 

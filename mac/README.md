@@ -30,11 +30,15 @@ When the app opens, it looks for a running server (`hoopoe serve` writes its por
 | `Sidebar.swift` | The left sidebar: conversations, trash, archive |
 | `ChatView.swift` | The conversation, the question box and its controls, the citation preview, the skill editor |
 | `LinkText.swift` | Answers as selectable text with links; the Copy · Quote · ELI pop-up |
-| `Inspector.swift` | The right sidebar: ELI, Scratch Pad, Attachments, Memory |
-| `Pages.swift` | Settings and Feedback windows; Configure, Projects, View all |
+| `Pages.swift` | The Settings window, a scope's conversations, View all, the Configure and Corpus lists |
 | `Palette.swift` | The search-and-act windows (conversations, commands, sources, contexts, skills) |
 | `Theme.swift` | Colors and the shared pieces: `TabPills`, `IconButton`, `ToggleTile`, `.fieldBox()`, `.page()`, `Tile`'s surfaces, the movable panels |
-| `WebPane.swift` | A page from the server inside a window (Settings, Feedback, a voice, a context) and its messages to the app |
+| `Fields.swift` | What forms are made of: `SettingsPage`, `SettingRow`, `Choice` (a menu), `CheckedField`, `TextBox`, `TokenField` and its list of suggestions, `.escCloses` |
+| `ScopeSources.swift` | What a scope draws on, and the New Conversation sheet |
+| `Configure.swift` | Principles, skills, scopes and voices, as cards |
+| `SettingsPages.swift`, `Sounds.swift`, `Hotkeys.swift` | The pages of Settings |
+| `CorpusPages.swift` | The Corpus: its card, Repeat, Sources, Snapshots, Log |
+| `HelpPages.swift` | The Activity Log, Feedback, How Hoopoe Works |
 | `API.swift`, `Server.swift` | Talking to the server; finding or starting it |
 
 `@Local` is used instead of `@State`: in recent SDKs `@State` is a macro whose plugin ships only with full Xcode, so builds with just the Command Line Tools fail on it.

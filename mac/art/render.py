@@ -3,8 +3,6 @@
     node mac/art/hoopoe.mjs && python3 mac/art/render.py
 
 Writes:
-  hoopoe/static/icons/hoopoe-<style>.svg     the web pages' icons (Settings → Appearance → App icon)
-  hoopoe/static/icon.svg                     the pages' own icon: Tips, the default
   mac/Resources/Icons/<Style>.png            each app icon, 1024 px, applied at launch
   mac/Resources/Icons/<Style>Small{16,32}.png  the small sizes, each drawn for itself
   mac/Resources/Hoopoe.iconset/              the bundle's own icon (Tips); build-app.sh makes Hoopoe.icns with iconutil
@@ -21,11 +19,6 @@ STYLES = ["ink", "tips", "wash", "seal", "dark"]
 for d in (ICONS, LAYERS, ISET):
     shutil.rmtree(d, ignore_errors=True)   # nothing left from an earlier drawing
     d.mkdir(parents=True)
-for old in (ROOT / "hoopoe/static/icons").glob("hoopoe-*.svg"):
-    old.unlink()
-for s in STYLES:
-    shutil.copy(OUT / f"icon-{s}.svg", ROOT / f"hoopoe/static/icons/hoopoe-{s}.svg")
-shutil.copy(OUT / "icon-tips.svg", ROOT / "hoopoe/static/icon.svg")
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path="/usr/bin/google-chrome")

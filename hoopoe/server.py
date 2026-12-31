@@ -23,7 +23,6 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import __version__, claude_auth, folder_source
@@ -31,7 +30,7 @@ from .config import Settings
 from .engine import (_fake, COMMENT_GUIDE, COMMENTS_SKILL, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
                      fallback_title, make_summary, make_title, run_turn, BUILTIN_SKILLS, note_relate, skill_slug)
 from .library import Library, LibraryError
-from .maintenance import Maintenance, pick
+from .maintenance import Maintenance
 from .asides import infer_controls
 from . import scope as scopes
 from . import undo, vault
@@ -41,7 +40,6 @@ from . import loads, paths, repeat, updates, zotero_tags
 from .rerank import DEFAULT_MODEL as RERANK_DEFAULT, Reranker
 from .words import count
 
-STATIC = Path(__file__).parent / "static"
 
 INDEX_KEYS = {
     # key: (label, as the Corpus and Settings → Corpus name it; kind, options, needs_rebuild)
@@ -200,10 +198,6 @@ class IndexSetting(BaseModel):
 class PathIn(BaseModel):
     path: str
     force: bool = False
-
-
-class PickIn(BaseModel):
-    kind: str
 
 
 class Activity(BaseModel):
@@ -376,17 +370,11 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 ms=round((time.time() - t0) * 1000))
         return resp
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
-
     @app.get("/")
-    async def page(embed: str = ""):
-        """The pages the Mac app shows inside its windows (Settings, Feedback, a voice, a scope)."""
-        if not embed:
-            return HTMLResponse("<!doctype html><meta charset=utf-8><title>Hoopoe</title><body style='font:15px -apple-system,sans-serif;"
-                                "margin:15vh auto;max-width:28em;line-height:1.5'><h1>Hoopoe</h1><p>Hoopoe runs in its Mac app. "
-                                "Open <b>Hoopoe</b> from Applications (this address is only its engine room).</p>")
-        html = (STATIC / "index.html").read_text(encoding="utf-8").replace("{{V}}", __version__)
-        return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+    async def page():
+        return HTMLResponse("<!doctype html><meta charset=utf-8><title>Hoopoe</title><body style='font:15px -apple-system,sans-serif;"
+                            "margin:15vh auto;max-width:28em;line-height:1.5'><h1>Hoopoe</h1><p>Hoopoe runs in its Mac app. "
+                            "Open <b>Hoopoe</b> from Applications (this address is only its engine room).</p>")
 
     # ---------- status ----------
 
@@ -700,20 +688,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(502, str(e))
         store.update_workspace(wid, title=title, rule={**w["rule"], "sources": src}, manifest=m)
         return ctx_view(store.workspace(wid))
-
-    @app.post("/api/contexts/size")
-    async def context_size(body: dict):
-        """How much of the library a context's sources take in (the New Scope sheet's line): {whole, out} for all
-        of it but what is left out, else {items}."""
-        try:
-            m = await asyncio.to_thread(resolve_sources, clean_sources(body.get("sources") or {}))
-        except Exception as e:
-            raise HTTPException(400, str(e)[:200])
-        if m.get("off"):
-            return {"off": True}
-        if m.get("whole"):
-            return {"whole": True, "out": len(m.get("out") or [])}
-        return {"items": len(m.get("items") or {})}
 
     @app.get("/api/contexts-suggest")
     async def context_suggest(source: str, q: str = "", path: str = ""):
@@ -2323,10 +2297,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def index_failed():
         return {"count": await asyncio.to_thread(maint.failed_count)}
 
-    @app.get("/api/maintenance/job")
-    async def maintenance_job():
-        return {"job": maint.job_only()}
-
     @app.post("/api/maintenance/update")
     async def maintenance_update(body: dict | None = None):
         """Update. With a stopped update: Repeat ({"scheduled": true}) continues an interrupted or failed one and
@@ -2374,17 +2344,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             _404()
         return PlainTextResponse(maint.log_text(run_id))
 
-    @app.post("/api/pick")
-    async def pick_path(body: PickIn):
-        if body.kind not in ("folder", "file", "vault"):
-            raise HTTPException(400, "kind is folder, file or vault")
-        if platform.system() != "Darwin":
-            raise HTTPException(501, "The Finder chooser works on macOS only; type the path instead.")
-        try:
-            return {"path": await asyncio.to_thread(pick, body.kind)}
-        except Exception as e:
-            raise HTTPException(500, str(e))
-
     @app.get("/api/index/jobs")
     async def index_jobs():
         return await asyncio.to_thread(library.running_jobs, maint.own_pids())
@@ -2408,6 +2367,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def snapshot_export(body: PathIn):
         if not Path(body.path).expanduser().is_dir():
             raise HTTPException(400, "Choose an existing folder.")
+        settings.save(snapshot_dir=body.path)   # the next Export starts there
         try:
             return maint.start_export(str(Path(body.path).expanduser()))
         except RuntimeError as e:
@@ -2588,22 +2548,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         log("feedback.delete", f"Deleted {count(n, 'report')}")
         return {"deleted": n}
 
-    # ---------- small preferences of the embedded pages ----------
-
-    UI_KEYS = {"snapshot_dir": str}   # where Export… last wrote a snapshot
-
-    @app.get("/api/ui")
-    async def ui_prefs():
-        return {k: settings.get(k) for k in UI_KEYS} | {"home": str(Path.home())}   # home: to show paths with ~
-
-    @app.post("/api/ui")
-    async def ui_set(body: dict):
-        key, value = body.get("key"), body.get("value")
-        if key not in UI_KEYS or not isinstance(value, UI_KEYS[key]):
-            raise HTTPException(400, "Unknown preference.")
-        settings.save(**{key: value})
-        return {"ok": True}
-
     # ---------- index settings (index.conf is the source of truth; see indexer.conf) ----------
 
     @app.get("/api/index/settings")
@@ -2662,13 +2606,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             raise HTTPException(400, str(e))
         await _save_repeat(rule)
         return _repeat_view(rule)
-
-    @app.post("/api/index/repeat/preview")
-    async def repeat_preview(body: dict):
-        try:
-            return _repeat_view(repeat.normalize(body.get("rule")))
-        except repeat.RuleError as e:
-            return {"error": str(e)}
 
     @app.get("/api/index/models")
     async def index_models(kind: str):

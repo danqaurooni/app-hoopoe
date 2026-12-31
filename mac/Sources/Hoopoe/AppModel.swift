@@ -3,7 +3,6 @@ import Foundation
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
-import WebKit
 
 /// Everything the window shows, and every action, in one place. All of it runs on the main thread;
 /// network calls are awaited.
@@ -159,12 +158,14 @@ final class AppModel {
     var lastCorpus = "sources"
     var settingsTab: String?          // the Settings window is open on this pane
     var settingsFind: String?         // a setting Settings' search opened: its tab is chosen and its row flashed
-    /// Changes in the Settings page not yet saved (the page says how many), and the page itself, to save them from here.
+    var settingLit: String?           // that row, lit for a moment
     // Updates (Updates.swift)
     @ObservationIgnored var announcedUpdate: String? = nil   // the newest version a note has offered
     @ObservationIgnored var updateReady: String? = nil       // downloaded, to install by itself (Settings → Updates → Install it by itself)
     @ObservationIgnored var backgroundSince: Date? = nil
-    weak var settingsWeb: WKWebView?
+    let config = ConfigPage()                     // the Configure space's page (Configure.swift)
+    let corpusState = CorpusState()               // the Corpus, as its pages show it (CorpusPages.swift)
+    let corpusSettings = CorpusSettings()
     let hotkeys = Hotkeys()                       // Settings → Hotkeys
 
     // ---------- preferences that follow you between Macs ----------
@@ -202,8 +203,7 @@ final class AppModel {
         Task { _ = try? await api.call("/api/prefs", body: [key: value]) }
     }
     @ObservationIgnored weak var mainWindow: NSWindow?
-    @ObservationIgnored weak var pageWeb: WKWebView?   // the voice or context page in the middle pane
-    var feedbackPage: String?         // the Feedback window is open on this page
+    var feedbackPage: String?         // the Feedback window is open: "new" (a report) or "list"
     // The sidebar's two sections, open or folded (kept between launches).
     var pinnedOpen = UserDefaults.standard.object(forKey: "side.pinned") as? Bool ?? true { didSet { UserDefaults.standard.set(pinnedOpen, forKey: "side.pinned") } }
     var history: [Nav] = [.conversation(nil)]
@@ -272,7 +272,6 @@ final class AppModel {
     @ObservationIgnored var undoneInApp: [Bool] = []       // what ⌘Z undid, in order: typing (false) or something done (true)
     @ObservationIgnored var saidOf: [String: UUID] = [:]   // a step's notice, gone once the step is undone
     @ObservationIgnored var closedByTrash: Set<String> = []
-    var webTyping = false            // a text field in a page from the server has the keyboard
     var accent: Color = .accentColor // from Settings → Appearance
     var fontDesign: Font.Design = .default
     let fontSize: CGFloat = 13         // the interface's text
@@ -363,10 +362,8 @@ final class AppModel {
     var askTask: Task<Void, Never>? = nil   // the answer being written: Stop (⌃C) cancels it
     var stopped = false
     var conversationLoaded = 0      // each time a conversation's messages arrive: the transcript opens at its end      // the New conversation sheet opened from a project
-    var formOpen = false                           // New voice / New context, in a window over the app
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
     var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there
-    var newConvHeight: CGFloat = 300   // the New Conversation sheet's height, as its page says (height:)
     var signIn: SignInState? = nil                 // the Sign In to Claude sheet, while it's open
     var signInRetry: (question: String, conversation: String)? = nil
     var signedInAt: Date? = nil
@@ -472,9 +469,7 @@ final class AppModel {
     func loadConversations() async {
         guard let api else { return }
         if let list = try? await api.get("/api/conversations", as: [Conversation].self) {
-            let changed = list != conversations
             conversations = list
-            if changed, case .configure = screen { pageWeb?.evaluateJavaScript("cxConvs()", completionHandler: nil) }   // a scope's own list
         }
     }
     func loadContexts() async {
@@ -516,7 +511,7 @@ final class AppModel {
         statusBad = engine == "claude not found"
     }
 
-    static func duration(_ s: Double) -> String {
+    nonisolated static func duration(_ s: Double) -> String {
         s < 90 ? "\(Int(s)) s" : s < 5400 ? "\(Int((s / 60).rounded())) min"
             : "\(Int(s / 3600)) h \(Int((s.truncatingRemainder(dividingBy: 3600) / 60).rounded())) min"
     }
@@ -971,9 +966,6 @@ final class AppModel {
         askCard("skills", id)
     }
     func newSkill() { askCard("skills", "new") }
-    /// True when it was deleted (not cancelled).
-    @discardableResult
-
     /// ⌥⌘1: the conversations in the sidebar; the command bar's Show voices, contexts, skills: their Configure section.
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
@@ -984,10 +976,8 @@ final class AppModel {
     }
     /// Conversation → Add Sources… (⌘R): on a voice or context page, that page's own sources; elsewhere, the conversation's.
     func addSourcesCommand() {
-        if case .web(let e) = screen, e.hasPrefix("voice&") || e.hasPrefix("context&") || e == "newcontext", let web = pageWeb {
-            web.evaluateJavaScript("run('sources.open')")
-        } else if screen == .configure("voices"), let web = pageWeb {   // the open voice's works
-            web.evaluateJavaScript("run('sources.open')")
+        if screen == .configure("voices"), let d = config.detail {   // the open voice's works
+            d.worksAsk += 1
         } else {
             palette = .sources(nil)
         }
@@ -998,57 +988,19 @@ final class AppModel {
     func openContext(_ id: String) {
         askCard("contexts", id)
     }
-    /// New voice, New context: a form in a window of its own over the app, which blurs behind it. Cancel leaves you
-    /// where you were (Voices, Contexts); a voice or context made opens its page.
-    func showForm(_ embed: String, width: CGFloat = 560, height: CGFloat = 600) {
-        guard let url = webURL(embed + "&panel=1") else { return }
-        formOpen = true
-        Panels.shared.show("form", model: self, windowButtons: true, onClose: { [weak self] in self?.formOpen = false }) {
-            WebPane(url: url, model: self, onClose: { Panels.shared.close("form") })
-                .frame(width: width, height: min(height, (NSScreen.main?.visibleFrame.height ?? 800) - 80))
-        }
+    /// One of Help's pages in a window of its own over the app, which blurs behind it.
+    func showWindow<V: View>(@ViewBuilder _ page: () -> V) {
+        Panels.shared.show("form", model: self, windowButtons: true, onClose: {}) { page().escCloses { Panels.shared.close("form") } }
     }
     func newVoice() { askCard("voices", "new") }
-    func showHowItWorks() { showForm("howitworks", width: 720, height: 940) }
+    func showHowItWorks() { showWindow { HowItWorksPage() } }
     /// Help → Activity Log: everything Hoopoe has told you and done (0.44.50: no longer a page of Settings).
-    func showActivityLog() { showForm("log", width: 760, height: 720) }
+    func showActivityLog() { showWindow { ActivityPage() } }
     func newContext() { askCard("contexts", "new") }
-    /// Esc on a page from the server: back to where you were.
-    func closePage() {   // (the Corpus, Configure's Comments page: the same as Esc anywhere else)
-        guard screen != .chat else { return }
-        _ = escape()
-    }
-    /// A page from the server asks to show something else: the voice or context it just made (in its own place in the
-    /// history), or one of a context's conversations.
-    func pageNavigates(_ kind: String, _ id: String) {
-        Task {
-            await reloadAll()
-            if formOpen, kind == "voice" || kind == "context" {   // made in the form: the form goes, its page opens
-                Panels.shared.close("form")
-                formOpen = false
-                if kind == "voice" { openVoice(id) } else { openContext(id) }
-                return
-            }
-            switch kind {
-            case "voice": openVoice(id)
-            case "context": openContext(id)
-            case "conversation": open(id)
-            default: break
-            }
-        }
-    }
-    /// Leaving the Settings pane (closing it, or another pane): the box you were typing in is saved first, as if you
-    /// had left it (settings save as you go; there is nothing to ask).
-    func leaveSettings(then go: @escaping () -> Void, stay: @escaping () -> Void = {}) {
-        guard let web = settingsWeb else { go(); return }
-        web.callAsyncJavaScript("if (document.activeElement) document.activeElement.blur(); if (typeof saveIndexSettings === 'function') await saveIndexSettings();",
-                                arguments: [:], in: nil, in: .page) { _ in MainActor.assumeIsolated { go() } }
-    }
-    func closeSettings() { leaveSettings(then: { self.settingsTab = nil }, stay: { Panels.shared.focus("settings") }) }
+    func closeSettings() { settingsTab = nil }
     func showSettings(_ tab: String = "appearance") {
         SelectionMenu.shared.close()
-        let t = tab
-        if settingsTab != nil, settingsTab != t { leaveSettings { self.settingsTab = t } } else { settingsTab = t }
+        settingsTab = tab
     }
     struct SavedPath: Decodable { let path: String }
     /// Help → Save Debug Report: a zip on the Desktop with logs, settings without keys and the Corpus's counts, shown in Finder.
@@ -1062,14 +1014,12 @@ final class AppModel {
 
     func showFeedback(new: Bool) {
         SelectionMenu.shared.close()
-        feedbackPage = new ? "feedback&new=\(UUID().uuidString.prefix(6))" : "feedback"
+        feedbackPage = new ? "new" : "list"
     }
     /// The middle pane's title.
     var screenTitle: String {
         switch screen {
         case .chat: return current?.title ?? ""
-        case .web(let e):
-            return e == "newcontext" ? "New scope" : ""
         case .allConversations: return "All conversations"
         case .project(let id): return contexts.first { $0.id == id }?.title ?? "Scope"
         case .configure(let tab): return ConfigureList.sections.first { $0.id == tab }?.title ?? "Configure"
@@ -1349,8 +1299,15 @@ final class AppModel {
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText, .plainText]
         panel.message = "Import skills (.md files, e.g. a skill's SKILL.md)"
         guard panel.runModal() == .OK else { return }
+        importSkills(panel.urls)
+    }
+    /// .md files as skills (chosen, or dropped on the page): the last one opens.
+    func importSkills(_ urls: [URL]) {
+        let files = urls.filter { ["md", "markdown", "txt"].contains($0.pathExtension.lowercased()) }
+        guard !files.isEmpty else { notify("Only .md files become skills", .warn); return }
         Task {
-            for url in panel.urls {
+            var last: String?
+            for url in files {
                 guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
                 var name = ""
                 if let r = text.range(of: #"(?m)^name:\s*(.+)$"#, options: .regularExpression) {
@@ -1361,9 +1318,9 @@ final class AppModel {
                     name = String(text[r]).replacingOccurrences(of: #"^#\s+"#, with: "", options: .regularExpression)
                 }
                 if name.isEmpty || name.lowercased() == "skill" { name = url.deletingPathExtension().lastPathComponent }
-                await saveSkill(nil, name: name, body: text)
+                last = await saveSkill(nil, name: name, body: text) ?? last
             }
-            go(.configure("skills"))
+            if let last { askCard("skills", last) }
         }
     }
 
@@ -1580,16 +1537,8 @@ final class AppModel {
         openNotePath(path)
     }
 
-    // MARK: - pages from the server (Settings, Feedback, a voice, a context)
-
-    func webURL(_ embed: String) -> URL? {
-        guard let api else { return nil }
-        return URL(string: "/?t=\(api.token.urlQuery)&app=\(Self.appVersion)&embed=\(embed)", relativeTo: api.base)?.absoluteURL
-    }
-    /// A page from the server changed something: refresh what the app shows.
-    func webChanged() {
-        Task { await loadUndo(); await reloadAll(); await loadAppearance(); await loadVaultState(); ctxItems = [:] }
-    }
+    /// A page changed something: refresh what the rest of the app shows.
+    func pageChanged() async { await loadUndo(); await reloadAll(); ctxItems = [:] }
 
     func loadVaultState() async {
         guard let api, let v = try? await api.json("/api/vaults") as? [String: Any] else { vaultReady = false; return }
@@ -1807,16 +1756,9 @@ final class AppModel {
     static let corpusParts: [(id: String, title: String)] = [
         ("sources", "Sources"), ("snapshots", "Snapshots"), ("log", "Log")]   // (the Model part's settings: Settings → Corpus, 0.44.27)
     /// The Configure space's list: one section's rows.
-    /// A card of a Configure section asked for from outside its page (a new one, or one opened from elsewhere):
-    /// "<id>~<nonce>", so asking again reloads the page (ConfigureDetail).
-    var configureAsk: [String: String] = [:]
+    /// A card of a Configure section asked for from outside its page: a new one ("new"), or one opened from elsewhere.
     func askCard(_ tab: String, _ id: String) {
-        if screen == .configure(tab), let web = pageWeb {   // already there: the page does it, without loading again
-            let safe = id.filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
-            web.evaluateJavaScript(id == "new" ? "cfgNew()" : "cfgOpen('\(safe)')")
-            return
-        }
-        configureAsk[tab] = id + "~" + String(UUID().uuidString.prefix(6))
+        config.ask(tab, id)
         if screen != .configure(tab) { go(.configure(tab)) }
     }
 
@@ -1826,7 +1768,7 @@ final class AppModel {
             let i = current.flatMap { ids.firstIndex(of: $0) } ?? (d > 0 ? -1 : ids.count)
             go(ids[max(0, min(ids.count - 1, i + d))])
         }
-        if let t = settingsTab { step(settingsPanes.map(\.id), t) { id in leaveSettings { self.settingsTab = id } }; return }
+        if let t = settingsTab { step(settingsPanes.map(\.id), t) { settingsTab = $0 }; return }
         switch screen {
         case .chat: step(archiveMode ? visible().map(\.id) : sidebarOrder, currentID) { open($0) }
         case .configure(let tab): step(ConfigureList.sections.map(\.id), tab) { replacePage(.configure($0)) }

@@ -4,7 +4,7 @@ name: Mac app
 on:
   push:
     branches: [main]
-    paths: ["mac/**", "hoopoe/static/icon.svg", ".github/workflows/mac-app.yml"]
+    paths: ["mac/**", ".github/workflows/mac-app.yml"]
   workflow_dispatch:
 
 permissions:
