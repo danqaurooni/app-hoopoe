@@ -28,8 +28,6 @@ final class AppModel {
     var contexts: [ContextSet] = []
     var voices: [Voice] = []
     var prompts: [Prompt] = []
-    /// What's open in Configure → Skills (an id, "new" for one being made) and → Principles (an id).
-    var ctxItems: [String: ContextItems] = [:]
 
     // this conversation
     var currentID: String?
@@ -161,7 +159,7 @@ final class AppModel {
     var settingLit: String?           // that row, lit for a moment
     // Updates (Updates.swift)
     @ObservationIgnored var announcedUpdate: String? = nil   // the newest version a note has offered
-    @ObservationIgnored var updateReady: String? = nil       // downloaded, to install by itself (Settings → Updates → Install it by itself)
+    @ObservationIgnored var updateReady: String? = nil       // downloaded, to install by itself ("update_mode": auto)
     @ObservationIgnored var backgroundSince: Date? = nil
     let config = ConfigPage()                     // the Configure space's page (Configure.swift)
     let corpusState = CorpusState()               // the Corpus, as its pages show it (CorpusPages.swift)
@@ -280,14 +278,12 @@ final class AppModel {
     var respSize: CGFloat = 15         // Transcript text size
     var lineSpacing: CGFloat = 0.75    // room between the conversation's lines, as a share of the text size (Settings → Appearance)
     var eliFont = "helvetica"          // the comments in the margin (named for the ELI pane it was the font of)
-    var vaultReady = false             // Obsidian's command line answers and knows a vault
-    /// Which part of the window has the keyboard: ⌃⌥ and an arrow move between them.
-    /// The five parts of the window the keyboard can be in (⌃⌥ + arrows move between them).
+    /// The parts of the window the keyboard can be in (⌃⌥ and an arrow move between them).
     enum Region { case sidebar, transcript, composer, options }
     var composerFocused = false { didSet { if composerFocused { composerOpen = true } } }
     /// The question box opened into its card: its options show (as a to-do in Things opens). It opens when you click
     /// in, and closes when you leave it for the page (a click on the conversation) or another conversation; a new
-    /// conversation, which has its context to choose, always shows them.
+    /// conversation, which has its scope to choose, always shows them.
     var composerOpen = false
     @ObservationIgnored private var composerFolds = 0
     @ObservationIgnored var composerFrame: CGRect = .zero   // in the window, top-left origin: a click outside closes it
@@ -352,7 +348,6 @@ final class AppModel {
     @ObservationIgnored var draftLeft: MarginSide? = nil   // what the margin showed before the draft
     var focusedComment: String? = nil              // the comment in front (its card raised, its passage darker)
     var commentAnswering: [String: String] = [:]   // comment id → Hoopoe's answer as it is written
-    var commentWords = 200
     var scrollToComment = 0                        // bumped to bring the comment in front into view
     var transcriptScroll = TranscriptScroll()      // where the conversation is scrolled (the comment column follows it)
     var summary: ConvSummary? = nil          // the conversation on screen's Abstract
@@ -361,9 +356,9 @@ final class AppModel {
     var summarizing = false
     var askTask: Task<Void, Never>? = nil   // the answer being written: Stop (⌃C) cancels it
     var stopped = false
-    var conversationLoaded = 0      // each time a conversation's messages arrive: the transcript opens at its end      // the New conversation sheet opened from a project
+    var conversationLoaded = 0      // each time a conversation's messages arrive: the transcript opens at its end
     var newConversationSheet = false               // the New conversation sheet (⌘N, the + tile)
-    var lastNewEnv: [Attachment] = [.library]      // its context starts as the last one chosen there
+    var lastNewEnv: [Attachment] = [.library]      // its scope starts as the last one chosen there
     var signIn: SignInState? = nil                 // the Sign In to Claude sheet, while it's open
     var signInRetry: (question: String, conversation: String)? = nil
     var signedInAt: Date? = nil
@@ -371,8 +366,6 @@ final class AppModel {
     var textTops: [String: CGFloat] = [:]          // where each answer's text starts in the conversation (for the comments)
     var questionTops: [String: CGFloat] = [:]      // where each question starts (the turns' rail)
     static weak var live: AppModel?      // for the app delegate (quitting)
-    var sourceProblems: [String: String] = [:]   // "library"/"web" → why it can't be used right now
-    var vaultProblem = "Tick a notebook first: the Corpus → Sources."
     var citeColor: Color? = nil        // Citation color; nil: the accent
     @ObservationIgnored var renderCache: [String: AttributedString] = [:]   // answers as drawn (see rendered)
     var citeDots = true                // citations as numbers with sidenotes (Settings → Appearance), or as text
@@ -405,17 +398,12 @@ final class AppModel {
     /// One ribbon across the window (as in Claude's desktop app): the sidebar's band and the pane header, the same height,
     /// with the traffic lights, sidebar toggle, Back and Forward in its middle and one line under it all.
     let ribbon: CGFloat = 52
-    var headerHeight: CGFloat { ribbon }
-    /// The conversation header: the traffic-light band plus half again below it, for breathing room.
-    var mainHeaderHeight: CGFloat { ribbon }
     var trafficRight: CGFloat = 76   // where the traffic lights end
 
     init() {
         hotkeys.model = self
         AppModel.live = self
         if let d = UserDefaults.standard.data(forKey: "convview"), let v = try? JSONDecoder().decode(ViewOptions.self, from: d) { view = v }
-        UserDefaults.standard.removeObject(forKey: "scratchpads")      // scratch pads are gone (0.21)
-        for k in ["showInspector", "rightOpen", "rightTab", "rightWidth"] { UserDefaults.standard.removeObject(forKey: k) }   // so is the right sidebar
         // The last appearance seen, applied before the first frame: no blue flash while the server answers.
         if let a = UserDefaults.standard.dictionary(forKey: "appearance") { applyAppearance(a) }
     }
@@ -437,20 +425,17 @@ final class AppModel {
             api = API(base: URL(string: "http://127.0.0.1:\(info.port)")!, token: info.token)
         } catch {
             statusBad = true
-            notify(error.localizedDescription, .error)
+            notify(Self.said(error), .error)
             return
         }
         await reloadAll()
         await loadAppearance()
-        await loadVaultState()
-        await loadSourceState()
         await refreshStatus()
         await loadUsage()
         // Every 20 s; every 3 s while an index task runs (its progress is in the status bar). Started once: after a
         // reconnect the same loops carry on with the new connection.
         guard !loopsStarted else { return }
         loopsStarted = true
-        watchSources()
         watchUpdates()
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(jobRunning ? 3 : 20)); await refreshStatus() } }
         Task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(300)); await loadUsage() } }
@@ -661,7 +646,7 @@ final class AppModel {
     var sidebarHeight: CGFloat = 600
     var sidebarRowHeight: CGFloat = 28
 
-    /// The pinned conversations and projects ("project:<id>"), in the order they were dragged into (a newly pinned
+    /// The pinned conversations and scopes ("project:<id>", a scope's first name), in the order they were dragged into (a newly pinned
     /// one goes on top).
     var pinnedItems: [String] {
         let ps = conversations.filter { $0.pinned && !$0.isDeleted && !$0.archived }
@@ -670,7 +655,7 @@ final class AppModel {
             + projects.filter { !pinOrder.contains($0) }
         return fresh + pinOrder.filter { id in projects.contains(id) || ps.contains { $0.id == id } }
     }
-    /// Pinned projects, kept on this Mac ("project:<context id>").
+    /// Pinned scopes, kept on this Mac ("project:<scope id>").
     var pinnedProjects: [String] = UserDefaults.standard.stringArray(forKey: "pinnedProjects") ?? [] {
         didSet { UserDefaults.standard.set(pinnedProjects, forKey: "pinnedProjects"); sharePref("pinned_projects", pinnedProjects) }
     }
@@ -732,11 +717,11 @@ final class AppModel {
         }
         if was != (index != nil) { Task { await patch(id, ["pinned": index != nil]) } }
     }
-    /// A project is a context and the conversations that use it.
+    /// A scope's page: the conversations that use it.
     func projectConversations(_ wid: String) -> [Conversation] {
         conversations.filter { c in !c.isDeleted && c.context.contains { $0.type == "context" && $0.id == wid } }.sorted { $0.time > $1.time }
     }
-    /// A new conversation in a project: the library and the project's context.
+    /// A new conversation in a scope.
     func newConversation(inProject wid: String) {
         newConversation()
         env = [Attachment(type: "context", id: wid)]
@@ -789,7 +774,7 @@ final class AppModel {
                 catch {
                     if attempt == 1 {
                         activity("conversation.open", "Couldn't open “\(c.title)”: \(error)", level: "warn")
-                        if openToken == token { openFailed = (id, "\(error)") }
+                        if openToken == token { openFailed = (id, Self.said(error)) }
                     }
                     else { try? await Task.sleep(for: .milliseconds(400)) }
                 }
@@ -905,7 +890,7 @@ final class AppModel {
         return false
     }
     /// Back and Forward skip, quietly, any step whose conversation or page has gone since (a deleted voice, the form
-    /// of a context that has been saved): they go on to the next one that's still there.
+    /// of a scope that has been saved): they go on to the next one that's still there.
     func goBack() {
         while canGoBack {
             historyIndex -= 1
@@ -939,7 +924,7 @@ final class AppModel {
         trashMode = false
         archiveMode = true
     }
-    /// Whether what a page shows is still there (a voice, context or skill may have been deleted since).
+    /// Whether what a page shows is still there (a voice, scope or skill may have been deleted since).
     private func pageExists(_ s: Screen) -> Bool {
         switch s {
         case .project(let id): return contexts.contains { $0.id == id }
@@ -949,7 +934,7 @@ final class AppModel {
 
     // MARK: - pages and windows
 
-    /// Voices, Contexts, a voice, a context: in the middle pane.
+    /// A page in the middle pane.
     func go(_ s: Screen) { SelectionMenu.shared.close(); remember(.page(s)); screen = s }
     /// What the sidebar shows as chosen: the conversation on screen.
     var sidebarSelection: String? {
@@ -966,7 +951,7 @@ final class AppModel {
         askCard("skills", id)
     }
     func newSkill() { askCard("skills", "new") }
-    /// ⌥⌘1: the conversations in the sidebar; the command bar's Show voices, contexts, skills: their Configure section.
+    /// ⌥⌘1: the conversations in the sidebar; the command bar's Show voices, scopes, skills: their Configure section.
     func focusSection(_ which: String) {
         trashMode = false; archiveMode = false
         switch which {
@@ -974,12 +959,12 @@ final class AppModel {
         default: goSpace(.conversations); focusSidebar += 1   // the list is in the Conversations space
         }
     }
-    /// Conversation → Add Sources… (⌘R): on a voice or context page, that page's own sources; elsewhere, the conversation's.
+    /// Conversation → Add Sources… (⌘R): on a voice's page, its works; elsewhere, the conversation's.
     func addSourcesCommand() {
         if screen == .configure("voices"), let d = config.detail {   // the open voice's works
             d.worksAsk += 1
         } else {
-            palette = .sources(nil)
+            palette = .sources
         }
     }
     func openVoice(_ id: String) {
@@ -1098,7 +1083,8 @@ final class AppModel {
         guard !q.isEmpty, !busy, let api else { return }
         // The New conversation sheet's conversation isn't made yet: the question waits for it (startConversation).
         if makingConversation && again == nil { sendWhenStarted = true; return }
-        if again == nil { draft = ""; 
+        if again == nil {
+            draft = ""
             var run = RunInfo()      // the scope's line goes above the question, as it will be when read again
             if !messages.isEmpty, let v = scopeView { run.ops = v.ops; run.news = v.news }
             messages.append(ChatMessage(role: "user", content: q, run: run))
@@ -1340,24 +1326,8 @@ final class AppModel {
     // MARK: - principles
 
     func newPrinciple() { askCard("principles", "new") }   // the page adds the card; saved once it has words
-    // MARK: - contexts and sources
 
-    func loadContextItems(_ wid: String, force: Bool = false) async {
-        guard let api, force || ctxItems[wid] == nil else { return }
-        if let d = try? await api.get("/api/contexts/\(wid)/items", as: ContextItems.self) { ctxItems[wid] = d }
-    }
-
-    func changeSources(_ wid: String, _ change: [String: Any]) async {
-        guard let api else { return }
-        do {
-            let r = try await api.call("/api/contexts/\(wid)/sources", method: "PUT", body: change)
-            await loadContexts(); await loadContextItems(wid, force: true)
-            let title = contexts.first { $0.id == wid }?.title ?? "The scope"
-            let n = r["n_items"] as? Int ?? 0
-            if r["whole"] as? Bool == true { notify(change["remove"] == nil ? "“\(title)” already has your whole library" : "Left out of “\(title)”", .ok); return }
-            notify("“\(title)” now has \(n) source\(n == 1 ? "" : "s")", .ok)
-        } catch { fail(error) }
-    }
+    // MARK: - scopes and sources
 
     /// Adds sources to this conversation's own scope, or takes them out; the saved scope it started in stays as it is.
     func addSources(_ keys: [String], remove: Bool = false) async {
@@ -1538,44 +1508,17 @@ final class AppModel {
     }
 
     /// A page changed something: refresh what the rest of the app shows.
-    func pageChanged() async { await loadUndo(); await reloadAll(); ctxItems = [:] }
-
-    func loadVaultState() async {
-        guard let api, let v = try? await api.json("/api/vaults") as? [String: Any] else { vaultReady = false; return }
-        let cli = v["cli"] as? Bool ?? false, names = v["vaults"] as? [String] ?? [], err = v["error"] as? String
-        vaultReady = cli && err == nil && !names.isEmpty
-        vaultProblem = !cli ? "Turn on Obsidian's command line first (in Obsidian: Settings → General → Command line interface)."
-            : err ?? (names.isEmpty ? "Your notebook app doesn't know any notebook yet." : "")
-    }
-
-    /// Library (Zotero running) and Web (online): checked at start, then every 30 seconds.
-    func loadSourceState() async {
-        guard let api, let d = try? await api.json("/api/sources/status") as? [String: Any] else { return }
-        var p: [String: String] = [:]
-        for (k, v) in d {
-            if let v = v as? [String: Any], (v["ok"] as? Bool) == false { p[k] = v["why"] as? String ?? "Not available right now." }
-        }
-        if p != sourceProblems { sourceProblems = p }
-    }
-    func watchSources() {
-        Task {
-            while true {
-                try? await Task.sleep(for: .seconds(30))
-                await loadSourceState()
-            }
-        }
-    }
+    func pageChanged() async { await loadUndo(); await reloadAll() }
 
     /// Accent color, color mode and interface font, as chosen in Settings → Appearance.
     func loadAppearance() async {
         guard let api, let a = try? await api.json("/api/appearance") as? [String: Any] else { return }
-        let keep = a.filter { ["accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "margins", "cite_color", "cite_style", "usage_from", "icon_color", "show_options", "notice_position", "palette"].contains($0.key) }
-        UserDefaults.standard.set(keep, forKey: "appearance")
+        UserDefaults.standard.set(a.filter { !($0.value is NSNull) }, forKey: "appearance")   // all of it: what was left out changed again once the server answered
         applyAppearance(a)
     }
 
     private func applyAppearance(_ a: [String: Any]) {
-        if let hex = a["accent"] as? String, let c = Color.accent(hex: hex) { accent = c; accentHex = hex }
+        if let hex = a["accent"] as? String, let c = Color.accent(hex: hex) { accent = c }
         themeName = a["palette"] as? String ?? "grey"
         Surface.theme = themeName
         theme = a["theme"] as? String ?? "system"
@@ -1586,7 +1529,6 @@ final class AppModel {
         questionFont = a["question_font"] as? String ?? "newyork"
         respSize = sizes[a["font_size"] as? String ?? ""] ?? 15
         eliFont = a["eli_font"] as? String ?? "helvetica"
-        commentWords = a["comment_words"] as? Int ?? 200
         noticePosition = a["notice_position"] as? String ?? "top-right"
         citeColor = (a["cite_color"] as? String).flatMap { $0 == "accent" ? nil : Color(hex: $0) }
         citeDots = (a["cite_style"] as? String ?? "sidenotes") != "text"
@@ -1601,7 +1543,6 @@ final class AppModel {
     var theme = "system"
     /// Where notifications appear in the main window (Settings → Appearance).
     var noticePosition = "top-right"
-    private var accentHex = ""
     /// Color mode and Dock icon belong to the application object, which doesn't exist yet while the model is first
     /// made at launch (touching it then crashed 0.10.5); the app delegate calls this again once launching is done.
     func applyToApp() {
@@ -1698,8 +1639,6 @@ final class AppModel {
         }
     }
 
-    /// ↑↓ when no list or text field has the keyboard: move through what the window shows —
-    /// the Settings panes, the voices or contexts beside the one open, or the sidebar's conversations.
     // MARK: - spaces (0.40)
 
     /// The spaces in the order you've dragged them into; ⌃1 ⌃2 ⌃3 go by place (their ids are from when each had its own).
@@ -1755,13 +1694,14 @@ final class AppModel {
     }
     static let corpusParts: [(id: String, title: String)] = [
         ("sources", "Sources"), ("snapshots", "Snapshots"), ("log", "Log")]   // (the Model part's settings: Settings → Corpus, 0.44.27)
-    /// The Configure space's list: one section's rows.
     /// A card of a Configure section asked for from outside its page: a new one ("new"), or one opened from elsewhere.
     func askCard(_ tab: String, _ id: String) {
         config.ask(tab, id)
         if screen != .configure(tab) { go(.configure(tab)) }
     }
 
+    /// ↑↓ when no list or text field has the keyboard: move through what the window shows —
+    /// the Settings panes, the voices or scopes beside the one open, or the sidebar's conversations.
     func moveWithArrows(_ d: Int) {
         func step(_ ids: [String], _ current: String?, _ go: (String) -> Void) {
             guard !ids.isEmpty else { return }

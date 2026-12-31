@@ -58,7 +58,7 @@ import SwiftUI
         let empty = model.notices.isEmpty || size.width < 30 || size.height < 30
         guard !empty, main.isVisible, !main.isMiniaturized else { panel.orderOut(nil); return }
         let f = main.frame, pos = model.noticePosition
-        let inset = pos.hasPrefix("top") ? model.mainHeaderHeight + 8 - 14 : 36 - 14   // the 14 is the shadow room
+        let inset = pos.hasPrefix("top") ? model.ribbon + 8 - 14 : 36 - 14   // the 14 is the shadow room
         let x = pos.hasSuffix("left") ? f.minX + 12 - 14 : f.maxX - 12 + 14 - size.width
         let y = pos.hasPrefix("top") ? f.maxY - inset - size.height : f.minY + inset
         panel.setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)

@@ -17,6 +17,12 @@ It fails on:
  11. a button that is only an icon, without a name (.help or .accessibilityLabel)
  12. a path shown any way but PathText or Say.path (which end in … and say it whole on hover)
  13. a web page in the app: every screen is the Mac's own (0.44.78)
+ 14. ⌫ asked for as .delete alone: Keys.backspace, which knows both characters the Mac sends for it (0.44.79)
+ 15. a list that finds nothing and says so any way but "No matches" (0.44.79)
+ 16. a menu's item that isn't in title case: "… This Conversation" (0.44.79)
+ 17. a variable that is set but never read (0.44.79)
+ 18. a server route neither the app nor the bench calls (0.44.79)
+ 19. an error shown raw: AppModel.said(error) (0.44.79)
 How a screen looks, whether it jumps, and what Esc and Tab really do are for the Mac screens job on GitHub
 (bench/mac_screens.sh; Actions → Mac screens), run before a release that changes a screen.
 """
@@ -211,6 +217,35 @@ for f, t in FILES.items():
     # 13: no web pages
     if "WKWebView" in t or "import WebKit" in t:
         fail(f, 13, "a web page: every screen is the Mac's own")
+
+    # 14, 15, 16, 19
+    for m in re.finditer(r"onKeyPress\((?:keys: )?\[?\.delete\b", t):
+        fail(f"{f}:{line_of(t, m.start())}", 14, "⌫ by .delete alone (use Keys.backspace)")
+    for m in re.finditer(r'"(No match|Nothing matches[^"\n]*|No items match[^"\n]*|Nothing has every[^"\n]*)"', t):
+        fail(f"{f}:{line_of(t, m.start())}", 15, f"“{m.group(1)[:40]}”: say “No matches”")
+    for m in re.finditer(r'(?:PalAction\(label: |\bButton\()[^\n{]*"[^"\n]*(?:this conversation)[^"\n]*"', t):
+        fail(f"{f}:{line_of(t, m.start())}", 16, f"not in title case: {m.group(0)[:70]}")
+    for m in re.finditer(r'"\\\(error\)"', t):
+        fail(f"{f}:{line_of(t, m.start())}", 19, "an error shown raw (use AppModel.said(error))")
+
+# 17: set, never read
+CODE = re.sub(r"(?m)(?:^|\s)//.*$", "", "\n".join(FILES.values()))
+THEIRS = {"acceptsFirstResponder", "canBecomeKeyView", "errorDescription", "readablePasteboardTypes"}      # AppKit reads these
+for n in sorted(set(re.findall(r"\bvar (\w+)\b", CODE)) - THEIRS):
+    for m in re.finditer(rf"\b{n}\b", CODE):
+        before, after = CODE[max(0, m.start() - 12):m.start()], CODE[m.end():m.end() + 14]
+        if re.search(r"\? $", before) or not (re.search(r"\b(?:var|let|case|func)\s+$", before) or re.match(r"\s*(?::|[+-]?=(?!=))", after)):
+            break
+    else:
+        fail(n, 17, "set, never read")
+
+# 18: routes nobody calls (the parts of a path given by the app are \\(…) there and {…} in the bench)
+ROOT = Path(__file__).resolve().parents[1]
+CALLS = "\n".join([*FILES.values(), *(p.read_text() for p in (ROOT / "bench").glob("*.py") if p.name not in ("undo.py", "fakes.py"))])
+for method, path in re.findall(r'@app\.(get|post|put|patch|delete)\("(/api/[^"]+)"', (ROOT / "hoopoe/server.py").read_text()):
+    rx = r"[^\s\"?]+".join(re.escape(x) for x in re.split(r"\{\w+\}", path)) + r"(?![\w/-])"
+    if not re.search(rx, CALLS):
+        fail(f"{method.upper()} {path}", 18, "nothing calls it")
 
 print("\n".join(fails) if fails else "The screens keep the basics (as far as their source shows).")
 print(f"{len(fails)} failure(s).")

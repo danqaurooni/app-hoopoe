@@ -27,9 +27,6 @@ INDEX_SHARE = SHARE / "index"
 READ_ROOT = INDEX_SHARE / "read-index"
 INDEX_LOG = LOGS / "index.log"
 
-DATA_DIR = "~/Library/Application Support/Hoopoe"
-SYNC_DIR = "~/Library/Mobile Documents/com~apple~CloudDocs/Hoopoe"
-
 
 def index_conf_dir() -> Path:
     return INDEX_CONF_DIR

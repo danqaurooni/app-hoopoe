@@ -15,7 +15,7 @@ struct Sidebar: View {
                 WindowControls()
                 Spacer(minLength: 0)
             }
-            .frame(height: model.headerHeight)
+            .frame(height: model.ribbon)
             .dragsWindow()
             Divider()   // continues the pane header's line to the window's left edge
             SpaceControl().padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 6)
@@ -260,6 +260,8 @@ struct SidebarList: View {
         // The list's selection is the conversation on screen; choosing another opens it.
         let selection = Binding<String?>(get: { model.sidebarSelection }, set: { if let s = $0, s != model.sidebarSelection { model.open(s) } })
         let numbered = model.numbered
+        let byID = Dictionary(model.conversations.map { ($0.id, $0) }) { a, _ in a }
+        let groups = model.recentGroups   // worked out once for the whole list
         List(selection: selection) {
             if model.trashMode {
                 Group {
@@ -273,7 +275,7 @@ struct SidebarList: View {
                     }
                     ForEach(model.trashed) { c in TrashRow(c: c) }
                     if model.trashed.isEmpty { Text("The trash is empty").foregroundStyle(.secondary) }
-                    FootRow { Text("Deleted for good after 30 days.").font(.caption).foregroundStyle(.secondary) }
+                    FootRow { Text("Deleted for good after 30 days").font(.caption).foregroundStyle(.secondary) }
                 }
             } else if model.archiveMode {
                 Group {
@@ -315,7 +317,7 @@ struct SidebarList: View {
                             ForEach(pinned, id: \.self) { id in
                                 if id.hasPrefix("project:"), let w = model.contexts.first(where: { "project:" + $0.id == id }) {
                                     ProjectRow(w: w, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id).draggedAs(id)
-                                } else if let c = model.conversations.first(where: { $0.id == id }) {
+                                } else if let c = byID[id] {
                                     ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id).draggedAs(id)
                                 }
                             }
@@ -325,14 +327,14 @@ struct SidebarList: View {
                     }
                 }
                 Group {
-                    // Recents, under Today, Yesterday and Earlier (latest activity first): dragging only starts a pin,
+                    // Recents, under Today, This Week and Earlier (latest activity first): dragging only starts a pin,
                     // and a pinned row dropped on a heading is unpinned.
-                    ForEach(model.recentGroups, id: \.0) { group, ids in
+                    ForEach(groups, id: \.0) { group, ids in
                         HeadingRow {
                             HStack {
                                 Text(group)
                                 Spacer()
-                                if group == model.recentGroups.first?.0 { ViewMenu(sorting: false) }   // filters Recents
+                                if group == groups.first?.0 { ViewMenu(sorting: false) }   // filters Recents
                             }
                         }
                             .dropDestination(for: String.self) { ids, _ in
@@ -340,16 +342,16 @@ struct SidebarList: View {
                                 return !ids.isEmpty
                             }
                         ForEach(ids, id: \.self) { id in
-                            if let c = model.conversations.first(where: { $0.id == id }) {
+                            if let c = byID[id] {
                                 ConvRow(c: c, number: numbered.firstIndex(of: id).map { $0 + 1 }).tag(id).draggedAs(id)
                                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
-                                        if id == model.recents.first, h > 10, abs(h - model.sidebarRowHeight) > 0.5 { model.sidebarRowHeight = h }
+                                        if id == groups.first?.1.first, h > 10, abs(h - model.sidebarRowHeight) > 0.5 { model.sidebarRowHeight = h }
                                     }
                             }
                         }
                     }
                     Group {
-                        if model.recents.isEmpty {
+                        if groups.isEmpty {
                             // filtered to nothing: the menu stays, to take the filter off
                             HeadingRow { HStack { Text("Recents"); Spacer(); ViewMenu(sorting: false) } }
                             Text(model.view.filters ? "No conversations match the filter" : "No conversations yet").foregroundStyle(.secondary)
@@ -387,7 +389,7 @@ struct SidebarList: View {
     }
 }
 
-/// A pinned context in the sidebar: its icon and name; click opens it, right-click for more.
+/// A pinned scope in the sidebar: its icon and name; click opens it, right-click for more.
 struct ProjectRow: View {
     @Environment(AppModel.self) private var model
     let w: ContextSet
@@ -395,7 +397,7 @@ struct ProjectRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Symbol("folder").foregroundStyle(.secondary).frame(width: 16)
+            Symbol(KindIcon.context).foregroundStyle(.secondary).frame(width: 16)
             Text(w.title).lineLimit(1)
             Spacer(minLength: 4)
         }
@@ -405,8 +407,8 @@ struct ProjectRow: View {
             Button("Open") { model.go(.project(w.id)) }
             Button("New Conversation Here") { model.newConversation(inProject: w.id) }
             if let i = model.pinnedItems.firstIndex(of: "project:" + w.id) {
-                Button("Move Up (⌥⌘↑)") { model.movePinned("project:" + w.id, by: -1) }.disabled(i == 0)
-                Button("Move Down (⌥⌘↓)") { model.movePinned("project:" + w.id, by: 1) }.disabled(i == model.pinnedItems.count - 1)
+                Button("Move Up") { model.movePinned("project:" + w.id, by: -1) }.disabled(i == 0)
+                Button("Move Down") { model.movePinned("project:" + w.id, by: 1) }.disabled(i == model.pinnedItems.count - 1)
             }
             Divider()
             Button("Unpin") { model.togglePin(project: w.id) }
@@ -600,8 +602,8 @@ struct ConvActions: View {
     var body: some View {
         Button(c.pinned ? "Unpin" : "Pin") { model.togglePin(c.id) }
         if c.pinned, let i = model.pinnedItems.firstIndex(of: c.id) {
-            Button("Move Up (⌥⌘↑)") { model.movePinned(c.id, by: -1) }.disabled(i == 0)
-            Button("Move Down (⌥⌘↓)") { model.movePinned(c.id, by: 1) }.disabled(i == model.pinnedItems.count - 1)
+            Button("Move Up") { model.movePinned(c.id, by: -1) }.disabled(i == 0)
+            Button("Move Down") { model.movePinned(c.id, by: 1) }.disabled(i == model.pinnedItems.count - 1)
         }
         Button("Open") { model.open(c.id) }
         Divider()

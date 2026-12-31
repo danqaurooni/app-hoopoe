@@ -1,21 +1,21 @@
-"""Local HTTP API for the Mac app, and the pages it embeds (127.0.0.1 only, with a per-launch key)."""
+"""Local HTTP API for the Mac app (127.0.0.1 only, with a per-launch key)."""
 from __future__ import annotations
 
 import asyncio
 import contextvars
 import json
 import os
-import urllib.parse
-import signal
 import platform
 import re
 import secrets
 import shutil
+import signal
 import subprocess
-import threading
 import sys
+import threading
 import time
 import traceback
+import urllib.parse
 import uuid
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -25,7 +25,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel
 
-from . import __version__, claude_auth, folder_source
+from . import __version__, claude_auth, folder_source, indexconf
 from .config import Settings
 from .engine import (_fake, COMMENT_GUIDE, COMMENTS_SKILL, DEPTHS, EFFORTS, LANGUAGES, LENGTHS, MODELS, comment_stream, draft_profile,
                      fallback_title, make_summary, make_title, run_turn, BUILTIN_SKILLS, note_relate, skill_slug)
@@ -77,7 +77,7 @@ def said(key: str, value: str) -> str:
     value = value.replace("|", ", ").replace(str(Path.home()), "~")     # several folders, kept with a "|" between
     return f"{label}: " + {"yes": "on", "no": "off"}.get(value, value or "(empty)")
 
-# Settings in the Corpus pane that are Hoopoe's own (kept in its settings, not the index tool's index.conf).
+# Settings → Corpus's that are Hoopoe's own (kept in its settings, not the index tool's index.conf).
 OWN_INDEX_KEYS = {"RERANK": "rerank", "RERANK_MODEL": "rerank_model", "ZOTERO_TAGS": "zotero_tags", "FIX_EPUBS": "fix_epubs",
                    "NOTEXT_TAG": "notext_tag", "MISREAD_TAGGING": "misread_tagging", "MISREAD_TAG": "misread_tag", "READ_TAGGING": "read_tagging", "READ_TAG": "read_tag"}
 # What the index tool assumes when index.conf doesn't say (settings added after the index was set up).
@@ -91,16 +91,8 @@ class ContextIn(BaseModel):
 
 class NewConv(BaseModel):
     title: str = ""
-    description: str = ""
     context: list = []
     controls: dict = {}
-
-
-class Sources(BaseModel):
-    tags: list[str] | None = None
-    add: list[str] = []
-    remove: list[str] = []
-    restore: bool = False   # drop every item added or removed by hand: back to what the tags bring in
 
 
 class VoiceIn(BaseModel):
@@ -120,10 +112,6 @@ class ConvUpdate(BaseModel):
     context: list | None = None
     archived: bool | None = None
     deleted: bool | None = None
-
-
-class Rename(BaseModel):
-    title: str
 
 
 class AskConv(BaseModel):
@@ -160,30 +148,23 @@ ANSWER_FONTS = ("newyork", "iowan", "charter", "georgia", "sfpro", "sfmono", "me
 ELI_FONTS = ("helvetica", "avenir", "rounded", "noteworthy", "chalkboard")
 
 
-def _font_choice(value, allowed, default):
-    """A stored choice, or the default."""
-    return value if value in allowed else default
-
-
-class Appearance(BaseModel):
-    accent: str | None = None
-    font: str | None = None
-    theme: str | None = None
-    font_size: str | None = None
-    icon_color: str | None = None
-    icon_style: str | None = None
-    palette: str | None = None         # the theme: grey, patina, sand
-    response_font: str | None = None
-    question_font: str | None = None
-    eli_font: str | None = None        # comments in the margin (the ELI pane's font before 0.21)
-    cite_color: str | None = None
-    usage_from: int | None = None      # Claude usage shows around Send from this share used (101: never)
-    cite_style: str | None = None      # sidenotes (a number, the source in the margin) or text (Author Year, p. N)
-    margins: str | None = None         # around the conversation's text: wide, medium, narrow (Settings → Appearance)
-    line_spacing: str | None = None    # between the conversation's lines: compact, medium, airy
-    voice_searches: int | None = None
-    notice_position: str | None = None   # where the app shows notifications: top-right, top-left, bottom-right, bottom-left
-    show_options: bool | None = None   # the options under the question box: always shown, or only when asked for
+HEX = re.compile(r"#[0-9a-fA-F]{6}")
+ICON_STYLES = ("ink", "tips", "wash", "seal", "dark")   # the app icons (0.44.49): treatments of the one-line bird
+# Settings → Appearance: {setting: (its choices, the one it starts with)}.
+LOOKS = {
+    "theme": (("system", "light", "dark"), "system"),
+    "palette": (("grey", "patina", "sand"), "grey"),                    # the theme, as Settings calls it
+    "font": (("system", "serif", "rounded", "mono"), "system"),         # the interface's
+    "font_size": (("small", "medium", "large"), "medium"),
+    "question_font": (QUESTION_FONTS, "newyork"),
+    "response_font": (ANSWER_FONTS, "newyork"),
+    "eli_font": (ELI_FONTS, "helvetica"),                               # the comments' (the ELI pane's before 0.21)
+    "icon_style": (ICON_STYLES, "tips"),
+    "cite_style": (("sidenotes", "text"), "sidenotes"),                 # a number and the source in the margin, or Author Year
+    "margins": (("wide", "medium", "narrow"), "medium"),                # around the conversation's text
+    "line_spacing": (("compact", "medium", "airy"), "airy"),
+    "notice_position": (("top-right", "top-left", "bottom-right", "bottom-left"), "top-right"),
+}
 
 
 class DraftRequest(BaseModel):
@@ -235,17 +216,10 @@ def slugify(name: str) -> str:
 
 
 # Preferences that follow you from Mac to Mac (through the synced records); the rest (folders, paths, the Zotero
-# token, the index's own settings) belong to each Mac. The app's own (hotkeys, pinned projects and their order) are
-# kept here too, as JSON, through /api/prefs.
-# Kept for the app and Settings' pages through /api/prefs: hotkeys, pinned contexts, the order of the Corpus's tabs.
-APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards", "option_order", "space_order")
-SYNCED_PREFS = {
-    "accent", "theme", "font", "font_size", "response_font", "question_font", "eli_font", "cite_color", "cite_style", "usage_from",
-    "principles",
-    "margins", "line_spacing", "icon_style", "palette", "icon_color", "show_options", "notice_position", "voice_searches",
-    "update_mode", "update_check", "rerank", "rerank_model", "zotero_tags",
-    "hotkeys", "pinned_projects", "pin_order", "index_tabs", "index_cards",
-}
+# token, the index's own settings) belong to each Mac.
+APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "option_order", "space_order")   # the app's own, through /api/prefs
+SYNCED_PREFS = {*APP_PREFS, *LOOKS, "accent", "cite_color", "usage_from", "principles", "update_mode",
+                "rerank", "rerank_model", "zotero_tags"}
 
 
 def sync_prefs(settings: Settings, store: Store) -> None:
@@ -283,9 +257,6 @@ def sync_prefs(settings: Settings, store: Store) -> None:
     if seed:
         store.append("settings.changed", seed, ts=when)
     pull()
-
-
-ICON_STYLES = ("ink", "tips", "wash", "seal", "dark")   # the app icons (0.44.49): treatments of the one-line bird
 
 
 # What the window waits for while someone types or looks (the @ list, the scope) has threads of its own (0.44.71): the
@@ -380,14 +351,17 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/status")
     async def status():
+        return await asyncio.to_thread(status_now)
+
+    def status_now() -> dict:
         new = store.ingest()
         if new:
             log("sync.ingest", f"{count(new, 'change')} arrived from your other Mac", records=new)
         prefs_ts = settings.pull_synced()
-        job = maint.job
+        job, running, copy = maint.job, library.update_running(), bool(library.read_copy())
         return {"records_ingested": new, "pending_downloads": store.pending_downloads,
-                "index_busy": library.index_busy(), "update_running": library.update_running(),
-                "read_copy": bool(library.read_copy()), "sync_dir": settings["sync_dir"], "version": __version__,
+                "index_busy": running and not copy, "update_running": running,
+                "read_copy": copy, "sync_dir": settings["sync_dir"], "version": __version__,
                 "prefs_ts": prefs_ts,
                 "notes": library.notes_info(),
                 "maintenance": (maint.summary() or {}).get("doing") if job and not job.get("finished") else None,
@@ -398,15 +372,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                            "model": settings.get("rerank_model") or RERANK_DEFAULT, "ready": library.reranker.ready()},
                 "engine": "test" if _fake() else (settings.claude_cli or "claude not found")}
 
-    # ---------- Zotero tags and contexts (stored as "workspaces", their name before 0.9) ----------
-
-    @app.get("/api/tags")
-    async def tags(pattern: str = "*"):
-        try:
-            return {"tags": await asyncio.to_thread(library.list_tags, pattern)}
-        except LibraryError as e:
-            raise HTTPException(502, str(e))
-
+    # ---------- scopes (stored as "workspaces", their name before 0.9; "contexts" in the API) ----------
 
     rerank_errors: set[str] = set()
 
@@ -418,12 +384,12 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     library.on_rerank_error = rerank_failed
     library.on_search_error = lambda tool, msg, trace: log(
         "search.failed", f"{tool} failed: {msg}", "error", tool=tool, error=msg, trace=trace)
+
     @app.get("/api/contexts")
-    async def workspaces():
-        store.ingest()
-        return [{k: v for k, v in w.items() if k != "manifest"} | {"tags": w["manifest"].get("tags", []), "notebooks": bool(((w["rule"].get("sources") or {}).get("vault") or {}).get("on")),
-                "n_added": len(w["rule"].get("include", [])), "n_removed": len(w["rule"].get("exclude", []))}
-                for w in store.workspaces()]
+    async def contexts():
+        await quick(store.catch_up)
+        return [{k: v for k, v in w.items() if k != "manifest"} |
+                {"notebooks": bool(((w["rule"].get("sources") or {}).get("vault") or {}).get("on"))} for w in store.workspaces()]
 
     def refresh_one(ws: dict, rule: dict | None = None) -> dict:
         """A context's items, worked out again from its rule (its tags may bring in new items, or lose some).
@@ -518,22 +484,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 tot[k] += r[k]
         return tot
 
-    def edit_rule(old: dict, body: Sources) -> dict:
-        rule = {"tags": body.tags if body.tags is not None else old.get("tags", []),
-                "include": [] if body.restore else list(old.get("include", [])),
-                "exclude": [] if body.restore else list(old.get("exclude", []))}
-        for k in body.add:
-            if k in rule["exclude"]:
-                rule["exclude"].remove(k)
-            if k not in rule["include"]:
-                rule["include"].append(k)
-        for k in body.remove:
-            if k in rule["include"]:
-                rule["include"].remove(k)
-            if k not in rule["exclude"]:
-                rule["exclude"].append(k)  # harmless if no tag brings it in; keeps it out if one does
-        return rule
-
     def edit_sources(src: dict, add=(), remove=(), tags=None, restore: bool = False) -> dict:
         """A scope's sources with items (or tags) added to its library part, or removed. The whole library stays
         whole: what is added is in it already. Until 0.44.65 this went through the older rule, which can't say "all
@@ -563,22 +513,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if not whole:
             lib["on"] = plus()   # its last item gone, it is empty, not everything
         return src
-
-    @app.put("/api/contexts/{wid}/sources")
-    async def ws_sources(wid: str, body: Sources):
-        """Change a workspace's tags, add items one by one, or remove items (even ones its tags bring in)."""
-        ws = store.workspace(wid) or _404()
-        old = ws["rule"]
-        if old.get("sources"):
-            rule = {**old, "sources": edit_sources(old["sources"], body.add, body.remove, body.tags, body.restore)}
-        else:   # from before 0.24, or made from picked items: tags and items only
-            rule = edit_rule(old, body)
-        try:
-            r = await asyncio.to_thread(refresh_one, ws, rule)
-        except LibraryError as e:
-            raise HTTPException(502, str(e))
-        log("workspace.sources", workspace=wid, add=len(body.add), remove=len(body.remove), restore=body.restore, **r)
-        return r
 
     # ---------- contexts of sources (0.24): library, vault, web, folder; each whole, or curated with + and − ----------
 
@@ -722,8 +656,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             elif source == "web":
                 # the sites indexed, then scholarly sites by address or name, then the web's own (sites.py)
                 from . import sites as site_list
-                conf = paths.index_conf_dir() / "index.conf"
-                listed = _read_shell_conf(conf, ["WEB_DOMAINS"]).get("WEB_DOMAINS", "") if conf.exists() else ""
+                listed = indexconf.read(["WEB_DOMAINS"]).get("WEB_DOMAINS", "")
                 known = [x.strip() for x in listed.split(";") if x.strip()]
                 c = site_list.clean(q)
                 out += [{"kind": "site", "value": s, "label": s, "count": "indexed"} for s in known if c and c in s.lower()]
@@ -739,26 +672,20 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         """A conversation made before its first question (the New conversation sheet)."""
         title = body.title.strip()[:120] or "New conversation"
         ctx = clean_context(body.context) or [{"type": "library"}]
-        if body.description.strip():
-            ctx = [a for a in ctx if a["type"] != "brief"] + [{"type": "brief", "id": "brief", "text": body.description.strip()[:4000]}]
         c = store.create_conversation("", title)
         store.update_conversation(c["id"], context=ctx, controls=clean_controls({**body.controls, "named": bool(body.title.strip())}))
         return store.conversation(c["id"])
 
     @app.get("/api/library/search")
-    async def library_search(q: str = "", within: str = "", limit: int = 25):
-        """Zotero search with /author: /year: /title: /scope: /type:. `within` = a context's id: only its items.
+    async def library_search(q: str = "", limit: int = 25):
+        """Zotero search with /author: /year: /title: /scope: /type:.
         /scope: (or the older /context:) names a Zotero tag (any case) or a scope by its name."""
         free, filters = library.parse_query(q.strip())
-        if within:
-            w = store.workspace(within) or _404()
-            filters["keys"] = set(w["manifest"].get("items", {}))
         if filters.get("collection"):
             name = filters["collection"].strip().lstrip("#")
             ctx = next((w for w in store.workspaces() if w["title"].lower() == name.lower()), None)
             if ctx:
-                keys = set(ctx["manifest"].get("items", {}))
-                filters["keys"] = keys & filters["keys"] if "keys" in filters else keys
+                filters["keys"] = set(ctx["manifest"].get("items", {}))
                 filters.pop("collection")
             else:
                 try:
@@ -1200,28 +1127,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         signin.cancel()
         return signin.status()
 
-    # ---------- whether each source can be used right now ----------
-
-    @app.get("/api/sources/status")
-    async def sources_status():
-        """Library: Zotero answering on this Mac. Web: an internet connection. Vault: Obsidian's command line."""
-        def check() -> dict:
-            import socket
-            import urllib.request
-            out = {}
-            try:
-                urllib.request.urlopen("http://127.0.0.1:23119/connector/ping", timeout=1.5)
-                out["library"] = {"ok": True}
-            except Exception:
-                out["library"] = {"ok": False, "why": "Zotero isn't running. Open Zotero to use your library."}
-            try:
-                socket.create_connection(("api.anthropic.com", 443), timeout=2).close()
-                out["web"] = {"ok": True}
-            except OSError:
-                out["web"] = {"ok": False, "why": "No internet connection."}
-            return out
-        return await asyncio.to_thread(check)
-
     # ---------- what Hoopoe needs: the six things outside it, each checked, with the one fix (0.44.29) ----------
 
     needs_cache = {"t": 0.0, "out": None}
@@ -1234,8 +1139,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if not fresh and needs_cache["out"] and time.time() - needs_cache["t"] < 30:
             return needs_cache["out"]
         import urllib.request
-        conf = paths.index_conf_dir() / "index.conf"
-        c = await asyncio.to_thread(_read_shell_conf, conf, ["OCR_ENABLED", "OCR_ENGINE", "EMBED_MODEL"]) if conf.exists() else {}
+        c = await asyncio.to_thread(indexconf.read, ["EMBED_MODEL"])
 
         def item(id_, name, serves, state, says, label="", action="", detail=""):
             return {"id": id_, "name": name, "serves": serves, "state": state, "says": says, "detail": detail,
@@ -1315,32 +1219,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         needs_cache.update(t=time.time(), out=out)
         return out
 
-    @app.patch("/api/contexts/{wid}")
-    async def rename_workspace(wid: str, body: Rename):
-        store.workspace(wid) or _404()
-        t = body.title.strip()[:80]
-        if not t:
-            raise HTTPException(400, "A scope needs a name.")
-        store.update_workspace(wid, title=t)
-        return {"ok": True, "title": t}
-
     @app.delete("/api/contexts/{wid}")
-    async def delete(wid: str, conversation: str = ""):
+    async def context_delete(wid: str, conversation: str = ""):
         store.workspace(wid) or _404()
         store.delete_workspace(wid)
         c = store.conversation(conversation) if conversation else None
         if c:      # the conversation on screen lets go of it; the others name it as deleted
             store.update_conversation(conversation, context=[a for a in c["context"] if (a["type"], a.get("id")) != ("context", wid)])
         return {"ok": True}
-
-    @app.get("/api/contexts/{wid}/items")
-    async def ws_items(wid: str):
-        ws = store.workspace(wid) or _404()
-        m = ws["manifest"]
-        src = (ws["rule"].get("sources") or {}).get("library") or {}
-        rule = {**ws["rule"], "tags": [r[2] for r in src.get("rules", []) if r[:2] == ["+", "tag"]]} if src else ws["rule"]
-        return {"rule": rule, "whole": bool(m.get("whole")), "items": [{"key": k, **v} for k, v in m.get("items", {}).items()],
-                "excluded": [{"key": k, **v} for k, v in m.get("excluded", {}).items()]}
 
     # ---------- conversations ----------
 
@@ -1529,7 +1415,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/conversations/{cid}/messages")
     async def messages(cid: str):
-        store.ingest()
+        await quick(store.catch_up)
         ms = store.messages(cid)
         told = [i for i, m in enumerate(ms) if m["role"] == "user" and (m["run"] or {}).get("news")]
         if told:
@@ -1715,7 +1601,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         if "library" in has:
             labels.insert(0, "Library")
         if "vault" in has:
-            labels.append("Vault")
+            labels.append("Notebooks")
         ws = {"id": ctx_ids[0] if ctx_ids else (cid or "conversation"), "title": " + ".join(labels) or "this conversation",
               "manifest": {"tags": [], "items": items}, "rule": {}, "defaults": {},
               "web": "web" in has, "exclude": sorted(spec["exclude"]), "vaults": spec["vaults"], "vault_in": spec["vault_in"], "vault_out": spec["vault_out"]}
@@ -1725,7 +1611,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/conversations")
     async def all_convs():
-        store.ingest()
+        await quick(store.catch_up)
         return store.all_conversations()
 
     @app.get("/api/conversations/search")
@@ -1994,19 +1880,19 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             store.update_conversation(cid, summary=summ)
         return {"summary": summ}
 
-    # ---------- prompts (skill.md-style instructions) ----------
+    # ---------- skills (kept as "prompts", their first name) ----------
 
     @app.get("/api/prompts")
     async def prompts():
-        store.ingest()
+        await quick(store.catch_up)
         return store.prompts()
 
     @app.post("/api/prompts")
     async def prompt_new(body: PromptIn):
         if not body.name.strip():
-            raise HTTPException(400, "Give the prompt a name.")
+            raise HTTPException(400, "Give the skill a name.")
         pr = store.save_prompt(None, name=body.name.strip(), body=body.body)
-        log("prompt.new", f"Prompt “{pr['name']}” created")
+        log("prompt.new", f"Skill “{pr['name']}” made")
         return pr
 
     @app.put("/api/prompts/{pid}")
@@ -2052,8 +1938,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def vaults_list():
         chosen = settings.get("vaults")
         if chosen is None:   # before several vaults could be indexed: the one chosen, if its notes were indexed
-            conf = paths.index_conf_dir() / "index.conf"
-            on = conf.exists() and (await asyncio.to_thread(_read_shell_conf, conf, ["NOTES_ENABLED"])).get("NOTES_ENABLED") == "yes"
+            on = (await asyncio.to_thread(indexconf.read, ["NOTES_ENABLED"])).get("NOTES_ENABLED") == "yes"
             chosen = [settings.get("vault_name")] if on and settings.get("vault_name") else []
         base = {"cli": bool(vault.cli()), "chosen": chosen, "selected": settings.get("vault_name") or ""}
         if not base["cli"]:
@@ -2063,7 +1948,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         except vault.VaultError as e:
             msg = str(e)
             if re.search(r"unable to find obsidian|not running|ECONNREFUSED", msg, re.I):
-                return {**base, "vaults": [], "running": False, "error": "Obsidian isn't running. Open it to choose the vaults to read."}
+                return {**base, "vaults": [], "running": False, "error": "Obsidian isn't running. Open it to choose your notebooks."}
             return {**base, "vaults": [], "error": msg}
         return {**base, "vaults": names, "running": True}
 
@@ -2079,9 +1964,9 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         for n in names:
             where = await asyncio.to_thread(vault.path, n)
             if not where:
-                raise HTTPException(400, f"Obsidian didn't say where the vault “{n}” is. Is Obsidian running?")
+                raise HTTPException(400, f"Obsidian didn't say where the notebook “{n}” is. Is Obsidian running?")
             if "|" in where:
-                raise HTTPException(400, f"The vault “{n}” is in a folder whose name has a “|”, which the Corpus can't take.")
+                raise HTTPException(400, f"The notebook “{n}” is in a folder whose name has a “|”, which the Corpus can't take.")
             folders.append(where)
         settings.save(vaults=names, vault_name=names[0] if names else "")
         try:
@@ -2089,7 +1974,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                 await set_index_setting(IndexSetting(key="VAULT_DIR", value="|".join(folders)))
             await set_index_setting(IndexSetting(key="NOTES_ENABLED", value="yes" if folders else "no"))
         except HTTPException as e:
-            log("vault.select", f"Couldn't point the Corpus at the vaults: {e.detail}", level="warn")
+            log("vault.select", f"Couldn't point the Corpus at the notebooks: {e.detail}", level="warn")
             raise
         log("vault.select", f"Notebooks indexed from: {', '.join(names) or 'no notebook'}")
         return {"ok": True, "chosen": names, "paths": folders}   # (was `paths`, the module: every save failed with a 500)
@@ -2113,7 +1998,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/voices")
     async def voices():
-        store.ingest()
+        await quick(store.catch_up)
         return [{k: v for k, v in voice_out(x).items() if k not in ("works", "excluded_works", "profile")}
                 for x in store.voices()]
 
@@ -2192,80 +2077,30 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/appearance")
     async def appearance():
-        return {"accent": settings["accent"], "font": settings.get("font") or "system", "theme": settings.get("theme") or "system", "font_size": settings.get("font_size") or "medium", "icon_style": settings.get("icon_style") if settings.get("icon_style") in ICON_STYLES else "tips", "palette": settings.get("palette") or "grey", "icon_color": settings.get("icon_color") or "#7a2a24", "response_font": _font_choice(settings.get("response_font"), ANSWER_FONTS, "newyork"), "question_font": _font_choice(settings.get("question_font"), QUESTION_FONTS, "newyork"), "eli_font": _font_choice(settings.get("eli_font"), ELI_FONTS, "helvetica"), "cite_color": settings.get("cite_color") or "accent", "cite_style": "text" if settings.get("cite_style") == "text" else "sidenotes", "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from")), "line_spacing": settings.get("line_spacing") or "airy", "margins": settings.get("margins") or "medium", "voice_searches": int(settings.get("voice_searches") or 40), "show_options": bool(settings.get("show_options")), "notice_position": settings.get("notice_position") or "top-right", }
+        look = {k: settings.get(k) if settings.get(k) in choices else first for k, (choices, first) in LOOKS.items()}
+        return {**look, "accent": settings["accent"], "cite_color": settings.get("cite_color") or "accent",
+                "usage_from": int(75 if settings.get("usage_from") is None else settings.get("usage_from"))}
 
     @app.post("/api/appearance")
-    async def set_appearance(body: Appearance):
-        if body.accent is not None:
-            if not re.fullmatch(r"#[0-9a-fA-F]{6}", body.accent):
-                raise HTTPException(400, "Use a color like #2f6fed.")
-            settings.save(accent=body.accent.lower())
-        if body.theme is not None:
-            if body.theme not in ("light", "dark", "system"):
-                raise HTTPException(400, "The color mode is light, dark or system.")
-            settings.save(theme=body.theme)
-        if body.font is not None:
-            if body.font not in ("system", "serif", "rounded", "mono"):
-                raise HTTPException(400, "The interface font is system, serif, rounded or mono.")
-            settings.save(font=body.font)
-        if body.font_size is not None:
-            if body.font_size not in ("small", "medium", "large"):
-                raise HTTPException(400, "The text size is small, medium or large.")
-            settings.save(font_size=body.font_size)
-        if body.cite_color is not None:
-            if body.cite_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.cite_color):
-                raise HTTPException(400, "Use a color like #2f6fed, or accent.")
-            settings.save(cite_color=body.cite_color.lower())
-        if body.response_font is not None:
-            if body.response_font not in ANSWER_FONTS:
-                raise HTTPException(400, "The answer font is one of: " + ", ".join(ANSWER_FONTS) + ".")
-            settings.save(response_font=body.response_font)
-        if body.question_font is not None:
-            if body.question_font not in QUESTION_FONTS:
-                raise HTTPException(400, "The question font is one of: " + ", ".join(QUESTION_FONTS) + ".")
-            settings.save(question_font=body.question_font)
-        if body.eli_font is not None:
-            if body.eli_font not in ELI_FONTS:
-                raise HTTPException(400, "The comments' font is one of: " + ", ".join(ELI_FONTS) + ".")
-            settings.save(eli_font=body.eli_font)
-        if body.margins is not None:
-            if body.margins not in ("wide", "medium", "narrow"):
-                raise HTTPException(400, "Margins are wide, medium or narrow.")
-            settings.save(margins=body.margins)
-        if body.line_spacing is not None:
-            if body.line_spacing not in ("compact", "medium", "airy"):
-                raise HTTPException(400, "Line spacing is compact, medium or airy.")
-            settings.save(line_spacing=body.line_spacing)
-        if body.icon_style is not None:
-            if body.icon_style not in ICON_STYLES:
-                raise HTTPException(400, "The app icon is ink, tips, wash, seal or dark.")
-            settings.save(icon_style=body.icon_style)
-        if body.palette is not None:
-            if body.palette not in ("grey", "patina", "sand"):
-                raise HTTPException(400, "The theme is grey, patina or sand.")
-            settings.save(palette=body.palette)
-        if body.usage_from is not None:
-            if not 0 <= body.usage_from <= 101:
-                raise HTTPException(400, "Usage shows from a share between 0 and 100 (101: never).")
-            settings.save(usage_from=body.usage_from)
-        if body.cite_style is not None:
-            if body.cite_style not in ("sidenotes", "text"):
-                raise HTTPException(400, "Citations are sidenotes or text.")
-            settings.save(cite_style=body.cite_style)
-        if body.icon_color is not None:
-            if body.icon_color != "accent" and not re.fullmatch(r"#[0-9a-fA-F]{6}", body.icon_color):
-                raise HTTPException(400, "Use a color like #7a2a24, or accent.")
-            settings.save(icon_color=body.icon_color.lower())
-        if body.voice_searches is not None:
-            if not 5 <= body.voice_searches <= 500:
-                raise HTTPException(400, "Library searches per round: between 5 and 500.")
-            settings.save(voice_searches=body.voice_searches)
-        if body.show_options is not None:
-            settings.save(show_options=body.show_options)
-        if body.notice_position is not None:
-            if body.notice_position not in ("top-right", "top-left", "bottom-right", "bottom-left"):
-                raise HTTPException(400, "Notifications: top-right, top-left, bottom-right or bottom-left.")
-            settings.save(notice_position=body.notice_position)
+    async def set_appearance(body: dict):
+        new = {}
+        for k, v in body.items():
+            if k in LOOKS:
+                if v not in LOOKS[k][0]:
+                    raise HTTPException(400, f"{k} is one of: {', '.join(LOOKS[k][0])}.")
+                new[k] = v
+            elif k in ("accent", "cite_color"):
+                if not HEX.fullmatch(str(v)) and (k, v) != ("cite_color", "accent"):
+                    raise HTTPException(400, "Use a color like #2f6fed.")
+                new[k] = v.lower()
+            elif k == "usage_from":      # the share used from which the AI model's usage shows around Send (101: never)
+                if not isinstance(v, int) or not 0 <= v <= 101:
+                    raise HTTPException(400, "Usage shows from a share between 0 and 100 (101: never).")
+                new[k] = v
+            else:
+                raise HTTPException(400, f"Unknown setting: {k}.")
+        if new:
+            settings.save(**new)
         return {"ok": True}
 
     # ---------- snapshot and maintenance ----------
@@ -2411,10 +2246,10 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                     return {"events": out, "folder": str(log_dir)}
         return {"events": out, "folder": str(log_dir)}
 
-    # ---------- updates (Settings → Updates) ----------
+    # ---------- new versions (updates.py) ----------
     def update_prefs() -> dict:
         mode = settings.get("update_mode") or "ask"
-        return {"mode": mode if mode in updates.MODES else "ask", "check_daily": True}   # always (0.44.50: no Updates pane)
+        return {"mode": mode if mode in updates.MODES else "ask"}
 
     @app.get("/api/update")
     async def update_check(app_version: str = Query("", alias="app"), force: bool = False):
@@ -2552,8 +2387,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
 
     @app.get("/api/index/settings")
     async def index_settings():
-        conf = paths.index_conf_dir() / "index.conf"
-        values = await asyncio.to_thread(_read_shell_conf, conf, [k for k in INDEX_KEYS if k not in OWN_INDEX_KEYS]) if conf.exists() else {}
+        values = await asyncio.to_thread(indexconf.read, [k for k in INDEX_KEYS if k not in OWN_INDEX_KEYS])
         values |= {"RERANK": "yes" if settings.get("rerank") else "no", "RERANK_MODEL": settings.get("rerank_model") or "",
                    "ZOTERO_TAGS": "yes" if settings.get("zotero_tags") else "no",
                    "FIX_EPUBS": "no" if settings.get("fix_epubs") is False else "yes",
@@ -2562,7 +2396,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
                    "MISREAD_TAG": settings.get("misread_tag") or "hoopoe_misread",
                    "READ_TAGGING": "no" if settings.get("read_tagging") is False else "yes",
                    "READ_TAG": settings.get("read_tag") or "read"}
-        return {"available": conf.exists(),
+        return {"available": (paths.index_conf_dir() / "index.conf").exists(),
                 "settings": [{"key": k, "label": lbl, "kind": kind, "options": opts, "needs_rebuild": rb,
                               "value": values.get(k) or INDEX_DEFAULTS.get(k, "")}
                              for k, (lbl, kind, opts, rb) in INDEX_KEYS.items()]}
@@ -2611,8 +2445,7 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
     async def index_models(kind: str):
         """The models to choose from, looked up now: Ollama's (embedding) or Hugging Face's (reranking)."""
         if kind == "embed":
-            conf = paths.index_conf_dir() / "index.conf"
-            cur = (await asyncio.to_thread(_read_shell_conf, conf, ["EMBED_MODEL"])).get("EMBED_MODEL", "") if conf.exists() else ""
+            cur = (await asyncio.to_thread(indexconf.read, ["EMBED_MODEL"])).get("EMBED_MODEL", "")
             return await asyncio.to_thread(model_lists.embedding_models, cur or "bge-m3")
         if kind == "rerank":
             return await asyncio.to_thread(model_lists.reranking_models, settings.get("rerank_model") or RERANK_DEFAULT, RERANK_DEFAULT)
@@ -2700,9 +2533,3 @@ def _sse(ev: dict) -> str:
     # ASCII only: the app reads the stream line by line, and Swift's lines also break at U+2028, U+2029 and U+0085,
     # which PDF text can carry; an answer quoting such a passage was cut in two, unreadable, and dropped (0.40.3).
     return f"data: {json.dumps(ev, ensure_ascii=True, default=str)}\n\n"
-
-
-def _read_shell_conf(path: Path, keys: list[str]) -> dict:
-    """index.conf's values (see indexconf)."""
-    from . import indexconf
-    return indexconf.read(keys, path)

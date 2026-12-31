@@ -193,7 +193,7 @@ APP_PATH = "/Applications/Hoopoe.app"
 def update(app: bool = True, server: bool = True, dmg_path: str | None = None, reopen: bool = True, background: bool = False,
            force: bool = False) -> int:
     """Brings Hoopoe up to date from GitHub: the server (this command and its code) and the Mac app.
-    dmg_path: a disk image already downloaded (Settings → Updates fetches one ahead); reopen: open the app afterwards
+    dmg_path: a disk image already downloaded (fetched ahead, with "update_mode"); reopen: open the app afterwards
     (in the background with `background`)."""
     import signal
     import tempfile
@@ -253,7 +253,7 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
     # 2. The Mac app: the newest disk image from the repository's releases, copied into /Applications.
     if app and sys.platform == "darwin":
         with tempfile.TemporaryDirectory() as tmp:
-            # A disk image fetched ahead (Settings → Updates), else the newest release's. GitHub's API sometimes
+            # A disk image fetched ahead ("update_mode"), else the newest release's. GitHub's API sometimes
             # times out on a slow connection: try a few times before giving up.
             ok = False
             if dmg_path and Path(dmg_path).exists():
@@ -396,7 +396,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="run Hoopoe's server (the Mac app does this by itself)")
     s.add_argument("--port", type=int)
-    s.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)   # older Mac apps pass it
+    s.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)   # what the Mac app passes; there's no other way to run now
     d = sub.add_parser("doctor", help="check the setup")
     d.add_argument("--engine", action="store_true", help="also send one short test request through Claude Code")
     a = sub.add_parser("ask", help="ask one question from the command line, over a scope")
@@ -414,7 +414,7 @@ def main(argv=None) -> int:
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
     u.add_argument("--app-only", action="store_true", help="only download and install the Mac app")
     u.add_argument("--force", action="store_true", help="update even while an index update is running")
-    u.add_argument("--dmg", help=argparse.SUPPRESS)              # a disk image already downloaded (Settings → Updates)
+    u.add_argument("--dmg", help=argparse.SUPPRESS)              # a disk image already downloaded ("update_mode")
     u.add_argument("--no-open", action="store_true", help=argparse.SUPPRESS)      # installed as Hoopoe quits
     u.add_argument("--background", action="store_true", help=argparse.SUPPRESS)   # reopened without taking the screen
     args = ap.parse_args(argv)

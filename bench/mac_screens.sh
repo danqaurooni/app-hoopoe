@@ -24,6 +24,7 @@ echo "reduce motion now: $(defaults read com.apple.universalaccess reduceMotion 
 for i in 1 2 3; do osa -e "$SE to tell process \"UserNotificationCenter\" to click button 1 of window 1" >/dev/null; sleep 0.5; done
 # the opener, filmed (one picture takes about as long as the opener), then a frame every 0.35 s
 curl -s -X POST -H 'x-hoopoe-token: bench' -H 'content-type: application/json' -d '{"name":"Bijker","authors":["Bijker, Wiebe E."]}' http://127.0.0.1:8790/api/voices | head -c 160; echo   # a voice, there from the start
+for i in 1 2 3 4 5 6 7 8 9; do curl -s -X POST -H 'x-hoopoe-token: bench' -H 'content-type: application/json' -d "{\"name\":\"zz-$i\",\"body\":\"Plainly.\"}" http://127.0.0.1:8790/api/prompts | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'; done > /tmp/zz   # more skills than the / list shows at once
 screencapture -v -V 7 -x shots/opener.mov & sleep 1.2
 open mac/build/Hoopoe.app; wait
 ffmpeg -loglevel error -i shots/opener.mov -vf "fps=1/0.35,crop=iw*0.34:ih*0.5:iw*0.33:ih*0.18" shots/00-opener-%02d.png || echo "no film of the opener"
@@ -76,7 +77,9 @@ osa -e "$SE to key code 36" >/dev/null; shot 01x-at-picked 1.5
 type_ "@"; sleep 0.8; type_ "chu"; shot 01y-at-chu 1.2
 for w in bow cheng latour star hume qi; do osa -e "$SE to keystroke \"a\" using {command down}" >/dev/null; type_ "$w"; shot 01y-fast-$w 1; done     # typed fast: never left "Looking…" (0.44.75)
 click 400 400; shot 01y-at-clicked 1.5; check "and after a click on it" "$(answers)" "no answer in 15 s"
-osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ "/"; shot 01z-slash 1; esc; osa -e "$SE to key code 51" >/dev/null; sleep 0.5
+osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null; type_ "/"; shot 01z-slash 1
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do osa -e "$SE to key code 125" >/dev/null; done; shot 01z-slash-end 1; esc; osa -e "$SE to key code 51" >/dev/null; sleep 0.5
+for i in $(cat /tmp/zz); do curl -s -o /dev/null -X DELETE -H 'x-hoopoe-token: bench' http://127.0.0.1:8790/api/prompts/$i; done
 
 # New Conversation: one sheet, its scope opening in it
 key n "command down"; sleep 3
@@ -177,6 +180,12 @@ books; again "#bench"; shot 12d-tags 1; osa -e "$SE to key code 36" >/dev/null; 
 osa -e "$SE to key code 36 using {option down}" >/dev/null; sleep 1.5; is "Only: that tag and nothing else" "$(scope | tr -d ' ' | grep -c 'Notebooks.*#bench')" 1; shot 12e-tag-only 0.5; esc
 shot 12f-line 1.5; click 330 ${LY:-506}; shot 12f-line-open 1.5; click 330 ${LY2:-506}; sleep 1
 click 424 622; type_ '5 + 3 - 2 \\ 1' ; shot 12g-prose 1.2; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null
+# ⌘R: Space puts a work in or out; ⌫ takes one that's in out (0.44.79)
+key r "command down"; sleep 1.5; type_ "wheels"; sleep 2; osa -e "$SE to key code 125" >/dev/null; sleep 0.4; s0="$(scope)"
+osa -e "$SE to key code 49" >/dev/null; sleep 2; s1="$(scope)"; shot 12h-sources-space 0.5; check "Space in Add Sources changes the scope" "$([ "$s0" != "$s1" ] && echo 1)" "$s0 to $s1"
+case "$s1" in *-Halden*) osa -e "$SE to key code 49" >/dev/null; sleep 2; s1="$(scope)";; esac      # out: in again
+osa -e "$SE to key code 51" >/dev/null; sleep 2; s2="$(scope)"; shot 12h-sources-delete 0.5; check "Delete in Add Sources takes the work out" "$([ "$s1" != "$s2" ] && echo 1)" "$s1 to $s2"
+esc; click 424 622
 type_ "Were the designs alike, twice?"; osa -e "$SE to key code 36" >/dev/null; sleep 6; shot 12h-asked-in-scope 1; is "the changes went with the question" "$(scope)" ""
 key z "command down"; sleep 2; is "Command-Z: they wait again" "$([ -n "$(scope)" ] && echo waiting)" waiting; shot 12i-undone 1
 click 424 622; osa -e "$SE to keystroke \"a\" using {command down}" -e "$SE to key code 51" >/dev/null

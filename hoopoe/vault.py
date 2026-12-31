@@ -47,8 +47,6 @@ def _run(args: list[str], vault: str = "", timeout: int = 25) -> str:
 def all_folders() -> list[str]:
     """Every vault Obsidian knows, as folders on disk, from Obsidian's own list (obsidian.json): whether or not it's
     running, and whichever vaults the notes index reads."""
-    import json
-    from pathlib import Path
     f = Path.home() / "Library/Application Support/obsidian/obsidian.json"
     try:
         d = json.loads(f.read_text(encoding="utf-8"))

@@ -4,7 +4,7 @@ The app itself: a SwiftUI window over Hoopoe's local server. What it does is in 
 
 ## Build
 
-Normally GitHub builds it: a push that changes `mac/` runs `.github/workflows/mac-app.yml`, which publishes `Hoopoe-<version>.dmg` as a release, and `ibid update` installs that.
+Normally GitHub builds it: a push that changes `mac/` runs `.github/workflows/mac-app.yml`, which publishes `Hoopoe-<version>.dmg` as a release, and `hoopoe update` installs that.
 
 To build on your own Mac (macOS 15 or later, with Xcode or just the Command Line Tools: `xcode-select --install`):
 
@@ -28,10 +28,10 @@ When the app opens, it looks for a running server (`hoopoe serve` writes its por
 | `AppModel.swift` | Everything the window shows and every action (one observable object, on the main thread) |
 | `Models.swift` | What the server sends, and the interface's own small types |
 | `Sidebar.swift` | The left sidebar: conversations, trash, archive |
-| `ChatView.swift` | The conversation, the question box and its controls, the citation preview, the skill editor |
-| `LinkText.swift` | Answers as selectable text with links; the Copy · Quote · ELI pop-up |
+| `ChatView.swift` | The conversation, the question box and its controls, the citation preview |
+| `LinkText.swift` | Answers as selectable text with links; the Copy · Quote · Comment pop-up |
 | `Pages.swift` | The Settings window, a scope's conversations, View all, the Configure and Corpus lists |
-| `Palette.swift` | The search-and-act windows (conversations, commands, sources, contexts, skills) |
+| `Palette.swift` | The search-and-act windows (conversations, commands, sources, skills) |
 | `Theme.swift` | Colors and the shared pieces: `TabPills`, `IconButton`, `ToggleTile`, `.fieldBox()`, `.page()`, `Tile`'s surfaces, the movable panels |
 | `Fields.swift` | What forms are made of: `SettingsPage`, `SettingRow`, `Choice` (a menu), `CheckedField`, `TextBox`, `TokenField` and its list of suggestions, `.escCloses` |
 | `ScopeSources.swift` | What a scope draws on, and the New Conversation sheet |

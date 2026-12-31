@@ -81,8 +81,8 @@ src = {"library": {"on": True, "rules": []}, "vault": none, "web": none, "folder
 sc = lambda: sorted((w["id"], w["title"], w["n_items"]) for w in api("/api/contexts"))
 round_trip("New Scope", sc, lambda: api("/api/contexts", {"title": "Undo scope", "sources": src}))
 w = api("/api/contexts", {"title": "Undo scope", "sources": src})["id"]
-round_trip("Rename Scope", sc, lambda: api(f"/api/contexts/{w}", {"title": "Undo scope 2"}, "PATCH"))
-round_trip("Scope Change", lambda: api(f"/api/contexts/{w}/items")["whole"],
+round_trip("Rename Scope", sc, lambda: api(f"/api/contexts/{w}", {"title": "Undo scope 2", "sources": src}, "PUT"))
+round_trip("Scope Change", lambda: api(f"/api/contexts/{w}")["counts"]["whole"],
            lambda: api(f"/api/contexts/{w}", {"title": "Undo scope", "sources": {**src, "library": none}}, "PUT"))
 round_trip("Delete Scope", sc, lambda: api(f"/api/contexts/{w}", method="DELETE"))
 api(P, {"context": [{"type": "context", "id": w}]}, "PATCH")

@@ -85,6 +85,7 @@ class Store:
             if col not in cols:  # cache made by 0.1.4 or earlier
                 self.db.execute(f"ALTER TABLE conversations ADD COLUMN {col} {decl}")
         self.pending_downloads = 0
+        self._looked = 0.0
         self.ingest()
 
     # ---------- writing ----------
@@ -118,6 +119,12 @@ class Store:
 
     # ---------- reading records ----------
 
+    def catch_up(self) -> None:
+        """`ingest`, unless the folder was looked through a few seconds ago: a list drawn again needn't read thousands
+        of names in iCloud each time (0.44.79). What this Mac writes is in the cache at once."""
+        if time.time() - self._looked > 5:
+            self.ingest()
+
     def ingest(self) -> int:
         """Apply record files not yet in the cache (e.g. synced from the other Mac)."""
         with self._lock:
@@ -144,6 +151,7 @@ class Store:
             if done:
                 self._catch_up(todo, done)
             self.db.commit()
+            self._looked = time.time()
             return len(todo)
 
     def _catch_up(self, late: list, done: set) -> None:
@@ -515,16 +523,6 @@ class Store:
 
     def delete_prompt(self, pid: str) -> None:
         self.append("prompt.deleted", {"id": pid})
-
-    # ---------- projects: folders of conversations that share instructions, files and memory ----------
-
-    def projects(self) -> list[dict]:
-        rows = self.db.execute("SELECT * FROM projects WHERE deleted=0 ORDER BY created").fetchall()
-        return [{"id": r["id"], **json.loads(r["data"]), "created": r["created"], "updated": r["updated"]} for r in rows]
-
-    def project(self, pid: str) -> dict | None:
-        r = self.db.execute("SELECT * FROM projects WHERE id=? AND deleted=0", (pid,)).fetchone()
-        return {"id": r["id"], **json.loads(r["data"]), "created": r["created"], "updated": r["updated"]} if r else None
 
     def conversation(self, cid: str) -> dict | None:
         r = self.db.execute("SELECT * FROM conversations WHERE id=?", (cid,)).fetchone()

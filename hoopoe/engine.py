@@ -29,6 +29,8 @@ DEPTHS = ("fast", "standard", "deep")
 READ_SPAN = 30        # pages read_pages returns in one call
 READ_CHARS = 90000    # about 30 pages of a book
 LANGUAGES = ("simple", "standard", "technical")
+
+
 def paged(text: str, page) -> tuple[str, object]:
     """A passage that runs over a page break (a form feed in the extracted text) with each new page marked where it
     starts, and its last page. A passage is labelled by the page it starts on, so a sentence after the break was cited
@@ -194,7 +196,7 @@ class ResearchRun:
         self.no_library = False
         self.notes_only = False
         self.voice_items: dict = {}
-        self.exclude: set = set()        # items a context leaves out (− in Configure → Contexts)
+        self.exclude: set = set()        # items a context leaves out (− in Configure → Scopes)
         self.vault_in: list[str] = []    # "Vault/folder" a context takes in only; or leaves out
         self.vault_out: list[str] = []
         self.tool_time: dict = {}        # tool name -> [calls, seconds]: where an answer's time went
@@ -330,6 +332,8 @@ class ResearchRun:
         head, _, tail = path.partition(":")   # "Vault:path/in/vault.md" when notes come from several vaults
         if tail and head in self.vaults:
             where, rel = head, tail
+        if not self.note_ok(where, rel):
+            return self._err("That note is outside this conversation's scope.")
         try:
             body = await asyncio.to_thread(vault.read, rel, where)
         except vault.VaultError as e:
@@ -726,12 +730,12 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
                        "reference works and the like, alongside the library. Cite a page as a markdown link [Title](url), "
                        "never with an item key; say which site it is from when that matters.")
     if notes and not run.notes_on:
-        yield {"type": "status", "text": "Hoopoe can't reach your vault: turn on Obsidian's command line (in Obsidian: Settings → General → Command line interface)."}
+        yield {"type": "status", "text": "Can't read your notebooks: turn on Obsidian's command line (in Obsidian: Settings → General → Command line interface)."}
     if extra_system:
         sys_prompt += "\n\n" + extra_system
 
     if library.index_busy():
-        yield {"type": "status", "text": "The index is being updated and there's no read copy yet; searches may be slow "
+        yield {"type": "status", "text": "The Corpus is being updated for the first time; searches may be slow "
                                          "or fail until it finishes."}
 
     if _fake():
@@ -781,7 +785,7 @@ async def run_turn(settings, library: Library, ws: dict, history: list[dict], qu
             await queue.put(("end", None))
 
     task = asyncio.create_task(pump())
-    yield {"type": "status", "text": "Starting Claude…"}
+    yield {"type": "status", "text": "Starting the AI model…"}
     try:
         while True:
             # interleave tool events (from the tools) with engine messages
@@ -979,7 +983,7 @@ async def note_relate(settings, library: Library, passages: list[dict], vaults: 
     [{"message_id", "quote", "verb", "note": {"title", "path", "vault"}, "why"}]. Raises LibraryError when no notes can
     be searched."""
     if not (library.notes_dir() or vault.cli()):
-        raise LibraryError("Hoopoe can't reach your notes: index them (the Corpus) or turn on Obsidian's command line.")
+        raise LibraryError("Can't read your notebooks: tick one in the Corpus → Sources, or turn on Obsidian's command line.")
     notes: dict[str, dict] = {}
     for p in passages:
         hits = []

@@ -81,7 +81,7 @@ struct SettingsResults: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Results").font(.title2.weight(.semibold))
             if results.isEmpty {
-                Text("No match").foregroundStyle(.secondary)
+                Text("No matches").foregroundStyle(.secondary)
             } else {
                 List(results) { e in
                     Button { open(e) } label: {
@@ -221,7 +221,7 @@ struct AllConversationsPage: View {
                         if !title.isEmpty { Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
                     }
                 }
-                if all.isEmpty, !query.isEmpty { Text("Nothing has every word of “\(query)”").foregroundStyle(.secondary) }
+                if all.isEmpty, !query.isEmpty { Text("No matches").foregroundStyle(.secondary) }
             }
             .listStyle(.inset)
             .scrollContentBackground(.hidden)
@@ -244,7 +244,7 @@ struct AllConversationsPage: View {
 
 // MARK: - the Configure space's list (0.40)
 
-/// The sidebar in the Configure space: Principles, Skills, Contexts, Voices and Comments, one section open at a time
+/// The sidebar in the Configure space: Principles, Skills, Scopes and Voices, one section open at a time
 /// (its items under it, + beside it); the others a line each with their count.
 /// Principles are numbered by rank, and dragged to rerank.
 struct ConfigureList: View {

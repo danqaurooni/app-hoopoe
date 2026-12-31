@@ -18,6 +18,12 @@ struct J {
     var isNil: Bool { v == nil }
 }
 
+/// Keys SwiftUI names in more than one way.
+enum Keys {
+    /// ⌫: the Mac sends a different character for it than the one `.delete` stands for.
+    static let backspace: Set<KeyEquivalent> = [.delete, KeyEquivalent("\u{7F}")]
+}
+
 /// Times, sizes and paths, said the same way everywhere.
 enum Say {
     /// "Dec 25, 3:14 AM"
@@ -545,7 +551,7 @@ struct TokenField: View {
                     return .handled
                 }
                 .onKeyPress(.tab) { if rows.isEmpty { return .ignored }; take(index); return .handled }
-                .onKeyPress(keys: [.delete, KeyEquivalent("\u{7F}")]) { _ in
+                .onKeyPress(keys: Keys.backspace) { _ in
                     guard text.isEmpty, !tokens.isEmpty else { return .ignored }
                     drop(tokens.count - 1); return .handled
                 }

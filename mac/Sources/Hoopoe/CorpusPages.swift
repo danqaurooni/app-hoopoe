@@ -350,7 +350,7 @@ private struct SourcesPart: View {
         let names = vaults["vaults"].strings.filter { $0 == name ? on : vaults["chosen"].strings.contains($0) }
         Task {
             do { try await model.api?.call("/api/vaults/select", body: ["names": names]) } catch { model.fail(error) }
-            await readVaults(); await model.loadVaultState()
+            await readVaults()
         }
     }
     private func lines(_ v: String) -> String { v.components(separatedBy: CharacterSet(charactersIn: ";\n")).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: "\n") }

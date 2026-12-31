@@ -52,6 +52,7 @@ extension AppModel {
         if let r = renderCache[key] { return r }
         let read = m.run.map { Set($0.sources.filter { !$0.pages.isEmpty }.map(\.key)) }
         let r = MessageRow.render(m.content, dots: citeDots, read: read, sources: m.run?.sources ?? [], curly: true)
+        if renderCache.count > 400 { renderCache = [:] }
         renderCache[key] = r
         return r
     }
@@ -373,7 +374,7 @@ struct CommentCard: View {
             copyText("> " + comment.quote + "\n\n" + comment.thread.map { ($0.role == "user" ? "You: " : "Hoopoe: ") + $0.text }.joined(separator: "\n\n"))
         }
         Divider()
-        Button("Delete…", role: .destructive) { model.deleteComment(comment.id) }
+        Button("Delete", role: .destructive) { model.deleteComment(comment.id) }
     }
 
     private func markdown(_ s: String) -> AttributedString {

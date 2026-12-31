@@ -179,7 +179,7 @@ class Library:
         out: list[str] = []
         pats = [p.strip().lstrip("#").strip() for p in patterns if p.strip().lstrip("#").strip()]
         if any(any(c in p for c in "*?") for p in pats):
-            all_tags = [t.get("tag", "") for t in self._cli_json("get", "tags", "--limit", "1000000").get("tags", [])]
+            all_tags = [t["tag"] for t in self.list_tags("*")]
         for p in pats:
             if any(c in p for c in "*?"):
                 out += sorted(t for t in all_tags if fnmatch.fnmatchcase(t.lower(), p.lower()))
@@ -203,7 +203,6 @@ class Library:
     def parse_query(cls, q: str) -> tuple[str, dict]:
         """“/author: guattari /year: 1980 rhizome” → ("rhizome", {"author": "guattari", "year": "1980"}).
         A filter's value runs to the next /filter; plain words before any filter are free text."""
-        import re
         parts = re.split(r"(?:^|\s)/(%s)\s*:\s*" % "|".join(cls.FILTERS), " " + q, flags=re.I)
         free, f = parts[0].strip(), {}
         for i in range(1, len(parts) - 1, 2):
@@ -312,26 +311,23 @@ class Library:
                 continue
             last, first = (name.split(",", 1) + [""])[:2] if "," in name else (name.split()[-1], " ".join(name.split()[:-1]))
             last, first = last.strip().lower(), first.strip().lower()
-            start = 0
+            start, known = 0, self.catalog.ready()
             while start < 2000:
                 qs = urllib.parse.urlencode({"q": last, "qmode": "titleCreatorYear", "limit": 100, "start": start,
                                              "format": "json"})
-                page = self._local(f"items/top?{qs}")
+                page = self.catalog.find(last) if known else self._local(f"items/top?{qs}")
                 for it in page:
                     data = it.get("data", it)
-                    hit = None
+                    hit = False
                     for c in data.get("creators", []):
                         cl = (c.get("lastName") or c.get("name") or "").lower()
                         cf = (c.get("firstName") or "").lower()
                         if (cl == last or cl.endswith(" " + last)) and (not first or cf.startswith(first[:1])) \
                                 and c.get("creatorType", "author") in roles:
-                            hit = c
+                            hit = True
                     if hit:
-                        others = [c for c in data.get("creators", []) if c is not hit and c.get("creatorType") == "author"]
-                        found[data.get("key") or it.get("key")] = {
-                            **item_summary(it), "language": data.get("language", ""), "type": data.get("itemType", ""),
-                            "coauthors": [c.get("lastName") or c.get("name") for c in others][:4]}
-                if len(page) < 100:
+                        found[data.get("key") or it.get("key")] = {**item_summary(it), "type": data.get("itemType", "")}
+                if known or len(page) < 100:
                     break
                 start += 100
         return found
@@ -665,9 +661,15 @@ class Library:
         tags = self.expand_tags(patterns)
         items: dict[str, dict] = {}
         empty = []
+        with_tag: dict[str, list] | None = None
+        if self.catalog.ready():      # from memory; else zotero-cli, started once for each tag
+            with_tag = {}
+            for it in self.catalog.items():
+                for t in {t.lower() for t in it["tags"]}:
+                    with_tag.setdefault(t, []).append(it)
         for tag in tags:
-            found = self._cli_json("search", "--mode", "tag", tag, "--limit", "100000",
-                                   "--detail", "summary").get("items", [])
+            found = with_tag.get(tag.lower(), []) if with_tag is not None else \
+                self._cli_json("search", "--mode", "tag", tag, "--limit", "100000", "--detail", "summary").get("items", [])
             if not found:
                 empty.append(tag)
             for it in found:
@@ -814,10 +816,9 @@ class Library:
     def find_in_item(self, key: str, term: str) -> str:
         """Where a word or phrase is in an item, page by page. Found in the PDF's text as pdfium reads it, which
         doesn't break lines into tables or run words together (0.41.2); else zotero-cli's search."""
-        cli = self._cli("read", key, "--find", term)
-        pages = self._pdfium_pages(key, 1, 10_000)
-        if not pages or not term.strip():
-            return cli
+        pages = self._pdfium_pages(key, 1, 10_000) if term.strip() else None
+        if not pages:
+            return self._cli("read", key, "--find", term)
         pat = re.compile(r"\s+".join(map(re.escape, term.split())), re.I)
         hits = []
         for n, t in sorted(pages.items()):
@@ -829,7 +830,7 @@ class Library:
             if len(hits) >= 25:
                 break
         if not hits:
-            return cli
+            return self._cli("read", key, "--find", term)
         return f"“{term}” in this item ({len(hits)} place{'s' if len(hits) != 1 else ''}, PDF pages):\n\n" + "\n\n".join(hits)
 
     def read_pages(self, key: str, start: int, end: int) -> str:

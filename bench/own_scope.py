@@ -134,9 +134,9 @@ if home.is_dir():
 W = api(f"/api/contexts/new/keep", {"context": ctx(), "title": "Own scope kept"}); api(P, {"context": W["context"]}, "PATCH")
 v = view(); check("saved as a new scope, it reads the same", v["name"] == "Own scope kept" and not v["edited"] and v["n"] == n + 1, v)
 v = do(sign="-", kind="item", id=other)
-check("a change leaves the saved scope alone", v["edited"] and v["n"] == n and len(api(f"/api/contexts/{W['id']}/items")["items"]) == n + 1, v)
+check("a change leaves the saved scope alone", v["edited"] and v["n"] == n and api(f"/api/contexts/{W['id']}")["counts"]["items"] == n + 1, v)
 api(P, {"context": api(f"/api/contexts/{W['id']}/keep", {"context": ctx()})["context"]}, "PATCH")
-check("  until it is saved to it", not view()["edited"] and len(api(f"/api/contexts/{W['id']}/items")["items"]) == n, view())
+check("  until it is saved to it", not view()["edited"] and api(f"/api/contexts/{W['id']}")["counts"]["items"] == n, view())
 v = do(to=""); check("another scope chosen", v["n"] == N and [o[0] for o in v["ops"]] == ["="], v)
 v = do(to=W["id"]); check("and back", not v["ops"] and v["n"] == n, v)
 

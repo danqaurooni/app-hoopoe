@@ -47,7 +47,7 @@ struct Hotkey: Codable, Equatable, Hashable {
         else if let c = e.characters(byApplyingModifiers: [])?.lowercased(), c.count == 1, !c.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) { key = c }
         else { return nil }
         // Letters, digits and signs need ⌘, ⌃ or ⌥ (a bare letter would stop typing); function keys may stand alone.
-        if !(command || control || option) && !key.hasPrefix("f") { return nil }
+        if !(command || control || option), !Self.fkeys.keys.contains(e.keyCode) { return nil }
     }
 
     init(key: String, command: Bool = false, shift: Bool = false, option: Bool = false, control: Bool = false) {
@@ -258,7 +258,7 @@ struct HotkeysPane: View {
             .scrollContentBackground(.hidden)
             .focused($listFocused)
             .onKeyPress(.return) { if let s = selection { record(s) }; return .handled }
-            .onKeyPress(keys: [.delete]) { _ in
+            .onKeyPress(keys: Keys.backspace) { _ in
                 guard let s = selection, hk.recording == nil else { return .ignored }
                 hk.set(s, nil); return .handled
             }

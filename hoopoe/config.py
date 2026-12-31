@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import threading
 from pathlib import Path
 
 SETTINGS_PATH = Path.home() / ".config" / "hoopoe" / "settings.json"
@@ -33,13 +34,8 @@ DEFAULTS: dict = {
     "title_model": "haiku",
     # Interface accent color.
     "accent": "#2f6fed",
-    # The app icon: tile color ("accent" follows the accent color) and the font of its wordmark.
     "icon_style": "tips",       # the app icon: ink, tips (the default), wash, seal or dark (0.44.49)
     "palette": "grey",          # the theme: grey (with blue), patina or sand (Settings → Appearance)
-    "icon_color": "#7a2a24",
-    # Drafting a voice profile: library searches per round; when they run out, the app asks whether to go on.
-    "voice_searches": 40,
-    "show_options": False,
     "notext_tag": "hoopoe_noattachment",
     "claude_token_at": 0,
     "notext_tag_prev": None,
@@ -57,7 +53,7 @@ def _expand(v):
 
 class Settings:
     def __init__(self, path: Path = SETTINGS_PATH):
-        self.path = path
+        self.path, self._lock = path, threading.RLock()
         data = {}
         if path.exists():
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -73,10 +69,13 @@ class Settings:
         self.raw = merged
 
     def save(self, **changes) -> None:
-        data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
-        data.update(changes)
-        self.path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-        self.raw.update(changes)
+        with self._lock:      # one at a time, and whole: a save cut short left a file that couldn't be read (0.44.79)
+            data = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+            data.update(changes)
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.path)
+            self.raw.update(changes)
 
     def __getitem__(self, key):
         return _expand(self.raw[key])

@@ -1040,9 +1040,6 @@ class Maintenance:
                                                           ("publish", "Refresh Hoopoe's copy")], run)
 
 
-OBSIDIAN_ICLOUD = Path.home() / "Library" / "Mobile Documents" / "iCloud~md~obsidian" / "Documents"
-
-
 def _tree_size(p: Path) -> int:
     if not p.exists():
         return 0

@@ -17,7 +17,7 @@ struct ChatView: View {
         if model.messages.isEmpty && model.loadingConversation == nil && !model.showsBusy, let id = model.currentID {
             if let f = model.openFailed, f.id == id {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Couldn't open this conversation.").font(.headline)
+                    Text("Couldn't open this conversation").font(.headline)
                     Text(f.why).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                     Button("Try Again") { model.open(id, record: false) }
                 }
@@ -26,7 +26,7 @@ struct ChatView: View {
             } else if model.pendingDownloads > 0 || (model.current?.last != nil) {
                 // It has messages somewhere: iCloud hasn't brought them yet (from the other Mac), or they are on their way.
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("This conversation's messages haven't arrived yet.").font(.headline)
+                    Text("This conversation's messages haven't arrived yet").font(.headline)
                     Text(model.pendingDownloads > 0
                          ? "iCloud is still downloading \(model.pendingDownloads) record\(model.pendingDownloads == 1 ? "" : "s") from your other Mac; Hoopoe has asked for them. They'll show here when they come."
                          : "Hoopoe has no messages for it on this Mac.")
@@ -518,10 +518,6 @@ struct MessageRow: View {
         return "&t=" + (String(t.prefix(300)).addingPercentEncoding(withAllowedCharacters: allowed) ?? "")
     }
 
-    /// With `dots` (Settings → Appearance: sidenotes, 0.44.7), a Zotero citation is a number right after the words it
-    /// supports, one per source in the order they first come (a source cited again keeps its number); the margin
-    /// names each source (Sidenotes). "&n=": the number; "&r=0": Hoopoe saw only the source's record or abstract,
-    /// not its text (`read`: the keys it read; nil: unknown, taken as read).
     /// Straight quotation marks made curly (0.44.14): “ ” and ‘ ’, an apostrophe ’; not in `code`, a link's address or
     /// a [[note's name]].
     /// Opening after the start, a space or an opening bracket or dash; closing otherwise.
@@ -558,6 +554,10 @@ struct MessageRow: View {
         return out + ns.substring(from: last)
     }
 
+    /// With `dots` (Settings → Appearance: sidenotes, 0.44.7), a Zotero citation is a number right after the words it
+    /// supports, one per source in the order they first come (a source cited again keeps its number); the margin
+    /// names each source (Sidenotes). "&n=": the number; "&r=0": Hoopoe saw only the source's record or abstract,
+    /// not its text (`read`: the keys it read; nil: unknown, taken as read).
     static func render(_ text: String, dots: Bool = false, read: Set<String>? = nil, sources: [Source] = [], curly: Bool = false) -> AttributedString {
         var numbers: [String: Int] = [:]
         // Which key a citation means. A parenthesis can cite several sources ("Qi 2011; Jacobsen et al. 2022") with
@@ -608,8 +608,7 @@ struct MessageRow: View {
         // "(Goffman & Lemert 2007, p. 78) [EFAFL2VK]": the citation itself becomes the link (in the citation color);
         // the item keys after it are dropped. The page, if the citation gives one, goes with the link.
         if let rx = try? NSRegularExpression(pattern: #"\(([^()\[\]]{3,200})\)((?:\s*\[[A-Z0-9]{8}\])+)"#),
-           let keyRx = try? NSRegularExpression(pattern: #"[A-Z0-9]{8}"#),
-           let pageRx = try? NSRegularExpression(pattern: #"\bpp?\.\s*(\d+)"#) {
+           let keyRx = try? NSRegularExpression(pattern: #"[A-Z0-9]{8}"#) {
             let ns = s as NSString
             var out = "", last = 0
             for m in rx.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
@@ -617,7 +616,6 @@ struct MessageRow: View {
                 let cite = ns.substring(with: m.range(at: 1))
                 let ks = ns.substring(with: m.range(at: 2)) as NSString
                 let keys = keyRx.matches(in: ks as String, range: NSRange(location: 0, length: ks.length)).map { ks.substring(with: $0.range) }
-                _ = pageRx
                 let quote = quoteParam(QuoteMatch.before(m.range.location, in: ns))
                 if dots {   // the number keeps to its claim, never a line of its own; one per source cited
                     while out.last?.isWhitespace == true { out.removeLast() }
@@ -645,7 +643,6 @@ struct MessageRow: View {
         // become the link: "O'Hara 2019 [KEY]", "O'Hara (2019) [KEY]", a title in quotes or italics. With nothing
         // to hang it on, a small ↗.
         if let rx = try? NSRegularExpression(pattern: #"\s*\[([A-Z0-9]{8})\](?!\()"#),
-           let pageRx = try? NSRegularExpression(pattern: #"\bpp?\.\s*(\d+)"#),
            let nameRx = try? NSRegularExpression(pattern: #"(\(?(?:\p{Lu}[\p{L}'’\-]+)(?:\s+(?:&|and)\s+\p{Lu}[\p{L}'’\-]+|\s+et al\.)?(?:['’]s)?,?\s+\(?\d{4}[a-z]?(?:,\s*pp?\.\s*[\d\-–]+)?\)?)$"#),
            let titleRx = try? NSRegularExpression(pattern: #"(\*[^*\n]{3,160}\*|"[^"\n]{3,160}"|“[^”\n]{3,160}”)$"#) {
             let ns = s as NSString
@@ -655,8 +652,6 @@ struct MessageRow: View {
                 let key = ns.substring(with: m.range(at: 1))
                 let from = max(0, m.range.location - 70)
                 let before = ns.substring(with: NSRange(location: from, length: m.range.location - from))
-                let bns = before as NSString
-                _ = (pageRx, bns)
                 let page = citedPage(before, last: true)   // the words just before the key: the nearest page
                 let link = "hoopoe://cite/\(key)?page=\(page)\(quoteParam(QuoteMatch.before(m.range.location, in: ns)))"
                 let sns = seg as NSString
@@ -1128,7 +1123,7 @@ struct ModelInfo: View {
 private struct ModelCheatSheet: View {
     private let lines: [(String, String)] = [
         ("Opus", "for most questions."),
-        ("Turn effort up", "before switching models. Medium is Claude Code's default."),
+        ("Turn effort up", "before switching models. Medium is the default."),
         ("Fable", "when Opus falls short: long research, hard synthesis, a finished piece of writing. Twice Opus's price."),
         ("Sonnet, Haiku", "for quick lookups."),
         ("Max effort", "costs the most; save it for questions that need it."),
@@ -1460,7 +1455,7 @@ struct CitePreviewView: View {
         do {
             d = (try await api.json("/api/items/\(cite.key)/passage/\(passagePage)\(q)") as? [String: Any]) ?? [:]
         } catch {
-            passage = error.localizedDescription   // the server says why: no file attached, a file it can't read…
+            passage = AppModel.said(error)   // the server says why: no file attached, a file it can't read…
             return
         }
         if let loc = d["loc"] as? Int { passagePage = loc }
@@ -1512,8 +1507,6 @@ struct ZoteroMark: Shape {
         return p.applying(CGAffineTransform(scaleX: k, y: k).concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
     }
 }
-
-// MARK: - skills
 
 // MARK: - An answer's steps
 
@@ -1767,7 +1760,7 @@ struct MentionMenu: View {
                     }
                     .onKeyPress(.tab) { if hits.indices.contains(at) { pick(hits[at]) }; return .handled }
                     .onKeyPress(.escape) { close(false); return .handled }
-                    .onKeyPress(.delete) { if text.isEmpty { close(true); return .handled }; return .ignored }
+                    .onKeyPress(keys: Keys.backspace) { _ in if text.isEmpty { close(true); return .handled }; return .ignored }
             }
             .padding(.horizontal, 10).padding(.vertical, 4)
         }
@@ -1783,23 +1776,32 @@ struct MentionMenu: View {
 /// The list "/" opens above the question box: names only, the chosen one marked; a click chooses.
 struct SlashMenu: View {
     @Environment(AppModel.self) private var model
+    private static let row: CGFloat = 26
     let items: [SlashItem]
     let index: Int
     let pick: (SlashItem) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(items.prefix(8).enumerated()), id: \.element.id) { i, item in
-                Button { pick(item) } label: {
-                    Text(item.label)
-                        .font(.system(size: 13, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                        Button { pick(item) } label: {
+                            Text(item.label)
+                                .font(.system(size: 13, design: .monospaced))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10).frame(height: Self.row)
+                                .background(i == index ? model.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .id(i)
+                    }
                 }
-                .buttonStyle(.plain)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: Self.row * CGFloat(min(items.count, 8)))   // eight at a time; the arrows bring up the rest
+            .onChange(of: index) { scroll.scrollTo(index) }
         }
         .padding(4)
         .frame(width: 240, alignment: .leading)

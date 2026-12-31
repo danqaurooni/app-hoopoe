@@ -69,7 +69,6 @@ extension AppModel {
             if busy, !redo, let cid, busyIn == cid, tables.contains("messages") { stopAnswer() }
             await loadUndo()
             await reloadAll()
-            ctxItems = [:]
             if let cid { await show(cid, tables, fields, text: did["text"] as? String, redo: redo) }
             if case .configure = screen { await config.undone() }
             else if !tables.isDisjoint(with: ["workspaces", "prompts", "voices", "principles"]) {

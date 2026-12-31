@@ -1,10 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// One search-and-act window for conversations, commands, sources, contexts and Zotero tags, referenced conversations
+/// One search-and-act window for conversations, commands, sources, scopes and Zotero tags, referenced conversations
 /// and skills.
 /// ↑↓ move, ↵ acts, ⇧↑↓ or ⌘-click select several, ⌘K shows what can be done, Esc clears the selection or closes.
-/// In a membership list (sources of a context) the boxes show what is in it: Space checks or unchecks, ⌫ unchecks.
+/// In a membership list (a conversation's sources) the boxes show what is in it: Space checks or unchecks, ⌫ unchecks.
 struct PaletteView: View {
     @Environment(AppModel.self) private var model
     let kind: PaletteKind
@@ -38,7 +38,7 @@ struct PaletteView: View {
                         return .handled
                     }
                     // ⌫ unchecks (removes) — from the list, or with ⌘ from anywhere; in the search text it still deletes text.
-                    .onKeyPress(keys: [.delete]) { press in
+                    .onKeyPress(keys: Keys.backspace) { press in
                         guard membership, keyboardMode || query.isEmpty || press.modifiers.contains(.command), !targets.isEmpty else { return .ignored }
                         setChecked(targets, false); return .handled
                     }
@@ -253,7 +253,7 @@ extension AppModel {
         switch kind {
         case .conversations: return conversationsSpec()
         case .commands: return commandsSpec()
-        case .sources(let wid): return sourcesSpec(wid)
+        case .sources: return sourcesSpec()
         case .skills: return skillsSpec()
         }
     }
@@ -298,7 +298,7 @@ extension AppModel {
             let live = self.conversations.filter { !$0.isDeleted }
             let voices = self.voices.filter { !q.isEmpty && self.matches(q, $0.name) }.map { v in
                 PalItem(id: "voice:" + v.id, section: "Voices", symbol: KindIcon.voice, title: v.name, sub: v.nWorks == 1 ? "1 work" : "\(v.nWorks) works",
-                        actions: [PalAction(label: "Open", symbol: "person.wave.2") { self.openVoice(v.id); return .close }])
+                        actions: [PalAction(label: "Open", symbol: KindIcon.voice) { self.openVoice(v.id); return .close }])
             }
             let contexts = self.contexts.filter { !q.isEmpty && self.matches(q, $0.title) }.map { w in
                 PalItem(id: "context:" + w.id, section: "Scopes", symbol: KindIcon.context, title: w.title, sub: w.nItems == 1 ? "1 source" : "\(w.nItems) sources",
@@ -322,7 +322,7 @@ extension AppModel {
             return found.filter { !$0.archived }.prefix(30).map { self.convItem($0, section: "Conversations") }
                 + found.filter(\.archived).prefix(15).map { self.convItem($0, section: "Archived conversations") }
                 + voices + contexts
-        }, empty: { q in q.isEmpty ? "No conversations yet" : "Nothing matches “\(q)”" })
+        }, empty: { q in q.isEmpty ? "No conversations yet" : "No matches" })
     }
 
     func commandsSpec() -> PalSpec {
@@ -332,7 +332,7 @@ extension AppModel {
                 Task { try? await Task.sleep(for: .milliseconds(250)); self.searchConversations() }   // once this window is gone
                 return .close
             }),
-            ("Sources: search, add, remove, open", "magnifyingglass", { self.switchPalette(.sources(nil)) }),
+            ("Sources: search, add, remove, open", "magnifyingglass", { self.switchPalette(.sources) }),
             ("Add a skill…", "sparkles", { self.switchPalette(.skills) }),
             ("Attach a file…", "paperclip", { self.attachFiles(); return .close }),
             ("New skill…", "sparkles", { self.newSkill(); return .close }),
@@ -340,22 +340,22 @@ extension AppModel {
             ("Start dictation", "mic", { self.dictate(); return .close }),
             (margin == .comments ? "Show citations" : "Show comments", "text.bubble", { self.swapMargin(); return .close }),
             ("All conversations", "list.bullet", { self.go(.allConversations); return .close }),
-            ("Show voices", "person.wave.2", { self.focusSection("voices"); return .close }),
+            ("Show voices", KindIcon.voice, { self.focusSection("voices"); return .close }),
             ("Show scopes", KindIcon.context, { self.focusSection("contexts"); return .close }),
             ("Show skills", KindIcon.skill, { self.focusSection("skills"); return .close }),
-            ("New voice…", "person.wave.2", { self.newVoice(); return .close }),
-            ("New scope…", "folder.badge.plus", { self.newContext(); return .close }),
+            ("New voice…", KindIcon.voice, { self.newVoice(); return .close }),
+            ("New scope…", KindIcon.context, { self.newContext(); return .close }),
             ("Show archived conversations", "archivebox", { self.showArchive(); return .close }),
             ("Show the trash", "trash", { self.archiveMode = false; self.trashMode = true; self.screen = .chat; return .close }),
             ("Empty the trash", "trash", { self.emptyTrash(); return .close }),
             ("Settings", "gearshape", { self.showSettings(); return .close }),
             ("Corpus", "books.vertical", { self.go(.corpus(self.lastCorpus)); return .close }),
-            ("Activity Log", "waveform.path.ecg", { self.showActivityLog(); return .close }),
+            ("Activity log", "waveform.path.ecg", { self.showActivityLog(); return .close }),
             ("Hotkeys", "keyboard", { self.showSettings("hotkeys"); return .close }),
             ("Sound", "speaker.wave.2", { self.showSettings("sound"); return .close }),
             ("Snapshots", "externaldrive", { self.go(.corpus("snapshots")); return .close }),
             ("Corpus settings", "books.vertical", { self.showSettings("corpus"); return .close }),
-            ("Status of Connections", "checklist", { self.needsOpen = true; Task { await self.loadNeeds(fresh: true) }; return .close }),
+            ("Status of connections", "checklist", { self.needsOpen = true; Task { await self.loadNeeds(fresh: true) }; return .close }),
             ("Send feedback", "flag", { self.showFeedback(new: true); return .close }),
             ("AI model usage", "gauge.with.dots.needle.33percent", {
                 Task { await self.loadUsage(force: true); self.notify(UsageText.summary(self)) }; return .close }),
@@ -383,7 +383,7 @@ extension AppModel {
                 let voices = [("", "Hoopoe")] + self.voices.map { ($0.id, $0.name) }
                 out += voices.filter { self.matches(q, "voice", $0.1) }.map { v in
                     PalItem(id: "voice:" + v.0, section: "Voices", symbol: KindIcon.voice, title: "Voice: \(v.1)", checked: self.controls.voice == v.0,
-                            actions: [PalAction(label: "Use in this conversation", symbol: "person.wave.2") { self.setControl("voice", v.0); return .close }])
+                            actions: [PalAction(label: "Use in This Conversation", symbol: KindIcon.voice) { self.setControl("voice", v.0); return .close }])
                 }
             }
             return out
@@ -397,7 +397,7 @@ extension AppModel {
             var out = self.prompts.filter { q.isEmpty || self.matches(q, $0.name, $0.body) }.map { p in
                 let a = Attachment(type: "prompt", id: p.id), l = self.label(a), on = self.has(a)
                 return PalItem(id: a.key, section: "Skills", symbol: l.symbol, title: l.title, sub: l.sub, checked: on,
-                               actions: [PalAction(label: on ? "Remove from this conversation" : "Add to this conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
+                               actions: [PalAction(label: on ? "Remove from This Conversation" : "Add to This Conversation", symbol: on ? "minus" : "plus") { self.toggle(a); return .keep },
                                          PalAction(label: "Edit…", symbol: "pencil") { self.editSkill(p.id); return .close }])
             }
             if q.isEmpty || self.matches(q, "new skill") {
@@ -406,7 +406,7 @@ extension AppModel {
             }
             if q.isEmpty || self.matches(q, "import skill") {
                 out.append(PalItem(id: "pr:import", section: "Skills", symbol: "square.and.arrow.down", title: "Import skill…", sub: "A .md file, e.g. a skill's SKILL.md",
-                                   actions: [PalAction(label: "Choose a file", symbol: "square.and.arrow.down") { self.importSkills(); return .close }]))
+                                   actions: [PalAction(label: "Choose a File…", symbol: "square.and.arrow.down") { self.importSkills(); return .close }]))
             }
             return out
         })
@@ -425,85 +425,46 @@ extension AppModel {
 
     /// Sources: Zotero search with /author: /year: /title: /context: /type:. In a context, its own items come
     /// first (searched with the same filters), then the rest of the library; add or remove one or many.
-    func sourcesSpec(_ wid: String?) -> PalSpec {
-        let target = wid     // a saved scope's; else this conversation's own
-        let title = target.flatMap { t in contexts.first { $0.id == t }?.title }
-        let where_ = title.map { "“\($0)”" } ?? "this conversation"
-        func members() -> Set<String> { Set(target.flatMap { ctxItems[$0]?.items.map(\.key) } ?? []) }
+    func sourcesSpec() -> PalSpec {
+        let held: (String) -> Bool = { self.scopeView?.holds($0) ?? false }
         func item(_ s: Source, _ section: String) -> PalItem {
-            let inside = members().contains(s.key)
-            let attached = target == nil ? scopeView?.holds(s.key) ?? false : inside
+            let on = held(s.key)
             // Opening comes first, so ↵ opens; adding and removing are Space, ⌫ and the box.
-            var acts = [PalAction(label: "Open the PDF", symbol: "doc.richtext") { self.openPDF(s.key); return .handled },
-                        PalAction(label: "Show in Library", symbol: "arrow.up.forward.app") { self.showInZotero(s.key); return .handled }]
-            if let t = target {
-                acts.append(PalAction(label: inside ? "Remove from \(where_)" : "Add to \(where_)", symbol: inside ? "minus" : "plus") {
-                    await self.changeSources(t, inside ? ["remove": [s.key]] : ["add": [s.key]]); return .keep
-                })
-            } else {
-                acts.append(PalAction(label: attached ? "Remove from this conversation" : "Add to this conversation", symbol: attached ? "minus" : "plus") {
-                    await self.addSources([s.key], remove: attached); return .keep
-                })
-            }
             return PalItem(id: section + "|" + s.key, section: section, symbol: "book.closed", title: s.line,
                            sub: s.via == "tag" ? "via a library tag" : "",   // no page numbers shown (0.44.45)
-                           checked: attached, selKey: s.key, actions: acts)
+                           checked: on, selKey: s.key, actions: [
+                PalAction(label: "Open the PDF", symbol: "doc.richtext") { self.openPDF(s.key); return .handled },
+                PalAction(label: "Show in Library", symbol: "arrow.up.forward.app") { self.showInZotero(s.key); return .handled },
+                PalAction(label: on ? "Remove from This Conversation" : "Add to This Conversation", symbol: on ? "minus" : "plus") {
+                    await self.addSources([s.key], remove: on); return .keep
+                }])
         }
-        return PalSpec(placeholder: "Search your library · /author: /year: /title: /scope: /type:", scope: "→ \(where_)", search: { q in
-            if let t = target { await self.loadContextItems(t) }
+        return PalSpec(placeholder: "Search your library · /author: /year: /title: /scope: /type:", scope: "→ this conversation", search: { q in
             let q = q.trimmingCharacters(in: .whitespaces)
-            if q.isEmpty {
-                var out = self.citations.map { item($0, "Citations") }
-                if let t = target { out += (self.ctxItems[t]?.items ?? []).prefix(500).map { item($0, "In \(where_)") } }
-                return out
-            }
+            if q.isEmpty { return self.citations.map { item($0, "Citations") } }
             guard let api = self.api else { return [] }
-            var out: [PalItem] = []
             do {
-                if let t = target {
-                    let mine = try await api.get("/api/library/search?q=\(q.urlQuery)&within=\(t)", as: [Source].self)
-                    out += mine.map { item($0, "In \(where_)") }
-                }
-                let have = Set(out.map(\.selKey))
-                let all = try await api.get("/api/library/search?q=\(q.urlQuery)", as: [Source].self)
-                out += all.filter { !have.contains($0.key) }.map { item($0, "Your library") }
+                return try await api.get("/api/library/search?q=\(q.urlQuery)", as: [Source].self).map { item($0, "Your library") }
             } catch {
-                out.append(PalItem(id: "err", section: "Search failed", symbol: "exclamationmark.triangle", title: error.localizedDescription, actions: []))
+                return [PalItem(id: "err", section: "Search failed", symbol: "exclamationmark.triangle", title: AppModel.said(error), actions: [])]
             }
-            return out
         }, many: { items in
-            let keys = items.map(\.selKey)
-            let m = members(), held: (String) -> Bool = { target == nil ? self.scopeView?.holds($0) ?? false : m.contains($0) }
-            let add = keys.filter { !held($0) }, rem = keys.filter(held)
-            func n(_ k: [String]) -> String { "\(k.count) source\(k.count == 1 ? "" : "s")" }
+            let keys = items.map(\.selKey), add = keys.filter { !held($0) }, rem = keys.filter(held)
+            func n(_ k: [String]) -> String { "\(k.count) Source\(k.count == 1 ? "" : "s")" }
             var acts: [PalAction] = []
             if !rem.isEmpty {
-                acts.append(PalAction(label: "Remove \(n(rem)) from \(where_)", symbol: "minus") {
-                    if let t = target { await self.changeSources(t, ["remove": rem]) } else { await self.addSources(rem, remove: true) }
-                    return .keep
-                })
+                acts.append(PalAction(label: "Remove \(n(rem)) from This Conversation", symbol: "minus") { await self.addSources(rem, remove: true); return .keep })
             }
             if !add.isEmpty {
-                acts.append(PalAction(label: "Add \(n(add)) to \(where_)", symbol: "plus") {
-                    if let t = target { await self.changeSources(t, ["add": add]) } else { await self.addSources(add) }
-                    return .keep
-                })
+                acts.append(PalAction(label: "Add \(n(add)) to This Conversation", symbol: "plus") { await self.addSources(add); return .keep })
             }
             if rem.count < add.count { acts.reverse() }
             acts.append(PalAction(label: "Open \(keys.count == 1 ? "the PDF" : "the \(keys.count) PDFs")", symbol: "doc.richtext") {
                 for k in keys { self.openPDF(k) }; return .handled
             })
             return acts
-        }, setChecked: { items, on in
-            let keys = items.map(\.selKey)
-            if let t = target {
-                await self.changeSources(t, on ? ["add": keys] : ["remove": keys])
-            } else if on {
-                await self.addSources(keys)
-            } else {
-                self.notify("Set by a tag or scope: change that instead", .warn)
-            }
-        }, empty: { q in q.isEmpty ? "Type to search, or narrow with /author: /year: /title:" : "No items match “\(q)”." })
+        }, setChecked: { items, on in await self.addSources(items.map(\.selKey), remove: !on) },
+           empty: { q in q.isEmpty ? "Type to search, or narrow with /author: /year: /title:" : "No matches" })
     }
 }
 

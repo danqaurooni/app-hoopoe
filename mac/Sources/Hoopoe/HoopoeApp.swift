@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         MainActor.assumeIsolated {
             guard let model = AppModel.live else { return .terminateNow }
-            // Settings → Updates → Install it by itself, with the new version downloaded: installed as Hoopoe quits.
+            // "update_mode": auto, with the new version downloaded: installed as Hoopoe quits.
             if model.installOnQuit {
                 Task { await model.installUpdate(reopen: false); NSApp.reply(toApplicationShouldTerminate: true) }
                 return .terminateLater
@@ -401,7 +401,7 @@ struct PaneHeader: View {
         }
         .font(.system(size: 13))
         .padding(.horizontal, 16)
-        .frame(height: model.mainHeaderHeight)
+        .frame(height: model.ribbon)
         .background(Surface.middle)
         .dragsWindow()
     }

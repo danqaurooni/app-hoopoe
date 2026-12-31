@@ -1,7 +1,7 @@
 import AppKit
 
-/// New versions (Settings → Updates). The server asks GitHub; what happens next is the setting:
-/// ask (a note with Update Now), download (fetched first, then Restart to Update), auto (fetched, then installed
+/// New versions. The server asks GitHub; what happens next is "update_mode" in its settings:
+/// ask (a note with Update), download (fetched first, then Restart), auto (fetched, then installed
 /// once Hoopoe has sat in the background with nothing running for 10 minutes, or as it quits).
 extension AppModel {
     static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
@@ -26,7 +26,6 @@ extension AppModel {
             if manual { notify("Can't reach Hoopoe's server", .warn) }
             return
         }
-        if !manual && (u["check_daily"] as? Bool) == false { return }
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
         if u["error"] is String {   // what GitHub said is in Help → Activity Log
             if manual { notify("Can't check for updates", .warn, action: ("Show Log", { [weak self] in self?.showActivityLog() })) }

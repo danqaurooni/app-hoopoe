@@ -1,6 +1,6 @@
-"""A folder as a source of a context: its text files and subfolders, read at answer time (not indexed).
+"""A folder as a source of a scope: its text files and subfolders, read at answer time (not indexed).
 
-Rules, as in the context editor: ("+", "subfolder"|"kind", value) takes in only those; ("−", …) leaves them out.
+Rules, as in the scope's editor: ("+", "subfolder"|"kind", value) takes in only those; ("−", …) leaves them out.
 With no + rule, everything in the folder is in. A subfolder is a path relative to the folder ("drafts/"); a kind is a
 file pattern ("*.md"). Text files are read as they are; PDFs through pdftotext, when it's installed."""
 from __future__ import annotations
@@ -62,7 +62,7 @@ def text(root: str, rel: str) -> str:
     p = Path(os.path.expanduser(root)) / rel
     try:
         p = p.resolve()
-        if not str(p).startswith(str(Path(os.path.expanduser(root)).resolve())):
+        if not p.is_relative_to(Path(os.path.expanduser(root)).resolve()):
             return ""   # stays inside the folder
         key = (str(p), p.stat().st_mtime)
     except OSError:

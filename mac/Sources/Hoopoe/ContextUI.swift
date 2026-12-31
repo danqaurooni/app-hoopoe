@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 // A new conversation from its sheet (ScopeSources.swift), and a conversation's export.
 
-/// Context choices as pure functions on a list of attachments (the live conversation's, or the sheet's draft).
+/// Scope choices as pure functions on a list of attachments (the live conversation's, or the sheet's draft).
 enum ContextChoice {
     /// A saved context: in place of the presets and any other context.
     static func use(_ env: [Attachment], context id: String) -> [Attachment] {
@@ -25,21 +25,21 @@ extension AppModel {
                               : ContextChoice.use(lastNewEnv, context: scope)
         lastNewEnv = env
         Task { await reloadAll() }   // a scope made in the sheet: in the lists
-        startConversation(name: name.trimmingCharacters(in: .whitespacesAndNewlines), description: "", voice: voice, env: env)
+        startConversation(name: name.trimmingCharacters(in: .whitespacesAndNewlines), voice: voice, env: env)
     }
 
-    /// Start: a conversation made with its name, description, voice and context, opened, the question box ready.
+    /// Start: a conversation made with its name, voice and scope, opened, the question box ready.
     /// The sheet's conversation is made on the server, which takes a moment. A question asked in that moment used to
     /// go out with no conversation, so the server started another, named from the question, and the named one stayed
     /// empty ("Conversation A", 0.37.5). Now the question waits for it (makingConversation, sendWhenStarted) and goes there.
-    func startConversation(name: String, description: String, voice: String, env: [Attachment]) {
+    func startConversation(name: String, voice: String, env: [Attachment]) {
         guard let api else { return }
         makingConversation = true
         Task {
             var c = controls.dict
             c["voice"] = voice
             do {
-                let made = try await api.call("/api/conversations", body: ["title": name, "description": description,
+                let made = try await api.call("/api/conversations", body: ["title": name,
                                                                            "context": env.map(\.dict), "controls": c] as [String: Any])
                 await loadConversations()
                 let typed = draft   // what was typed meanwhile comes along (opening loads the conversation's own draft)

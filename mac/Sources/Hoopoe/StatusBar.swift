@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Claude usage, shown only when it matters (0.37.6): a ring around Send for the five-hour session and one for the
+/// The AI model's usage, shown only when it matters (0.37.6): a ring around Send for the five-hour session and one for the
 /// week, each appearing once it passes the share set in Settings → Appearance (75% unless changed); amber, red past
-/// 95%. Their figures on hover, and any time from ⌘K → Claude usage. (The window's status bar, which showed the
+/// 95%. Their figures on hover, and any time from ⌘K → AI model usage. (The window's status bar, which showed the
 /// usage always, is gone.)
 struct UsageRings: View {
     @Environment(AppModel.self) private var model
@@ -31,7 +31,7 @@ struct UsageRings: View {
     }
 }
 
-/// Claude usage in words: for the rings' tooltip and ⌘K → Claude usage.
+/// The AI model's usage in words: for the rings' tooltip and ⌘K → AI model usage.
 enum UsageText {
     @MainActor static func summary(_ model: AppModel) -> String {
         guard let u = model.usage, u.error == nil, let s = u.session else {

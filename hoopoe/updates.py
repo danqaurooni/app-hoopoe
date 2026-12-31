@@ -1,14 +1,14 @@
 """New versions of Hoopoe: each push that changes the Mac app publishes a GitHub release (v0.28.0, with Hoopoe-0.28.0.dmg).
-The app asks here, when it opens and once a day (Settings → Updates), whether a newer release exists. What then
-happens is a setting:
+The app asks here, when it opens and once a day, whether a newer release exists. What then happens is "update_mode"
+in settings.json (it has had no screen since 0.44.50):
 
-    ask       a note with Update Now (the default)
-    download  the disk image is fetched first; the note offers Restart to Update
+    ask       a note with Update (the default)
+    download  the disk image is fetched first; the note offers Restart
     auto      fetched, then installed by itself when Hoopoe has been idle in the background for a while, or when it quits
 
 Installing runs `hoopoe update` (with the fetched disk image, when there is one) detached from this server: it stops the
-server, reinstalls it, replaces the app in /Applications and opens it again. The repository is private, so everything
-goes through GitHub's gh tool, signed in once (gh auth login), as `hoopoe update` does.
+server, reinstalls it, replaces the app in /Applications and opens it again. Everything goes through GitHub's gh
+tool, signed in once (gh auth login), as `hoopoe update` does.
 """
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 import AppKit
 
-/// Markdown in the question box: Format → Bold (⌘B), Italic (⌘I), Code (⌘E), Strikethrough (⇧⌘X), Link (⌘K).
+/// Markdown in the question box: Format → Bold (⌘B), Italic (⌘I), Code (⌘E), Strikethrough (⇧⌘X), Link (⇧⌘K).
 /// Each wraps the selection in its marks, or takes them off when the selection is already wrapped; with nothing
 /// selected it puts the marks down with the cursor between them. Undo (⌘Z) takes it back. The question's bubble
 /// shows the formatting once it's asked.

@@ -49,19 +49,24 @@ check("the library alone reaches several items", len(everything) > 1, everything
 ALL = {"on": True, "rules": []}
 W = scope("t whole", library=ALL, vault=ALL)
 check("a whole-library scope reaches as much", ask(use(W)) == (everything, "library"), ask([{"type": "context", "id": W}]))
-api(f"/api/contexts/{W}/sources", {"add": [one]}, "PUT")
+def rules(wid, *rs):
+    """The scope's library part, with these rules (as the sources editor saves it)."""
+    v = api(f"/api/contexts/{wid}")
+    v["sources"]["library"].update(on=bool(rs), rules=[[sign, "item", key, ""] for sign, key in rs])
+    api(f"/api/contexts/{wid}", {"title": v["title"], "sources": v["sources"]}, "PUT")
+
+
+rules(W, ("-", one))
 v = api(f"/api/contexts/{W}")
-check("adding a source to it leaves it whole", v["counts"]["whole"] and v["sources"]["vault"]["on"], v)
-check("  and asks reach as much", ask([{"type": "context", "id": W}])[0] == everything, "")
-api(f"/api/contexts/{W}/sources", {"remove": [one]}, "PUT")
+check("leaving one out leaves the rest whole", v["counts"]["whole"] and v["sources"]["vault"]["on"], v)
 got = ask([{"type": "context", "id": W}])[0]
 check("removing one leaves out just that one", got and one not in got, got)
 C = scope("t one", library={"on": True, "rules": [["+", "item", one, ""]]})
 check("a narrowed scope reaches only its items", ask(use(C))[0] == {one}, ask([{"type": "context", "id": C}]))
 check("  with the web on too", ask([{"type": "context", "id": C}, {"type": "web"}])[0] == {one}, ask([{"type": "context", "id": C}, {"type": "web"}]))
-api(f"/api/contexts/{C}/sources", {"add": [other]}, "PUT")
+rules(C, ("+", one), ("+", other))
 check("  and takes in one that's added", ask([{"type": "context", "id": C}])[0] == {one, other}, ask([{"type": "context", "id": C}]))
-api(f"/api/contexts/{C}/sources", {"remove": [one, other]}, "PUT")
+rules(C)
 check("  emptied, it isn't the whole library", not ask([{"type": "context", "id": C}])[0], ask([{"type": "context", "id": C}]))
 N = scope("t web, no library", web=ALL)
 check("without the library, none of it, web on", not ask(use(N) + [{"type": "web"}])[0], ask([{"type": "context", "id": N}, {"type": "web"}]))

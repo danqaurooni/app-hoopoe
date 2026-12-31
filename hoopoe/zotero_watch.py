@@ -1,9 +1,9 @@
-"""Zotero's database, watched (0.42.3): when Zotero writes to it, the contexts made from tags are checked against it.
+"""Zotero's database, watched (0.42.3): when Zotero writes to it, the scopes made from tags are checked against it.
 
 Zotero tells no other program what changes, so Hoopoe asks macOS (kqueue) to tell it when Zotero's database or its
 write-ahead log is written to. Zotero writes in bursts (a sync, an import), so the check waits for a few quiet
 seconds. Then it asks Zotero's local API for the library's version: unchanged (Hoopoe's own tags change it too, but
-nothing else), nothing more is done. Changed: each context with tags is worked out again, and saved only if its items
+nothing else), nothing more is done. Changed: each scope with tags is worked out again, and saved only if its items
 differ. Nothing is read from Zotero while Zotero is idle, and nothing before a question.
 
     start(on_change)   watch in a thread; on_change() is called after each quiet burst of writes (macOS only)

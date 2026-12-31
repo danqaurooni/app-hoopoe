@@ -26,9 +26,6 @@ extension KeyedDecodingContainer {
     }
 }
 
-/// One thing a conversation draws on: Library, Web, the vault, a Zotero tag ("collection"), a context,
-/// a skill ("prompt"), an attachment (file or Obsidian note), or another conversation.
-/// A project: a folder of conversations sharing instructions and files (as in Claude).
 /// A conversation's summary, about 100 words, written again after each answer.
 struct ConvSummary: Decodable, Equatable {
     var abstract: String
@@ -36,6 +33,8 @@ struct ConvSummary: Decodable, Equatable {
     var at: Double?
 }
 
+/// One thing a conversation draws on: Library, Web, the notebooks, a Zotero tag ("collection"), a scope ("context"),
+/// a skill ("prompt"), an attachment (file or Obsidian note), or another conversation.
 struct Attachment: Codable, Hashable {
     var type: String
     var id: String? = nil
@@ -89,7 +88,7 @@ struct Controls: Codable, Hashable {
 
     struct ModelChoice: Identifiable { let id: String; let name: String; let about: String }
     static let models = [
-        ModelChoice(id: "", name: "Default", about: "Claude Code's own choice"),
+        ModelChoice(id: "", name: "Default", about: "Chosen for you"),
         ModelChoice(id: "fable", name: "Fable", about: "When Opus falls short: long, hard work"),
         ModelChoice(id: "opus", name: "Opus", about: "Start here for most questions"),
         ModelChoice(id: "sonnet", name: "Sonnet", about: "Smart and quick, for everyday questions"),
@@ -163,33 +162,27 @@ struct Conversation: Decodable, Identifiable, Hashable {
 struct ContextSet: Decodable, Identifiable, Hashable {
     let id: String
     var title: String
-    var tags: [String]
     var nItems: Int
     var notebooks: Bool // it draws on the notebooks
-    var nChanged: Int   // items added or removed by hand
-    enum CodingKeys: String, CodingKey { case id, title, tags, notebooks, n_items, n_added, n_removed }
+    enum CodingKeys: String, CodingKey { case id, title, notebooks, n_items }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         title = (try? c.decode(String.self, forKey: .title)) ?? "Scope"
-        tags = c.flexStrings(.tags)
         notebooks = c.flexBool(.notebooks)
         nItems = Int(c.flexDouble(.n_items) ?? 0)
-        nChanged = Int(c.flexDouble(.n_added) ?? 0) + Int(c.flexDouble(.n_removed) ?? 0)
     }
 }
 
 struct Voice: Decodable, Identifiable, Hashable {
     let id: String
     var name: String
-    var slug: String
     var nWorks: Int
-    enum CodingKeys: String, CodingKey { case id, name, slug, n_works }
+    enum CodingKeys: String, CodingKey { case id, name, n_works }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         name = (try? c.decode(String.self, forKey: .name)) ?? "Voice"
-        slug = (try? c.decode(String.self, forKey: .slug)) ?? ""
         nWorks = Int(c.flexDouble(.n_works) ?? 0)
     }
 }
@@ -394,18 +387,6 @@ struct ChatMessage: Decodable, Identifiable, Hashable {
     }
 }
 
-struct ContextItems: Decodable {
-    var items: [Source]
-    var tags: [String]
-    enum CodingKeys: String, CodingKey { case items, rule }
-    enum RuleKeys: String, CodingKey { case tags }
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        items = (try? c.decode([Source].self, forKey: .items)) ?? []
-        if let r = try? c.nestedContainer(keyedBy: RuleKeys.self, forKey: .rule) { tags = r.flexStrings(.tags) } else { tags = [] }
-    }
-}
-
 struct UsageBar: Decodable, Hashable {
     var used: Double
     var resetsAt: String?
@@ -498,25 +479,24 @@ enum Screen: Equatable {
     case chat
     case allConversations  // "View all": every conversation
     case project(String)   // one context: its conversations
-    case configure(String) // Principles, Skills, Contexts, Voices ("principles", "skills", "contexts", "voices"; comments are a skill since 0.44.20)
+    case configure(String) // Principles, Skills, Scopes, Voices ("principles", "skills", "contexts", "voices"; comments are a skill since 0.44.20)
     case corpus(String)    // the Corpus space, on one of its parts: "sources", "snapshots", "log"
 }
 
 enum PaletteKind: Identifiable, Hashable {
     case conversations, commands
-    case sources(String?)      // a context's id, or nil for this conversation's
+    case sources               // this conversation's
     case skills                // skills this conversation follows
     var id: String {
         switch self {
         case .conversations: return "conversations"
         case .commands: return "commands"
-        case .sources(let w): return "sources:\(w ?? "")"
+        case .sources: return "sources"
         case .skills: return "skills"
         }
     }
 }
 
-/// How "View all" lists conversations.
 /// How the conversations are listed (the sliders over Recents and on View all), as in Claude Desktop: sorted, filtered,
 /// grouped. Kept on this Mac.
 struct ViewOptions: Codable, Equatable {
@@ -605,7 +585,7 @@ struct PalSpec {
     var many: (@MainActor ([PalItem]) -> [PalAction])? = nil
     /// Set: the boxes show membership (checked = in it). Space checks or unchecks, ⌫ unchecks, ↵ runs the first action.
     var setChecked: (@MainActor ([PalItem], Bool) async -> Void)? = nil
-    var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet" : "Nothing matches “\(q)”" }
+    var empty: (String) -> String = { q in q.isEmpty ? "Nothing here yet" : "No matches" }
 }
 
 /// An item as the preview shows it: its file, the link that opens it in Zotero, and who wrote what when.
