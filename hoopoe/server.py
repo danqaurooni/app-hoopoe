@@ -218,7 +218,7 @@ def slugify(name: str) -> str:
 # Preferences that follow you from Mac to Mac (through the synced records); the rest (folders, paths, the Zotero
 # token, the index's own settings) belong to each Mac.
 APP_PREFS = ("hotkeys", "pinned_projects", "pin_order", "option_order", "space_order")   # the app's own, through /api/prefs
-SYNCED_PREFS = {*APP_PREFS, *LOOKS, "accent", "cite_color", "usage_from", "principles", "update_mode",
+SYNCED_PREFS = {*APP_PREFS, *LOOKS, "accent", "cite_color", "usage_from", "principles",
                 "rerank", "rerank_model", "zotero_tags"}
 
 
@@ -2247,10 +2247,6 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
         return {"events": out, "folder": str(log_dir)}
 
     # ---------- new versions (updates.py) ----------
-    def update_prefs() -> dict:
-        mode = settings.get("update_mode") or "ask"
-        return {"mode": mode if mode in updates.MODES else "ask"}
-
     @app.get("/api/update")
     async def update_check(app_version: str = Query("", alias="app"), force: bool = False):
         r = await asyncio.to_thread(updates.check, app_version, force)
@@ -2258,28 +2254,14 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             log("update.check", r["error"], "warn")
         elif force:
             log("update.check", latest=r.get("latest"), current=r["current"])   # technical: no message
-        return {**r, **update_prefs()}
-
-    @app.post("/api/update/download")
-    async def update_download(body: dict):
-        v = str(body.get("version") or "")
-        if not re.fullmatch(r"\d+(\.\d+){1,3}", v):
-            raise HTTPException(400, "Which version?")
-        try:
-            p = await asyncio.to_thread(updates.download, v)
-        except (updates.UpdateError, subprocess.TimeoutExpired) as e:
-            msg = str(e) if isinstance(e, updates.UpdateError) else "The download took too long."
-            log("update.download", msg, "error")
-            raise HTTPException(502, msg)
-        log("update.download", f"Downloaded Hoopoe {v}", version=v)
-        return {"downloaded": True, "path": str(p)}
+        return r
 
     @app.post("/api/update/install")
     async def update_install(body: dict):
         if platform.system() != "Darwin":
             raise HTTPException(400, "Updates install on a Mac only.")
         v = str(body.get("version") or "") or None
-        updates.install(v, log_dir, reopen=body.get("reopen", True) is not False, background=bool(body.get("background")))
+        updates.install(v, log_dir)
         log("update.install", f"Updating to Hoopoe {v or 'the newest version'}: Hoopoe restarts by itself", version=v)
         return {"started": True}
 

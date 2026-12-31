@@ -1,14 +1,9 @@
 """New versions of Hoopoe: each push that changes the Mac app publishes a GitHub release (v0.28.0, with Hoopoe-0.28.0.dmg).
-The app asks here, when it opens and once a day, whether a newer release exists. What then happens is "update_mode"
-in settings.json (it has had no screen since 0.44.50):
+The app asks here, when it opens and once a day, whether a newer release exists, and shows a note with Update. Nothing
+is downloaded or installed until that is clicked (0.44.80: the two modes that did it by themselves are gone).
 
-    ask       a note with Update (the default)
-    download  the disk image is fetched first; the note offers Restart
-    auto      fetched, then installed by itself when Hoopoe has been idle in the background for a while, or when it quits
-
-Installing runs `hoopoe update` (with the fetched disk image, when there is one) detached from this server: it stops the
-server, reinstalls it, replaces the app in /Applications and opens it again. Everything goes through GitHub's gh
-tool, signed in once (gh auth login), as `hoopoe update` does.
+Installing runs `hoopoe update` detached from this server: it stops the server, reinstalls it, replaces the app in
+/Applications and opens it again. Everything goes through GitHub's gh tool, signed in once (gh auth login).
 """
 from __future__ import annotations
 
@@ -24,9 +19,6 @@ from pathlib import Path
 from . import __version__
 
 REPO = "danqaurooni/app-hoopoe"
-MODES = ("ask", "download", "auto")
-CACHE = Path.home() / "Library" / "Caches" / "Hoopoe" / "update"
-SRC = Path.home() / ".local" / "share" / "hoopoe" / "src"
 
 _last: dict = {}          # the last answer from GitHub, kept 10 minutes
 _LAST_TTL = 600
@@ -63,11 +55,6 @@ def latest(force: bool = False) -> dict:
     return rel
 
 
-def downloaded(version: str) -> Path | None:
-    p = CACHE / f"Hoopoe-{version}.dmg"
-    return p if p.exists() and p.stat().st_size > 0 else None
-
-
 def check(app_version: str = "", force: bool = False) -> dict:
     """What the app shows: the running version (the older of server and app), the newest, and whether it is newer."""
     current = min([v for v in (__version__, app_version) if v], key=vtuple)
@@ -76,42 +63,13 @@ def check(app_version: str = "", force: bool = False) -> dict:
         rel = latest(force)
     except (UpdateError, subprocess.TimeoutExpired, ValueError) as e:
         return {**out, "error": str(e) if isinstance(e, UpdateError) else "GitHub didn't answer in time."}
-    newer = vtuple(rel["version"]) > vtuple(current)
     return {**out, "latest": rel["version"], "published": rel["published"], "notes": rel["notes"][:2000],
-            "newer": newer, "downloaded": bool(newer and downloaded(rel["version"]))}
+            "newer": vtuple(rel["version"]) > vtuple(current)}
 
 
-def download(version: str) -> Path:
-    """Fetches the release's disk image (and the server's code, so installing is quick) into the cache."""
-    gh = gh_path()
-    if not gh:
-        raise UpdateError("GitHub's gh tool isn't installed: brew install gh && gh auth login")
-    if p := downloaded(version):
-        return p
-    CACHE.mkdir(parents=True, exist_ok=True)
-    for old in CACHE.glob("Hoopoe-*.dmg"):          # only the newest is kept
-        old.unlink(missing_ok=True)
-    r = subprocess.run([gh, "release", "download", f"v{version}", "--repo", REPO, "--pattern", "Hoopoe-*.dmg",
-                        "--dir", str(CACHE), "--clobber"], capture_output=True, text=True, timeout=900)
-    if r.returncode != 0:
-        raise UpdateError("Couldn't download the new version: " + ((r.stderr or r.stdout).strip().splitlines() or ["gh failed"])[-1])
-    if (SRC / ".git").exists():
-        subprocess.run(["git", "-C", str(SRC), "fetch", "-q"], capture_output=True, timeout=300)
-    p = downloaded(version)
-    if not p:
-        raise UpdateError("The download left no disk image.")
-    return p
-
-
-def install(version: str | None, log_dir: Path, reopen: bool = True, background: bool = False) -> None:
+def install(version: str | None, log_dir: Path) -> None:
     """Starts `hoopoe update` on its own (it outlives this server, which it stops), logging to logs/update.log."""
     args = [sys.executable, "-c", "import sys; from hoopoe.cli import main; sys.exit(main())", "update"]
-    if version and (p := downloaded(version)):
-        args += ["--dmg", str(p)]
-    if not reopen:
-        args.append("--no-open")
-    elif background:
-        args.append("--background")
     log = open(Path(log_dir) / "update.log", "a", encoding="utf-8")
     log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} update to {version or 'the newest'} ---\n")
     log.flush()

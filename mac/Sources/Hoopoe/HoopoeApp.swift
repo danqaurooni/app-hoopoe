@@ -44,18 +44,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // Like other Mac apps: closing the window (⌘W) keeps Hoopoe running; the Dock icon brings it back; ⌘Q quits.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-    /// An update chosen to install on quitting installs first.
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        MainActor.assumeIsolated {
-            guard let model = AppModel.live else { return .terminateNow }
-            // "update_mode": auto, with the new version downloaded: installed as Hoopoe quits.
-            if model.installOnQuit {
-                Task { await model.installUpdate(reopen: false); NSApp.reply(toApplicationShouldTerminate: true) }
-                return .terminateLater
-            }
-            return .terminateNow
-        }
-    }
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { AppModel.live?.saveDrafts(); ServerManager.shared.stopIfOurs() }
     }

@@ -1,8 +1,6 @@
 import AppKit
 
-/// New versions. The server asks GitHub; what happens next is "update_mode" in its settings:
-/// ask (a note with Update), download (fetched first, then Restart), auto (fetched, then installed
-/// once Hoopoe has sat in the background with nothing running for 10 minutes, or as it quits).
+/// New versions: the server asks GitHub, and a newer one is a note with Update. Nothing installs by itself (0.44.80).
 extension AppModel {
     static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
 
@@ -13,7 +11,6 @@ extension AppModel {
             while !Task.isCancelled {
                 let last = UserDefaults.standard.double(forKey: "lastUpdateCheck")
                 if Date().timeIntervalSince1970 - last > 23 * 3600 { await checkUpdates(manual: false) }
-                await installIfIdle()
                 try? await Task.sleep(for: .seconds(60))
             }
         }
@@ -38,47 +35,17 @@ extension AppModel {
         }
         if !manual && announcedUpdate == latest { return }   // one note per version, unless asked
         announcedUpdate = latest
-        let mode = u["mode"] as? String ?? "ask"
-        if mode == "ask" {
-            notify("Hoopoe \(latest) is out", .info,
-                   action: ("Update", { Task { await self.installUpdate() } }), sticky: true)
-            return
-        }
-        // download / auto: fetch first, quietly.
-        guard (try? await api.call("/api/update/download", body: ["version": latest])) != nil else {
-            notify("Hoopoe \(latest) didn't download", .warn,
-                   action: ("Try Again", { Task { await self.installUpdate() } }), sticky: true)
-            return
-        }
-        if mode == "auto" {
-            updateReady = latest
-            if manual { notify("Hoopoe \(latest) installs when you quit", .ok,
-                               action: ("Restart", { Task { await self.installUpdate() } })) }
-        } else {
-            notify("Hoopoe \(latest) is ready", .info,
-                   action: ("Restart", { Task { await self.installUpdate() } }), sticky: true)
-        }
+        notify("Hoopoe \(latest) is out", .info, action: ("Update", { Task { await self.installUpdate() } }), sticky: true)
     }
 
     /// Hands over to `hoopoe update`, which quits Hoopoe, installs the new version and opens it again.
-    func installUpdate(reopen: Bool = true, background: Bool = false) async {
+    func installUpdate() async {
         guard let api else { return }
+        // `hoopoe update` won't cut a Corpus update short: it would stop there, saying so only in its log.
+        if jobRunning { notify("The Corpus is updating: update Hoopoe after it", .warn); return }
         do {
-            _ = try await api.call("/api/update/install", body: ["version": updateReady ?? announcedUpdate ?? "", "reopen": reopen, "background": background])
-            updateReady = nil
-            if reopen { notify("Updating: Hoopoe reopens in a minute or two", .info, action: nil, sticky: true) }
+            _ = try await api.call("/api/update/install", body: ["version": announcedUpdate ?? ""])
+            notify("Updating: Hoopoe reopens in a minute or two", .info, action: nil, sticky: true)
         } catch { fail(error) }
-    }
-
-    /// Install it by itself: true when a downloaded update should be installed as Hoopoe quits.
-    var installOnQuit: Bool { updateReady != nil }
-
-    /// Install it by itself, while Hoopoe is in the background: after 10 quiet minutes with nothing running.
-    func installIfIdle() async {
-        guard updateReady != nil else { return }
-        if NSApp.isActive || busy || jobRunning { backgroundSince = nil; return }
-        let since = backgroundSince ?? Date()
-        backgroundSince = since
-        if Date().timeIntervalSince(since) >= 600 { await installUpdate(reopen: true, background: true) }
     }
 }

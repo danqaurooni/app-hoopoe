@@ -190,17 +190,14 @@ SRC = Path.home() / ".local" / "share" / "hoopoe" / "src"
 APP_PATH = "/Applications/Hoopoe.app"
 
 
-def update(app: bool = True, server: bool = True, dmg_path: str | None = None, reopen: bool = True, background: bool = False,
-           force: bool = False) -> int:
-    """Brings Hoopoe up to date from GitHub: the server (this command and its code) and the Mac app.
-    dmg_path: a disk image already downloaded (fetched ahead, with "update_mode"); reopen: open the app afterwards
-    (in the background with `background`)."""
+def update(app: bool = True, server: bool = True, force: bool = False) -> int:
+    """Brings Hoopoe up to date from GitHub: the server (this command and its code) and the Mac app."""
     import signal
     import tempfile
     from .updates import gh_path
     gh = gh_path()
     if not gh:
-        print("Hoopoe updates from its private GitHub repository through GitHub's gh tool. Install it and sign in once:\n"
+        print("Hoopoe updates from GitHub through GitHub's gh tool. Install it and sign in once:\n"
               "  brew install gh && gh auth login\nthen run  hoopoe update  again.")
         return 1
     st = subprocess.run([gh, "auth", "status"], capture_output=True, text=True)
@@ -253,17 +250,13 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
     # 2. The Mac app: the newest disk image from the repository's releases, copied into /Applications.
     if app and sys.platform == "darwin":
         with tempfile.TemporaryDirectory() as tmp:
-            # A disk image fetched ahead ("update_mode"), else the newest release's. GitHub's API sometimes
-            # times out on a slow connection: try a few times before giving up.
-            ok = False
-            if dmg_path and Path(dmg_path).exists():
-                shutil.copy(dmg_path, tmp)
-                ok = True
+            # The newest release's disk image. GitHub's API sometimes times out on a slow connection: try a few times
+            # before giving up.
             for attempt in range(1, 5):
+                ok = subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Hoopoe-*.dmg", "--dir", tmp, "--clobber"]).returncode == 0
                 if ok:
                     break
-                ok = subprocess.run([gh, "release", "download", "--repo", REPO, "--pattern", "Hoopoe-*.dmg", "--dir", tmp, "--clobber"]).returncode == 0
-                if not ok and attempt < 4:
+                if attempt < 4:
                     print(f"Download failed; trying again ({attempt + 1} of 4)…")
                     time.sleep(5 * attempt)
             if not ok:
@@ -314,13 +307,12 @@ def update(app: bool = True, server: bool = True, dmg_path: str | None = None, r
             # Register the fresh copy with Launch Services first: opening it at once can fail with error -609.
             subprocess.run(["/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
                             "-f", APP_PATH], capture_output=True)
-            for attempt in range(3 if reopen else 0):
+            for attempt in range(3):
                 time.sleep(1 + attempt)
-                if subprocess.run(["open", *(["-g"] if background else []), APP_PATH], capture_output=True).returncode == 0:
+                if subprocess.run(["open", APP_PATH], capture_output=True).returncode == 0:
                     break
             else:
-                if reopen:
-                    print("Open Hoopoe from /Applications (macOS didn't let it start straight after the install).")
+                print("Open Hoopoe from /Applications (macOS didn't let it start straight after the install).")
     return 0
 
 
@@ -414,9 +406,6 @@ def main(argv=None) -> int:
     u.add_argument("--server-only", action="store_true", help="leave the Mac app as it is")
     u.add_argument("--app-only", action="store_true", help="only download and install the Mac app")
     u.add_argument("--force", action="store_true", help="update even while an index update is running")
-    u.add_argument("--dmg", help=argparse.SUPPRESS)              # a disk image already downloaded ("update_mode")
-    u.add_argument("--no-open", action="store_true", help=argparse.SUPPRESS)      # installed as Hoopoe quits
-    u.add_argument("--background", action="store_true", help=argparse.SUPPRESS)   # reopened without taking the screen
     args = ap.parse_args(argv)
     settings = Settings()
     if args.cmd == "serve":
@@ -431,8 +420,7 @@ def main(argv=None) -> int:
     elif args.cmd == "repeat-check":
         return repeat_check(settings)
     elif args.cmd == "update":
-        return update(app=not args.server_only, server=not args.app_only, dmg_path=args.dmg,
-                      reopen=not args.no_open, background=args.background, force=args.force)
+        return update(app=not args.server_only, server=not args.app_only, force=args.force)
     elif args.cmd == "fix-epubs":
         from . import epubs, indexconf
         st = Settings()

@@ -159,8 +159,6 @@ final class AppModel {
     var settingLit: String?           // that row, lit for a moment
     // Updates (Updates.swift)
     @ObservationIgnored var announcedUpdate: String? = nil   // the newest version a note has offered
-    @ObservationIgnored var updateReady: String? = nil       // downloaded, to install by itself ("update_mode": auto)
-    @ObservationIgnored var backgroundSince: Date? = nil
     let config = ConfigPage()                     // the Configure space's page (Configure.swift)
     let corpusState = CorpusState()               // the Corpus, as its pages show it (CorpusPages.swift)
     let corpusSettings = CorpusSettings()
