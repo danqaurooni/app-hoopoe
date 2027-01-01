@@ -499,7 +499,7 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
         super.drawBackground(in: rect)
         let sel = selectedRange()
         if let s = stop, hasKeyboard, let lm = layoutManager, let tc = textContainer, NSMaxRange(s) <= (string as NSString).length {
-            let o = textContainerOrigin, color = SelectionMenu.shared.model.map { NSColor($0.accent) } ?? .controlAccentColor
+            let o = textContainerOrigin, color = Accent.now
             lm.enumerateEnclosingRects(forGlyphRange: lm.glyphRange(forCharacterRange: s, actualCharacterRange: nil),
                                        withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: tc) { r, _ in
                 let room = (self.textStorage?.attribute(.paragraphStyle, at: s.location, effectiveRange: nil) as? NSParagraphStyle)?.lineSpacing ?? 0
@@ -514,7 +514,7 @@ final class TranscriptTextView: NSTextView, NSViewToolTipOwner {
         let r: NSRange? = sel.length > 0 ? sel : (hasKeyboard ? word : nil)
         guard let r, r.length > 0, let lm = layoutManager, let tc = textContainer, NSMaxRange(r) <= (string as NSString).length else { return }
         let o = textContainerOrigin
-        let accent = SelectionMenu.shared.model.map { NSColor($0.accent) } ?? .controlAccentColor
+        let accent = Accent.now
         accent.withAlphaComponent(0.9).setFill()
         let g = lm.glyphRange(forCharacterRange: r, actualCharacterRange: nil)
         let text = string as NSString

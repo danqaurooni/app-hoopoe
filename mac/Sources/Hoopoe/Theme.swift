@@ -38,6 +38,62 @@ extension NSColor {
     }
 }
 
+/// The accent everywhere (Settings → Appearance): nothing in Hoopoe is blue unless the accent is.
+@MainActor enum Accent {
+    private(set) static var now = NSColor.controlAccentColor
+    /// A field's selected words.
+    static var selection: [NSAttributedString.Key: Any] { [.backgroundColor: now.withAlphaComponent(0.3)] }
+
+    static func set(_ c: Color) {
+        now = NSColor(c)
+        guard let s = now.usingColorSpace(.sRGB) else { return }
+        // What macOS draws itself (a menu's highlighted row, the ring round a field, an alert's button) takes no color of
+        // ours, only one of the system's eight: the nearest, for Hoopoe alone. macOS reads it as an app starts.
+        var h: CGFloat = 0, sat: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        s.getHue(&h, saturation: &sat, brightness: &b, alpha: &a)
+        let steps: [(CGFloat, Int)] = [(0.03, 0), (0.115, 1), (0.19, 2), (0.46, 3), (0.70, 4), (0.84, 5), (0.95, 6), (2, 0)]
+        let near = sat < 0.12 ? -1 : steps.first { h < $0.0 }?.1 ?? 4
+        let light = [s.redComponent, s.greenComponent, s.blueComponent].map { String(format: "%.6f", 1 - (1 - $0) * 0.35) }
+        let d = UserDefaults.standard, words = light.joined(separator: " ") + " Other"
+        if d.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["AppleAccentColor"] as? Int != near { d.set(near, forKey: "AppleAccentColor") }
+        if d.string(forKey: "AppleHighlightColor") != words { d.set(words, forKey: "AppleHighlightColor") }
+    }
+}
+
+/// A window's or popover's own root: the accent of now, not of when it opened.
+struct Tinted: ViewModifier {
+    @Environment(AppModel.self) private var model
+    func body(content: Content) -> some View { content.tint(model.accent) }
+}
+
+/// A button that is only words, in the accent (SwiftUI's .link is always the system's blue).
+struct WordsStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.foregroundStyle(.tint).opacity(configuration.isPressed ? 0.6 : 1).contentShape(Rectangle())
+    }
+}
+
+/// A checkbox in the accent (the system's own takes only the system's colors).
+struct TickStyle: ToggleStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration c: Configuration) -> some View {
+        Button { c.isOn.toggle() } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 3.5).fill(c.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(Surface.field))
+                    RoundedRectangle(cornerRadius: 3.5).strokeBorder(Color.primary.opacity(c.isOn ? 0 : 0.25))
+                    if c.isOn { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.white) }
+                }
+                .frame(width: 14, height: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+                c.label
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).opacity(enabled ? 1 : 0.45)
+        .accessibilityRepresentation { Toggle(isOn: c.$isOn) { c.label } }
+    }
+}
+
 /// The icons of the kinds of things Hoopoe keeps.
 enum KindIcon {
     static let conversation = "bubble.left.and.bubble.right"
@@ -218,7 +274,7 @@ extension View {
         close(id, notify: false)
         guard let parent = NSApp.windows.first(where: { !($0 is NSPanel) && $0.isVisible && $0.contentView != nil && $0.canBecomeMain }) else { return }
         let host = NSHostingController(rootView: content()
-            .environment(model).tint(model.accent).fontDesign(model.fontDesign).font(.system(size: model.fontSize)))
+            .modifier(Tinted()).environment(model).fontDesign(model.fontDesign).font(.system(size: model.fontSize)))
         host.sizingOptions = [.preferredContentSize]
         let panel = KeyPanel(contentViewController: host)
         panel.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
@@ -412,7 +468,9 @@ extension NSAlert {
         if (first == "Go" && second == "on") || (first == "Save" && second == "anyway") { title += " " + second.capitalized }
         a.addButton(withTitle: title)
         a.addButton(withTitle: "Cancel")   // AppKit gives a button named Cancel the Esc key
-        a.buttons.first?.hasDestructiveAction = ["Delete", "Remove", "Replace", "Clear", "Empty", "Discard"].contains(first)
+        let destroys = ["Delete", "Remove", "Replace", "Clear", "Empty", "Discard"].contains(first)
+        a.buttons.first?.hasDestructiveAction = destroys
+        if !destroys { a.buttons.first?.bezelColor = Accent.now }
         return a.runModal() == .alertFirstButtonReturn
     }
 }
@@ -461,7 +519,7 @@ struct FootRow<Content: View>: View {
         let host = NSHostingController(rootView: TextQuestionView(message: message, info: info, lines: lines, text: value) { a in
             answer = a
             NSApp.stopModal()
-        })
+        }.tint(Color(nsColor: Accent.now)))
         host.sizingOptions = [.preferredContentSize]
         panel.contentViewController = host
         panel.setContentSize(host.view.fittingSize)
@@ -502,7 +560,7 @@ private struct TextQuestionView: View {
             .padding(.top, 2)
             HStack(spacing: 8) {
                 Button { done(nil) } label: { Text("Cancel").frame(maxWidth: .infinity) }.keyboardShortcut(.cancelAction)
-                Button { done(text) } label: { Text("OK").frame(maxWidth: .infinity) }.keyboardShortcut(.defaultAction)
+                Button { done(text) } label: { Text("OK").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
             .controlSize(.large).padding(.top, 4)
         }

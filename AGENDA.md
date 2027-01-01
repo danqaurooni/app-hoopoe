@@ -1,6 +1,6 @@
 # Hoopoe — agenda
 
-What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.81, 2027-01-01.)
+What's still open, newest state on top of each section. Updated with every change. (Last update: 0.44.82, 2027-01-01.)
 
 ## To do
 
@@ -404,6 +404,8 @@ What's still open, newest state on top of each section. Updated with every chang
 272. **0.44.80 — Updates only ever ask** (2026-12-31). A new version is a note with Update; nothing downloads or installs until that is clicked. The two modes that did it by themselves had had no screen since 0.44.50, and are gone, with the download route and three options of `hoopoe update` that only they used. Update, clicked while the Corpus is updating, says to wait: before, it said "Updating" and then nothing happened.
 
 273. **0.44.81 — Worked from the keyboard** (2027-01-01). In an answer Tab goes from citation to citation, its note in the margin lit; Space shows the passage, ↵ opens the page, ⌘⌫ leaves the source out of the scope, Esc goes back to the word left, then to the question. ⌘K is one window for everything (Open Conversation ⌘O, Add Sources ⌘R and Add Skill are kinds in it): it starts with what can be done with whatever has the keyboard, and shows each command's key. "/" anywhere in a question sets how the conversation is answered. Configure's cards by the arrows. Holding ⌘ shows the keys of the buttons on screen; ⌥⌘↵ presses a note's button. ⌘⌫ outside a conversation no longer reaches the one behind.
+
+274. **0.44.82 — Four sounds; nothing always blue** (2027-01-01). *Sound.* Seven moments became four: Hoopoe opens, an answer is ready, the Corpus finished updating, something failed. They are glazed tiles in a courtyard (`mac/art/sounds.mjs`), in three takes each, with softer ones for dark mode; felt keys before. A question sent, other notices and a new version's first opening make none, nor does the end of an update that Repeat started, unless it failed. *Fixed.* A question that failed sounded "failed" and then "answer ready"; the end of an update sounded twice; an update that stopped, an answer that never came back and a comment's answer, ready or failed, made no sound. *Color.* The accent reaches what stayed blue: a note's button, checkboxes, chosen words, a focused menu's ring, default buttons and alerts; what macOS draws takes the nearest of its eight colors, from the next opening. `bench/blue.py` looks for blue in the Mac screens job's pictures, now taken with a brown accent.
 
 ## Known limits
 

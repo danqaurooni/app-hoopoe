@@ -71,5 +71,6 @@ private struct NoticeColumn: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         NoticesView().frame(width: 360, alignment: model.noticePosition.hasSuffix("left") ? .leading : .trailing)
+            .tint(model.accent)       // a window of its own: the main one's tint doesn't reach it
     }
 }

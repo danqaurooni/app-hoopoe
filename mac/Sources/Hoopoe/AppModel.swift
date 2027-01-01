@@ -272,7 +272,7 @@ final class AppModel {
     @ObservationIgnored var undoneInApp: [Bool] = []       // what ⌘Z undid, in order: typing (false) or something done (true)
     @ObservationIgnored var saidOf: [String: UUID] = [:]   // a step's notice, gone once the step is undone
     @ObservationIgnored var closedByTrash: Set<String> = []
-    var accent: Color = .accentColor // from Settings → Appearance
+    var accent = Color(hex: "#2f6fed") ?? .primary { didSet { Accent.set(accent) } }      // from Settings → Appearance
     var fontDesign: Font.Design = .default
     let fontSize: CGFloat = 13         // the interface's text
     var answerFont = "newyork"           // Settings → Appearance (Fonts.swift)
@@ -523,7 +523,10 @@ final class AppModel {
     private func followJob(_ job: [String: Any]?) {
         let stopped = job?["stopped"] as? String
         if stopped != jobStopped, let stopped, jobSeen != nil {
-            if stopped != "paused" { notify("The update stopped", .warn, action: ("Continue", { [weak self] in self?.pauseJob(false) })) }
+            if stopped != "paused" {
+                notify("The update stopped", .warn, action: ("Continue", { [weak self] in self?.pauseJob(false) }))
+                Sounds.shared.play(.needs)
+            }
         }
         jobStopped = stopped
         guard let job, stopped == nil, let id = job["id"] as? String else { jobRunning = false; if stopped != nil || jobSeen == nil { jobSeen = ("", true) }; return }
@@ -544,7 +547,8 @@ final class AppModel {
         if result == "ok" { notify("\(title) finished in \(Self.duration(took))", .ok) }
         else if result == "failed" { notify("\(title) failed", .error, action: log) }
         else { notify("\(title) finished, with warnings", .warn, action: log) }
-        Sounds.shared.play(result == "failed" ? .needs : .index)
+        if result == "failed" { Sounds.shared.play(.needs) }
+        else if job["scheduled"] as? Bool != true { Sounds.shared.play(.index) }      // one that Repeat started isn't waited for
     }
 
     func loadUsage(force: Bool = false) async {
@@ -576,7 +580,6 @@ final class AppModel {
         notices.removeAll { $0.text == text }
         let n = Notice(text: text, level: level, action: action)
         notices.append(n)
-        if level == .info || level == .ok { Sounds.shared.play(.calm) }
         if level != .error, !sticky { expire(n.id, after: action != nil ? 8 : level == .warn ? 7 : 4) }
     }
     func expire(_ id: UUID, after seconds: Double) {
@@ -837,6 +840,7 @@ final class AppModel {
         a.messageText = "Rebuild the conversations?"
         a.informativeText = "Hoopoe reads your saved records again. Nothing is deleted."
         a.addButton(withTitle: "Rebuild"); a.addButton(withTitle: "Cancel")
+        a.buttons.first?.bezelColor = Accent.now
         guard a.runModal() == .alertFirstButtonReturn, let api else { return }
         Task {
             do {
@@ -1085,7 +1089,6 @@ final class AppModel {
             messages.append(ChatMessage(role: "user", content: q, run: run))
         }
         busy = true; step = "Reading the conversation…"; liveSteps = []; busySince = Date()
-        Sounds.shared.play(.sent)
         let sentFrom = currentID
         var convID = currentID ?? ""
         busyIn = convID
@@ -1144,8 +1147,8 @@ final class AppModel {
                         Sounds.shared.play(.needs)
                     case "done":
                         answered = true
-                        Sounds.shared.play(.answer)
                         let answer = ev["answer"] as? String ?? ""
+                        if !failed { Sounds.shared.play(answer.isEmpty ? .needs : .answer) }    // (a failure has sounded already)
                         let run: RunInfo? = decodeJSON(ev["run"])
                         // If you have moved to another conversation meanwhile, the answer waits in its own.
                         guard (currentID ?? "") == convID else { break }
@@ -1171,7 +1174,7 @@ final class AppModel {
                let msgs = try? await api.get("/api/conversations/\(convID)/messages", as: [ChatMessage].self),
                (currentID ?? "") == convID {
                 if msgs.last?.role == "assistant" { messages = msgs }
-                else { notify("No answer came back: ask again", .warn) }
+                else { notify("No answer came back: ask again", .warn); Sounds.shared.play(.needs) }
             }
             askTask = nil
             busy = false; busyIn = nil; step = ""
@@ -1630,7 +1633,10 @@ final class AppModel {
     /// The text cursor in the accent color.
     func tintCaret() {
         DispatchQueue.main.async {
-            if let tv = NSApp.keyWindow?.firstResponder as? NSTextView { tv.insertionPointColor = NSColor(self.accent) }
+            if let tv = NSApp.keyWindow?.firstResponder as? NSTextView {
+                tv.insertionPointColor = Accent.now
+                if !(tv is TranscriptTextView) { tv.selectedTextAttributes = Accent.selection }     // (an answer's has a line instead)
+            }
         }
     }
 

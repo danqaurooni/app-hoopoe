@@ -2142,8 +2142,8 @@ def create_app(settings: Settings | None = None, token: str | None = None) -> Fa
             if rec and body.get("scheduled"):
                 if rec.get("state") == "paused":
                     return {"skipped": "paused"}
-                return maint.resume(refresh_all)
-            return maint.start_update(refresh_all, retry_failed=bool(body.get("retry_failed")))
+                return maint.resume(refresh_all, scheduled=True)
+            return maint.start_update(refresh_all, retry_failed=bool(body.get("retry_failed")), scheduled=bool(body.get("scheduled")))
         except RuntimeError as e:
             raise HTTPException(409, str(e))
 

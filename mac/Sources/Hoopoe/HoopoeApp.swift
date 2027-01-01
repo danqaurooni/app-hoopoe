@@ -27,14 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSScroller.useOverlayScrollers()
         // The chosen Dock icon and color mode at once (from the copy kept at the last quit), not after the window.
         MainActor.assumeIsolated { AppModel.live?.applyToApp() }
-        // The opener, at every launch, before the main window exists (it's kept hidden until the opener becomes it);
-        // the first launch of a new version plays the rising call instead of the three calls.
-        MainActor.assumeIsolated {
-            let d = UserDefaults.standard, version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-            let last = d.string(forKey: "lastLaunchedVersion")
-            d.set(version, forKey: "lastLaunchedVersion")
-            Opener.show(updated: last != nil && last != version)
-        }
+        // The opener, at every launch, before the main window exists (it's kept hidden until the opener becomes it).
+        MainActor.assumeIsolated { Opener.show() }
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Run from `swift run` or a bare binary, the app still gets a Dock icon and a menu bar.
@@ -421,7 +415,7 @@ struct NoticesView: View {
                     Text(n.text).font(.callout).fixedSize(horizontal: false, vertical: true)
                     if let a = n.action {
                         Button(a.label) { a.run(); model.notices.removeAll { $0.id == n.id } }   // its key: over the note, while ⌘ is held
-                            .buttonStyle(.link).font(.callout.weight(.medium))
+                            .buttonStyle(WordsStyle()).font(.callout.weight(.medium))
                     }
                 }
                 .padding(10)

@@ -215,6 +215,15 @@ struct Choice<T: Hashable>: NSViewRepresentable {
         }
         override var acceptsFirstResponder: Bool { isEnabled }
         override var canBecomeKeyView: Bool { isEnabled && !isHiddenOrHasHiddenAncestor }
+        // The keyboard's ring in the accent, not the system's blue.
+        override func becomeFirstResponder() -> Bool { needsDisplay = true; return super.becomeFirstResponder() }
+        override func resignFirstResponder() -> Bool { needsDisplay = true; return super.resignFirstResponder() }
+        override func draw(_ r: NSRect) {
+            super.draw(r)
+            guard window?.firstResponder === self, window?.isKeyWindow == true else { return }
+            let p = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 5, yRadius: 5)
+            p.lineWidth = 2; Accent.now.setStroke(); p.stroke()
+        }
         override var intrinsicContentSize: NSSize {
             var s = super.intrinsicContentSize
             let t = titleOfSelectedItem ?? ""
@@ -233,7 +242,7 @@ struct Choice<T: Hashable>: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> PopUp {
         let p = PopUp(frame: .zero, pullsDown: false)
-        p.isBordered = false; p.font = .systemFont(ofSize: 13)
+        p.isBordered = false; p.focusRingType = .none; p.font = .systemFont(ofSize: 13)
         p.target = context.coordinator; p.action = #selector(Coordinator.chosen(_:))
         p.setAccessibilityLabel(label); p.takes = takesKeyboard
         p.setContentHuggingPriority(.required, for: .horizontal)
@@ -416,6 +425,7 @@ struct GrowingText: NSViewRepresentable {
     func updateNSView(_ v: Box, context: Context) {
         context.coordinator.me = self
         v.left = left
+        v.insertionPointColor = Accent.now; v.selectedTextAttributes = Accent.selection
         if v.string != text, !v.hasMarkedText() {
             v.string = text
             v.textStorage?.setAttributes(attributes, range: NSRange(location: 0, length: (text as NSString).length))
@@ -561,7 +571,7 @@ struct TokenField: View {
         .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .fieldBox(radius: 7)
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(focused ? Color.accentColor.opacity(0.8) : .clear))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.tint.opacity(focused ? 0.8 : 0)))
         .background(SuggestAnchor(rows: rows, index: index, none: none, pick: take, close: { text = ""; close() }))
         .opacity(enabled ? 1 : 0.45)
         .task(id: text) {

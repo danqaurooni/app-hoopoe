@@ -25,7 +25,7 @@ struct SignInSheet: View {
                         TextField("Code", text: $code)
                             .textFieldStyle(.roundedBorder).focused($codeFocused).onAppear { codeFocused = true }
                             .onSubmit { model.sendSignInCode(code); code = "" }
-                        Button("Send") { model.sendSignInCode(code); code = "" }.disabled(code.isEmpty).keyboardShortcut(.defaultAction)
+                        Button("Send") { model.sendSignInCode(code); code = "" }.buttonStyle(.borderedProminent).disabled(code.isEmpty).keyboardShortcut(.defaultAction)
                     }
                 } else {
                     HStack(spacing: 8) {
@@ -52,7 +52,7 @@ struct SignInSheet: View {
                 Spacer()
                 Button("Later") { model.cancelSignIn() }.keyboardShortcut(.cancelAction)
                 if s.phase != .waiting {
-                    Button(s.phase == .failed ? "Try Again" : "Sign In") { model.startSignIn() }.keyboardShortcut(.defaultAction)
+                    Button(s.phase == .failed ? "Try Again" : "Sign In") { model.startSignIn() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 }
             }
         }

@@ -2,74 +2,76 @@ import AppKit
 import AVFoundation
 import SwiftUI
 
-/// The moments Hoopoe can sound, on felt keys (0.44.64; the hoopoe's call before). The files, made by mac/art/sounds.py,
-/// are in Resources/Sounds, each with an evening one (lower, softer, darker) for dark mode; the choices in UserDefaults ("sound.…"), set in Settings → Sound.
+/// The four moments Hoopoe sounds: what you wait for, or must know, while you look elsewhere, and its opening (0.44.82;
+/// seven before). Nothing sounds for what you just did yourself. Glazed tiles in a courtyard: the files, made by
+/// mac/art/sounds.mjs, are in Resources/Sounds, each in up to three takes, with softer ones for dark mode; the choices in
+/// UserDefaults ("sound.…"), set in Settings → Sound.
 enum Sound: String, CaseIterable, Identifiable {
-    case answer, needs, index, calm, opens, updated, sent
+    case opens, answer, index, needs
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .answer: return "An answer is ready"
-        case .needs: return "Hoopoe needs you"
-        case .index: return "The index finished updating"
-        case .calm: return "Other notices"
         case .opens: return "Hoopoe opens"
-        case .updated: return "Hoopoe was updated"
-        case .sent: return "A question is sent"
+        case .answer: return "An answer is ready"
+        case .index: return "The Corpus finished updating"
+        case .needs: return "Something failed"
         }
     }
     var detail: String {
         switch self {
-        case .answer: return "Three falling notes."
-        case .needs: return "Two falling notes: an answer failed, a sign-in lapsed, an update failed."
-        case .index: return "Three rising notes."
-        case .calm: return "One low, quiet note, for small things you needn't act on."
-        case .opens: return "Three rising notes, with the opener. Heard whether or not Hoopoe is in front."
-        case .updated: return "Four rising notes, with the opener, the first time a new version opens."
-        case .sent: return "One soft note. Only heard when Hoopoe is in front, so it's off when sounds play only in the background."
+        case .opens: return "Three tiles, each higher. Heard whether or not Hoopoe is in front."
+        case .answer: return "A tile set in its place: an answer, a comment's answer, a voice's profile."
+        case .index: return "A row of tiles, until the last one fits. Not for the updates Repeat starts."
+        case .needs: return "A tile cracks: no answer came, or an update failed or stopped."
         }
     }
-    var initiallyOn: Bool { self != .sent }
 }
 
 @MainActor
 final class Sounds {
     static let shared = Sounds()
     private var playing: [NSSound] = []   // kept until they end: a sound let go of stops
-    private var lastPlayed = Date.distantPast
+    private var last: (sound: Sound, at: Date)?
+    private var take: [Sound: Int] = [:]
 
     private let d = UserDefaults.standard
     var on: Bool { d.object(forKey: "sound.on") as? Bool ?? true }
     var volume: Double { d.object(forKey: "sound.volume") as? Double ?? 0.6 }
     var onlyInBackground: Bool { d.object(forKey: "sound.background") as? Bool ?? true }
-    func isOn(_ s: Sound) -> Bool { d.object(forKey: "sound." + s.rawValue) as? Bool ?? s.initiallyOn }
+    func isOn(_ s: Sound) -> Bool { d.object(forKey: "sound." + s.rawValue) as? Bool ?? true }
 
     private func file(_ s: Sound) -> URL? {
         let evening = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        return Bundle.main.url(forResource: s.rawValue + (evening ? "-evening" : ""), withExtension: "wav", subdirectory: "Sounds")
+        func url(_ n: Int) -> URL? {
+            Bundle.main.url(forResource: s.rawValue + (n > 1 ? "-\(n)" : "") + (evening ? "-evening" : ""), withExtension: "wav", subdirectory: "Sounds")
+        }
+        // Another take than the last time: nothing real lands twice the same.
+        let n = (1...3).filter { $0 != take[s] && url($0) != nil }.randomElement() ?? 1
+        take[s] = n
+        return url(n)
     }
 
     /// The opener's call, ready to play: loaded and the audio hardware woken (prepareToPlay), so it starts the moment
     /// it is asked for; nil when it wouldn't sound. The opener follows its clock (currentTime) while it plays, so the
     /// picture keeps to the sound however busy the launch is.
-    func opener(_ s: Sound) -> AVAudioPlayer? {
-        guard on, isOn(s), let url = file(s),
+    func opener() -> AVAudioPlayer? {
+        guard on, isOn(.opens), let url = file(.opens),
               let p = try? AVAudioPlayer(contentsOf: url) else { return nil }
         p.volume = Float(volume)
         p.prepareToPlay()
         return p
     }
 
-    /// Plays it if sounds are on, this one is on, and (if so set) Hoopoe isn't the app in front; the opener's sounds
-    /// play in front too. A calm notice right after another sound is left out. `preview` plays it anyway.
+    /// Plays it if sounds are on, this one is on, and (if so set) Hoopoe isn't the app in front; the opener
+    /// sounds in front too. One moment told twice (an update that failed, then stands stopped) sounds once. `preview`
+    /// plays it anyway.
     func play(_ s: Sound, preview: Bool = false) {
-        let anywhere = s == .opens || s == .updated
-        guard preview || (on && isOn(s) && (anywhere || !(onlyInBackground && NSApp.isActive))) else { return }
-        if !preview, s == .calm, Date().timeIntervalSince(lastPlayed) < 2 { return }
-        lastPlayed = Date()
+        guard preview || (on && isOn(s) && (s == .opens || !(onlyInBackground && NSApp.isActive))) else { return }
+        if !preview, let l = last, l.sound == s, Date().timeIntervalSince(l.at) < 2 { return }
+        last = (s, Date())
         guard let sound = file(s).flatMap({ NSSound(contentsOf: $0, byReference: true) })
         else { return }
-        playing.removeAll { !$0.isPlaying }   // the last one rings on: cut, a note clicks
+        playing.removeAll { !$0.isPlaying }   // the last one rings on: cut, it clicks
         sound.volume = Float(volume)
         playing.append(sound)
         sound.play()
@@ -141,7 +143,7 @@ private struct SoundRow: View {
     @AppStorage private var enabled: Bool
     init(sound: Sound) {
         self.sound = sound
-        _enabled = AppStorage(wrappedValue: sound.initiallyOn, "sound." + sound.rawValue)
+        _enabled = AppStorage(wrappedValue: true, "sound." + sound.rawValue)
     }
     var body: some View {
         SettingRow(sound.title) {

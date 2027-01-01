@@ -156,15 +156,16 @@ extension AppModel {
                            !comments[i].thread.contains(where: { $0.id == entry.id }) {
                             comments[i].thread.append(entry)
                         }
-                        if ev["type"] as? String == "done" { commentAnswering[commentID] = nil }
+                        if ev["type"] as? String == "done" { commentAnswering[commentID] = nil; Sounds.shared.play(.answer) }
                     case "text": commentAnswering[commentID, default: ""] += ev["text"] as? String ?? ""
                     case "error":
+                        Sounds.shared.play(.needs)
                         if (ev["text"] as? String)?.hasPrefix(AppModel.signedOut) == true { needSignIn() }   // ask the comment again after
                         else { notify(ev["text"] as? String ?? "Couldn't answer the comment", .error) }
                     default: break
                     }
                 }
-            } catch { fail(error) }
+            } catch { fail(error); Sounds.shared.play(.needs) }
             commentAnswering[commentID] = nil
         }
     }

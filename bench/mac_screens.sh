@@ -26,6 +26,7 @@ for i in 1 2 3; do osa -e "$SE to tell process \"UserNotificationCenter\" to cli
 curl -s -X POST -H 'x-hoopoe-token: bench' -H 'content-type: application/json' -d '{"name":"Bijker","authors":["Bijker, Wiebe E."]}' http://127.0.0.1:8790/api/voices | head -c 160; echo   # a voice, there from the start
 for i in 1 2 3 4 5 6 7 8 9; do curl -s -X POST -H 'x-hoopoe-token: bench' -H 'content-type: application/json' -d "{\"name\":\"zz-$i\",\"body\":\"Plainly.\"}" http://127.0.0.1:8790/api/prompts | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])'; done > /tmp/zz   # more skills than the / list shows at once
 screencapture -v -V 7 -x shots/opener.mov & sleep 1.2
+curl -s -X POST -H 'x-hoopoe-token: bench' -H 'content-type: application/json' -d '{"accent":"#b27a5f"}' http://127.0.0.1:8790/api/appearance | head -c 120; echo   # an accent that isn't blue: no picture may have any (bench/blue.py)
 open mac/build/Hoopoe.app; wait
 ffmpeg -loglevel error -i shots/opener.mov -vf "fps=1/0.35,crop=iw*0.34:ih*0.5:iw*0.33:ih*0.18" shots/00-opener-%02d.png || echo "no film of the opener"
 rm -f shots/opener.mov
@@ -294,6 +295,14 @@ osa -e "$SE to tell process \"Hoopoe\" to get name of windows"
 ls shots | wc -l
 # a crash: the app may have been opened again by the next key, so the reports say it, not the window
 sleep 5; cr=$(ls ~/Library/Logs/DiagnosticReports/Hoopoe*.ips 2>/dev/null | wc -l | tr -d ' '); check "no crash" "$([ "$cr" = 0 ] && echo 1)" "$cr"
+# opened again, macOS's own parts take the accent's nearest color: a menu, a field's ring, an alert
+echo "the system's color for Hoopoe: $(defaults read local.hoopoe.app AppleAccentColor 2>&1) · words chosen: $(defaults read local.hoopoe.app AppleHighlightColor 2>&1)"
+osa -e 'tell application "Hoopoe" to quit' >/dev/null; sleep 3; open mac/build/Hoopoe.app; sleep 11; key 1 "control down"; sleep 1; click 110 $CY; sleep 2.5
+osa -e "$SE to tell process \"Hoopoe\" to click menu bar item \"Conversation\" of menu bar 1" >/dev/null & sleep 1.5; osa -e "$SE to key code 125" >/dev/null; shot 25a-menu 0.6; esc
+click 424 622; type_ "one two three"; osa -e "$SE to keystroke \"a\" using {command down}" >/dev/null; shot 25b-question-selected 0.6; osa -e "$SE to key code 51" >/dev/null
+osa -e "$SE to tell process \"Hoopoe\" to click menu item \"Rename…\" of menu \"Conversation\" of menu bar 1" >/dev/null & sleep 2; shot 25c-rename 0.3; esc
+osa -e "$SE to tell process \"Hoopoe\" to click menu item \"Rebuild from Saved Records…\" of menu \"File\" of menu bar 1" >/dev/null & sleep 2; shot 25d-alert 0.3; esc
+key n "command down"; shot 25e-new 2; esc; key "," "command down"; shot 25f-settings 2; esc
 for f in ~/Library/Logs/DiagnosticReports/Hoopoe*.ips; do [ -f "$f" ] && python3 - "$f" <<'P'
 import json, sys
 t = open(sys.argv[1]).read(); h, b = t.split("\n", 1); d = json.loads(b)

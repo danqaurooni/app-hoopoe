@@ -515,7 +515,7 @@ class Maintenance:
             return None
         p = self._live(job["progress"])
         return {"id": job["id"], "kind": job["kind"], "title": job["title"], "doing": DOING.get(job["kind"], job["title"]),
-                "finished": job.get("finished"),
+                "finished": job.get("finished"), "scheduled": bool(job.get("scheduled")),
                 "result": job.get("result"), "started": job["started"], "pct": p.get("pct"), "eta": p.get("eta"),
                 "text": p.get("text", ""),
                 "stages": [{"name": st["name"], "status": st["status"], "message": st.get("message", "")} for st in job["stages"]]}
@@ -729,7 +729,7 @@ class Maintenance:
             cmd = ""
         if "hoopoe.indexer" not in cmd:   # the number now names another program
             return False
-        self.start_update(refresh_workspaces, retry_failed=bool(rec.get("retry_failed")), adopt=rec)
+        self.start_update(refresh_workspaces, retry_failed=bool(rec.get("retry_failed")), adopt=rec, scheduled=bool(rec.get("scheduled")))
         self.log("maintenance.adopt", "An update started before Hoopoe restarted is running: followed again",
                  "info", id=rec["job"], pid=rec["pid"])
         return True
@@ -799,12 +799,12 @@ class Maintenance:
         self.pausing = True
         return self._stop()
 
-    def resume(self, refresh_workspaces) -> dict:
+    def resume(self, refresh_workspaces, scheduled: bool = False) -> dict:
         """Continue the stopped update."""
         rec = self.unfinished()
         if not rec:
             raise RuntimeError("There's no stopped update to continue.")
-        return self.start_update(refresh_workspaces, retry_failed=bool(rec.get("retry_failed")), cont=True)
+        return self.start_update(refresh_workspaces, retry_failed=bool(rec.get("retry_failed")), cont=True, scheduled=scheduled)
 
     def cancel(self) -> bool:
         """Stops the running task, or forgets a stopped update. The index keeps the items already done either way;
@@ -844,9 +844,11 @@ class Maintenance:
         elif status == "start":
             self._progress(0, ev.get("message", "Compacting the Corpus"))
 
-    def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False, adopt: dict | None = None) -> dict:
+    def start_update(self, refresh_workspaces, retry_failed: bool = False, cont: bool = False, adopt: dict | None = None,
+                     scheduled: bool = False) -> dict:
         """retry_failed: also try again the items whose text extraction failed before (otherwise they're tried only
-        when their Zotero record or attachments change). cont: continue the stopped update (see unfinished)."""
+        when their Zotero record or attachments change). cont: continue the stopped update (see unfinished). scheduled: Repeat started it, so its
+        end makes no sound in the app unless it failed."""
         if not cont and not adopt:
             self._forget_unfinished(start_over=True)
         def run():
@@ -854,7 +856,7 @@ class Maintenance:
                 for sid in ("sync", "epubs"):
                     self._set(sid, "done", "Done before Hoopoe restarted")
             else:
-                self._note_unfinished(kind="update", state="running", retry_failed=retry_failed, started=time.time(),
+                self._note_unfinished(kind="update", state="running", retry_failed=retry_failed, scheduled=scheduled, started=time.time(),
                                       pct=None, text="Starting…")
                 # 1. sync
                 self._set("sync", "running")
@@ -964,6 +966,7 @@ class Maintenance:
         r = self._start("update", "Continue the update" if cont else TITLES["update"], STAGES, run,
                         job_id=adopt.get("job") if adopt else None)
         self.job["typical"], self.job["history_n"] = self._typical()
+        self.job["scheduled"] = scheduled
         return r
 
     def health(self) -> list[str]:

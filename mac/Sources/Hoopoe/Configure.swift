@@ -256,8 +256,9 @@ struct ConfigCard: Identifiable, Equatable {
                 let r = J(try await api.call("/api/voices/\(c.id)/draft", body: [String: String](), timeout: 3600))
                 d.profile = r["profile"].str
                 await save(d, "/api/voices/\(c.id)", "PATCH", ["profile": d.profile], one: "A voice")
+                Sounds.shared.play(.answer)
                 if r["exhausted"].bool { model?.notify("Draft saved; some works are still unread", .warn) }
-            } catch { model?.fail(error) }
+            } catch { model?.fail(error); Sounds.shared.play(.needs) }
             d.drafting = false
         }
     }
@@ -508,7 +509,7 @@ private struct CardBody: View {
                             Text("\(w.0["authors"].str) (\(w.0["year"].str)) \(w.0["title"].str)").font(.system(size: 13))
                                 .foregroundStyle(w.1 ? .primary : .secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         }
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(TickStyle())
                     }
                 }
                 .padding(9).frame(maxWidth: .infinity, alignment: .leading)
