@@ -1672,7 +1672,7 @@ struct TimeBreakdown: View {
                     Text(r.0).frame(width: 70, alignment: .leading).foregroundStyle(Color.primary.opacity(0.8))
                     Text(r.1 < 10 ? String(format: "%.1f s", r.1) : "\(Int(r.1.rounded())) s")
                         .monospacedDigit().frame(width: 42, alignment: .trailing)
-                    Capsule().fill(Color.accentColor.opacity(0.45))
+                    Capsule().fill(.tint.opacity(0.45))
                         .frame(width: max(2, 90 * r.1 / top), height: 4).frame(width: 90, alignment: .leading)
                     Text(r.2).foregroundStyle(.tertiary).lineLimit(1)
                 }

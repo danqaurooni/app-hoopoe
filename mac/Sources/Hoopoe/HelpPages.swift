@@ -145,7 +145,7 @@ struct FeedbackWindow: View {
                             }
                             .padding(.leading, 4)
                         }
-                        .toggleStyle(.checkbox).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                        .toggleStyle(TickStyle()).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                         .overlay(alignment: .bottom) { Divider() }
                     }
                 }
@@ -153,8 +153,8 @@ struct FeedbackWindow: View {
             HStack(spacing: 8) {
                 if !reports.isEmpty {
                     let ids = reports.map { $0["id"].str }
-                    Toggle("Select all", isOn: Binding(get: { chosen.count == ids.count }, set: { chosen = $0 ? Set(ids) : [] })).toggleStyle(.checkbox)
-                    Toggle("Include logs when exporting", isOn: $logs).toggleStyle(.checkbox)
+                    Toggle("Select all", isOn: Binding(get: { chosen.count == ids.count }, set: { chosen = $0 ? Set(ids) : [] })).toggleStyle(TickStyle())
+                    Toggle("Include logs when exporting", isOn: $logs).toggleStyle(TickStyle())
                 }
                 Spacer()
                 if !reports.isEmpty {

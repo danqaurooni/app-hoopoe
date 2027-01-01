@@ -60,6 +60,7 @@ struct QuestionField: NSViewRepresentable {
         tv.placeholder = placeholder
         tv.onFocus = onFocus
         tv.insertionPointColor = accent
+        tv.selectedTextAttributes = Accent.selection
         if tv.string != text {
             let before = c.place == place ? tv.string : ""
             if text.isEmpty || c.place != place {

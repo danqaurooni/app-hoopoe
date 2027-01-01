@@ -22,21 +22,19 @@ enum HoopoeArt {
 // MARK: - The opener
 
 /// At each launch, before the window: a small box in the middle of the screen, over whatever is there. The hoopoe
-/// calls three times (four after an update), and the crest breathes with each call: it swells open and half shut,
+/// answers three tiles, and the crest breathes with each: it swells open and half shut,
 /// a little wider each time, and stays open on the last, its tips turning orange (opener.html's E); nothing in the
 /// crest moves without a call. Then its name. Then the box becomes the window: the bird and name fade, the box stretches to the window's
-/// frame, and the window shows through it. About three seconds; a click goes straight to the window. The first
-/// launch of a new version plays the rising call (Updated) instead of the three calls.
+/// frame, and the window shows through it. About three seconds; a click goes straight to the window.
 @MainActor enum Opener {
     @Observable final class State { var morphing = false }
     private static var panel: NSPanel?
     private static let state = State()
     private static var hidden: NSWindow?    // the main window, kept out of sight until the box becomes it
     private static var done = false
-    private static var call: Sound = .opens
     private static let clock = OpenerClock()
 
-    static func show(updated: Bool) {
+    static func show() {
         let size = NSSize(width: 250, height: 280)
         guard panel == nil, let screen = NSScreen.main else { return }
         let p = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -45,13 +43,9 @@ enum HoopoeArt {
         p.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
         let f = screen.visibleFrame
         p.setFrameOrigin(NSPoint(x: f.midX - size.width / 2, y: f.midY - size.height / 2 + f.height * 0.08))
-        call = updated ? .updated : .opens
-        clock.player = Sounds.shared.opener(call)   // loaded and the audio woken now, before the animation starts
+        clock.player = Sounds.shared.opener()   // loaded and the audio woken now, before the animation starts
         clock.latency = OutputLatency.seconds()     // how long a sound takes to be heard (AirPods: about 0.2 s)
-        // The calls in the sound, from its start (measured in the files): three in "opens", four in "updated" (the
-        // rising call after an update, the one heard on every test of a new version: until 0.37.2 the bird bobbed only
-        // three times to it, so the fourth call fell on a still bird).
-        let calls: [Double] = updated ? [0, 0.3, 0.6, 0.91] : [0, 0.3, 0.6]
+        let calls = [0, 0.3, 0.6]      // the three tiles in the sound, from its start (mac/art/sounds.mjs)
         p.contentView = NSHostingView(rootView: OpenerView(calls: calls, state: state, clock: clock,
                                                            over: { finish() }, skip: { finish() }))
         p.alphaValue = 0

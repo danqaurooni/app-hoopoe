@@ -249,7 +249,7 @@ private struct RepeatEditor: View {
             if kind == "never" { Text("Only when you press Update").foregroundStyle(.secondary) } else {
                 Flow(gap: 6) { line }
                 if let next = nextTimes { Text("Next: \(next)").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-                Toggle("Also when I log in", isOn: $login).toggleStyle(.checkbox)
+                Toggle("Also when I log in", isOn: $login).toggleStyle(TickStyle())
             }
             if !problem.isEmpty { Text(problem).foregroundStyle(.red) }
         }

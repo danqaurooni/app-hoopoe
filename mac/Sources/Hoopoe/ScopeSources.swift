@@ -200,7 +200,7 @@ struct NewConversationSheet: View {
                     SourcesEditor(sources: Binding(get: { sources }, set: { sources = $0; saved = "" }))
                     if saved.isEmpty {
                         HStack(spacing: 8) {
-                            Toggle("Save as", isOn: Binding(get: { keep }, set: { keep = $0; if keep { if keepName.isEmpty { keepName = name }; focus = "keep" } })).toggleStyle(.checkbox)
+                            Toggle("Save as", isOn: Binding(get: { keep }, set: { keep = $0; if keep { if keepName.isEmpty { keepName = name }; focus = "keep" } })).toggleStyle(TickStyle())
                             TextField("Scope name", text: $keepName, prompt: Text("Name the scope")).textFieldStyle(.plain).labelsHidden()
                                 .focused($focus, equals: "keep").padding(.horizontal, 7).padding(.vertical, 4).fieldBox(radius: 6).disabled(!keep).opacity(keep ? 1 : 0.45)
                         }

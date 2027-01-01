@@ -271,7 +271,7 @@ struct SidebarList: View {
                             Button { model.trashMode = false } label: { Label("Trash", systemImage: "chevron.left") }.buttonStyle(.plain)
                                 .help("Back to your conversations")
                             Spacer()
-                            if !model.trashed.isEmpty { Button("Empty") { model.emptyTrash() }.buttonStyle(.link) }
+                            if !model.trashed.isEmpty { Button("Empty") { model.emptyTrash() }.buttonStyle(WordsStyle()) }
                         }
                     }
                     ForEach(model.trashed) { c in TrashRow(c: c) }

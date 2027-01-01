@@ -93,7 +93,7 @@ Each push that changes the Mac app makes GitHub build it and publish a release, 
 
 **Steps**: above each answer, "Worked for 12 s · 7 steps" opens to what Hoopoe did to answer, in order: each search, each reading, each lookup, with sources named by their title. While Hoopoe works, the steps appear as they happen.
 
-**Sound**: a few notes on felt keys, lower and softer in dark mode, when an answer is ready, when Hoopoe needs you, when the index finishes updating, and (one quiet note) for other notices; by default only while Hoopoe is in the background. The opener has three notes of its own, and four the first time a new version opens. Settings → Sound turns each on or off and sets the volume.
+**Sound**: four, all glazed tiles in a courtyard. Three tiles as Hoopoe opens; one set in its place when an answer is ready (or a comment's answer, or a voice's profile); a row of them when the Corpus finishes updating (not an update that Repeat started); one that cracks when something failed: no answer came, or an update failed or stopped. Softer in dark mode, and by default only while Hoopoe is in the background, but for the opening. Settings → Sound turns each on or off and sets the volume.
 
 ## Keys
 

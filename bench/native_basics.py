@@ -23,6 +23,7 @@ It fails on:
  17. a variable that is set but never read (0.44.79)
  18. a server route neither the app nor the bench calls (0.44.79)
  19. an error shown raw: AppModel.said(error) (0.44.79)
+ 20. a color that stays blue whatever the accent, or a window of its own that doesn't get the accent (0.44.82)
 How a screen looks, whether it jumps, and what Esc and Tab really do are for the Mac screens job on GitHub
 (bench/mac_screens.sh; Actions → Mac screens), run before a release that changes a screen.
 """
@@ -227,6 +228,13 @@ for f, t in FILES.items():
         fail(f"{f}:{line_of(t, m.start())}", 16, f"not in title case: {m.group(0)[:70]}")
     for m in re.finditer(r'"\\\(error\)"', t):
         fail(f"{f}:{line_of(t, m.start())}", 19, "an error shown raw (use AppModel.said(error))")
+
+    # 20: blue whatever the accent (the system's link and accent colors; Theme.swift's Accent is where they end)
+    for m in re.finditer(r"buttonStyle\(\.link\)|toggleStyle\(\.checkbox\)|Color\.accentColor|: Color = \.accentColor|\.controlAccentColor|\.linkColor|(?<![\w])\.blue\b|systemBlue", t):
+        if not (f == "Theme.swift" and m.group(0) == ".controlAccentColor"):
+            fail(f"{f}:{line_of(t, m.start())}", 20, f"{m.group(0)}: always blue (use .tint, WordsStyle or Accent.now)")
+    if re.search(r"NS(?:Hosting(?:View|Controller))\(rootView", t) and f != "Hoopoe.swift" and not re.search(r"\.tint\(|Tinted\(\)", t):
+        fail(f, 20, "a window or popover of its own without the accent (.tint)")
 
 # 17: set, never read
 CODE = re.sub(r"(?m)(?:^|\s)//.*$", "", "\n".join(FILES.values()))
